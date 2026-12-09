@@ -582,4 +582,5 @@
     <string name="migration_point_mode">คุณเลือกวิธีเปิดได้เอง</string>
     <string name="migration_point_mode_desc">ไม่ใช้รหัสผ่าน หรือใช้ PIN หรือรหัสผ่าน — เลือกในขั้นตอนถัดไป</string>
     <string name="migration_plain_hidden">โน้ตที่ซ่อนไว้ (%1$d) จะแสดงในรายการทั่วไป มีเพียงโหมดป้องกันเท่านั้นที่ซ่อนไว้ได้</string>
+    <string name="other_spaces_all_entered">ฉันกรอกรหัสผ่านของพื้นที่อื่นทั้งหมดไว้ด้านบนแล้ว หรือฉันไม่มีพื้นที่อื่น</string>
 </resources>

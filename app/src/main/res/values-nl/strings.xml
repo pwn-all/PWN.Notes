@@ -582,4 +582,5 @@
     <string name="migration_point_mode">Jij kiest hoe ze openen</string>
     <string name="migration_point_mode_desc">Zonder wachtwoord, of met een pincode of wachtwoord — in de volgende stap.</string>
     <string name="migration_plain_hidden">Verborgen notities (%1$d) verschijnen in de gewone lijst: alleen de beveiligde modus houdt ze verborgen.</string>
+    <string name="other_spaces_all_entered">Ik heb hierboven de wachtwoorden van al mijn andere ruimtes ingevoerd, of ik heb er geen</string>
 </resources>

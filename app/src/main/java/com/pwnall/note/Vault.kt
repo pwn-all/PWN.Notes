@@ -417,7 +417,10 @@ class Vault private constructor(
             }
         }
 
-        /** Стирает открытое пространство (RFC 6.8): блоки, корень, ячейка — случайные байты; сеанс закрыт. */
+        /**
+         * Стирает открытое пространство (RFC 6.8): ячейка, блоки, корень — случайные байты; сеанс закрыт. Оборвалось
+         * до ячейки ([Space.destroy]) — пространство цело и удаляется снова, после — его пароль не открывает ничего.
+         */
         suspend fun deleteSpace(context: Context): Unit = exclusive {
             val session = state.value ?: throw LockedException()
             // Сначала клиенты и напоминания: посреди уборки они завели бы будильник или карточку снова, и
@@ -425,14 +428,14 @@ class Vault private constructor(
             session.stop()
             runCatching { Remind.forget(context, session) }
             state.value = null
-            session.close(destroy = true)
-            Container.open(file(context))?.use { container ->
-                Slots.erase(container, session.slot)
-                // Привязана ли область быстрого входа к этому пространству, без отпечатка не узнать:
-                // снимаем в любом случае, в оставшемся пространстве её включат заново.
-                QuickAccess.disable(container)
-            }
+            // Быстрый вход тоже открывает пространство — снимаем раньше ячейки. Привязан ли он к этому, без отпечатка
+            // не узнать: снимаем в любом случае, в оставшемся включат заново. Не снялся — пространство не трогаем.
+            val unbound = runCatching { QuickAccess.disable(session.container) }
+            session.close(destroy = unbound.isSuccess)
+            unbound.getOrThrow()
             Prefs(context).quickAccess = false
+            // Ячейку destroy стирает первой, но его сбой close глотает: повторяем, и ошибку видит вызывающий.
+            Container.open(file(context))?.use { Slots.erase(it, session.slot) }
         }
 
         /**
@@ -451,10 +454,13 @@ class Vault private constructor(
             }
         }
 
-        /** Удваивает контейнер заранее (RFC 7.5). Кончится место — запись и так растит его сама ([Space.diskRoom]). */
+        /**
+         * Удваивает контейнер заранее (RFC 7.5). Кончится место — запись и так растит его сама ([Space.diskRoom]).
+         * Телефон не отдаёт удвоения с тем же запасом — [Space.NoSpaceException], файл не тронут.
+         */
         suspend fun grow(context: Context): Unit = exclusive {
             val session = current ?: throw LockedException()
-            synchronized(session.container) { session.container.grow(session.container.blocks) }
+            session.space.grow()
         }
 
         /**

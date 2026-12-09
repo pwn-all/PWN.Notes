@@ -582,4 +582,5 @@
     <string name="migration_point_mode">उन्हें कैसे खोलना है, आप चुनें</string>
     <string name="migration_point_mode_desc">बिना पासवर्ड के, या PIN या पासवर्ड के साथ — अगले चरण में।</string>
     <string name="migration_plain_hidden">छिपे नोट्स (%1$d) सामान्य सूची में दिखेंगे: उन्हें छिपाकर सिर्फ़ सुरक्षित मोड रख सकता है।</string>
+    <string name="other_spaces_all_entered">मैंने ऊपर अपने सभी दूसरे स्पेस के पासवर्ड डाल दिए हैं, या मेरे पास कोई और स्पेस नहीं है</string>
 </resources>

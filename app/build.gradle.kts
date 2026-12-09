@@ -26,8 +26,8 @@ android {
         applicationId = "com.pwnall.note"
         minSdk = 26
         targetSdk = 37
-        versionCode = 24
-        versionName = "4.0.2"
+        versionCode = 25
+        versionName = "4.0.3"
         testInstrumentationRunner = "com.pwnall.note.VaultTestRunner"
 
     }
@@ -248,6 +248,11 @@ dependencies {
     implementation(variantOf(libs.sherpa.onnx) { artifactType("aar") })
     implementation(libs.commons.compress)
     implementation(libs.bcprov)
+    constraints {
+        // GHSA-xxph-c9ww-hj94 — в Java-десериализации Guava, которой приложение не пользуется; Guava приезжает с
+        // media3 (CameraX), и исправленная версия ставится явно, чтобы в APK не было известной уязвимости.
+        implementation(libs.guava) { because("GHSA-xxph-c9ww-hj94") }
+    }
     implementation(libs.vault)
 
     implementation(platform(libs.compose.bom))

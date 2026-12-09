@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -158,6 +160,14 @@ class VaultScreenTest {
         compose.onNodeWithContentDescription(text(R.string.settings)).performClick()
         val section = spacesSection()
         assertTrue("нет раздела «Пространства»: $section", text(R.string.space_add) in section)
+        // Новое пространство — только с явным «ввёл пароли всех других или их нет»: иначе оно может занять ячейку
+        // неизвестного (D-10).
+        compose.onNodeWithText(text(R.string.space_add)).performClick()
+        compose.onNodeWithText(text(R.string.new_password)).performTextInput("third-space-secret")
+        compose.onNodeWithText(text(R.string.create)).assertIsNotEnabled()
+        compose.onNodeWithText(text(R.string.other_spaces_all_entered)).performClick()
+        compose.onNodeWithText(text(R.string.create)).assertIsEnabled()
+        compose.onNodeWithText(text(R.string.cancel)).performClick()
         runBlocking { Vault.lock() }
         compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.password)).fetchSemanticsNodes().isNotEmpty() }
         passwordField.performTextInput(second)

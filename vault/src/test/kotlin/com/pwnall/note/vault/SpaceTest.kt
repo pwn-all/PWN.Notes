@@ -10,11 +10,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
-import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
-import java.nio.channels.FileLock
-import java.nio.channels.ReadableByteChannel
-import java.nio.channels.WritableByteChannel
 import java.nio.file.StandardOpenOption
 
 class SpaceTest {
@@ -449,6 +445,24 @@ class SpaceTest {
         }
     }
 
+    /** D-07: ручное удвоение — с тем же запасом, что и рост посреди записи; не помещается целиком — отказ до записи в файл. */
+    @Test fun `ручное удвоение проверяет место на диске и без него не трогает файл`() {
+        container(256).use { c ->
+            val file = File(temp.root, "vault")
+            Space.create(c, payload()).use { s ->
+                val before = file.readBytes()
+                assertThrows(Space.NoSpaceException::class.java) { s.grow() }
+                // Сверх запаса на «диске» 255 блоков: удвоение (256) не помещается.
+                s.diskRoom = { 255L * Container.BLOCK + Space.DISK_MARGIN }
+                assertThrows(Space.NoSpaceException::class.java) { s.grow() }
+                assertArrayEquals(before, file.readBytes())
+                s.diskRoom = { 256L * Container.BLOCK + Space.DISK_MARGIN }
+                s.grow()
+                assertEquals(512, c.blocks)
+            }
+        }
+    }
+
     @Test fun `рост не берёт с диска больше свободного за вычетом запаса, а без места — прежний отказ`() {
         container(256).use { c ->
             val p = payload()
@@ -645,13 +659,17 @@ class SpaceTest {
      * RFC 6.8: B знает карту A. Сбой на любой записи или force посреди удаления A оставляет у A либо
      * новейший корень с целой картой — A открывается и удаляется снова, — либо ни одного читаемого корня,
      * и B его пропускает. Старое поколение не переживает новейшее: после снимка его карта уже стёрта.
+     * D-07: ячейка стирается первой — пароль A открывает либо целое A, либо ничего.
      */
     @Test fun `сбой посреди удаления нижнего пространства не запирает верхнее`() {
         for (snapshotLast in listOf(false, true)) {
             val a = payload()
             val b = payload(1, listOf(LowerRef(0, 0, a.kMap)))
             val base = File(temp.root, "base-$snapshotLast")
+            val kpw = ByteArray(32)
             val seq = Container.create(base, 512, fast).use { c ->
+                Slots.deriveKey(c, "a-secret".toCharArray()).copyInto(kpw)
+                Slots.write(c, a.slot, kpw, a)
                 val seq = Space.create(c, a).use { s ->
                     repeat(8) { s.put("n$it", 1, bytes(300 + it)) }
                     s.put("big", 4, bytes(20_000))
@@ -688,6 +706,7 @@ class SpaceTest {
                     assertTrue("event $event", newest || left.isEmpty())
                     if (success) {
                         assertTrue(left.isEmpty())
+                        assertNull(Slots.unlock(reopened, kpw))
                         assertTrue((0 until reopened.blocks).none { block ->
                             VaultCrypto.open(a.kData, block.be(), reopened.readBlock(block)) != null ||
                                 VaultCrypto.open(a.kMap, block.be(), reopened.readBlock(block)) != null
@@ -695,6 +714,13 @@ class SpaceTest {
                     }
                     // Без скраба: починка A писала бы в блоки, о которых A не знает, — и в блоки B.
                     assertEquals("event $event", newest, Space.open(reopened, a, 0)?.use { true } ?: false)
+                    Slots.unlock(reopened, kpw)?.let { (_, found) ->
+                        Space.open(reopened, found, 0)!!.use { s ->
+                            assertEquals("event $event", seq, s.sequence)
+                            assertArrayEquals("event $event", bytes(20_000), s.get("big"))
+                            repeat(8) { assertNotNull("event $event", s.get("n$it")) }
+                        }
+                    }
                     Space.open(reopened, b)!!.use { secret ->
                         assertArrayEquals("event $event", bytes(204), secret.get("secret-4"))
                         // Карта A читается или её корня нет: коммиты B не отказывают.
@@ -710,14 +736,11 @@ class SpaceTest {
     }
 
     /**
-     * RFC 6.1/6.8: нечитаемая карта нижнего пространства не запирает верхнее. Оно открывается только для
-     * чтения: чтение работает и без починки, коммит отказывает до первой записи, сеанс жив.
+     * RFC 6.8, D-06: нечитаемая карта обычного пространства секретному не мешает — в размеченном контейнере обычное
+     * лежит только вне резерва. Секретное чинит, пишет и сворачивается без роста и не трогает ни одного блока обычного.
      */
-    @Test fun `нечитаемая нижняя карта оставляет верхнее пространство только для чтения`() {
-        val file = File(temp.root, "vault")
-        Container.create(file, 1024, fast).close()
-        val channel = FaultChannel(FileChannel.open(file.toPath(), StandardOpenOption.READ, StandardOpenOption.WRITE))
-        Container(channel, ByteArray(32), fast).use { c ->
+    @Test fun `нечитаемая карта обычного не мешает секретному и не трогает его области`() {
+        Container.create(File(temp.root, "vault"), 1024, fast).use { c ->
             val a = payload()
             val b = payload(1, listOf(LowerRef(0, 0, a.kMap)))
             Space.create(c, a).use { s -> repeat(3) { s.put("n$it", 1, bytes(100)) } }
@@ -726,19 +749,60 @@ class SpaceTest {
                 s.put("x", 1, bytes())
                 s.put("x", 1, bytes(500))
             }
-            // Обе копии куска карты A затёрты тем, кто об A не знает; корень A цел.
+            // Обе копии куска карты A затёрты; корень A цел.
             root(c, a).deltas.last().blocks.forEach { c.randomizeBlock(it) }
             assertNull(Space.open(c, a))
-            // Одна копия карты B тоже испорчена: свернуть журнал при открытии B не сможет.
+            // Одна копия карты B тоже испорчена: открытие B свернёт журнал.
             c.randomizeBlock(root(c, b).deltas.first().blocks[0])
+            val ordinary = (0 until c.blocks).filter { !Reserve.isReserve(it) }.associateWith { c.readBlock(it) }
             Space.open(c, b)!!.use { s ->
                 c.randomizeBlock(s.entry("x")!!.block(0, 1))
                 assertArrayEquals(bytes(500), s.get("x"))
-                val events = channel.events
-                assertThrows(Space.LowerMapException::class.java) { s.put("y", 1, bytes(10)) }
-                assertEquals(events, channel.events)
-                assertEquals(listOf("x"), s.entries().map { it.id })
+                s.put("y", 1, bytes(10))
+                s.compact()
             }
+            assertEquals(1024, c.blocks)
+            ordinary.forEach { (block, bytes) -> assertArrayEquals("блок $block", bytes, c.readBlock(block)) }
+            Space.open(c, b)!!.use { s ->
+                assertEquals(setOf("x", "y"), s.entries().map { it.id }.toSet())
+                assertArrayEquals(bytes(500), s.get("x"))
+                assertEquals(0, s.openingScrub.repairedBlocks)
+            }
+        }
+    }
+
+    /**
+     * D-06: нечитаемая карта нижнего секретного — в той же области, что и верхнее. Верхнее считает её занятой целиком,
+     * кроме своих блоков, растёт и пишет дальше; ни один блок, при открытии бывший не его, не тронут.
+     */
+    @Test fun `нечитаемая карта нижнего секретного заставляет верхнее расти, а не писать в её область`() {
+        Container.create(File(temp.root, "vault"), 1024, fast).use { c ->
+            val a = payload()
+            val b = payload(1, listOf(LowerRef(0, 0, a.kMap)))
+            val top = payload(2, listOf(LowerRef(0, 0, a.kMap), LowerRef(0, 1, b.kMap)))
+            Space.create(c, a).use { s -> s.put("a", 1, bytes(100)) }
+            Space.create(c, b).use { s -> repeat(3) { s.put("b$it", 1, bytes(300)) } }
+            // Прежняя версия x уходит в пул: им верхнее пользуется и дальше.
+            Space.create(c, top).use { s ->
+                s.put("x", 1, bytes(5000))
+                s.put("x", 1, bytes(500))
+            }
+            root(c, b).deltas.last().blocks.forEach { c.randomizeBlock(it) }
+            assertNull(Space.open(c, b))
+            val own = owned(c, top)
+            val foreign = (0 until c.blocks).filter { it !in own }.associateWith { c.readBlock(it) }
+            Space.open(c, top)!!.use { s ->
+                s.diskRoom = { Long.MAX_VALUE }
+                s.put("y", 1, bytes(20_000))
+                s.put("x", 1, bytes(700))
+            }
+            assertTrue(c.blocks > 1024)
+            foreign.forEach { (block, bytes) -> assertArrayEquals("блок $block", bytes, c.readBlock(block)) }
+            Space.open(c, top)!!.use { s ->
+                assertArrayEquals(bytes(20_000), s.get("y"))
+                assertArrayEquals(bytes(700), s.get("x"))
+            }
+            Space.open(c, a)!!.use { assertArrayEquals(bytes(100), it.get("a")) }
         }
     }
 
@@ -918,67 +982,4 @@ class SpaceTest {
     }
 
     private fun owned(c: Container, p: SlotPayload): Set<Int> = index(c, p).owned().stream().boxed().toList().toSet() + mapBlocks(c, p)
-
-    /**
-     * Частичная запись моделирует torn write; после сбоя процесс больше не пишет. [transient] — сбой
-     * разовый (EIO), дальше канал исправен. [failReadAt] — позиция, чтение с которой один раз откажет.
-     * Заодно считает чтения корней и запросы размера файла.
-     */
-    private class FaultChannel(private val delegate: FileChannel, private val transient: Boolean = false) : FileChannel() {
-        var failAt = Int.MAX_VALUE
-        var failReadAt = -1L
-        var events = 0
-            private set
-        var rootReads = 0
-            private set
-        var sizeCalls = 0
-            private set
-        private var dead = false
-        override fun write(src: ByteBuffer, position: Long): Int {
-            if (dead) throw IOException("crash")
-            if (++events == failAt) {
-                val partial = src.duplicate()
-                partial.limit(partial.position() + partial.remaining() / 2)
-                delegate.write(partial, position)
-                dead = !transient
-                throw IOException("torn write")
-            }
-            return delegate.write(src, position)
-        }
-        override fun force(metaData: Boolean) {
-            if (dead) throw IOException("crash")
-            if (++events == failAt) { dead = !transient; throw IOException("force failed") }
-            delegate.force(metaData)
-        }
-        override fun read(dst: ByteBuffer, position: Long): Int {
-            if (position == failReadAt) {
-                failReadAt = -1
-                throw IOException("EIO")
-            }
-            if (position in ROOTS) rootReads++
-            return delegate.read(dst, position)
-        }
-        override fun size(): Long {
-            sizeCalls++
-            return delegate.size()
-        }
-        override fun implCloseChannel() = delegate.close()
-        override fun position() = delegate.position()
-        override fun position(newPosition: Long): FileChannel { delegate.position(newPosition); return this }
-        override fun truncate(size: Long): FileChannel { delegate.truncate(size); return this }
-        override fun read(dst: ByteBuffer) = delegate.read(dst)
-        override fun read(dsts: Array<out ByteBuffer>, offset: Int, length: Int) = delegate.read(dsts, offset, length)
-        override fun write(src: ByteBuffer) = delegate.write(src)
-        override fun write(srcs: Array<out ByteBuffer>, offset: Int, length: Int) = delegate.write(srcs, offset, length)
-        override fun transferTo(position: Long, count: Long, target: WritableByteChannel) = delegate.transferTo(position, count, target)
-        override fun transferFrom(src: ReadableByteChannel, position: Long, count: Long) = delegate.transferFrom(src, position, count)
-        override fun map(mode: MapMode, position: Long, size: Long): MappedByteBuffer = delegate.map(mode, position, size)
-        override fun lock(position: Long, size: Long, shared: Boolean): FileLock = delegate.lock(position, size, shared)
-        override fun tryLock(position: Long, size: Long, shared: Boolean): FileLock? = delegate.tryLock(position, size, shared)
-
-        companion object {
-            /** Корни: 8 областей × 2 поколения по 16 КиБ, начиная с 16 КиБ. */
-            val ROOTS = 16_384L until 16_384L + Container.ROOT_AREAS * Container.GENERATIONS * Container.ROOT_BYTES
-        }
-    }
 }

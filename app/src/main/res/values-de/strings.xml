@@ -582,4 +582,5 @@
     <string name="migration_point_mode">Sie wählen, wie sie sich öffnen</string>
     <string name="migration_point_mode_desc">Ohne Passwort oder mit PIN bzw. Passwort – im nächsten Schritt.</string>
     <string name="migration_plain_hidden">Verborgene Notizen (%1$d) erscheinen in der allgemeinen Liste: Verborgen bleiben sie nur im geschützten Modus.</string>
+    <string name="other_spaces_all_entered">Ich habe oben die Passwörter aller meiner anderen Bereiche eingegeben – oder ich habe keine</string>
 </resources>

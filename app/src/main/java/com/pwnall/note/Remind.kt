@@ -412,12 +412,10 @@ object Remind {
             show(context, token, title, null)
             return
         }
-        if (queue.none { it.token == token }) {
-            // Будильник пережил свою запись: молчит, и подпись ему больше не нужна.
-            Alarms.titles(context) { list -> list.removeAll { it.token == token } }
-            return
-        }
-        show(context, token, title, null)
+        // Записи нет, а будильник жив: снятие снимает их вместе, так что очередь сбрасывали (ключ пропал), а заметка —
+        // в закрытом пространстве. Нейтральная карточка вместо тишины: ни пространства, ни заметки она не называет.
+        val known = queue.any { it.token == token }
+        show(context, token, if (known) title else null, null)
         Alarms.remove(context, token)
     }
 

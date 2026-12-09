@@ -582,4 +582,5 @@
     <string name="migration_point_mode">వాటిని ఎలా తెరవాలో మీరే ఎంచుకోండి</string>
     <string name="migration_point_mode_desc">పాస్‌వర్డ్ లేకుండా, లేదా PIN లేదా పాస్‌వర్డ్‌తో — తదుపరి దశలో.</string>
     <string name="migration_plain_hidden">దాచిన నోట్‌లు (%1$d) సాధారణ జాబితాలో కనిపిస్తాయి: వాటిని దాచి ఉంచేది రక్షిత మోడ్ మాత్రమే.</string>
+    <string name="other_spaces_all_entered">నా మిగతా అన్ని స్పేస్‌ల పాస్‌వర్డ్‌లను పైన నమోదు చేశాను, లేదా నాకు వేరే స్పేస్‌లు లేవు</string>
 </resources>

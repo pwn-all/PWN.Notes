@@ -4,6 +4,7 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
+import androidx.annotation.VisibleForTesting
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -24,9 +25,25 @@ import javax.crypto.spec.GCMParameterSpec
 object QuickAccess {
     private const val ALIAS = "vault_quick"
     private const val TAG_BITS = VaultCrypto.TAG * 8
+    private const val RECHECKS = 3
+    private const val RECHECK_MS = 100L
 
-    /** Заводит ключ, если его ещё нет. На телефоне без зарегистрированной биометрии — ничего не делает. */
-    fun ensureKey(): Boolean = runCatching { key(create = true) != null }.getOrDefault(false)
+    /**
+     * Заводит ключ, если его точно нет. keystore2 на своём сбое отвечает «такого нет», а новый ключ под тем же
+     * именем заменил бы прежний — и включённый быстрый вход перестал бы открываться (F-29). Поэтому отсутствие
+     * перепроверяется [RECHECKS] раза, как у [PlainSecret]; любой сбой — ничего не заводить. Блокирует до 0,2 с.
+     */
+    fun ensureKey(): Boolean = runCatching {
+        repeat(RECHECKS) { attempt ->
+            if (present()) return true
+            if (attempt < RECHECKS - 1) Thread.sleep(RECHECK_MS)
+        }
+        key(create = true) != null
+    }.getOrDefault(false)
+
+    /** Есть ли ключ. Подменяют только тесты: промах Keystore иначе не воспроизвести. */
+    @VisibleForTesting
+    internal var present: () -> Boolean = { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(ALIAS) }
 
     @Synchronized
     private fun key(create: Boolean): SecretKey? {

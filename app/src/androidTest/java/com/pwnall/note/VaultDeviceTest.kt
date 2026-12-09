@@ -593,10 +593,12 @@ class VaultDeviceTest {
 
     /**
      * Очередь не прочесть, как на запертом телефоне ([breakQueueKey]), а подписи под своим ключом читаются: запись
-     * с подписью называет заметку, без неё — нейтральное «Напоминание».
+     * с подписью называет заметку, без неё — нейтральное «Напоминание». Очередь прочлась, а записи нет (её сбросили) —
+     * тоже нейтральное, а не тишина (F-30).
      */
     @Test fun unreadable_queue_shows_cards_by_titles_and_keeps_the_reminder() = runBlocking {
         allowNotifications()
+        val neutral = context.getString(R.string.reminder_neutral)
         val time = foreignToken()
         val place = foreignToken()
         val file = File(context.filesDir, "alarms")
@@ -613,6 +615,10 @@ class VaultDeviceTest {
             assertArrayEquals(sealed, file.readBytes())
             assertFalse("геозону сняли, не прочтя очереди", watched(place))
             assertEquals("Meet lawyer", Alarms.title(context, time)?.title)
+            if (eventually { shown(time) && shown(place) }) {
+                assertEquals(Remind.label(context, at, "Meet lawyer"), titleOf(time))
+                assertEquals(neutral, titleOf(place))
+            }
             // Обрывок, который не откроет ничто, а пустая очередь на его место не записалась: тоже «неизвестно».
             file.writeBytes(ByteArray(10))
             assertNull(Alarms.load(context))
@@ -621,15 +627,16 @@ class VaultDeviceTest {
             assertTrue(restoreQueueKey())
         }
         try {
-            // Прочтённая очередь без такой записи — другое дело: геозона пережила своё и снимается, а будильник
-            // молчит, и подпись ему больше не нужна.
+            // Прочтённая очередь без такой записи — другое дело: геозона пережила своё и снимается, а будильник после
+            // сброса очереди (пространство закрыто) — нейтральная карточка вместо тишины, без заголовка и текста, и
+            // подпись ему больше не нужна.
             Place.entered(context, place)
             assertTrue(watched(place))
             Remind.fire(context, time)
             assertNull(Alarms.title(context, time))
             assumeTrue("уведомления здесь не показываются", eventually { shown(time) && shown(place) })
-            assertEquals(Remind.label(context, at, "Meet lawyer"), titleOf(time))
-            assertEquals(context.getString(R.string.reminder_neutral), titleOf(place))
+            assertTrue(eventually { titleOf(time) == neutral })
+            assertNull(notifications.activeNotifications.first { it.id == time.hashCode() }.notification.extras.getCharSequence(Notification.EXTRA_TEXT))
         } finally {
             notifications.cancel(time.hashCode())
             notifications.cancel(place.hashCode())
@@ -863,6 +870,37 @@ class VaultDeviceTest {
         }
     }
 
+    /** Восстановленные заметки напоминают сразу, а не со следующего открытия; заметка в корзине — нет. */
+    @Test fun restored_notes_get_their_reminders_without_reopening() = runBlocking {
+        val session = Vault.current!!
+        // Пространство нулевого уровня: фоновые напоминания по умолчанию разрешены.
+        session.prefs["background_reminders"] = null
+        val id = "restored-${UUID.randomUUID()}"
+        val binned = "binned-${UUID.randomUUID()}"
+        val at = System.currentTimeMillis() + 600_000
+        val backup = java.io.ByteArrayOutputStream()
+        exportNotes(
+            backup,
+            listOf(
+                Note(id = id, title = "Dentist", remindAt = at, placeLat = 1.0, placeLon = 2.0, placeRadius = 150f),
+                Note(id = binned, remindAt = at, deletedAt = 1),
+            ),
+            password = null,
+        ) { null }
+        try {
+            assertEquals(2, importBackup(context, backup.toByteArray().inputStream(), null))
+            assertEquals(at, Alarms.get(context, session.token(id))?.at)
+            assertTrue("будильник не заведён", alarmed(session.token(id)))
+            // Геозону без разрешения на местоположение не завести, но перед постановкой её снимают по токену.
+            assertTrue(watched(session.placeToken(id)))
+            assertNull(Alarms.get(context, session.token(binned)))
+            assertFalse(alarmed(session.token(binned)))
+        } finally {
+            Remind.cancelNotes(context, listOf(id, binned))
+            clearAlarms()
+        }
+    }
+
     @Test fun sync_drops_leftovers_of_its_own_notes_and_keeps_foreign_entries() = runBlocking {
         val session = Vault.current!!
         // Напоминание сняли, а его записи остались — снятие не легло, сеанс закрылся посреди: у живой заметки и у той,
@@ -984,5 +1022,38 @@ class VaultDeviceTest {
         Vault.lock()
         Vault.file(context).delete()
         TestVault.ensure(context)
+    }
+
+    /**
+     * Копия переносима (GATE-08, REC-002/003): на «новом телефоне» — без прежнего хранилища, настроек и единого ключа
+     * Keystore — зашифрованная копия возвращает заметку, историю, папку и вложение байт в байт.
+     */
+    @Test fun encrypted_backup_restores_on_a_phone_without_the_old_keystore() = runBlocking {
+        val photo = ByteArray(20_000) { (it * 7).toByte() }
+        val name = com.pwnall.note.ui.saveMedia(context, photo, "jpg", null)
+        db.withTransaction {
+            db.folders().put(Folder(id = "pf", name = "portable folder"))
+            db.notes().put(Note(id = "portable", title = "portable title", body = "portable body", folderId = "pf", media = name))
+            db.revisions().put(Revision(noteId = "portable", title = "old", body = "before", at = 1))
+        }
+        val vault = Vault.current!!
+        assertTrue(vault.persist.flush())
+        val copy = java.io.ByteArrayOutputStream()
+        exportNotes(copy, backupOf(vault), "backup-pass-42") { vault.openAttachment(it) }
+
+        // Новый телефон: ни хранилища, ни настроек, ни ключей Keystore прежнего.
+        Vault.lock()
+        Vault.file(context).delete()
+        context.getSharedPreferences("notes", Context.MODE_PRIVATE).edit().clear().commit()
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.let { store -> store.aliases().toList().forEach(store::deleteEntry) }
+        TestVault.ensure(context)
+
+        assertEquals(1, importBackup(context, copy.toByteArray().inputStream(), "backup-pass-42"))
+        val note = db.note("portable")!!
+        assertEquals("portable title", note.title)
+        assertEquals("portable body", note.body)
+        assertEquals("portable folder", db.folders().byId("pf")!!.name)
+        assertEquals("before", db.history("portable").single().body)
+        assertArrayEquals(photo, Vault.current!!.openAttachment(name)!!.use { it.readBytes() })
     }
 }

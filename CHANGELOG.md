@@ -1,5 +1,20 @@
 # Changelog
 
+## 4.0.3 — 2026-12-09
+
+- Creating a space now requires confirming that the passwords of all other spaces were entered (or that there are
+  none): an unknown space cannot be told apart from free space and could otherwise be overwritten.
+- The upgrade from 3.x keeps folders and links of hidden notes out of the ordinary space.
+- A broken map of a lower space no longer makes higher spaces read-only; deleting a space survives an interruption;
+  growing the storage checks free space first.
+- Restore: a file that is not a backup is an error instead of "0 restored"; cleanup touches only what the restore
+  wrote; reminders of restored notes work right away.
+- A reminder whose queue entry was lost shows a neutral card instead of staying silent.
+- A momentary Android Keystore failure no longer replaces the fingerprint unlock key.
+- Native memory of text-check models is released on failure; a model with extra files is no longer treated as one
+  from the catalog.
+- Guava in the app updated past a known vulnerability. GWP-ASan finds native memory errors on phones without MTE.
+
 ## 4.0.2 — 2026-12-09
 
 - The storage upgrade from 3.x now follows the first-run flow. A first screen explains what changes, then the same

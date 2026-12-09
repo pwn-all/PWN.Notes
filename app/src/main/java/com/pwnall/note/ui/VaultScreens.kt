@@ -869,6 +869,9 @@ private fun CreateSpaceDialog(prefs: Prefs, onDone: () -> Unit, onDismiss: () ->
     val scope = rememberCoroutineScope()
     val draft = remember { SecretDraft() }
     val others = remember { mutableStateListOf<OtherSpace>() }
+    // Неизвестное пространство по файлу не отличить от пустого места: без его пароля новое может занять его ячейку
+    // (D-10). Как у Shufflecake и скрытых томов VeraCrypt — человек явно подтверждает, что ввёл все пароли.
+    var allEntered by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     var help by remember { mutableStateOf<Int?>(null) }
@@ -894,7 +897,7 @@ private fun CreateSpaceDialog(prefs: Prefs, onDone: () -> Unit, onDismiss: () ->
 
     fun confirm() {
         draft.error = draft.validate()
-        if (draft.error != null || busy) return
+        if (draft.error != null || busy || !allEntered) return
         if (others.any { it.found == false }) {
             error = R.string.space_add_wrong_other
             return
@@ -993,6 +996,15 @@ private fun CreateSpaceDialog(prefs: Prefs, onDone: () -> Unit, onDismiss: () ->
                     Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(stringResource(R.string.add_other_space), modifier = Modifier.padding(start = 8.dp))
                 }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp)
+                        .toggleable(value = allEntered, enabled = !busy, role = Role.Checkbox) { allEntered = it }
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = allEntered, onCheckedChange = null)
+                    Text(stringResource(R.string.other_spaces_all_entered), fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+                }
                 if (wait > 0) WaitText(wait)
                 error?.let {
                     Text(stringResource(it), color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp).liveStatus())
@@ -1000,7 +1012,7 @@ private fun CreateSpaceDialog(prefs: Prefs, onDone: () -> Unit, onDismiss: () ->
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && draft.secret.isNotEmpty() && others.none { it.checking }, onClick = ::confirm) {
+            TextButton(enabled = !busy && allEntered && draft.secret.isNotEmpty() && others.none { it.checking }, onClick = ::confirm) {
                 val label = stringResource(R.string.create)
                 if (busy) {
                     CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = label }, strokeWidth = 2.dp)

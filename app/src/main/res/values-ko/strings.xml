@@ -582,4 +582,5 @@
     <string name="migration_point_mode">여는 방법은 직접 고릅니다</string>
     <string name="migration_point_mode_desc">비밀번호 없이, 또는 PIN이나 비밀번호로 — 다음 단계에서 고릅니다.</string>
     <string name="migration_plain_hidden">숨긴 메모(%1$d개)가 일반 목록에 표시됩니다. 숨긴 상태로 두려면 보호 모드를 선택하세요.</string>
+    <string name="other_spaces_all_entered">다른 모든 공간의 비밀번호를 위에 입력했거나, 다른 공간이 없습니다</string>
 </resources>

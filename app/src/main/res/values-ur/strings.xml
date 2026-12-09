@@ -582,4 +582,5 @@
     <string name="migration_point_mode">انہیں کیسے کھولنا ہے، آپ چنیں</string>
     <string name="migration_point_mode_desc">پاس ورڈ کے بغیر، یا PIN یا پاس ورڈ کے ساتھ — اگلے مرحلے میں۔</string>
     <string name="migration_plain_hidden">چھپے ہوئے نوٹس (%1$d) عام فہرست میں نظر آئیں گے: انہیں صرف محفوظ موڈ ہی چھپا کر رکھ سکتا ہے۔</string>
+    <string name="other_spaces_all_entered">میں نے اوپر اپنی تمام دوسری اسپیسز کے پاس ورڈ درج کر دیے ہیں، یا میری کوئی اور اسپیس نہیں</string>
 </resources>

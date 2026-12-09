@@ -147,15 +147,13 @@ internal suspend fun installGrammarFrom(
 }
 
 /**
- * Строка каталога, если модель оттуда. Каждый скопированный файл той роли, что есть в строке,
- * обязан совпасть с ней по SHA-256; лишний файл, которого в строке нет, не мешает — его просто
- * скачали заодно. По весу не узнаём: подогнать его ничего не стоит, а с именем каталога модель
- * получает и его затравку.
+ * Строка каталога, если модель оттуда: набор ролей совпадает со строкой ровно и каждый файл — по SHA-256.
+ * Лишний файл не прощается (F-24): движок его откроет (свой `decoder_past.onnx`, свой `spm.model`), а модель
+ * получила бы доверие и затравку каталога. По весу не узнаём: подогнать его ничего не стоит.
  */
 internal fun catalogGrammar(hashes: Map<String, String>): GrammarModelInfo? = GRAMMAR_MODELS.firstOrNull { model ->
-    val known = model.files.associate { grammarRole(it.path.substringAfterLast('/')) to it.sha256 }
-    val main = if ("encoder.onnx" in known) "encoder.onnx" else "model.onnx"
-    main in hashes && hashes.all { (role, sha) -> known[role].let { it == null || it == sha } }
+    val known = model.files.mapNotNull { file -> grammarRole(file.path.substringAfterLast('/'))?.let { it to file.sha256 } }.toMap()
+    known.isNotEmpty() && hashes == known
 }
 
 /**
@@ -211,8 +209,19 @@ internal fun openCorrector(dir: File, info: GrammarModelInfo?): Corrector? {
 /** Сессия ORT с именами её входов и выходов. */
 private class Session(file: File) : Closeable {
     val handle = Ort.open(file.absolutePath, THREADS)
-    val inputs: List<String> = Ort.inputs(handle).toList()
-    val outputs: List<String> = Ort.outputs(handle).toList()
+    val inputs: List<String>
+    val outputs: List<String>
+
+    init {
+        // Конструктор, упавший на именах, не вернёт объект — и закрыть сессию было бы некому (F-22).
+        try {
+            inputs = Ort.inputs(handle).toList()
+            outputs = Ort.outputs(handle).toList()
+        } catch (e: Throwable) {
+            Ort.close(handle)
+            throw e
+        }
+    }
 
     fun run(feeds: Map<String, Long>, wanted: List<String>): LongArray =
         Ort.run(handle, feeds.keys.toTypedArray(), feeds.values.toLongArray(), wanted.toTypedArray())
@@ -288,13 +297,19 @@ private class Seq2Seq(
                 }
                 val (wanted, values) = results
                 var next = -1
-                wanted.forEachIndexed { i, name ->
-                    if (name == LOGITS) {
-                        next = Ort.argmax(values[i]).last()
-                        Ort.release(values[i])
-                    } else {
-                        cache.put(name, values[i])?.let(Ort::release)
+                // Каждый выход — либо в кэше, либо освобождён, даже если разбор шага упал на чужой модели (F-22).
+                val pending = values.copyOf()
+                try {
+                    wanted.forEachIndexed { i, name ->
+                        if (name == LOGITS) {
+                            next = Ort.argmax(values[i]).last()
+                        } else {
+                            cache.put(name, values[i])?.let(Ort::release)
+                            pending[i] = 0L
+                        }
                     }
+                } finally {
+                    pending.forEach { if (it != 0L) Ort.release(it) }
                 }
                 if (out.size == 1 && forcedBos != null) next = forcedBos
                 if (next in eos) return out.drop(1)

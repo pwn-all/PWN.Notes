@@ -582,4 +582,5 @@
     <string name="migration_point_mode">Ви обираєте, як їх відкривати</string>
     <string name="migration_point_mode_desc">Без пароля або з PIN-кодом чи паролем — на наступному кроці.</string>
     <string name="migration_plain_hidden">Приховані нотатки (%1$d) з’являться в загальному списку: сховати їх можна лише в захищеному режимі.</string>
+    <string name="other_spaces_all_entered">Я ввів вище паролі всіх своїх інших просторів — або їх у мене немає</string>
 </resources>

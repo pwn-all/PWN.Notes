@@ -582,4 +582,5 @@
     <string name="migration_point_mode">Você escolhe como abri-las</string>
     <string name="migration_point_mode_desc">Sem senha, ou com PIN ou senha — no próximo passo.</string>
     <string name="migration_plain_hidden">As notas ocultas (%1$d) vão aparecer na lista comum: só o modo protegido as mantém ocultas.</string>
+    <string name="other_spaces_all_entered">Introduzi acima as senhas de todos os meus outros espaços, ou não tenho nenhum</string>
 </resources>

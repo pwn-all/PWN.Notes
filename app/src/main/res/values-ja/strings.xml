@@ -582,4 +582,5 @@
     <string name="migration_point_mode">開き方はあなたが選びます</string>
     <string name="migration_point_mode_desc">パスワードなし、または PIN かパスワードで — 次の手順で選びます。</string>
     <string name="migration_plain_hidden">非表示のメモ（%1$d 件）は通常の一覧に表示されます。非表示のままにできるのは保護モードだけです。</string>
+    <string name="other_spaces_all_entered">ほかのすべてのスペースのパスワードを上に入力した、またはほかにスペースはない</string>
 </resources>

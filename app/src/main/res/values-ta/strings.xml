@@ -582,4 +582,5 @@
     <string name="migration_point_mode">அவற்றை எப்படித் திறப்பது என்பதை நீங்களே தேர்வு செய்யுங்கள்</string>
     <string name="migration_point_mode_desc">கடவுச்சொல் இல்லாமல், அல்லது PIN அல்லது கடவுச்சொல்லுடன் — அடுத்த படியில்.</string>
     <string name="migration_plain_hidden">மறைக்கப்பட்ட குறிப்புகள் (%1$d) பொதுப் பட்டியலில் தோன்றும்: பாதுகாக்கப்பட்ட பயன்முறை மட்டுமே அவற்றை மறைத்து வைக்கும்.</string>
+    <string name="other_spaces_all_entered">என் மற்ற எல்லா இடங்களின் கடவுச்சொற்களையும் மேலே உள்ளிட்டேன், அல்லது வேறு இடங்கள் இல்லை</string>
 </resources>

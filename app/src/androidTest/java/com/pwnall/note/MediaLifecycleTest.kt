@@ -21,6 +21,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FilterInputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import javax.crypto.SecretKey
 
 /**
@@ -769,6 +772,48 @@ class MediaLifecycleTest {
         assertEquals(0, added)
         assertFalse("открытая копия вернулась из архива", exists(a))
         assertSealed("n", key, photo)
+    }
+
+    /** Не копия — мусор или чужой zip без описи заметок: ошибка, а не «восстановлено 0», и не меняется ничего. */
+    @Test
+    fun восстановление_не_копии_ошибка_и_ничего_не_меняет() = runBlocking {
+        val before = names().toSet()
+        assertNull(importBackup(context, "это не копия".byteInputStream(), null))
+        val stray = ByteArrayOutputStream()
+        ZipOutputStream(stray).use { zip ->
+            zip.putNextEntry(ZipEntry("prefs.json"))
+            zip.write("""{"restore_probe":"1"}""".toByteArray())
+            zip.putNextEntry(ZipEntry("media/stray.jpg"))
+            zip.write(photo)
+        }
+        assertNull(importBackup(context, stray.toByteArray().inputStream(), null))
+        assertNull(vault.prefs["restore_probe"])
+        assertEquals(before, names().toSet())
+    }
+
+    /**
+     * Уборка после восстановления стирает только записанное им самим: вложение, которое тем временем положило
+     * другое окно (в заметку ещё не попало), остаётся, а ненужное из копии — уходит.
+     */
+    @Test
+    fun уборка_восстановления_не_трогает_чужие_новые_вложения() = runBlocking {
+        val a = file(photo)
+        save("n", null, image(a))
+        val backup = ByteArrayOutputStream()
+        exportNotes(backup, listOf(note("n")), password = null) { vault.openAttachment(it) }
+        protect("n")
+        var meanwhile: String? = null
+        val source = object : FilterInputStream(backup.toByteArray().inputStream()) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (meanwhile == null) meanwhile = file(other)
+                return super.read(b, off, len)
+            }
+        }
+
+        assertEquals(0, importBackup(context, source, null))
+
+        assertFalse("открытая копия вернулась из архива", exists(a))
+        assertTrue("уборка восстановления стёрла чужое вложение", exists(meanwhile!!))
     }
 
     /** Присланная версия заменила нашу: наша уходит в историю вместе с файлом — к ней можно откатиться. */

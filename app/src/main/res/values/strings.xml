@@ -605,4 +605,5 @@
     <string name="migration_point_mode">You choose how to open them</string>
     <string name="migration_point_mode_desc">Without a password, or with a PIN or password — on the next step.</string>
     <string name="migration_plain_hidden">Hidden notes (%1$d) will appear in the common list: only the protected mode can keep them hidden.</string>
+    <string name="other_spaces_all_entered">I entered the passwords of all my other spaces above, or I have none</string>
 </resources>

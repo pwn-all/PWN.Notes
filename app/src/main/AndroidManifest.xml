@@ -70,11 +70,15 @@
         (SQLite, Skia, кодеки) и движок распознавания (onnxruntime, sherpa-onnx), а объекты
         Kotlin в ART — нет. Работает только на Pixel 8 и новее и только когда MTE включён в настройках
         разработчика с перезагрузкой; на прочем железе атрибут не значит ничего.
+        `gwpAsanMode="always"` — то же для телефонов без MTE, но выборочно: часть выделений нативной памяти
+        ложится между защищёнными страницами, и ошибка на них роняет процесс сразу (не «восстанавливаемый»
+        режим Android 14+, который лишь пишет отчёт). Цена — несколько страниц памяти.
     -->
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
+        android:gwpAsanMode="always"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:memtagMode="sync"

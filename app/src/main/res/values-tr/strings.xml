@@ -582,4 +582,5 @@
     <string name="migration_point_mode">Nasıl açılacaklarını siz seçersiniz</string>
     <string name="migration_point_mode_desc">Parolasız ya da PIN veya parolayla — bir sonraki adımda.</string>
     <string name="migration_plain_hidden">Gizli notlar (%1$d) genel listede görünecek: onları yalnızca korumalı mod gizli tutabilir.</string>
+    <string name="other_spaces_all_entered">Diğer tüm alanlarımın parolalarını yukarıya girdim ya da başka alanım yok</string>
 </resources>

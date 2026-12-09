@@ -584,4 +584,5 @@
     <string name="migration_point_mode">Вы выбираете, как их открывать</string>
     <string name="migration_point_mode_desc">Без пароля или с PIN-кодом либо паролем — на следующем шаге.</string>
     <string name="migration_plain_hidden">Скрытые заметки (%1$d) появятся в общем списке: спрятать их можно только в защищённом режиме.</string>
+    <string name="other_spaces_all_entered">Я ввёл выше пароли всех своих других пространств — или их у меня нет</string>
 </resources>

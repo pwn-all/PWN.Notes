@@ -582,4 +582,5 @@
     <string name="migration_point_mode">Bạn chọn cách mở chúng</string>
     <string name="migration_point_mode_desc">Không cần mật khẩu, hoặc dùng mã PIN hay mật khẩu — ở bước tiếp theo.</string>
     <string name="migration_plain_hidden">Ghi chú ẩn (%1$d) sẽ hiện trong danh sách chung: chỉ chế độ bảo vệ mới giữ chúng ẩn.</string>
+    <string name="other_spaces_all_entered">Tôi đã nhập ở trên mật khẩu của mọi không gian khác của mình, hoặc tôi không có không gian nào khác</string>
 </resources>

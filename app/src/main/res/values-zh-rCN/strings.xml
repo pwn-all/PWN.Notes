@@ -582,4 +582,5 @@
     <string name="migration_point_mode">由你选择打开方式</string>
     <string name="migration_point_mode_desc">无需密码，或使用 PIN 码或密码——在下一步选择。</string>
     <string name="migration_plain_hidden">隐藏的笔记（%1$d 条）将出现在普通列表中：只有保护模式能让它们保持隐藏。</string>
+    <string name="other_spaces_all_entered">我已在上方输入所有其他空间的密码，或我没有其他空间</string>
 </resources>

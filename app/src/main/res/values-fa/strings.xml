@@ -582,4 +582,5 @@
     <string name="migration_point_mode">شما انتخاب می‌کنید چگونه باز شوند</string>
     <string name="migration_point_mode_desc">بدون رمز عبور، یا با PIN یا رمز عبور — در مرحلهٔ بعد.</string>
     <string name="migration_plain_hidden">یادداشت‌های پنهان (%1$d) در فهرست عمومی نمایش داده می‌شوند: فقط حالت محافظت‌شده آن‌ها را پنهان نگه می‌دارد.</string>
+    <string name="other_spaces_all_entered">رمز همهٔ فضاهای دیگرم را بالا وارد کرده‌ام، یا فضای دیگری ندارم</string>
 </resources>

@@ -582,4 +582,5 @@
     <string name="migration_point_mode">কীভাবে খুলবেন তা আপনি বেছে নেবেন</string>
     <string name="migration_point_mode_desc">পাসওয়ার্ড ছাড়া, অথবা PIN বা পাসওয়ার্ড দিয়ে — পরের ধাপে।</string>
     <string name="migration_plain_hidden">লুকানো নোট (%1$d) সাধারণ তালিকায় দেখা যাবে: শুধু সুরক্ষিত মোডেই সেগুলো লুকানো থাকে।</string>
+    <string name="other_spaces_all_entered">আমি ওপরে আমার অন্য সব স্পেসের পাসওয়ার্ড দিয়েছি, অথবা আমার আর কোনো স্পেস নেই</string>
 </resources>

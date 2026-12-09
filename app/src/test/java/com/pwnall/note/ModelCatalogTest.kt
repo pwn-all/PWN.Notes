@@ -33,12 +33,21 @@ class ModelCatalogTest {
     }
 
     @Test
+    fun `у модели проверки текста роли файлов не повторяются — иначе строгое узнавание не сработает`() {
+        GRAMMAR_MODELS.forEach { model ->
+            val roles = model.files.mapNotNull { grammarRole(it.path.substringAfterLast('/')) }
+            assertEquals(model.repo, roles.size, roles.toSet().size)
+        }
+    }
+
+    @Test
     fun `модель проверки текста узнаётся по хэшам, а не по весу`() {
         val model = GRAMMAR_MODELS.first { it.bos != null }
         val hashes = model.files.associate { grammarRole(it.path.substringAfterLast('/'))!! to it.sha256 }
         assertEquals(model, catalogGrammar(hashes))
-        // Лишний файл, которого в строке каталога нет, узнаванию не мешает: его скачали заодно.
-        assertEquals(model, catalogGrammar(hashes + ("spm.model" to other)))
+        // Лишний файл движок откроет — с ним модель уже своя, без доверия каталога (F-24).
+        assertNull(catalogGrammar(hashes + ("spm.model" to other)))
+        assertNull(catalogGrammar(hashes - hashes.keys.first()))
         // Подменённый файл той же роли — уже своя модель, и затравку каталога она не получает.
         assertNull(catalogGrammar(hashes + ("encoder.onnx" to other)))
         assertNull(catalogGrammar(hashes + ("vocab.json" to other)))

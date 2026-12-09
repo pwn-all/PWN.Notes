@@ -582,4 +582,5 @@
     <string name="migration_point_mode">Vous choisissez comment les ouvrir</string>
     <string name="migration_point_mode_desc">Sans mot de passe, ou avec un code PIN ou un mot de passe — à l’étape suivante.</string>
     <string name="migration_plain_hidden">Les notes masquées (%1$d) apparaîtront dans la liste commune : seul le mode protégé peut les garder cachées.</string>
+    <string name="other_spaces_all_entered">J’ai saisi ci-dessus les mots de passe de tous mes autres espaces, ou je n’en ai pas</string>
 </resources>

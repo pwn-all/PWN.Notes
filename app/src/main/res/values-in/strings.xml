@@ -582,4 +582,5 @@
     <string name="migration_point_mode">Anda memilih cara membukanya</string>
     <string name="migration_point_mode_desc">Tanpa kata sandi, atau dengan PIN atau kata sandi — di langkah berikutnya.</string>
     <string name="migration_plain_hidden">Catatan tersembunyi (%1$d) akan muncul di daftar umum: hanya mode terlindungi yang dapat tetap menyembunyikannya.</string>
+    <string name="other_spaces_all_entered">Saya sudah memasukkan kata sandi semua ruang saya yang lain di atas, atau saya tidak punya</string>
 </resources>

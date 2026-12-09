@@ -20,6 +20,7 @@ zxing = "3.5.4"
 sherpaOnnx = "2.0.3"
 commonsCompress = "1.28.0"
 bouncycastle = "1.87"
+guava = "33.8.0-android"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -46,6 +47,7 @@ sherpa-onnx = { module = "com.k2fsa.sherpa.onnx:sherpa-onnx", version.ref = "she
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
 # Argon2id для ключей хранилища: в JCE его нет, а чистая Java работает и на телефоне, и в JVM-тестах.
 bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
 # Ядро хранилища: без версии — его собирает vault/ через includeBuild в settings.gradle.kts.
 vault = { module = "com.pwnall:vault" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }

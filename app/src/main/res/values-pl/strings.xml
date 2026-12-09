@@ -582,4 +582,5 @@
     <string name="migration_point_mode">Ty wybierasz, jak je otwierać</string>
     <string name="migration_point_mode_desc">Bez hasła albo z kodem PIN lub hasłem — w następnym kroku.</string>
     <string name="migration_plain_hidden">Ukryte notatki (%1$d) pojawią się na wspólnej liście: ukryć je może tylko tryb chroniony.</string>
+    <string name="other_spaces_all_entered">Wpisałem powyżej hasła wszystkich moich innych przestrzeni — albo ich nie mam</string>
 </resources>

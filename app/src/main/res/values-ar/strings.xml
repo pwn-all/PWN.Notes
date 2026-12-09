@@ -582,4 +582,5 @@
     <string name="migration_point_mode">أنت تختار طريقة فتحها</string>
     <string name="migration_point_mode_desc">بدون كلمة مرور، أو برمز PIN أو كلمة مرور — في الخطوة التالية.</string>
     <string name="migration_plain_hidden">ستظهر الملاحظات المخفية (%1$d) في القائمة العامة: لا يبقيها مخفية إلا الوضع المحمي.</string>
+    <string name="other_spaces_all_entered">أدخلت أعلاه كلمات مرور كل مساحاتي الأخرى، أو ليست لدي مساحات أخرى</string>
 </resources>

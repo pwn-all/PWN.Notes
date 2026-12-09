@@ -235,10 +235,14 @@ object Migration {
                     }
                     for ((target, space) in spaces.withIndex()) {
                         val own = written[target]
-                        folders.forEach { folder -> put(space, Records.folder(folder.id), Records.FOLDER, json.encodeToString(folder).toByteArray(), expected, own) }
+                        foldersFor(folders, routes.associate { (id, route) -> id to route.folderId }, targets, target, spaces.lastIndex).forEach { folder ->
+                            put(space, Records.folder(folder.id), Records.FOLDER, json.encodeToString(folder).toByteArray(), expected, own)
+                        }
                         routes.filter { targets[it.first] == target }.forEach { (id, _) ->
                             val (note, _) = legacy.note(id) ?: throw VerifyException()
-                            val record = NoteRecord(note, links[id].orEmpty(), sp.getString("bio_$id", null).orEmpty())
+                            // Ссылка на заметку другого пространства выдала бы его (M-08): остаются только свои.
+                            val ownLinks = links[id].orEmpty().filter { targets[it] == target }
+                            val record = NoteRecord(note, ownLinks, sp.getString("bio_$id", null).orEmpty())
                             put(space, Records.note(id), Records.NOTE, json.encodeToString(record).toByteArray(), expected, own)
                             val revisions = legacy.revisions(id)
                             if (revisions.isNotEmpty()) put(space, Records.revisions(id), Records.REVISIONS, json.encodeToString(revisions).toByteArray(), expected, own)
@@ -543,10 +547,17 @@ private class LegacyDb(private val db: SQLiteDatabase, private val dropPlaces: B
     }
 
     /** Куда и с какими файлами едет заметка — без чтения её тела. */
-    class Route(val hidden: Boolean, val encrypted: Boolean, val media: String, val bgPhoto: String, val revisionMedia: List<String?>)
+    class Route(
+        val hidden: Boolean,
+        val encrypted: Boolean,
+        val media: String,
+        val bgPhoto: String,
+        val revisionMedia: List<String?>,
+        val folderId: String = "",
+    )
 
     fun route(id: String): Route? {
-        val short = row("notes", id, listOf("hidden", "encrypted"))
+        val short = row("notes", id, listOf("hidden", "encrypted", "folderId"))
         if (short.isEmpty()) return null
         val revisionMedia = if ("media" in columns("revisions")) {
             db.rawQuery("SELECT media FROM revisions WHERE noteId = ?", arrayOf(id)).use { c ->
@@ -565,6 +576,7 @@ private class LegacyDb(private val db: SQLiteDatabase, private val dropPlaces: B
             media = text("notes", "media", id).orEmpty(),
             bgPhoto = text("notes", "bgPhoto", id).orEmpty(),
             revisionMedia = revisionMedia,
+            folderId = short["folderId"] as? String ?: "",
         )
     }
 
@@ -714,4 +726,31 @@ internal object LegacyPlaceKey {
         // Ни разу не нашёлся — ключа, похоже, нет.
         throw failure ?: return null
     }
+}
+
+/**
+ * Папки пространства [target]: те, где лежат его заметки, с предками — иначе обычное пространство показало бы папку
+ * одних скрытых заметок (M-08). Ничья папка (ни заметок, ни потомков с заметками) — в самое секретное [last], как
+ * ничьё вложение: сохранить, не раскрыв.
+ */
+internal fun foldersFor(
+    folders: List<Folder>,
+    noteFolders: Map<String, String>,
+    targets: Map<String, Int>,
+    target: Int,
+    last: Int,
+): List<Folder> {
+    val byId = folders.associateBy { it.id }
+    fun withAncestors(ids: Collection<String>): Set<String> = buildSet {
+        ids.forEach { start ->
+            var id = start
+            // Цикл в прежних данных не вешает перенос: каждая папка входит один раз.
+            while (id.isNotEmpty() && id in byId && add(id)) id = byId.getValue(id).parentId
+        }
+    }
+    val used = withAncestors(noteFolders.values)
+    val mine = noteFolders.filterKeys { targets[it] == target }.values
+    val orphans = if (target == last) folders.map { it.id }.filter { it !in used } else emptyList()
+    val keep = withAncestors(mine + orphans)
+    return folders.filter { it.id in keep }
 }

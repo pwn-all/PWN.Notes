@@ -222,7 +222,7 @@ private fun openBackup(source: InputStream, password: String?): InputStream? {
  * а опись не сошлась: вложения до этого лежат в хранилище ничьими и при сбое убираются. Заметки, история и папки —
  * одной транзакцией. Пространство сменилось посреди (замок, другой пароль) — отказ, в чужое не пишется ничего.
  *
- * Возвращает, сколько заметок добавилось, или null, если архив не читается (обычно — пароль).
+ * Возвращает, сколько заметок добавилось, или null, если архив не читается (обычно — пароль) или это не копия.
  * Архив больше предела распаковки — [ArchiveTooBig]: это не пароль, и человеку говорится иначе.
  */
 suspend fun importBackup(
@@ -231,11 +231,12 @@ suspend fun importBackup(
     password: String?,
 ): Int? = withContext(Dispatchers.IO) {
     val vault = Vault.current ?: throw LockedException()
-    val before = vault.attachmentNames().toSet()
+    // Уборка — только по записанному здесь: вложения, появившиеся тем временем (другое окно, ввоз), не её.
+    val written = HashSet<String>()
     val restored = runCatching {
         val plain = openBackup(source.buffered(), password) ?: return@runCatching null
         fun sameSpace() = check(Vault.current === vault) { "пространство сменилось" }
-        var notes: List<Note> = emptyList()
+        var notes: List<Note>? = null
         var revisions: List<Revision> = emptyList()
         var folders: List<Folder> = emptyList()
         var prefs: Map<String, String> = emptyMap()
@@ -263,6 +264,8 @@ suspend fun importBackup(
                     // Вложение с тем же именем уже лежит на месте: имена случайные, совпадение — тот же файл.
                     if (validMediaName(name) && !vault.hasAttachment(name)) {
                         sameSpace()
+                        // До записи: оборванная посреди тоже наша.
+                        written += name
                         putAttachmentStreamed(context, name, zip)
                     }
                     if (validMediaName(name)) received += name
@@ -274,8 +277,10 @@ suspend fun importBackup(
         }
         // До конца файла ([drain]): у STREAM здесь проверяется последний кусок — обрезанная копия не восстановится наполовину.
         drain(plain)
+        // Опись заметок есть в копии любого выпуска; нет её — это не копия (мусор, чужой zip): ошибка, а не «восстановлено 0».
+        val listed = notes ?: return@runCatching null
         manifest?.let { m ->
-            val complete = m.format <= BACKUP_FORMAT && m.notes == notes.size && m.revisions == revisions.size &&
+            val complete = m.format <= BACKUP_FORMAT && m.notes == listed.size && m.revisions == revisions.size &&
                 m.folders == folders.size && m.files.all { it.name in received }
             if (!complete) throw java.io.IOException("копия неполная")
         }
@@ -285,7 +290,7 @@ suspend fun importBackup(
         val damaged = vault.unreadableRecords.filter { it.startsWith("n:") }.map { it.removePrefix("n:") }
         val added = db.withTransaction {
             val known = db.notes().allIds().toSet() + damaged
-            val fresh = notes.filter { it.id !in known }
+            val fresh = listed.filter { it.id !in known }
             fresh.forEach { db.notes().put(it) }
             val ids = fresh.mapTo(HashSet()) { it.id }
             // История — только у добавленных заметок; номера версий здесь свои, чужие могли бы совпасть.
@@ -295,11 +300,15 @@ suspend fun importBackup(
         }
         // Настройки — только недостающие: заданное здесь важнее копии.
         prefs.forEach { (key, value) -> if (vault.prefs[key] == null) vault.prefs[key] = value }
+        // Напоминания — сразу, как при открытии пространства и смене его настроек: новых заметок и, если копия
+        // принесла настройки напоминаний, уже лежавших. Сбой здесь — не «копия не читается»: заметки уже на месте.
+        if (Vault.current === vault) runCatching { Remind.sync(context, vault) }
         added
     }
     // Вложения пропущенных заметок (их id уже есть) и оборванного чтения легли в хранилище зря. Среди
-    // них бывает и открытая копия вложения, которое с тех пор закрыли защитой, — стираем сразу.
-    withContext(NonCancellable) { mediaLock.withLock { dropFiles(context, vault.attachmentNames().toSet() - before) } }
+    // них бывает и открытая копия вложения, которое с тех пор закрыли защитой, — стираем сразу. Только в своём
+    // пространстве: [dropFiles] стирает в открытом сейчас, а оно могло смениться.
+    withContext(NonCancellable) { mediaLock.withLock { if (Vault.current === vault) dropFiles(context, written) } }
     Widget.refresh(context)
     checkpoint(context)
     (restored.exceptionOrNull() as? ArchiveTooBig)?.let { throw it }

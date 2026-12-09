@@ -17,9 +17,8 @@ import java.util.BitSet
  * Ключи копируются и стираются при close; контейнер и переданные потоки принадлежат вызывающему.
  * Ошибка до записи корня отменяет транзакцию: написанные ею блоки снова случайны, сеанс работает
  * дальше. Ошибка с начала записи корня, включая очистку после фиксации, требует открыть сеанс
- * заново: исход коммита или очистки неизвестен, а open доделает очистку. Пока не читается карта
- * одного из нижних пространств, сеанс только читает: любой коммит, и починка тоже, отказывает до
- * первой записи ([LowerMapException]).
+ * заново: исход коммита или очистки неизвестен, а open доделает очистку. Нечитаемая карта нижнего
+ * пространства сеанс не запирает: вся область нижнего считается занятой ([lowerOwned]).
  */
 class Space private constructor(
     private val container: Container,
@@ -30,6 +29,7 @@ class Space private constructor(
     private var mapBlocks: Set<Int>,
 ) : Closeable {
     private val area = payload.rootArea
+    private val slot = payload.slot
     private val replicas = payload.replicas
     private val secret = payload.level > 0
     private val kData = payload.kData.copyOf()
@@ -45,6 +45,9 @@ class Space private constructor(
 
     /** Счётчик записей корней при последней сверке: пока он прежний, корень наш. */
     private var verified = container.rootWrites
+
+    /** Размер при открытии: дописанное позже нижнее с нечитаемой картой занять не могло — его не открыть. */
+    private val openedBlocks = container.blocks
 
     /**
      * Место на диске под рост: получает, сколько байт нужно, освобождает что может (кэши других
@@ -66,9 +69,6 @@ class Space private constructor(
     class LostRecordException(val recordId: String) : IOException("все копии блока записи повреждены: $recordId")
     class StaleStreamException : IOException("запись изменилась во время чтения")
     data class ScrubResult(val checkedBytes: Long, val repairedBlocks: Int, val lostRecords: Set<String>, val complete: Boolean)
-
-    /** Корень нижнего пространства читается, а его карта — нет: чьи блоки свободны, не узнать. */
-    class LowerMapException : IOException("повреждена нижняя карта")
 
     val sequence: Long get() = synchronized(container) { usable(); root.seq }
     val writes: Long get() = synchronized(container) { usable(); root.writes }
@@ -225,23 +225,24 @@ class Space private constructor(
         private set
 
     /**
-     * Пространство стирается: свои блоки и оба поколения корня — случайные байты. Ячейку стирает Slots.
+     * Пространство стирается: ячейка, свои блоки и оба поколения корня — случайные байты. Точка невозврата —
+     * ячейка, и она первая: оборванное до неё удаление оставляет пространство целым, его удаляют снова; после —
+     * пароль не открывает ничего. Ячейка без корня, которую ни открыть, ни удалить, так не возникает.
      * Эту карту знают более секретные пространства (RFC 6.8): пока цел новейший корень, должна быть цела
-     * и его карта, а без читаемого корня они пространство пропускают. Поэтому порядок такой: данные,
+     * и его карта, а без читаемого корня они пространство пропускают. Поэтому дальше порядок такой: данные,
      * старое поколение корня (его карту снимок мог уже стереть), новейшее, карта — с force после каждого
-     * шага. Прерванное удаление можно повторить, пока цел новейший корень. Сеанс закрывается и тогда,
-     * когда стереть не удалось: ключи в памяти не остаются.
+     * шага. Сеанс закрывается и тогда, когда стереть не удалось: ключи в памяти не остаются.
+     * shortcut: уборка, оборванная после ячейки, оставляет блоки, которые более секретные считают занятыми,
+     * пока цел корень, — место, а не данные; дочистить некому: удалённое не открыть, а живым оно для них неотличимо.
      */
     fun destroy() = synchronized(container) {
         try {
             usable()
             // Свой блок, который заняло нижнее пространство, теперь его: такой не трогаем.
-            // shortcut: при нечитаемой нижней карте чужие блоки не отличить, и стираются только корни.
-            // Шифротекст данных остаётся до переиспользования блоков, но без ключа — его стирают с ячейкой;
-            // карту до тех пор прочтут более секретные пространства: `K_map` у них есть.
-            val lowers = try { lowerOwned() } catch (_: LowerMapException) { null }
-            val data = lowers?.let { index.owned().also { bits -> bits.andNot(it) }.stream().toArray().asList() }.orEmpty()
-            val map = lowers?.let { mapBlocks.filter { block -> !it[block] } }.orEmpty()
+            val lowers = lowerOwned()
+            val data = index.owned().also { it.andNot(lowers) }.stream().toArray().asList()
+            val map = mapBlocks.filter { !lowers[it] }
+            Slots.erase(container, slot)
             container.randomizeBlocks(data)
             container.force()
             val newest = generation(root)
@@ -287,11 +288,31 @@ class Space private constructor(
     private fun lowerOwned(): BitSet = BitSet().also { occupied ->
         lower.forEach { ref ->
             val roots = readRoots(container, ref.rootArea, ref.kMap)
-            if (roots.isNotEmpty()) {
-                // Нечитаемая карта не означает удаление: не выделяем потенциально чужие блоки.
-                val loaded = load(container, roots, ref.kMap) ?: throw LowerMapException()
+            if (roots.isEmpty()) return@forEach
+            val loaded = load(container, roots, ref.kMap)
+            if (loaded == null) {
+                occupied.or(lowerRegion(roots.first()))
+            } else {
                 occupied.or(loaded.index.owned())
                 loaded.map.forEach { occupied.set(it) }
+            }
+        }
+    }
+
+    /**
+     * Корень нижнего читается, а карта — нет: это не удаление (RFC 6.8), и чьи блоки свободны, не узнать. Занятой
+     * считаем всю его область, какой она была при открытии, кроме своих блоков. В размеченном контейнере область
+     * видна по блокам его корня ([Reserve]): нечитаемая карта обычного секретному не мешает вовсе, а нижнего
+     * секретного — заставляет расти. Метки на диске нет: это знает только держатель его `K_map`.
+     * shortcut: свои блоки (пул, прежние версии) остаются своими — нижний мог занять блок пула после нашего
+     * последнего коммита и до порчи своей карты; его данные без карты и так не прочесть.
+     */
+    private fun lowerRegion(root: Root): BitSet {
+        val reserve = root.blocks.map { Reserve.isReserve(it) }.toSet().singleOrNull()?.takeIf { container.partitioned }
+        val own = index.owned().also { bits -> mapBlocks.forEach { bits.set(it) } }
+        return BitSet().also { bits ->
+            for (block in 0 until openedBlocks) {
+                if ((reserve == null || Reserve.isReserve(block) == reserve) && !own[block]) bits.set(block)
             }
         }
     }
@@ -331,8 +352,8 @@ class Space private constructor(
     /**
      * Сначала чистим и force, затем убираем лишний пул из карты. При крахе очистка повторяется.
      * Длинный список очистки последней записи снимает пустая дельта: иначе open повторял бы его всякий раз.
-     * Это уборка после зафиксированного коммита: без места или при нечитаемой нижней карте её повторят
-     * следующий коммит или open, а сам коммит из-за неё не отказывает.
+     * Это уборка после зафиксированного коммита: без места её повторят следующий коммит или open, а сам
+     * коммит из-за неё не отказывает.
      */
     private fun trimReserve() {
         try {
@@ -347,7 +368,7 @@ class Space private constructor(
             }
             if (pendingScrub > SETTLE_BLOCKS) guarded(Transaction(lowerOwned())) { it.publish(false) }
         } catch (e: IOException) {
-            if (failed || (e !is NoSpaceException && e !is LowerMapException)) throw e
+            if (failed || e !is NoSpaceException) throw e
         }
     }
 
@@ -362,12 +383,7 @@ class Space private constructor(
      */
     private fun finishScrub(blocks: IntArray) {
         if (blocks.isEmpty()) return
-        // Нижняя карта не читается — чьи теперь эти блоки, не узнать. Список остаётся в последней записи
-        // карты: коммиты отказывают на той же нижней карте и сменить запись не могут, очистку повторит
-        // следующее open.
-        // shortcut: в памяти список не держим — нечитаемая при open нижняя карта до конца сеанса читаемой
-        // не станет: её пространство не открыть, а писать её корень больше некому.
-        val skip = try { lowerOwned() } catch (_: LowerMapException) { return }
+        val skip = lowerOwned()
         index.entries.values.forEach { entry -> entry.blocks.forEach { skip.set(it) } }
         mapBlocks.forEach { skip.set(it) }
         val stale = blocks.filter { it in 0 until container.blocks && !skip[it] }
@@ -377,14 +393,23 @@ class Space private constructor(
     }
 
     /**
-     * Удвоение контейнера (7.5), но не больше, чем есть на диске за вычетом [DISK_MARGIN]. Новые блоки —
-     * случайные байты в конце файла: чужих блоков там нет, и транзакция продолжает выделять из них.
-     * False — расти некуда.
+     * Удвоение заранее, вручную (7.5) — с тем же запасом на диске, что и рост посреди записи. Диск не отдаёт
+     * удвоения целиком или [diskRoom] не задан — [NoSpaceException], файл не тронут.
      */
-    private fun grow(): Boolean {
+    fun grow() = synchronized(container) {
+        usable()
+        if (!grow(container.blocks)) throw NoSpaceException()
+    }
+
+    /**
+     * Удвоение контейнера (7.5), но не больше, чем есть на диске за вычетом [DISK_MARGIN], и не меньше [least]
+     * блоков. Новые блоки — случайные байты в конце файла: чужих блоков там нет, и транзакция продолжает
+     * выделять из них. False — расти некуда.
+     */
+    private fun grow(least: Int): Boolean {
         val room = diskRoom?.invoke(container.blocks.toLong() * Container.BLOCK + DISK_MARGIN) ?: return false
         val count = minOf(container.blocks.toLong(), (room - DISK_MARGIN) / Container.BLOCK).toInt()
-        if (count < MIN_GROW) return false
+        if (count < least) return false
         container.grow(count)
         return true
     }
@@ -432,7 +457,7 @@ class Space private constructor(
             } else {
                 // Рост сам (7.5), пока диск позволяет; иначе явный отказ, без цикла на полном файле.
                 while (occupiedMine.toLong() + 1 > regionSize() * 3L / 4) {
-                    if (!grow()) throw NoSpaceException()
+                    if (!grow(MIN_GROW)) throw NoSpaceException()
                 }
                 var candidate: Int
                 do { candidate = randomMine() } while (occupied[candidate])
@@ -591,8 +616,8 @@ class Space private constructor(
             if (bad.isNotEmpty()) try {
                 transaction { it.repair(entry, chunk, bad, into) }
             } catch (e: Exception) {
-                // Целая копия уже в into; починку (нет места, сбой записи, нечитаемая нижняя карта)
-                // повторят следующее чтение или скраб. Сломанный сеанс сообщает о себе сразу.
+                // Целая копия уже в into; починку (нет места, сбой записи) повторят следующее чтение или скраб.
+                // Сломанный сеанс сообщает о себе сразу.
                 if (failed) throw e
                 return 0
             }
@@ -699,10 +724,9 @@ class Space private constructor(
             val space = Space(container, payload, loaded.root, loaded.index, loaded.map.toHashSet())
             try {
                 space.finishScrub(loaded.scrub)
-                // Без места или при нечитаемой нижней карте починка карты и сжатие пула ждут следующего
-                // открытия: данные читаются и так.
+                // Без места починка карты и сжатие пула ждут следующего открытия: данные читаются и так.
                 if (loaded.damaged) {
-                    try { space.compact() } catch (_: NoSpaceException) {} catch (_: LowerMapException) {}
+                    try { space.compact() } catch (_: NoSpaceException) {}
                 }
                 space.trimReserve()
                 space.openingScrub = space.openScrub(scrubBytes)
