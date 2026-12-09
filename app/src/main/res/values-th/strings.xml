@@ -527,7 +527,6 @@
     <string name="space_widget_desc">เฉพาะขณะที่พื้นที่นี้เปิดอยู่ ตัวเรียกใช้จะเก็บแถวไว้</string>
     <string name="space_hint">หากคุณมีหลายพื้นที่ ให้ทำงานในพื้นที่ที่เป็นความลับที่สุด: พื้นที่นั้นรู้จักพื้นที่อื่นทั้งหมดและจะไม่ทำให้เสียหาย</string>
     <string name="migration_title">อัปเกรดที่เก็บ</string>
-    <string name="migration_desc">โน้ตของคุณ (%1$d) จะย้ายไปยังที่เก็บแบบเข้ารหัส จากนี้ไปแอปต้องใช้รหัสผ่าน ซึ่งไม่ถูกบันทึกไว้ที่ใดและกู้คืนไม่ได้</string>
     <string name="migration_second">ย้ายโน้ตที่ซ่อนไปพื้นที่แยกต่างหาก</string>
     <string name="migration_second_desc">โน้ตที่ซ่อน (%1$d) จะมีรหัสผ่านของตัวเองและแยกไม่ออกจากที่เก็บว่าง ปิด: จะยังมองเห็นได้ในพื้นที่หลัก</string>
     <string name="migration_second_encrypted">รวมโน้ตที่ป้องกันด้วย</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">ไฟล์นี้ไม่อยู่ในแคตตาล็อกของแอป จึงติดตั้งโมเดลเป็นโมเดลของคุณเอง ไฟล์ต่างๆ ตรวจสอบกับ model.json แล้ว</string>
     <string name="hint_add">เพิ่มคำใบ้รหัสผ่าน</string>
     <string name="hint_warning">แสดงบนหน้าจอปลดล็อก อย่าเขียนรหัสผ่านลงไปโดยตรง</string>
+    <string name="migration_intro_desc">เวอร์ชันนี้เก็บโน้ตของคุณในที่เก็บใหม่ที่เข้ารหัส การย้ายใช้เวลาประมาณหนึ่งนาที</string>
+    <string name="migration_point_vault">ไฟล์เข้ารหัสไฟล์เดียว</string>
+    <string name="migration_point_vault_desc">โน้ต ประวัติ และไฟล์แนบเก็บไว้ด้วยกันภายใต้การเข้ารหัส AES-256</string>
+    <string name="migration_point_notes">โน้ตของคุณจะย้ายไปเอง</string>
+    <string name="migration_point_mode">คุณเลือกวิธีเปิดได้เอง</string>
+    <string name="migration_point_mode_desc">ไม่ใช้รหัสผ่าน หรือใช้ PIN หรือรหัสผ่าน — เลือกในขั้นตอนถัดไป</string>
+    <string name="migration_plain_hidden">โน้ตที่ซ่อนไว้ (%1$d) จะแสดงในรายการทั่วไป มีเพียงโหมดป้องกันเท่านั้นที่ซ่อนไว้ได้</string>
 </resources>

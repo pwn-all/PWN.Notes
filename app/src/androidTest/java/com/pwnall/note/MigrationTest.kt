@@ -15,12 +15,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import com.pwnall.note.ui.MigrationScreen
+import com.pwnall.note.ui.NotesTheme
+import com.pwnall.note.vault.PlainSecret
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -41,6 +53,8 @@ import javax.crypto.KeyGenerator
  */
 @RunWith(AndroidJUnit4::class)
 class MigrationTest {
+    @get:Rule val compose = createComposeRule()
+
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val sp = context.getSharedPreferences("notes", Context.MODE_PRIVATE)
     private val dbFile get() = context.getDatabasePath("notes.db")
@@ -113,6 +127,36 @@ class MigrationTest {
         File(context.cacheDir, "plain").deleteRecursively()
         sp.edit(commit = true) { clear(); putBoolean("onboarded", true) }
         TestVault.ensure(context)
+    }
+
+    /**
+     * Обычный режим с экрана переноса: вместо пароля — код восстановления под ключом Keystore, хранилище потом
+     * открывается им само. Второго пространства нет — скрытая заметка в общем, и экран заранее об этом говорит.
+     */
+    @Test fun plain_mode_from_the_screen_opens_by_itself() {
+        fun text(id: Int, vararg args: Any) = context.getString(id, *args)
+        compose.setContent { NotesTheme { MigrationScreen() } }
+        compose.onNodeWithText(text(R.string.permission_continue)).performClick()
+        compose.onAllNodesWithContentDescription(text(R.string.setup_mode_plain)).onFirst().performClick()
+        compose.onNodeWithText(text(R.string.migration_plain_hidden, 1)).assertExists()
+        compose.onNodeWithText(text(R.string.permission_continue)).performClick()
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription(text(R.string.setup_mode_plain)).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText(text(R.string.migration_start)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(120_000) { Vault.current != null || Migration.state.value is Migration.State.Failed }
+        (Migration.state.value as? Migration.State.Failed)?.let { throw AssertionError("перенос не удался", it.cause) }
+
+        val space = Vault.current!!
+        assertEquals(0, space.level)
+        assertEquals("hidden", runBlocking { space.db.note("h") }!!.title)
+        val prefs = Prefs(context)
+        assertFalse(prefs.pinLock)
+        val code = PlainSecret.open(prefs.plainSecret!!)!!
+        runBlocking {
+            Vault.lock()
+            assertNotNull(Vault.unlock(context, code))
+        }
+        code.fill('\u0000')
+        PlainSecret.drop()
     }
 
     @Test fun legacy_database_moves_into_two_spaces_and_is_wiped() = runBlocking {

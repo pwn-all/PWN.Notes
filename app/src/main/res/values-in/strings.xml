@@ -527,7 +527,6 @@
     <string name="space_widget_desc">Hanya selama ruang ini terbuka; peluncur menyimpan barisnya</string>
     <string name="space_hint">Jika Anda punya beberapa ruang, bekerjalah di yang paling rahasia: ia mengenal semua ruang lain dan tidak pernah merusaknya.</string>
     <string name="migration_title">Pembaruan penyimpanan</string>
-    <string name="migration_desc">Catatan Anda (%1$d) pindah ke penyimpanan terenkripsi. Mulai sekarang aplikasi memerlukan kata sandi: tidak disimpan di mana pun dan tidak bisa dipulihkan.</string>
     <string name="migration_second">Catatan tersembunyi ke ruang terpisah</string>
     <string name="migration_second_desc">Catatan tersembunyi (%1$d) mendapat kata sandi sendiri dan menjadi tak terbedakan dari penyimpanan kosong. Mati: tetap terlihat di ruang utama</string>
     <string name="migration_second_encrypted">Catatan terlindungi juga</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">File ini tidak ada di katalog aplikasi, jadi model dipasang sebagai milik Anda sendiri. File-filenya sudah dicocokkan dengan model.json.</string>
     <string name="hint_add">Tambahkan petunjuk kata sandi</string>
     <string name="hint_warning">Ditampilkan di layar buka kunci. Jangan pernah menulis kata sandinya sendiri.</string>
+    <string name="migration_intro_desc">Versi ini menyimpan catatan Anda di penyimpanan baru yang terenkripsi. Pemindahannya memakan waktu semenit.</string>
+    <string name="migration_point_vault">Satu file terenkripsi</string>
+    <string name="migration_point_vault_desc">Catatan, riwayat, dan lampiran disimpan bersama dengan enkripsi AES-256.</string>
+    <string name="migration_point_notes">Catatan Anda pindah dengan sendirinya</string>
+    <string name="migration_point_mode">Anda memilih cara membukanya</string>
+    <string name="migration_point_mode_desc">Tanpa kata sandi, atau dengan PIN atau kata sandi — di langkah berikutnya.</string>
+    <string name="migration_plain_hidden">Catatan tersembunyi (%1$d) akan muncul di daftar umum: hanya mode terlindungi yang dapat tetap menyembunyikannya.</string>
 </resources>

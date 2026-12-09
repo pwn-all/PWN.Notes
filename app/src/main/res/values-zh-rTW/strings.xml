@@ -527,7 +527,6 @@
     <string name="space_widget_desc">僅當此空間開啟時；啟動器會保留這些列</string>
     <string name="space_hint">若您有多個空間，請在最機密的空間中工作：它了解其他所有空間，絕不會損壞它們。</string>
     <string name="migration_title">儲存空間升級</string>
-    <string name="migration_desc">您的筆記（%1$d 則）將移入加密儲存空間。從現在起應用程式需要密碼：它不會儲存在任何地方，也無法復原。</string>
     <string name="migration_second">隱藏筆記移入獨立空間</string>
     <string name="migration_second_desc">隱藏筆記（%1$d 則）將獲得自己的密碼，並與空的儲存空間無法區分。關閉後：它們保留在主空間中，可見</string>
     <string name="migration_second_encrypted">受保護的筆記也一併</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">此檔案不在應用程式目錄中，因此模型已作為自訂模型安裝。其檔案已與 model.json 核對。</string>
     <string name="hint_add">新增密碼提示</string>
     <string name="hint_warning">會顯示在解鎖畫面上。切勿直接寫下密碼本身。</string>
+    <string name="migration_intro_desc">此版本將筆記保存在新的加密儲存空間中。搬移只需一分鐘。</string>
+    <string name="migration_point_vault">一個加密檔案</string>
+    <string name="migration_point_vault_desc">筆記、歷史紀錄和附件統一以 AES-256 加密保存。</string>
+    <string name="migration_point_notes">筆記會自動搬移</string>
+    <string name="migration_point_mode">由你選擇開啟方式</string>
+    <string name="migration_point_mode_desc">無需密碼，或使用 PIN 碼或密碼——在下一步選擇。</string>
+    <string name="migration_plain_hidden">隱藏的筆記（%1$d 則）將出現在一般清單中：只有保護模式能讓它們保持隱藏。</string>
 </resources>

@@ -550,7 +550,6 @@
     <string name="space_hint">If you have several spaces, work in the most secret one: it knows about all the others and never damages them.</string>
 
     <string name="migration_title">Storage upgrade</string>
-    <string name="migration_desc">Your notes (%1$d) move into an encrypted storage. From now on the app needs a password: it is not stored anywhere and cannot be recovered.</string>
     <string name="migration_second">Hidden notes into a separate space</string>
     <string name="migration_second_desc">Hidden notes (%1$d) get their own password and become indistinguishable from empty storage. Off: they stay in the main space, visible</string>
     <string name="migration_second_encrypted">Protected notes too</string>
@@ -599,4 +598,11 @@
     <string name="model_pack_own">This file is not in the app’s catalog, so the model is installed as your own. Its files were checked against model.json.</string>
     <string name="hint_add">Add a password hint</string>
     <string name="hint_warning">Shown on the unlock screen. Never write the password itself.</string>
+    <string name="migration_intro_desc">This version keeps your notes in a new, encrypted storage. Moving them takes a minute.</string>
+    <string name="migration_point_vault">One encrypted file</string>
+    <string name="migration_point_vault_desc">Notes, history and attachments are kept together under AES-256.</string>
+    <string name="migration_point_notes">Your notes move by themselves</string>
+    <string name="migration_point_mode">You choose how to open them</string>
+    <string name="migration_point_mode_desc">Without a password, or with a PIN or password — on the next step.</string>
+    <string name="migration_plain_hidden">Hidden notes (%1$d) will appear in the common list: only the protected mode can keep them hidden.</string>
 </resources>

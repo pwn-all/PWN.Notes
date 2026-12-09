@@ -527,7 +527,6 @@
     <string name="space_widget_desc">فقط ما دامت هذه المساحة مفتوحة؛ المشغّل يحتفظ بالصفوف</string>
     <string name="space_hint">إن كانت لديك عدة مساحات فاعمل في الأكثر سرية: فهي تعرف كل المساحات الأخرى ولا تتلفها أبدًا.</string>
     <string name="migration_title">ترقية المخزن</string>
-    <string name="migration_desc">تنتقل ملاحظاتك (%1$d) إلى مخزن مشفّر. من الآن يحتاج التطبيق إلى كلمة مرور: لا تُخزَّن في أي مكان ولا يمكن استعادتها.</string>
     <string name="migration_second">الملاحظات المخفية إلى مساحة منفصلة</string>
     <string name="migration_second_desc">تحصل الملاحظات المخفية (%1$d) على كلمة مرور خاصة وتصبح غير قابلة للتمييز عن مخزن فارغ. متوقف: تبقى ظاهرة في المساحة الرئيسية</string>
     <string name="migration_second_encrypted">الملاحظات المحمية أيضًا</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">هذا الملف ليس في فهرس التطبيق، لذا ثُبِّت النموذج كنموذجك الخاص. وقد طوبقت ملفاته مع model.json.</string>
     <string name="hint_add">إضافة تلميح لكلمة المرور</string>
     <string name="hint_warning">يظهر على شاشة فتح القفل. لا تكتب كلمة المرور نفسها أبدًا.</string>
+    <string name="migration_intro_desc">يحفظ هذا الإصدار ملاحظاتك في مخزن جديد مشفّر. ينتهي نقلها في دقيقة.</string>
+    <string name="migration_point_vault">ملف واحد مشفّر</string>
+    <string name="migration_point_vault_desc">الملاحظات والسجل والمرفقات محفوظة معًا بتشفير AES-256.</string>
+    <string name="migration_point_notes">تنتقل ملاحظاتك تلقائيًا</string>
+    <string name="migration_point_mode">أنت تختار طريقة فتحها</string>
+    <string name="migration_point_mode_desc">بدون كلمة مرور، أو برمز PIN أو كلمة مرور — في الخطوة التالية.</string>
+    <string name="migration_plain_hidden">ستظهر الملاحظات المخفية (%1$d) في القائمة العامة: لا يبقيها مخفية إلا الوضع المحمي.</string>
 </resources>

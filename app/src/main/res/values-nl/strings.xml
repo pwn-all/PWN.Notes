@@ -527,7 +527,6 @@
     <string name="space_widget_desc">Alleen zolang deze ruimte open is; de launcher bewaart de rijen</string>
     <string name="space_hint">Heb je meerdere ruimtes, werk dan in de meest geheime: die kent alle andere en beschadigt ze nooit.</string>
     <string name="migration_title">Opslag bijwerken</string>
-    <string name="migration_desc">Je notities (%1$d) verhuizen naar versleutelde opslag. Vanaf nu heeft de app een wachtwoord nodig: het wordt nergens bewaard en kan niet worden hersteld.</string>
     <string name="migration_second">Verborgen notities naar een aparte ruimte</string>
     <string name="migration_second_desc">Verborgen notities (%1$d) krijgen een eigen wachtwoord en worden niet te onderscheiden van lege opslag. Uit: ze blijven zichtbaar in de hoofdruimte</string>
     <string name="migration_second_encrypted">Ook beveiligde notities</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">Dit bestand staat niet in de catalogus van de app, dus het model is als eigen model geïnstalleerd. De bestanden zijn gecontroleerd met model.json.</string>
     <string name="hint_add">Wachtwoordhint toevoegen</string>
     <string name="hint_warning">Zichtbaar op het ontgrendelscherm. Schrijf nooit het wachtwoord zelf op.</string>
+    <string name="migration_intro_desc">Deze versie bewaart je notities in een nieuwe, versleutelde opslag. Verhuizen duurt een minuut.</string>
+    <string name="migration_point_vault">Eén versleuteld bestand</string>
+    <string name="migration_point_vault_desc">Notities, geschiedenis en bijlagen staan samen onder AES-256-versleuteling.</string>
+    <string name="migration_point_notes">Je notities verhuizen vanzelf</string>
+    <string name="migration_point_mode">Jij kiest hoe ze openen</string>
+    <string name="migration_point_mode_desc">Zonder wachtwoord, of met een pincode of wachtwoord — in de volgende stap.</string>
+    <string name="migration_plain_hidden">Verborgen notities (%1$d) verschijnen in de gewone lijst: alleen de beveiligde modus houdt ze verborgen.</string>
 </resources>

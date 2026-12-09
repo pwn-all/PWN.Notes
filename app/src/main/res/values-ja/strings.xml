@@ -527,7 +527,6 @@
     <string name="space_widget_desc">このスペースを開いている間だけ。行はランチャーが保持します</string>
     <string name="space_hint">複数のスペースがある場合は、最も秘密のスペースで作業してください。そのスペースは他のすべてを把握しており、決して壊しません。</string>
     <string name="migration_title">保存領域のアップグレード</string>
-    <string name="migration_desc">メモ（%1$d件）を暗号化された保存領域に移します。これからアプリにはパスワードが必要です。パスワードはどこにも保存されず、復元できません。</string>
     <string name="migration_second">非表示のメモを別のスペースへ</string>
     <string name="migration_second_desc">非表示のメモ（%1$d件）は独自のパスワードを持ち、空の保存領域と区別がつかなくなります。オフ：メインスペースに表示されたまま残ります</string>
     <string name="migration_second_encrypted">保護されたメモも</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">このファイルはアプリのカタログにないため、モデルは独自モデルとしてインストールしました。ファイルは model.json と照合済みです。</string>
     <string name="hint_add">パスワードのヒントを追加</string>
     <string name="hint_warning">ロック解除画面に表示されます。パスワードそのものは書かないでください。</string>
+    <string name="migration_intro_desc">このバージョンでは、メモを新しい暗号化ストレージに保存します。移行は1分ほどで終わります。</string>
+    <string name="migration_point_vault">ひとつの暗号化ファイル</string>
+    <string name="migration_point_vault_desc">メモ、履歴、添付ファイルをまとめて AES-256 で暗号化して保存します。</string>
+    <string name="migration_point_notes">メモは自動で移行されます</string>
+    <string name="migration_point_mode">開き方はあなたが選びます</string>
+    <string name="migration_point_mode_desc">パスワードなし、または PIN かパスワードで — 次の手順で選びます。</string>
+    <string name="migration_plain_hidden">非表示のメモ（%1$d 件）は通常の一覧に表示されます。非表示のままにできるのは保護モードだけです。</string>
 </resources>

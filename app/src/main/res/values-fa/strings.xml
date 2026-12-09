@@ -527,7 +527,6 @@
     <string name="space_widget_desc">فقط تا وقتی این فضا باز است؛ لانچر ردیف‌ها را نگه می‌دارد</string>
     <string name="space_hint">اگر چند فضا دارید، در محرمانه‌ترین کار کنید: آن فضا همهٔ بقیه را می‌شناسد و هرگز به آن‌ها آسیب نمی‌زند.</string>
     <string name="migration_title">ارتقای انبار</string>
-    <string name="migration_desc">یادداشت‌های شما (%1$d) به انبار رمزگذاری‌شده منتقل می‌شوند. از این پس برنامه گذرواژه می‌خواهد: هیچ‌جا ذخیره نمی‌شود و قابل بازیابی نیست.</string>
     <string name="migration_second">یادداشت‌های پنهان به فضایی جداگانه</string>
     <string name="migration_second_desc">یادداشت‌های پنهان (%1$d) گذرواژهٔ خودشان را می‌گیرند و از انبار خالی تشخیص‌دادنی نمی‌شوند. خاموش: در فضای اصلی و در معرض دید می‌مانند</string>
     <string name="migration_second_encrypted">یادداشت‌های محافظت‌شده هم</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">این فایل در فهرست برنامه نیست؛ مدل به‌عنوان مدل شخصی نصب شد. فایل‌های آن با model.json تطبیق داده شد.</string>
     <string name="hint_add">افزودن راهنمای رمز عبور</string>
     <string name="hint_warning">در صفحهٔ بازکردن قفل نمایش داده می‌شود. هرگز خود رمز عبور را ننویسید.</string>
+    <string name="migration_intro_desc">این نسخه یادداشت‌های شما را در فضای ذخیره‌سازی جدید و رمزگذاری‌شده نگه می‌دارد. انتقال آن‌ها یک دقیقه طول می‌کشد.</string>
+    <string name="migration_point_vault">یک فایل رمزگذاری‌شده</string>
+    <string name="migration_point_vault_desc">یادداشت‌ها، تاریخچه و پیوست‌ها با هم و با رمزگذاری AES-256 نگهداری می‌شوند.</string>
+    <string name="migration_point_notes">یادداشت‌های شما خودکار منتقل می‌شوند</string>
+    <string name="migration_point_mode">شما انتخاب می‌کنید چگونه باز شوند</string>
+    <string name="migration_point_mode_desc">بدون رمز عبور، یا با PIN یا رمز عبور — در مرحلهٔ بعد.</string>
+    <string name="migration_plain_hidden">یادداشت‌های پنهان (%1$d) در فهرست عمومی نمایش داده می‌شوند: فقط حالت محافظت‌شده آن‌ها را پنهان نگه می‌دارد.</string>
 </resources>

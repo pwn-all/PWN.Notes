@@ -527,7 +527,6 @@
     <string name="space_widget_desc">صرف جب یہ اسپیس کھلا ہو؛ لانچر قطاریں رکھتا ہے</string>
     <string name="space_hint">اگر آپ کے کئی اسپیسز ہیں تو سب سے خفیہ میں کام کریں: وہ باقی سب کو جانتا ہے اور انہیں کبھی نقصان نہیں پہنچاتا۔</string>
     <string name="migration_title">اسٹوریج کی اپ گریڈ</string>
-    <string name="migration_desc">آپ کے نوٹس (%1$d) خفیہ کاری والے اسٹوریج میں منتقل ہو رہے ہیں۔ اب سے ایپ کو پاس ورڈ چاہیے: وہ کہیں محفوظ نہیں ہوتا اور بحال نہیں ہو سکتا۔</string>
     <string name="migration_second">چھپے ہوئے نوٹس الگ اسپیس میں</string>
     <string name="migration_second_desc">چھپے ہوئے نوٹس (%1$d) اپنا پاس ورڈ پاتے ہیں اور خالی اسٹوریج سے ممتاز نہیں رہتے۔ بند: وہ مرکزی اسپیس میں نظر آتے رہیں گے</string>
     <string name="migration_second_encrypted">محفوظ نوٹس بھی</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">یہ فائل ایپ کی فہرست میں نہیں ہے، اس لیے ماڈل آپ کے اپنے ماڈل کے طور پر انسٹال ہوا۔ اس کی فائلیں model.json سے ملائی گئیں۔</string>
     <string name="hint_add">پاس ورڈ کا اشارہ شامل کریں</string>
     <string name="hint_warning">ان لاک اسکرین پر دکھائی دیتا ہے۔ اس میں خود پاس ورڈ کبھی نہ لکھیں۔</string>
+    <string name="migration_intro_desc">یہ ورژن آپ کے نوٹس نئے، خفیہ کردہ اسٹوریج میں رکھتا ہے۔ منتقلی میں ایک منٹ لگتا ہے۔</string>
+    <string name="migration_point_vault">ایک خفیہ کردہ فائل</string>
+    <string name="migration_point_vault_desc">نوٹس، تاریخچہ اور منسلکات ایک ساتھ AES-256 خفیہ کاری میں رکھے جاتے ہیں۔</string>
+    <string name="migration_point_notes">آپ کے نوٹس خود منتقل ہو جائیں گے</string>
+    <string name="migration_point_mode">انہیں کیسے کھولنا ہے، آپ چنیں</string>
+    <string name="migration_point_mode_desc">پاس ورڈ کے بغیر، یا PIN یا پاس ورڈ کے ساتھ — اگلے مرحلے میں۔</string>
+    <string name="migration_plain_hidden">چھپے ہوئے نوٹس (%1$d) عام فہرست میں نظر آئیں گے: انہیں صرف محفوظ موڈ ہی چھپا کر رکھ سکتا ہے۔</string>
 </resources>

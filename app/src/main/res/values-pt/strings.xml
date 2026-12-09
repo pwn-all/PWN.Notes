@@ -527,7 +527,6 @@
     <string name="space_widget_desc">Apenas enquanto este espaço está aberto; o launcher guarda as linhas</string>
     <string name="space_hint">Se tiver vários espaços, trabalhe no mais secreto: ele conhece todos os outros e nunca os danifica.</string>
     <string name="migration_title">Atualização do armazenamento</string>
-    <string name="migration_desc">As suas notas (%1$d) passam para um armazenamento cifrado. A partir de agora a aplicação precisa de uma senha: não fica guardada em lado nenhum e não pode ser recuperada.</string>
     <string name="migration_second">Notas ocultas num espaço separado</string>
     <string name="migration_second_desc">As notas ocultas (%1$d) recebem a sua própria senha e tornam-se indistinguíveis de um armazenamento vazio. Desligado: ficam visíveis no espaço principal</string>
     <string name="migration_second_encrypted">Também as notas protegidas</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">Este arquivo não está no catálogo do app, então o modelo foi instalado como seu. Os arquivos foram conferidos com model.json.</string>
     <string name="hint_add">Adicionar dica de senha</string>
     <string name="hint_warning">Aparece na tela de desbloqueio. Nunca escreva a própria senha.</string>
+    <string name="migration_intro_desc">Esta versão guarda as suas notas num novo armazenamento criptografado. A mudança leva um minuto.</string>
+    <string name="migration_point_vault">Um único ficheiro criptografado</string>
+    <string name="migration_point_vault_desc">Notas, histórico e anexos ficam juntos com criptografia AES-256.</string>
+    <string name="migration_point_notes">As suas notas mudam-se sozinhas</string>
+    <string name="migration_point_mode">Você escolhe como abri-las</string>
+    <string name="migration_point_mode_desc">Sem senha, ou com PIN ou senha — no próximo passo.</string>
+    <string name="migration_plain_hidden">As notas ocultas (%1$d) vão aparecer na lista comum: só o modo protegido as mantém ocultas.</string>
 </resources>

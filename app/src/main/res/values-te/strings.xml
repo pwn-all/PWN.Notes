@@ -527,7 +527,6 @@
     <string name="space_widget_desc">ఈ స్పేస్ తెరిచి ఉన్నప్పుడు మాత్రమే; లాంచర్ వరుసలను ఉంచుతుంది</string>
     <string name="space_hint">మీకు పలు స్పేస్‌లు ఉంటే అత్యంత రహస్యమైనదానిలో పని చేయండి: అది మిగతా వాటన్నింటినీ గుర్తిస్తుంది, ఎప్పుడూ పాడుచేయదు.</string>
     <string name="migration_title">నిల్వ అప్‌గ్రేడ్</string>
-    <string name="migration_desc">మీ నోట్స్ (%1$d) ఎన్‌క్రిప్టెడ్ నిల్వలోకి మారుతున్నాయి. ఇకపై యాప్‌కు పాస్‌వర్డ్ అవసరం: అది ఎక్కడా నిల్వ కాదు, తిరిగి పొందలేరు.</string>
     <string name="migration_second">దాచిన నోట్స్ ప్రత్యేక స్పేస్‌లోకి</string>
     <string name="migration_second_desc">దాచిన నోట్స్ (%1$d) సొంత పాస్‌వర్డ్ పొంది ఖాళీ నిల్వ నుంచి వేరు చేయలేనివిగా మారతాయి. ఆఫ్: అవి ప్రధాన స్పేస్‌లో కనిపిస్తూనే ఉంటాయి</string>
     <string name="migration_second_encrypted">రక్షిత నోట్స్ కూడా</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">ఈ ఫైల్ యాప్ జాబితాలో లేదు, కాబట్టి మోడల్ మీ స్వంత మోడల్‌గా ఇన్‌స్టాల్ అయింది. దాని ఫైళ్లు model.jsonతో సరిచూడబడ్డాయి.</string>
     <string name="hint_add">పాస్‌వర్డ్ సూచనను జోడించండి</string>
     <string name="hint_warning">అన్‌లాక్ స్క్రీన్‌పై కనిపిస్తుంది. పాస్‌వర్డ్‌నే ఎప్పుడూ రాయవద్దు.</string>
+    <string name="migration_intro_desc">ఈ వెర్షన్ మీ నోట్‌లను కొత్త, ఎన్‌క్రిప్ట్ చేసిన నిల్వలో ఉంచుతుంది. తరలించడానికి ఒక నిమిషం పడుతుంది.</string>
+    <string name="migration_point_vault">ఒకే ఎన్‌క్రిప్ట్ ఫైల్</string>
+    <string name="migration_point_vault_desc">నోట్‌లు, చరిత్ర, జోడింపులు కలిసి AES-256 ఎన్‌క్రిప్షన్‌లో ఉంటాయి.</string>
+    <string name="migration_point_notes">మీ నోట్‌లు వాటంతట అవే తరలుతాయి</string>
+    <string name="migration_point_mode">వాటిని ఎలా తెరవాలో మీరే ఎంచుకోండి</string>
+    <string name="migration_point_mode_desc">పాస్‌వర్డ్ లేకుండా, లేదా PIN లేదా పాస్‌వర్డ్‌తో — తదుపరి దశలో.</string>
+    <string name="migration_plain_hidden">దాచిన నోట్‌లు (%1$d) సాధారణ జాబితాలో కనిపిస్తాయి: వాటిని దాచి ఉంచేది రక్షిత మోడ్ మాత్రమే.</string>
 </resources>

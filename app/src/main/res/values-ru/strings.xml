@@ -529,7 +529,6 @@
     <string name="space_hint">Если у вас несколько пространств, работайте в самом секретном: оно знает обо всех остальных и ничего не портит.</string>
 
     <string name="migration_title">Обновление хранилища</string>
-    <string name="migration_desc">Ваши заметки (%1$d) переезжают в зашифрованное хранилище. Теперь приложению нужен пароль: он нигде не хранится, и восстановить его нельзя.</string>
     <string name="migration_second">Скрытые заметки — в отдельное пространство</string>
     <string name="migration_second_desc">Скрытые заметки (%1$d) получат свой пароль и станут неотличимы от пустого хранилища. Выкл.: останутся в основном пространстве, на виду</string>
     <string name="migration_second_encrypted">Защищённые заметки тоже</string>
@@ -578,4 +577,11 @@
     <string name="model_pack_own">Этого файла нет в каталоге приложения — модель поставлена как своя. Её файлы сверены с model.json.</string>
     <string name="hint_add">Добавить подсказку к паролю</string>
     <string name="hint_warning">Видна на экране ввода пароля. Не пишите в ней сам пароль.</string>
+    <string name="migration_intro_desc">В этой версии заметки хранятся по-новому — в зашифрованном хранилище. Переезд займёт минуту.</string>
+    <string name="migration_point_vault">Один зашифрованный файл</string>
+    <string name="migration_point_vault_desc">Заметки, история и вложения хранятся вместе под шифрованием AES-256.</string>
+    <string name="migration_point_notes">Заметки переедут сами</string>
+    <string name="migration_point_mode">Вы выбираете, как их открывать</string>
+    <string name="migration_point_mode_desc">Без пароля или с PIN-кодом либо паролем — на следующем шаге.</string>
+    <string name="migration_plain_hidden">Скрытые заметки (%1$d) появятся в общем списке: спрятать их можно только в защищённом режиме.</string>
 </resources>

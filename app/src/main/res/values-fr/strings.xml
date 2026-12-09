@@ -527,7 +527,6 @@
     <string name="space_widget_desc">Seulement tant que cet espace est ouvert ; le lanceur garde les lignes</string>
     <string name="space_hint">Si vous avez plusieurs espaces, travaillez dans le plus secret : il connaît tous les autres et ne les abîme jamais.</string>
     <string name="migration_title">Mise à niveau du stockage</string>
-    <string name="migration_desc">Vos notes (%1$d) passent dans un stockage chiffré. Désormais l\'application a besoin d\'un mot de passe : il n\'est enregistré nulle part et ne peut pas être récupéré.</string>
     <string name="migration_second">Notes masquées dans un espace à part</string>
     <string name="migration_second_desc">Les notes masquées (%1$d) reçoivent leur propre mot de passe et deviennent impossibles à distinguer d\'un stockage vide. Désactivé : elles restent visibles dans l\'espace principal</string>
     <string name="migration_second_encrypted">Les notes protégées aussi</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">Ce fichier n’est pas dans le catalogue de l’app : le modèle est installé comme le vôtre. Ses fichiers ont été vérifiés avec model.json.</string>
     <string name="hint_add">Ajouter un indice de mot de passe</string>
     <string name="hint_warning">Visible sur l’écran de déverrouillage. N’y écrivez jamais le mot de passe lui-même.</string>
+    <string name="migration_intro_desc">Cette version conserve vos notes dans un nouveau stockage chiffré. Le transfert prend une minute.</string>
+    <string name="migration_point_vault">Un seul fichier chiffré</string>
+    <string name="migration_point_vault_desc">Notes, historique et pièces jointes sont conservés ensemble sous AES-256.</string>
+    <string name="migration_point_notes">Vos notes déménagent toutes seules</string>
+    <string name="migration_point_mode">Vous choisissez comment les ouvrir</string>
+    <string name="migration_point_mode_desc">Sans mot de passe, ou avec un code PIN ou un mot de passe — à l’étape suivante.</string>
+    <string name="migration_plain_hidden">Les notes masquées (%1$d) apparaîtront dans la liste commune : seul le mode protégé peut les garder cachées.</string>
 </resources>

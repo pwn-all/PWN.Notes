@@ -527,7 +527,6 @@
     <string name="space_widget_desc">Nur solange dieser Bereich geöffnet ist; der Launcher behält die Zeilen</string>
     <string name="space_hint">Wenn du mehrere Bereiche hast, arbeite im geheimsten: Er kennt alle anderen und beschädigt sie nie.</string>
     <string name="migration_title">Speicher-Umstellung</string>
-    <string name="migration_desc">Deine Notizen (%1$d) ziehen in einen verschlüsselten Speicher um. Ab jetzt braucht die App ein Passwort: Es wird nirgends gespeichert und lässt sich nicht wiederherstellen.</string>
     <string name="migration_second">Ausgeblendete Notizen in einen eigenen Bereich</string>
     <string name="migration_second_desc">Ausgeblendete Notizen (%1$d) bekommen ein eigenes Passwort und sind von leerem Speicher nicht zu unterscheiden. Aus: Sie bleiben sichtbar im Hauptbereich</string>
     <string name="migration_second_encrypted">Geschützte Notizen ebenfalls</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">Diese Datei ist nicht im Katalog der App, das Modell wurde als eigenes installiert. Seine Dateien wurden mit model.json abgeglichen.</string>
     <string name="hint_add">Passworthinweis hinzufügen</string>
     <string name="hint_warning">Wird beim Entsperren angezeigt. Schreiben Sie nie das Passwort selbst hinein.</string>
+    <string name="migration_intro_desc">Diese Version speichert Ihre Notizen in einem neuen, verschlüsselten Speicher. Der Umzug dauert eine Minute.</string>
+    <string name="migration_point_vault">Eine verschlüsselte Datei</string>
+    <string name="migration_point_vault_desc">Notizen, Verlauf und Anhänge liegen gemeinsam unter AES-256.</string>
+    <string name="migration_point_notes">Ihre Notizen ziehen von selbst um</string>
+    <string name="migration_point_mode">Sie wählen, wie sie sich öffnen</string>
+    <string name="migration_point_mode_desc">Ohne Passwort oder mit PIN bzw. Passwort – im nächsten Schritt.</string>
+    <string name="migration_plain_hidden">Verborgene Notizen (%1$d) erscheinen in der allgemeinen Liste: Verborgen bleiben sie nur im geschützten Modus.</string>
 </resources>

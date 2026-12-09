@@ -527,7 +527,6 @@
     <string name="space_widget_desc">Tylko gdy ta przestrzeń jest otwarta; launcher przechowuje wiersze</string>
     <string name="space_hint">Jeśli masz kilka przestrzeni, pracuj w najbardziej tajnej: zna wszystkie pozostałe i nigdy ich nie uszkadza.</string>
     <string name="migration_title">Aktualizacja magazynu</string>
-    <string name="migration_desc">Twoje notatki (%1$d) przenoszą się do zaszyfrowanego magazynu. Od teraz aplikacja wymaga hasła: nie jest nigdzie zapisane i nie da się go odzyskać.</string>
     <string name="migration_second">Ukryte notatki do osobnej przestrzeni</string>
     <string name="migration_second_desc">Ukryte notatki (%1$d) otrzymają własne hasło i staną się nieodróżnialne od pustego magazynu. Wyłączone: pozostaną widoczne w głównej przestrzeni</string>
     <string name="migration_second_encrypted">Chronione notatki też</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">Tego pliku nie ma w katalogu aplikacji, więc model zainstalowano jako własny. Jego pliki sprawdzono z model.json.</string>
     <string name="hint_add">Dodaj podpowiedź do hasła</string>
     <string name="hint_warning">Widoczna na ekranie odblokowania. Nigdy nie wpisuj w niej samego hasła.</string>
+    <string name="migration_intro_desc">Ta wersja przechowuje notatki w nowym, zaszyfrowanym magazynie. Przeniesienie zajmie minutę.</string>
+    <string name="migration_point_vault">Jeden zaszyfrowany plik</string>
+    <string name="migration_point_vault_desc">Notatki, historia i załączniki są przechowywane razem pod szyfrowaniem AES-256.</string>
+    <string name="migration_point_notes">Notatki przeniosą się same</string>
+    <string name="migration_point_mode">Ty wybierasz, jak je otwierać</string>
+    <string name="migration_point_mode_desc">Bez hasła albo z kodem PIN lub hasłem — w następnym kroku.</string>
+    <string name="migration_plain_hidden">Ukryte notatki (%1$d) pojawią się na wspólnej liście: ukryć je może tylko tryb chroniony.</string>
 </resources>

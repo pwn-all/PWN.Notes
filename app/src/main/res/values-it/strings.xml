@@ -527,7 +527,6 @@
     <string name="space_widget_desc">Solo mentre questo spazio è aperto; il launcher conserva le righe</string>
     <string name="space_hint">Se hai più spazi, lavora in quello più segreto: conosce tutti gli altri e non li danneggia mai.</string>
     <string name="migration_title">Aggiornamento dell\'archivio</string>
-    <string name="migration_desc">Le tue note (%1$d) passano in un archivio cifrato. D\'ora in poi l\'app richiede una password: non viene memorizzata da nessuna parte e non si può recuperare.</string>
     <string name="migration_second">Note nascoste in uno spazio separato</string>
     <string name="migration_second_desc">Le note nascoste (%1$d) ricevono una propria password e diventano indistinguibili da un archivio vuoto. Disattivato: restano visibili nello spazio principale</string>
     <string name="migration_second_encrypted">Anche le note protette</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">Questo file non è nel catalogo dell’app, quindi il modello è installato come tuo. I suoi file sono stati verificati con model.json.</string>
     <string name="hint_add">Aggiungi un suggerimento per la password</string>
     <string name="hint_warning">Compare nella schermata di sblocco. Non scrivere mai la password stessa.</string>
+    <string name="migration_intro_desc">Questa versione conserva le note in un nuovo archivio cifrato. Il trasferimento richiede un minuto.</string>
+    <string name="migration_point_vault">Un unico file cifrato</string>
+    <string name="migration_point_vault_desc">Note, cronologia e allegati sono conservati insieme con cifratura AES-256.</string>
+    <string name="migration_point_notes">Le note si spostano da sole</string>
+    <string name="migration_point_mode">Scegli tu come aprirle</string>
+    <string name="migration_point_mode_desc">Senza password, oppure con PIN o password: al passo successivo.</string>
+    <string name="migration_plain_hidden">Le note nascoste (%1$d) compariranno nell’elenco comune: solo la modalità protetta può tenerle nascoste.</string>
 </resources>

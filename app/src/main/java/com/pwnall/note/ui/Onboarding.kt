@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -331,11 +332,11 @@ internal fun RecoveryCode(code: String) {
     )
 }
 
-/** Страница шага: назад, крупный заголовок, содержимое и кнопка внизу. Так же устроена и защита заметки. */
+/** Страница шага: назад, крупный заголовок, содержимое и кнопка внизу. Так же устроены перенос и защита заметки. */
 @Composable
 internal fun SetupPage(
     title: String,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     action: String,
     actionEnabled: Boolean,
     onAction: () -> Unit,
@@ -349,7 +350,8 @@ internal fun SetupPage(
             .imePadding()
             .navigationBarsPadding(),
     ) {
-        LockBar("", onBack)
+        // Без [onBack] — первая страница: вместо стрелки пустая полоса той же высоты.
+        if (onBack != null) LockBar("", onBack) else Spacer(Modifier.statusBarsPadding().height(64.dp))
         Column(
             Modifier
                 .weight(1f)
@@ -400,7 +402,7 @@ private fun FailedText() = Text(
  * самое: тянуть не обязательно, и читалка экрана выбирает так же, как радиокнопкой.
  */
 @Composable
-private fun ModeSlider(choice: Boolean?, onChoice: (Boolean?) -> Unit) {
+internal fun ModeSlider(choice: Boolean?, onChoice: (Boolean?) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -551,7 +553,7 @@ private fun SliderSide(label: Int, selected: Boolean, modifier: Modifier, alpha:
 
 /** Что выбрано и что это значит: значок, название и пара строк. */
 @Composable
-private fun ModeCard(secure: Boolean) {
+internal fun ModeCard(secure: Boolean) {
     val colors = MaterialTheme.colorScheme
     // Что значит выбранный режим — одним узлом и вслух сразу после выбора.
     Row(

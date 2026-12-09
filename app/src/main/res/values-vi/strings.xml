@@ -527,7 +527,6 @@
     <string name="space_widget_desc">Chỉ khi không gian này đang mở; trình khởi chạy giữ các hàng</string>
     <string name="space_hint">Nếu bạn có nhiều không gian, hãy làm việc trong không gian bí mật nhất: nó biết mọi không gian khác và không bao giờ làm hỏng chúng.</string>
     <string name="migration_title">Nâng cấp kho lưu trữ</string>
-    <string name="migration_desc">Ghi chú của bạn (%1$d) chuyển vào kho lưu trữ mã hóa. Từ giờ ứng dụng cần mật khẩu: nó không được lưu ở đâu và không thể khôi phục.</string>
     <string name="migration_second">Ghi chú ẩn vào không gian riêng</string>
     <string name="migration_second_desc">Ghi chú ẩn (%1$d) có mật khẩu riêng và không thể phân biệt với kho lưu trữ trống. Tắt: chúng vẫn hiển thị trong không gian chính</string>
     <string name="migration_second_encrypted">Cả ghi chú được bảo vệ</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">Tệp này không có trong danh mục của ứng dụng, nên mô hình được cài như mô hình riêng của bạn. Các tệp đã được đối chiếu với model.json.</string>
     <string name="hint_add">Thêm gợi ý mật khẩu</string>
     <string name="hint_warning">Hiển thị trên màn hình mở khóa. Đừng bao giờ ghi chính mật khẩu vào đây.</string>
+    <string name="migration_intro_desc">Phiên bản này lưu ghi chú trong kho lưu trữ mới được mã hóa. Việc chuyển chỉ mất một phút.</string>
+    <string name="migration_point_vault">Một tệp được mã hóa</string>
+    <string name="migration_point_vault_desc">Ghi chú, lịch sử và tệp đính kèm được lưu cùng nhau với mã hóa AES-256.</string>
+    <string name="migration_point_notes">Ghi chú sẽ tự động được chuyển</string>
+    <string name="migration_point_mode">Bạn chọn cách mở chúng</string>
+    <string name="migration_point_mode_desc">Không cần mật khẩu, hoặc dùng mã PIN hay mật khẩu — ở bước tiếp theo.</string>
+    <string name="migration_plain_hidden">Ghi chú ẩn (%1$d) sẽ hiện trong danh sách chung: chỉ chế độ bảo vệ mới giữ chúng ẩn.</string>
 </resources>

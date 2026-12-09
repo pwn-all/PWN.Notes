@@ -527,7 +527,6 @@
     <string name="space_widget_desc">이 공간이 열려 있는 동안만. 행은 런처가 보관합니다</string>
     <string name="space_hint">공간이 여러 개라면 가장 비밀스러운 공간에서 작업하세요. 그 공간은 다른 모든 공간을 알고 있어 절대 손상시키지 않습니다.</string>
     <string name="migration_title">저장소 업그레이드</string>
-    <string name="migration_desc">메모(%1$d개)가 암호화된 저장소로 이동합니다. 이제부터 앱에는 비밀번호가 필요합니다. 비밀번호는 어디에도 저장되지 않으며 복구할 수 없습니다.</string>
     <string name="migration_second">숨긴 메모를 별도 공간으로</string>
     <string name="migration_second_desc">숨긴 메모(%1$d개)는 자체 비밀번호를 갖고 빈 저장소와 구별할 수 없게 됩니다. 끄기: 기본 공간에 그대로 보입니다</string>
     <string name="migration_second_encrypted">보호된 메모도 함께</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">이 파일은 앱 카탈로그에 없어 모델을 사용자 모델로 설치했습니다. 파일은 model.json과 대조했습니다.</string>
     <string name="hint_add">비밀번호 힌트 추가</string>
     <string name="hint_warning">잠금 해제 화면에 표시됩니다. 비밀번호 자체는 절대 적지 마세요.</string>
+    <string name="migration_intro_desc">이 버전은 메모를 새로운 암호화 저장소에 보관합니다. 옮기는 데 1분 정도 걸립니다.</string>
+    <string name="migration_point_vault">하나의 암호화 파일</string>
+    <string name="migration_point_vault_desc">메모, 기록, 첨부 파일을 함께 AES-256으로 암호화해 보관합니다.</string>
+    <string name="migration_point_notes">메모는 자동으로 옮겨집니다</string>
+    <string name="migration_point_mode">여는 방법은 직접 고릅니다</string>
+    <string name="migration_point_mode_desc">비밀번호 없이, 또는 PIN이나 비밀번호로 — 다음 단계에서 고릅니다.</string>
+    <string name="migration_plain_hidden">숨긴 메모(%1$d개)가 일반 목록에 표시됩니다. 숨긴 상태로 두려면 보호 모드를 선택하세요.</string>
 </resources>

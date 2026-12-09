@@ -527,7 +527,6 @@
     <string name="space_widget_desc">Yalnızca bu alan açıkken; satırları başlatıcı saklar</string>
     <string name="space_hint">Birden fazla alanınız varsa en gizli olanında çalışın: diğerlerinin hepsini bilir ve onlara asla zarar vermez.</string>
     <string name="migration_title">Depo yükseltmesi</string>
-    <string name="migration_desc">Notlarınız (%1$d) şifreli depoya taşınıyor. Artık uygulama bir parola istiyor: hiçbir yere kaydedilmez ve kurtarılamaz.</string>
     <string name="migration_second">Gizli notlar ayrı bir alana</string>
     <string name="migration_second_desc">Gizli notlar (%1$d) kendi parolasını alır ve boş depodan ayırt edilemez hale gelir. Kapalı: ana alanda görünür kalırlar</string>
     <string name="migration_second_encrypted">Korumalı notlar da</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">Bu dosya uygulamanın kataloğunda yok; model sizin modeliniz olarak yüklendi. Dosyaları model.json ile doğrulandı.</string>
     <string name="hint_add">Parola ipucu ekle</string>
     <string name="hint_warning">Kilit açma ekranında görünür. Parolanın kendisini asla yazmayın.</string>
+    <string name="migration_intro_desc">Bu sürüm notlarınızı yeni, şifreli bir depoda saklar. Taşıma bir dakika sürer.</string>
+    <string name="migration_point_vault">Tek bir şifreli dosya</string>
+    <string name="migration_point_vault_desc">Notlar, geçmiş ve ekler AES-256 şifrelemesiyle birlikte saklanır.</string>
+    <string name="migration_point_notes">Notlarınız kendiliğinden taşınır</string>
+    <string name="migration_point_mode">Nasıl açılacaklarını siz seçersiniz</string>
+    <string name="migration_point_mode_desc">Parolasız ya da PIN veya parolayla — bir sonraki adımda.</string>
+    <string name="migration_plain_hidden">Gizli notlar (%1$d) genel listede görünecek: onları yalnızca korumalı mod gizli tutabilir.</string>
 </resources>

@@ -527,7 +527,6 @@
     <string name="space_widget_desc">Лише поки цей простір відкрито; рядки зберігає лончер</string>
     <string name="space_hint">Якщо у вас кілька просторів, працюйте в найтаємнішому: він знає про всі інші й нічого не псує.</string>
     <string name="migration_title">Оновлення сховища</string>
-    <string name="migration_desc">Ваші нотатки (%1$d) переїжджають до зашифрованого сховища. Тепер застосунку потрібен пароль: він ніде не зберігається, і відновити його неможливо.</string>
     <string name="migration_second">Приховані нотатки — в окремий простір</string>
     <string name="migration_second_desc">Приховані нотатки (%1$d) отримають свій пароль і стануть невідрізненними від порожнього сховища. Вимк.: залишаться в основному просторі, на видноті</string>
     <string name="migration_second_encrypted">Захищені нотатки теж</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">Цього файлу немає в каталозі застосунку — модель встановлено як власну. Її файли звірено з model.json.</string>
     <string name="hint_add">Додати підказку до пароля</string>
     <string name="hint_warning">Видно на екрані введення пароля. Не пишіть у ній сам пароль.</string>
+    <string name="migration_intro_desc">У цій версії нотатки зберігаються по-новому — у зашифрованому сховищі. Переїзд триватиме хвилину.</string>
+    <string name="migration_point_vault">Один зашифрований файл</string>
+    <string name="migration_point_vault_desc">Нотатки, історія та вкладення зберігаються разом під шифруванням AES-256.</string>
+    <string name="migration_point_notes">Нотатки переїдуть самі</string>
+    <string name="migration_point_mode">Ви обираєте, як їх відкривати</string>
+    <string name="migration_point_mode_desc">Без пароля або з PIN-кодом чи паролем — на наступному кроці.</string>
+    <string name="migration_plain_hidden">Приховані нотатки (%1$d) з’являться в загальному списку: сховати їх можна лише в захищеному режимі.</string>
 </resources>

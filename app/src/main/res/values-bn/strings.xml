@@ -527,7 +527,6 @@
     <string name="space_widget_desc">শুধু এই স্পেস খোলা থাকাকালীন; লঞ্চার সারিগুলো রেখে দেয়</string>
     <string name="space_hint">একাধিক স্পেস থাকলে সবচেয়ে গোপনটিতে কাজ করুন: সে বাকি সবকটিকে চেনে এবং কখনো ক্ষতি করে না।</string>
     <string name="migration_title">স্টোরেজ আপগ্রেড</string>
-    <string name="migration_desc">আপনার নোট (%1$d) এনক্রিপ্টেড স্টোরেজে সরছে। এখন থেকে অ্যাপে পাসওয়ার্ড লাগবে: এটি কোথাও সংরক্ষিত হয় না এবং ফেরত পাওয়া যায় না।</string>
     <string name="migration_second">লুকানো নোট আলাদা স্পেসে</string>
     <string name="migration_second_desc">লুকানো নোট (%1$d) নিজস্ব পাসওয়ার্ড পাবে এবং খালি স্টোরেজ থেকে আলাদা করা যাবে না। বন্ধ: মূল স্পেসে দৃশ্যমান থাকবে</string>
     <string name="migration_second_encrypted">সুরক্ষিত নোটও</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">এই ফাইলটি অ্যাপের তালিকায় নেই, তাই মডেলটি আপনার নিজের হিসেবে ইনস্টল হয়েছে। এর ফাইলগুলো model.json-এর সঙ্গে মেলানো হয়েছে।</string>
     <string name="hint_add">পাসওয়ার্ডের ইঙ্গিত যোগ করুন</string>
     <string name="hint_warning">আনলক স্ক্রিনে দেখা যায়। পাসওয়ার্ডটি নিজে কখনও লিখবেন না।</string>
+    <string name="migration_intro_desc">এই সংস্করণে আপনার নোট নতুন, এনক্রিপ্ট করা স্টোরেজে রাখা হয়। সরাতে এক মিনিট লাগে।</string>
+    <string name="migration_point_vault">একটি এনক্রিপ্ট করা ফাইল</string>
+    <string name="migration_point_vault_desc">নোট, ইতিহাস ও সংযুক্তি একসাথে AES-256 এনক্রিপশনে রাখা হয়।</string>
+    <string name="migration_point_notes">আপনার নোট নিজে থেকেই সরে যাবে</string>
+    <string name="migration_point_mode">কীভাবে খুলবেন তা আপনি বেছে নেবেন</string>
+    <string name="migration_point_mode_desc">পাসওয়ার্ড ছাড়া, অথবা PIN বা পাসওয়ার্ড দিয়ে — পরের ধাপে।</string>
+    <string name="migration_plain_hidden">লুকানো নোট (%1$d) সাধারণ তালিকায় দেখা যাবে: শুধু সুরক্ষিত মোডেই সেগুলো লুকানো থাকে।</string>
 </resources>

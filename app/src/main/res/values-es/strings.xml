@@ -527,7 +527,6 @@
     <string name="space_widget_desc">Solo mientras este espacio está abierto; el lanzador conserva las filas</string>
     <string name="space_hint">Si tienes varios espacios, trabaja en el más secreto: conoce a todos los demás y nunca los daña.</string>
     <string name="migration_title">Actualización del almacenamiento</string>
-    <string name="migration_desc">Tus notas (%1$d) pasan a un almacenamiento cifrado. A partir de ahora la aplicación necesita una contraseña: no se guarda en ningún sitio y no se puede recuperar.</string>
     <string name="migration_second">Notas ocultas en un espacio aparte</string>
     <string name="migration_second_desc">Las notas ocultas (%1$d) reciben su propia contraseña y pasan a ser indistinguibles de un almacenamiento vacío. Desactivado: se quedan a la vista en el espacio principal</string>
     <string name="migration_second_encrypted">También las notas protegidas</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">Este archivo no está en el catálogo de la app, así que el modelo se instaló como propio. Sus archivos se comprobaron con model.json.</string>
     <string name="hint_add">Añadir una pista de contraseña</string>
     <string name="hint_warning">Se muestra en la pantalla de desbloqueo. Nunca escribas la contraseña en sí.</string>
+    <string name="migration_intro_desc">Esta versión guarda tus notas en un almacenamiento nuevo y cifrado. Trasladarlas lleva un minuto.</string>
+    <string name="migration_point_vault">Un solo archivo cifrado</string>
+    <string name="migration_point_vault_desc">Notas, historial y adjuntos se guardan juntos con cifrado AES-256.</string>
+    <string name="migration_point_notes">Tus notas se trasladan solas</string>
+    <string name="migration_point_mode">Tú eliges cómo abrirlas</string>
+    <string name="migration_point_mode_desc">Sin contraseña, o con PIN o contraseña: en el siguiente paso.</string>
+    <string name="migration_plain_hidden">Las notas ocultas (%1$d) aparecerán en la lista común: solo el modo protegido puede mantenerlas ocultas.</string>
 </resources>

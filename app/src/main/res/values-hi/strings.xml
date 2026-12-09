@@ -527,7 +527,6 @@
     <string name="space_widget_desc">सिर्फ़ तब तक जब यह स्पेस खुला हो; लॉन्चर पंक्तियाँ रखता है</string>
     <string name="space_hint">अगर आपके कई स्पेस हैं, तो सबसे गुप्त में काम करें: वह बाकी सबको जानता है और उन्हें कभी नुकसान नहीं पहुँचाता।</string>
     <string name="migration_title">स्टोरेज अपग्रेड</string>
-    <string name="migration_desc">आपके नोट्स (%1$d) एन्क्रिप्टेड स्टोरेज में जा रहे हैं। अब से ऐप को पासवर्ड चाहिए: यह कहीं सहेजा नहीं जाता और वापस नहीं मिल सकता।</string>
     <string name="migration_second">छिपे नोट्स अलग स्पेस में</string>
     <string name="migration_second_desc">छिपे नोट्स (%1$d) को अपना पासवर्ड मिलेगा और वे खाली स्टोरेज से अलग नहीं पहचाने जा सकेंगे। बंद: वे मुख्य स्पेस में दिखते रहेंगे</string>
     <string name="migration_second_encrypted">सुरक्षित नोट्स भी</string>
@@ -576,4 +575,11 @@
     <string name="model_pack_own">यह फ़ाइल ऐप की सूची में नहीं है, इसलिए मॉडल आपके अपने मॉडल के रूप में इंस्टॉल हुआ। उसकी फ़ाइलें model.json से जाँची गईं।</string>
     <string name="hint_add">पासवर्ड संकेत जोड़ें</string>
     <string name="hint_warning">अनलॉक स्क्रीन पर दिखता है। इसमें पासवर्ड खुद कभी न लिखें।</string>
+    <string name="migration_intro_desc">यह संस्करण आपके नोट्स को नए, एन्क्रिप्टेड स्टोरेज में रखता है। उन्हें ले जाने में एक मिनट लगता है।</string>
+    <string name="migration_point_vault">एक एन्क्रिप्टेड फ़ाइल</string>
+    <string name="migration_point_vault_desc">नोट्स, इतिहास और अटैचमेंट एक साथ AES-256 एन्क्रिप्शन में रहते हैं।</string>
+    <string name="migration_point_notes">आपके नोट्स अपने आप चले जाएंगे</string>
+    <string name="migration_point_mode">उन्हें कैसे खोलना है, आप चुनें</string>
+    <string name="migration_point_mode_desc">बिना पासवर्ड के, या PIN या पासवर्ड के साथ — अगले चरण में।</string>
+    <string name="migration_plain_hidden">छिपे नोट्स (%1$d) सामान्य सूची में दिखेंगे: उन्हें छिपाकर सिर्फ़ सुरक्षित मोड रख सकता है।</string>
 </resources>

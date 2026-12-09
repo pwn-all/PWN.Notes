@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.2 — 2026-12-09
+
+- The storage upgrade from 3.x now follows the first-run flow. A first screen explains what changes, then the same
+  slider picks the mode. Simple mode moves notes without a password, behind a recovery code, and warns that hidden
+  notes become visible. Protected mode asks for a PIN or password, with a card for a separate hidden space.
+
 ## 4.0.1 — 2026-12-09
 
 - Redesigned protected note creation to match the first-run password step: a large heading, a strength meter
