@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.0.4 — 2026-12-09
+
+- Audio recording in a note works again (broken since 4.0). Android does not let the media server write to the
+  app's in-memory file descriptor, so recording stopped at once. New recordings are AAC (ADTS) passed through a
+  pipe; there is still no unencrypted audio on disk. Older m4a recordings play as before.
+- A recording in progress is no longer lost. The close button asks before deleting it, and Back asks before
+  stopping it. Leaving the note or the app (Home, power button, a call) stops the recording and saves it to the note
+  before the app locks. The screen stays on while recording.
+- Tables work as simple databases. Each column has a type: text, number, checkbox, date or choice. A table can be
+  sorted and filtered by a column; numbers get a sum and checkboxes a count. Sorting and filtering only change
+  the view, and rows stay as entered. Changing a column type keeps the values. Numbers follow the phone language
+  (`1,000` is a thousand in English).
+- Fixed a crash on long-press in any text field of a note and in the note list search (since 4.0.2).
+- Transcribing with an external engine asks for microphone access if it is missing: without it Android refuses the
+  audio even from a file.
+- Audio playback pauses when you leave the app.
+- Returning from the camera or a file picker locks a protected note if the phone slept meanwhile.
+
 ## 4.0.3 — 2026-12-09
 
 - Creating a space now requires confirming that the passwords of all other spaces were entered (or that there are

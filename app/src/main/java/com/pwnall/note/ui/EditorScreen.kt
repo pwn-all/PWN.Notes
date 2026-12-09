@@ -176,6 +176,7 @@ import com.pwnall.note.exportPdf
 import com.pwnall.note.exportNoteMarkdown
 import com.pwnall.note.exportNoteZip
 import com.pwnall.note.noteToShareText
+import com.pwnall.note.MODEL
 import com.pwnall.note.recognizerOffline
 import com.pwnall.note.escapeHtmlText
 import com.pwnall.note.htmlToPlainText
@@ -347,6 +348,8 @@ fun EditorScreen(
     var historyDialog by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf<List<Revision>>(emptyList()) }
     var wantDictation by remember { mutableStateOf(false) }
+    /** Запись, которую расшифруем, как только дадут микрофон: без него чужой движок звука не примет. */
+    var transcribeAfterMic by remember { mutableStateOf<Block?>(null) }
     var readPicking by remember { mutableStateOf(false) }
     var noCameraApp by remember { mutableStateOf(false) }
     var cameraDenied by remember { mutableStateOf(false) }
@@ -373,6 +376,9 @@ fun EditorScreen(
     var deleted by remember { mutableStateOf(false) }
 
     LaunchedEffect(noteId) {
+        // Заметку могли только что покинуть посреди записи звука: запись дописывает её уже без экрана. Читаем после —
+        // иначе экран открылся бы без записи, а его первое автосохранение её стёрло бы.
+        vm.awaitSaves()
         // Прежние выпуски, ставя защиту, оставляли старые версии и убранные до неё файлы открытыми —
         // закрываем их, раз ключ в руках. До загрузки: редактор получит уже переложенные имена.
         // Не вышло (кончилось место) — заметку всё равно открываем: догонит следующее открытие.
@@ -590,7 +596,8 @@ fun EditorScreen(
             // Удаляется только та пустая заметка, которую пустой и открыли: иначе каждое
             // случайное нажатие «+» оставляло бы пустышку. Заметку, у которой текст стёрли
             // руками, не трогаем — это правка, а не отказ от заметки.
-            if (current != null && empty && bornEmpty) {
+            // Идущая запись — уже содержимое: уход её сохраняет ([AudioRecorderBar]), и заметке есть куда.
+            if (current != null && empty && bornEmpty && !recording) {
                 deleted = true
                 // Нынешнее состояние, а не последнее сохранённое: снимок фона, выбранный только что,
                 // иначе не попал бы в `media` и ушёл бы с уборкой, пока заметка лежит в корзине.
@@ -731,7 +738,14 @@ fun EditorScreen(
         }
     }
 
-    BackHandler { exit() }
+    // Жест «назад» легко сделать нечаянно, а уход останавливает запись: пока она идёт, сначала спрашиваем.
+    var askLeave by remember { mutableStateOf(false) }
+
+    fun leave() {
+        if (recording) askLeave = true else exit()
+    }
+
+    BackHandler { leave() }
 
     fun refocus() {
         lastFocused?.let { view ->
@@ -1139,29 +1153,6 @@ fun EditorScreen(
         }
     }
 
-    /**
-     * Расшифровка записи. Начинается только по просьбе из меню самой записи: звук уходит
-     * чужому движку, и решать, отдавать ли его, — не нам. Сама по себе она не запускается
-     * ни при открытии заметки, ни после записи.
-     *
-     * STT принимает только одну сессию за раз, поэтому две записи подряд идут
-     * последовательно. Повторный тап не ставит тот же файл в очередь второй раз.
-     */
-    fun transcribe(block: Block) {
-        if (!fileSttChosen(vm.prefs)) {
-            fileEngineNeeded = true
-            return
-        }
-        if (block.file.isBlank() || block.file in transcriptionQueue) return
-        // Расшифрованная запись защищённой заметки уходит отдельному приложению распознавания: как и перед
-        // диктовкой, сначала предупреждаем. Своя модель слушает на телефоне — ей можно без вопроса.
-        files.speechGate(
-            vm.prefs,
-            foreign = key != null && !recognizerOffline(vm.prefs),
-            what = "transcribe",
-            message = R.string.speech_warn_transcribe,
-        ) { transcribeQueued(block) }
-    }
 
     // Текст на вложениях — одним объектом: каждый `remember` здесь раздувает метод (см. [EditorFiles]).
     val ocr = remember { EditorOcr(context, vm.prefs, blocks, scope) { liveKey } }
@@ -1228,8 +1219,11 @@ fun EditorScreen(
     // Уведомления спрашиваем один раз, перед первым напоминанием: без них оно молча не придёт.
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val waiting = transcribeAfterMic
+        transcribeAfterMic = null
         when {
             !granted -> micDenied = true
+            waiting != null -> transcribeQueued(waiting)
             wantDictation -> dictating = true
             else -> recording = true
         }
@@ -1257,6 +1251,7 @@ fun EditorScreen(
     /** Микрофон нужен и записи, и диктовке — разрешение спрашивается одинаково. */
     fun withMic(dictate: Boolean) {
         wantDictation = dictate
+        transcribeAfterMic = null
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (granted) {
@@ -1295,6 +1290,43 @@ fun EditorScreen(
     }
 
     fun startRecording() = withMic(dictate = false)
+
+    /**
+     * Расшифровка записи. Начинается только по просьбе из меню самой записи: звук уходит
+     * чужому движку, и решать, отдавать ли его, — не нам. Сама по себе она не запускается
+     * ни при открытии заметки, ни после записи.
+     *
+     * STT принимает только одну сессию за раз, поэтому две записи подряд идут
+     * последовательно. Повторный тап не ставит тот же файл в очередь второй раз.
+     */
+    fun transcribe(block: Block) {
+        if (!fileSttChosen(vm.prefs)) {
+            fileEngineNeeded = true
+            return
+        }
+        if (block.file.isBlank() || block.file in transcriptionQueue) return
+        // Расшифрованная запись защищённой заметки уходит отдельному приложению распознавания: как и перед
+        // диктовкой, сначала предупреждаем. Своя модель слушает на телефоне — ей можно без вопроса.
+        files.speechGate(
+            vm.prefs,
+            foreign = key != null && !recognizerOffline(vm.prefs),
+            what = "transcribe",
+            message = R.string.speech_warn_transcribe,
+        ) {
+            // Чужой движок Android пускает к звуку только приложение с доступом к микрофону — даже к звуку из файла
+            // (RecognitionService проверяет RECORD_AUDIO у нас). Своей модели микрофон не нужен.
+            val needsMic = vm.prefs.recognizer != MODEL &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+            if (!needsMic) {
+                transcribeQueued(block)
+                return@speechGate
+            }
+            transcribeAfterMic = block
+            disclosure = Disclosure(R.drawable.ic_mic, R.string.mic_needed, R.string.disclose_mic) {
+                askMic.launchFor(vm, Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
 
     // Просьбы снаружи — уйти (планшет: выбрали другую заметку) и начать с диктовки (ярлык) — своей функцией: два
     // эффекта прямо здесь раздували бы метод.
@@ -1380,7 +1412,7 @@ fun EditorScreen(
                         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = { exit() }) {
+                        IconButton(onClick = { leave() }) {
                             Icon(
                                 painterResource(R.drawable.ic_back),
                                 contentDescription = stringResource(R.string.back),
@@ -1508,11 +1540,21 @@ fun EditorScreen(
                         }
                 ) {
                     if (recording) {
+                        // Запись бывает долгой — экран не гасим: погасший уводит приложение в фон и запирает заметку.
+                        val screen = LocalView.current
+                        DisposableEffect(Unit) {
+                            screen.keepScreenOn = true
+                            onDispose { screen.keepScreenOn = false }
+                        }
                         AudioRecorderBar(
+                            vm = vm,
                             key = key,
                             onDone = {
                                 recording = false
                                 insertMedia(it, key)
+                                // Запись могла закончиться уходом из заметки или из приложения: ждать паузы в
+                                // наборе некому — сохраняем сразу.
+                                flush()
                             },
                             onCancel = { recording = false },
                         )
@@ -3215,6 +3257,18 @@ fun EditorScreen(
                     offMain { Place.cancel(context, noteId) }
                 }
                 removeBlock(target)
+            }
+        }
+
+        if (askLeave) {
+            ConfirmDialog(
+                icon = R.drawable.ic_mic,
+                title = stringResource(R.string.recording_stop_q),
+                confirmLabel = stringResource(R.string.save),
+                onDismiss = { askLeave = false },
+            ) {
+                askLeave = false
+                exit()
             }
         }
 

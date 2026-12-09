@@ -117,6 +117,8 @@ data class Block(
     val lang: String = "",
     /** Строки таблицы, первая — заголовок. У остальных блоков пусто. */
     val rows: List<List<String>> = emptyList(),
+    /** Таблица как база: типы столбцов, сортировка, фильтр ([TableMeta]). null — простая таблица. */
+    val table: TableMeta? = null,
     /** Штрихи рисунка, если картинку нарисовали в самом приложении. У остальных блоков пусто. */
     val sketch: Sketch? = null,
 ) {

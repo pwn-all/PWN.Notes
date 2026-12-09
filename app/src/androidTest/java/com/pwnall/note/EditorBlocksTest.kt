@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -27,7 +28,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,7 +119,6 @@ class EditorBlocksTest {
         compose.onNodeWithText(text(R.string.table_delete_column)).assertExists()
     }
 
-    @Ignore("Баг: «Удалить столбец» срезает последнюю ячейку и у коротких строк рваной таблицы — CodeTableBlocks.kt:306")
     @Test
     fun удаление_столбца_в_рваной_таблице_не_трогает_короткие_строки() {
         // Такие строки приходят из импорта Markdown и HTML: там их никто не выравнивает.
@@ -140,6 +139,32 @@ class EditorBlocksTest {
         cells[5].performTextInput("X")
 
         assertEquals(listOf(listOf("a", "b", "c"), listOf("d", "", "X")), rows())
+    }
+
+    @Test
+    fun тип_столбца_выбирается_в_меню_и_числа_подводятся_итогом() {
+        table(listOf(listOf("Сумма"), listOf("100"), listOf("23")))
+
+        compose.onNodeWithContentDescription(context.getString(R.string.table_column_menu, "Сумма")).performClick()
+        compose.onNodeWithText(text(R.string.table_type_number)).performClick()
+
+        assertEquals(ColumnType.NUMBER, compose.runOnIdle { block.table?.type(0) })
+        compose.onNodeWithText("Σ", substring = true).assertTextContains("123", substring = true)
+    }
+
+    @Test
+    fun под_сортировкой_и_фильтром_удаляется_нижняя_из_показанных_строк() {
+        val rows = listOf(listOf("Задача", "Готово"), listOf("б", "x"), listOf("а", ""), listOf("в", "x"))
+        table(rows)
+        compose.runOnIdle {
+            block = block.copy(table = TableMeta(columns = listOf("text", "check"), sort = 0, filter = 1, filterValue = TableMeta.CHECKED))
+        }
+        // Видны «б» и «в» — отмеченные, по алфавиту; «а» скрыта фильтром.
+        compose.onNodeWithText("а").assertDoesNotExist()
+
+        compose.onNodeWithText(text(R.string.table_delete_row)).performClick()
+
+        assertEquals(listOf(listOf("Задача", "Готово"), listOf("б", "x"), listOf("а", "")), rows())
     }
 
     @Test

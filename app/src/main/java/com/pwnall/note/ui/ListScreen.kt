@@ -495,15 +495,18 @@ private fun SearchField(
             }
             // Клавиатура не правит набранное и не учится на нём: поиск по заметкам — не словарь для подсказок.
             NoImeLearning(on = true) {
-                BasicTextField(
-                    state = rememberSyncedState(query, onQuery),
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint }
-                        .onFocusChanged { focused = it.isFocused },
-                )
+                val state = rememberSyncedState(query, onQuery)
+                GuardedField(state) { menu ->
+                    BasicTextField(
+                        state = state,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint }
+                            .onFocusChanged { focused = it.isFocused }.then(menu),
+                    )
+                }
             }
         }
         if (query.isNotEmpty()) {

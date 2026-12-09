@@ -20,6 +20,9 @@ import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import androidx.core.graphics.createBitmap
 import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
@@ -90,6 +93,7 @@ import com.pwnall.note.asSize
 import com.pwnall.note.BytesSource
 import com.pwnall.note.EphemeralFile
 import com.pwnall.note.LockedException
+import com.pwnall.note.NotesVm
 import com.pwnall.note.ProxyFd
 import com.pwnall.note.RandomSource
 import com.pwnall.note.RecordSource
@@ -111,6 +115,9 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 import javax.crypto.SecretKey
 import kotlin.math.abs
 import kotlin.math.max
@@ -613,6 +620,20 @@ fun AudioBlockView(
         }
     }
 
+    // Ушли из приложения — пауза. Звук идёт дескриптором через наш же поток, а без службы и медиасессии процесс
+    // в фоне через минуту-другую замораживают: проигрывание застряло бы посреди записи.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && player?.isPlaying == true) {
+                player?.pause()
+                playing = false
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
     /** Тап по полоске — перемотка: полоска знает, какой миллисекунде соответствует место. */
     fun tap(ms: Int) {
         player?.seekTo(ms)
@@ -829,10 +850,14 @@ private fun Waveform(
 
 /**
  * Inline recording bar. The mic permission is checked by the caller before this is shown.
- * Запись идёт в [EphemeralFile] через дескриптор: открытого звука на диске нет ни секунды.
+ * Запись идёт в [EphemeralFile] через pipe: открытого звука на диске нет ни секунды.
+ *
+ * Записанное пропадает только по крестику, и тот переспрашивает. Любой другой уход — из заметки, по ссылке,
+ * из приложения, замок — останавливает запись и сохраняет её в заметку через [onDone]: он может прийти,
+ * когда полосы уже нет.
  */
 @Composable
-fun AudioRecorderBar(key: SecretKey?, onDone: (Block) -> Unit, onCancel: () -> Unit) {
+fun AudioRecorderBar(vm: NotesVm, key: SecretKey?, onDone: (Block) -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
     val amps = remember { mutableListOf<Int>() }
     var elapsed by remember { mutableIntStateOf(0) }
@@ -842,16 +867,91 @@ fun AudioRecorderBar(key: SecretKey?, onDone: (Block) -> Unit, onCancel: () -> U
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder()
     }
     val target = remember { EphemeralFile(context) }
+    // Перекладывает звук из pipe в target; finish() ждёт, пока он дочитает.
+    val copier = remember { AtomicReference<Thread>() }
     var failed by remember { mutableStateOf(false) }
+    // Запись уже сохраняется или выброшена: второй раз её не трогают ни кнопки, ни уход с экрана.
+    val settled = remember { AtomicBoolean(false) }
+    // Сохраняют эффекты, запомнившие первый finish(), а защиту заметки могли сменить посреди записи: ключ и ответы —
+    // нынешние, иначе запись легла бы под старым ключом и потерялась, если редактора уже нет.
+    val currentKey by rememberUpdatedState(key)
+    val done by rememberUpdatedState(onDone)
+    val cancel by rememberUpdatedState(onCancel)
+    var confirmDiscard by remember { mutableStateOf(false) }
+
+    fun release() {
+        runCatching { recorder.release() }
+        target.close()
+    }
+
+    /**
+     * Остановить и сохранить. Мимо области экрана и под воротами сеанса ([NotesVm.hold]): уход из заметки и
+     * из приложения и замок дожидаются сохранения, а не обрывают его.
+     */
+    fun finish() {
+        if (failed || !settled.compareAndSet(false, true)) return
+        val duration = elapsed.toLong()
+        val captured = if (amps.isEmpty()) emptyList() else amps.toList().resample(WAVE_BARS)
+        val job = vm.hold {
+            val block = try {
+                withContext(Dispatchers.IO) {
+                    runCatching { recorder.stop() }
+                    // stop() закрывает копии pipe у медиасервера — поток дочитывает остаток и выходит.
+                    copier.get()?.join()
+                    val size = target.size
+                    if (size <= 0) return@withContext null
+                    // Не легло — запись пропала, но приложение не падает и человеку сказано почему, как в
+                    // [saveMediaOrToast].
+                    val saved = try {
+                        saveMediaStream(context, target.inputStream(), size, "aac", currentKey)
+                    } catch (e: Exception) {
+                        saveFailed(context, e)
+                    } ?: return@withContext null
+                    Block(
+                        type = BlockType.AUDIO,
+                        file = saved,
+                        durationMs = duration,
+                        amps = captured,
+                        sizeBytes = size,
+                        createdAt = System.currentTimeMillis(),
+                    )
+                }
+            } finally {
+                release()
+            }
+            if (block == null) cancel() else vm.held { done(block) }
+        }
+        // Ворота закрыты — замок уже пишет последнее, сохранять некуда.
+        if (job == null) {
+            release()
+            cancel()
+        }
+    }
+
+    fun discard() {
+        if (!settled.compareAndSet(false, true)) return
+        release()
+        cancel()
+    }
 
     DisposableEffect(Unit) {
-        var descriptor: ParcelFileDescriptor? = null
+        var sink: ParcelFileDescriptor? = null
         val started = runCatching {
+            // Пишет медиасервер, а в файлы appfuse ([EphemeralFile.fd]) SELinux пускает его только читать
+            // (`allow mediaserver app_fuse_file:file { read getattr }`) — запись не начиналась вовсе. Pipe
+            // приложения ему писать можно, но перемотки в pipe нет, поэтому формат — AAC в ADTS: MPEG-4
+            // в конце дописывает заголовок в начало файла.
+            val (source, write) = ParcelFileDescriptor.createPipe()
+            sink = write
+            copier.set(thread(name = "recorder") {
+                // Запись выбросили посреди — файл уже стёрт, дописывать некуда: это не сбой.
+                runCatching { ParcelFileDescriptor.AutoCloseInputStream(source).use { it.copyTo(target.outputStream()) } }
+            })
             // Источник для распознавания, а не «микрофон вообще»: система сама включает на нём
             // подавление шума и автоусиление, настроенные под речь, — своего кода и своих
             // библиотек под это не нужно.
             recorder.setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
-            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.AAC_ADTS)
             recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             // Пишем сразу в том виде, в каком звук нужен модели: моно 16 кГц. Пересчёт при
             // разборе становится ничем, а запись худеет вдвое. Речи этого хватает с запасом,
@@ -859,23 +959,32 @@ fun AudioRecorderBar(key: SecretKey?, onDone: (Block) -> Unit, onCancel: () -> U
             recorder.setAudioChannels(1)
             recorder.setAudioEncodingBitRate(48_000)
             recorder.setAudioSamplingRate(16_000)
-            val fd = target.fd(context)
-            descriptor = fd
-            recorder.setOutputFile(fd.fileDescriptor)
+            recorder.setOutputFile(write.fileDescriptor)
             recorder.prepare()
+            // У медиасервера своя копия; наша не дала бы потоку увидеть конец записи после stop().
+            write.close()
             recorder.start()
         }.isSuccess
         if (!started) failed = true
         onDispose {
-            runCatching { recorder.release() }
-            runCatching { descriptor?.close() }
-            target.close()
+            runCatching { sink?.close() }
+            // Ушли из заметки (назад, ссылка, другая заметка на планшете) — запись сохраняется, а не пропадает.
+            if (started) finish() else release()
         }
+    }
+
+    // Уход из приложения — домой, кнопка питания, звонок. В фоне Android всё равно глушит микрофон, а замок
+    // закрывает заметку, и полоса может уйти уже после него: сохраняем сейчас, пока хранилище открыто.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_PAUSE) finish() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(failed) {
         if (failed) {
-            onCancel()
+            cancel()
             return@LaunchedEffect
         }
         val startedAt = SystemClock.elapsedRealtime()
@@ -887,35 +996,11 @@ fun AudioRecorderBar(key: SecretKey?, onDone: (Block) -> Unit, onCancel: () -> U
         }
     }
 
-    val scope = rememberCoroutineScope()
-    fun finish() {
-        val duration = elapsed.toLong()
-        val captured = if (amps.isEmpty()) emptyList() else amps.toList().resample(WAVE_BARS)
-        scope.launch {
-            val block = withContext(Dispatchers.IO) {
-                runCatching { recorder.stop() }
-                val size = target.size
-                if (size <= 0) return@withContext null
-                // Не легло — запись пропала, но приложение не падает и человеку сказано почему, как в
-                // [saveMediaOrToast]. Бар уже закрыт (крестик, выход из заметки, замок) — файл стёрт
-                // при его закрытии, это не сбой: тоста нет.
-                val saved = try {
-                    saveMediaStream(context, target.inputStream(), size, "m4a", key)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (isActive) saveFailed(context, e) else null
-                } ?: return@withContext null
-                Block(
-                    type = BlockType.AUDIO,
-                    file = saved,
-                    durationMs = duration,
-                    amps = captured,
-                    sizeBytes = size,
-                    createdAt = System.currentTimeMillis(),
-                )
-            }
-            if (block == null) onCancel() else onDone(block)
+    // Крестик стоит рядом с «сохранить», а записанное уходит без возврата: спрашиваем, как при удалении записи.
+    if (confirmDiscard) {
+        DeleteConfirm(title = stringResource(R.string.delete_recording), onDismiss = { confirmDiscard = false }) {
+            confirmDiscard = false
+            discard()
         }
     }
 
@@ -941,7 +1026,7 @@ fun AudioRecorderBar(key: SecretKey?, onDone: (Block) -> Unit, onCancel: () -> U
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
         )
-        IconButton(onClick = { onCancel() }) {
+        IconButton(onClick = { confirmDiscard = true }) {
             Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.cancel))
         }
         IconButton(

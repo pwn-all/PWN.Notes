@@ -573,18 +573,49 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun save(note: Note, revision: Boolean = true): Job {
+        heldWrites?.let {
+            it += note to revision
+            return Job().apply { complete() }
+        }
+        return hold {
+            write(note, revision)
+            session.persist.flush()
+        } ?: Job().apply { complete() }
+    }
+
+    /** Сохранения, начатые изнутри [held]: пишутся под его входом в ворота. Только главный поток. */
+    private var heldWrites: MutableList<Pair<Note, Boolean>>? = null
+
+    /**
+     * Изнутри [hold]: [block] — вставка записи звука в заметку — сохраняет её через [save], и эта запись идёт под уже
+     * открытым входом. Новый вход ворота, закрытые замком другого окна, не дали бы: звук лёг бы, а заметка — нет.
+     */
+    suspend fun held(block: () -> Unit) {
+        val writes = mutableListOf<Pair<Note, Boolean>>()
+        heldWrites = writes
+        try {
+            block()
+        } finally {
+            heldWrites = null
+        }
+        writes.forEach { (note, revision) -> write(note, revision) }
+        if (writes.isNotEmpty()) session.persist.flush()
+    }
+
+    /**
+     * Запись, которую не обрывают ни уход с экрана, ни замок: последний текст редактора ([save]) и звук,
+     * остановленный уходом из заметки. null — ворота уже закрыты, писать некуда: работа не начиналась.
+     */
+    fun hold(work: suspend () -> Unit): Job? {
         // finish() очищает ViewModelStore сразу после ON_STOP. Войти в защищённую от отмены
         // запись нужно до возврата из flush редактора, иначе последний текст не попадёт в Room.
         // Поэтому мимо [inVm]: в уже отменённой вьюмодели тот не начал бы её вовсе. Замок узнаёт о
         // такой записи по воротам сеанса ([Vault.enter]) и дожидается её до последнего flush; закрытые
         // ворота — клиенты остановлены, последнее вот-вот запишется — её не пускают: писать некуда.
-        if (!session.enter()) return Job().apply { complete() }
+        if (!session.enter()) return null
         val job = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                withContext(NonCancellable) {
-                    write(note, revision)
-                    session.persist.flush()
-                }
+                withContext(NonCancellable) { work() }
             } finally {
                 session.leave()
             }
@@ -600,12 +631,20 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
 
     /** false — до диска не дошло: ошибка уже в полосе сеанса, а «сохранено» показывать нельзя. */
     suspend fun flushSaves(): Boolean {
+        awaitSaves()
+        return session.persist.flush()
+    }
+
+    /**
+     * Дождаться записей, начатых экранами, которых уже нет ([save], [hold]) — и тех, что они начнут сами: запись звука,
+     * остановленная уходом из заметки, следом пишет и заметку.
+     */
+    suspend fun awaitSaves() {
         while (true) {
             val jobs = synchronized(pendingSaves) { pendingSaves.toList() }
             if (jobs.isEmpty()) break
             jobs.joinAll()
         }
-        return session.persist.flush()
     }
 
     /** Вся история заметки, свежее сверху — и с версиями больше окна курсора. */

@@ -1,31 +1,51 @@
 package com.pwnall.note.ui
 
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.os.PersistableBundle
 import android.view.MotionEvent
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.text.contextmenu.builder.item
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
+import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMenuComponents
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.DialogWindowProvider
 import com.pwnall.note.R
+import kotlinx.coroutines.launch
 
 /**
  * Защита окна, пока на экране секрет: расшифрованная защищённая заметка, ввод ПИНа или пароля.
@@ -118,8 +138,15 @@ fun ClipData.markSensitive(): ClipData = apply {
 /**
  * Пока [on], клавиатура не учится на том, что набирают внутри: не пополняет личный словарь и не
  * запоминает слов для подсказок в других приложениях. Подсказки из общего словаря остаются. Полям
- * Compose флаг ставит перехват запуска ввода, полям-вьюхам — [LocalNoImeLearning]. Копия из полей
- * внутри уходит в буфер с пометкой [markSensitive]: полям Compose — через [LocalClipboard], вьюхам — сами.
+ * Compose флаг ставит перехват запуска ввода, полям-вьюхам — [LocalNoImeLearning]. Копия из полей внутри уходит в
+ * буфер с пометкой [markSensitive]: по просьбе клавиатуры — через [MarkingConnection], из меню полей на TextFieldState
+ * — через [GuardedField], вьюхи метят сами.
+ *
+ * Буфер ([LocalClipboard]) не подменяется: поля Compose 1.13 по долгому нажатию спрашивают у него системный
+ * ClipboardManager, а это умеет только AndroidClipboard — интерфейс для тестов. Обёртка роняла любое поле.
+ *
+ * shortcut: «Копировать» из меню и Ctrl+C в полях на строке (заголовок, код, разметка) идут без пометки — копию там
+ * делает само поле. Закрывается переводом этих полей на TextFieldState и [GuardedField].
  *
  * Обёртка стоит всегда, а [on] читается при каждом запуске ввода: иначе смена защиты пересоздала бы
  * всё, что внутри, вместе с его состоянием.
@@ -127,24 +154,97 @@ fun ClipData.markSensitive(): ClipData = apply {
 @Composable
 fun NoImeLearning(on: Boolean, content: @Composable () -> Unit) {
     val active by rememberUpdatedState(on)
-    val interceptor = remember {
+    val system = LocalContext.current.getSystemService(ClipboardManager::class.java)
+    val interceptor = remember(system) {
         PlatformTextInputInterceptor { request, next ->
             val asked = if (!active) request else PlatformTextInputMethodRequest { attrs ->
-                request.createInputConnection(attrs).also {
-                    attrs.imeOptions = attrs.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-                }
+                val connection = request.createInputConnection(attrs)
+                attrs.imeOptions = attrs.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                if (attrs.isPassword()) connection else MarkingConnection(connection, system)
             }
             next.startInputMethod(asked)
         }
     }
-    val base = LocalClipboard.current
-    val clipboard = remember(base) {
-        object : Clipboard by base {
-            override suspend fun setClipEntry(clipEntry: ClipEntry?) =
-                base.setClipEntry(clipEntry?.also { if (active) it.clipData.markSensitive() })
-        }
-    }
     InterceptPlatformTextInput(interceptor) {
-        CompositionLocalProvider(LocalNoImeLearning provides on, LocalClipboard provides clipboard, content = content)
+        CompositionLocalProvider(LocalNoImeLearning provides on, content = content)
     }
+}
+
+/**
+ * «Копировать» и «Вырезать», которые просит сама клавиатура (её панель буфера), — с пометкой «секрет», в любом поле
+ * Compose: само поле кладёт копию в буфер без неё. Ничего не выделено — решает поле. Полей пароля не касается
+ * ([isPassword]): копировать из них нельзя вовсе.
+ */
+internal class MarkingConnection(target: InputConnection, private val clipboard: ClipboardManager) :
+    InputConnectionWrapper(target, false) {
+    override fun performContextMenuAction(id: Int): Boolean {
+        if (id != android.R.id.copy && id != android.R.id.cut) return super.performContextMenuAction(id)
+        val text = getSelectedText(0)?.takeIf { it.isNotEmpty() } ?: return super.performContextMenuAction(id)
+        clipboard.setPrimaryClip(ClipData.newPlainText("", text).markSensitive())
+        if (id == android.R.id.cut) commitText("", 1)
+        return true
+    }
+}
+
+private fun EditorInfo.isPassword(): Boolean {
+    val variation = inputType and InputType.TYPE_MASK_VARIATION
+    return when (inputType and InputType.TYPE_MASK_CLASS) {
+        InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        else -> false
+    }
+}
+
+/** Ключи своих «Вырезать» и «Копировать» в [GuardedField]: системные по своим ключам убирает фильтр — и свои убрал бы. */
+internal object MarkedCutKey
+internal object MarkedCopyKey
+
+/**
+ * Поле на TextFieldState под защитой ([NoImeLearning] on): «Вырезать» и «Копировать» в меню, Ctrl+C и Ctrl+X — свои,
+ * копия с пометкой «секрет» ([markSensitive]). Вне защиты ничего не меняет. [field] получает модификатор для поля.
+ *
+ * shortcut: копия действием TalkBack идёт путём самого поля, без пометки — своё действие поверх поля Compose не
+ * даёт; закрывать, когда появится перехват копии в поле.
+ */
+@Composable
+fun GuardedField(state: TextFieldState, field: @Composable (Modifier) -> Unit) {
+    if (!LocalNoImeLearning.current) {
+        field(Modifier)
+        return
+    }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val cutLabel = stringResource(android.R.string.cut)
+    val copyLabel = stringResource(android.R.string.copy)
+
+    fun copyOut(cut: Boolean): Boolean {
+        val selection = state.selection
+        if (selection.collapsed) return false
+        val text = state.text.subSequence(selection.min, selection.max).toString()
+        scope.launch { clipboard.setClipEntry(ClipData.newPlainText("", text).markSensitive().toClipEntry()) }
+        if (cut) state.edit { replace(selection.min, selection.max, "") }
+        return true
+    }
+
+    field(
+        Modifier
+            .onPreviewKeyEvent { event ->
+                event.type == KeyEventType.KeyDown && when {
+                    event.key == Key.Copy || event.isCtrlPressed && (event.key == Key.C || event.key == Key.Insert) ->
+                        copyOut(cut = false)
+                    event.key == Key.Cut || event.isCtrlPressed && event.key == Key.X ||
+                        event.isShiftPressed && event.key == Key.Delete -> copyOut(cut = true)
+                    else -> false
+                }
+            }
+            .filterTextContextMenuComponents { it.key != TextContextMenuKeys.CutKey && it.key != TextContextMenuKeys.CopyKey }
+            .appendTextContextMenuComponents {
+                if (!state.selection.collapsed) {
+                    item(MarkedCutKey, cutLabel) { copyOut(cut = true); close() }
+                    item(MarkedCopyKey, copyLabel) { copyOut(cut = false); close() }
+                }
+            }
+    )
 }

@@ -242,7 +242,7 @@ class VaultDeviceTest {
         val file = EphemeralFile(context)
         try {
             file.write(0, data, 0, data.size)
-            // Дописывание в середину — так MediaRecorder правит заголовок MP4.
+            // Дописывание в середину — так запись MPEG-4 правит заголовок.
             val patch = ByteArray(16) { 0x5A }
             file.write(100, patch, 0, patch.size)
             val expected = data.copyOf().also { patch.copyInto(it, 100) }

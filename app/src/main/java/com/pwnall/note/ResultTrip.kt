@@ -22,8 +22,12 @@ class ResultTrip {
     /** Момент ухода в фон — по нему решаем, не затянулся ли поход в камеру. */
     private var backgroundedAt = 0L
 
-    fun paused(now: Long) {
+    /** Часы без сна ([android.os.SystemClock.uptimeMillis]) в момент ухода: отстали от [backgroundedAt] — телефон спал. */
+    private var awakeAt = 0L
+
+    fun paused(now: Long, awake: Long = now) {
         backgroundedAt = now
+        awakeAt = awake
         if (awaiting) left = true
     }
 
@@ -33,10 +37,16 @@ class ResultTrip {
     }
 
     /** Окно снова на экране. true — отлучка за ответом затянулась дольше [grace]: пора запереть. */
-    fun resumed(now: Long, grace: Long): Boolean {
+    fun resumed(now: Long, grace: Long, awake: Long = now): Boolean {
         if (awaiting && !left) return false
-        val tooLong = awaiting && now - backgroundedAt > grace
+        // Телефон засыпал — значит, экран гас. [screenOff] ловит то же, но с Android 14 закэшированному процессу
+        // SCREEN_OFF доставляют только по возвращении — уже после этой проверки.
+        val slept = (now - backgroundedAt) - (awake - awakeAt) > SLEEP_MS
+        val tooLong = awaiting && (now - backgroundedAt > grace || slept)
         awaiting = false
         return tooLong
     }
 }
+
+/** Сколько сна за отлучку значит «экран гас»: с включённым экраном телефон не засыпает вовсе. */
+private const val SLEEP_MS = 1_000L

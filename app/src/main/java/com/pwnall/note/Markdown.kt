@@ -322,6 +322,11 @@ fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
     val byFile = previous.filter { it.file.isNotBlank() }.associateBy { it.file }
     val byPlace = previous.filter { it.type == BlockType.LOCATION }
         .associateBy { "%.5f,%.5f".format(it.latitude, it.longitude) }
+    // Типы столбцов, сортировку и фильтр разметка не пишет: таблицу узнаём по строке заголовка, как вложение по имени.
+    // Разбор обрезает пробелы в ячейках — сравниваем обрезанные. Сменили заголовок — таблица снова простая, ячейки целы.
+    val tables = previous.filter { it.type == BlockType.TABLE && it.table != null }
+        .groupBy { it.rows.firstOrNull()?.map(String::trim) }
+        .mapValues { ArrayDeque(it.value) }
     val out = mutableListOf<Block>()
     // Расшифровка записи идёт в файле следом за ссылкой на неё — вторым блоком она не нужна.
     var transcript = ""
@@ -333,6 +338,10 @@ fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
         }
         val restored = MEDIA_LINK.find(plain)?.let { byFile[it.groupValues[1]] }
             ?: GEO_LINK.find(plain)?.let { byPlace[it.groupValues[1]] }
+            ?: block.takeIf { it.type == BlockType.TABLE }
+                ?.let { table ->
+                    tables[table.rows.firstOrNull()?.map(String::trim)]?.removeFirstOrNull()?.let { table.copy(table = it.table) }
+                }
         out += restored ?: block
         // Только у записи: её расшифровка пишется в разметку следом. Текст снимка там не пишется, и абзац, совпавший с
         // ним, — настоящий абзац заметки.

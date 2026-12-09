@@ -40,4 +40,19 @@ class ResultTripTest {
         assertFalse(trip.resumed(grace * 10, grace))
         assertFalse(trip.awaiting)
     }
+
+    @Test fun a_trip_during_which_the_phone_slept_locks_even_if_short() {
+        val trip = ResultTrip()
+        trip.awaiting = true
+        trip.paused(0, awake = 0)
+        // 10 секунд по часам, из них 8 — сон: экран гас, а SCREEN_OFF закэшированному процессу ещё не доставили.
+        assertTrue(trip.resumed(10_000, grace, awake = 2_000))
+    }
+
+    @Test fun a_short_awake_trip_does_not_lock() {
+        val trip = ResultTrip()
+        trip.awaiting = true
+        trip.paused(0, awake = 0)
+        assertFalse(trip.resumed(10_000, grace, awake = 9_900))
+    }
 }

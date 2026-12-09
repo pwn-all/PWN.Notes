@@ -477,12 +477,12 @@ private fun App(
             if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_RESUME) {
                 // Отлучка в камеру или в системный диалог не снимает защиту навсегда: если возвращение
                 // затянулось, защищённая заметка закрывается, а с замком закрывается и приложение.
-                if (vm.trip.resumed(SystemClock.elapsedRealtime(), CHILD_ACTIVITY_GRACE_MS)) closeSecrets()
+                if (vm.trip.resumed(SystemClock.elapsedRealtime(), CHILD_ACTIVITY_GRACE_MS, SystemClock.uptimeMillis())) closeSecrets()
             }
             // Уход засекаем по паузе, а не по остановке: системный выбор фото — полупрозрачное
             // окно поверх нас, остановки при нём нет, и время тянулось бы с прошлого ухода.
             if (event == Lifecycle.Event.ON_PAUSE) {
-                vm.trip.paused(SystemClock.elapsedRealtime())
+                vm.trip.paused(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis())
                 activity.lifecycleScope.launch { withContext(NonCancellable) { vm.flushSaves() } }
             }
             // Флаг ставят только походы за ответом в заметку (снимок, файл, разрешение): «Поделиться»,
