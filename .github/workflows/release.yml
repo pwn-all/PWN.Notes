@@ -1,0 +1,72 @@
+name: release
+# Подписанные APK и AAB по тегу vX.Y (или вручную — без GitHub Release). Секреты подписи — в окружении release или в
+# секретах репозитория; ни pull_request, ни форки их не видят. Окружение пускает только теги v* и ветку main.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 60
+    # Действия по SHA, а не по тегу: тег можно перевесить на чужой код.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      # Ключ — во временный файл раннера, пароли — в keystore.properties, который читает app/build.gradle.kts.
+      # Значения идут через переменные окружения, а не подстановкой в скрипт: так их не выполнит shell.
+      - name: Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Алиас и отпечаток не секретны: можно и переменной, и секретом.
+          KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/release.jks" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+      - run: ./gradlew :app:qualityGate :app:assembleRelease
+      # Бандл для Play — отдельным запуском: -Pplay выключает нарезку APK по архитектурам.
+      - run: ./gradlew :app:bundleRelease -Pplay
+      # Подписано тем ключом, которого ждут: отпечаток сертификата сверяется с переменной репозитория.
+      - name: Signature
+        env:
+          EXPECTED: ${{ vars.ANDROID_CERT_SHA256 || secrets.ANDROID_CERT_SHA256 }}
+        run: |
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          # Отпечаток можно вписать и как в keytool (AB:CD:…), и как в apksigner (abcd…).
+          want=$(printf '%s' "$EXPECTED" | tr -d ': ' | tr 'A-F' 'a-f')
+          for apk in app/build/outputs/apk/release/*.apk; do
+            actual=$("$signer" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+            [ -n "$want" ] && [ "$actual" = "$want" ] || { echo "::error::$apk signed by $actual, expected $want"; exit 1; }
+          done
+      - name: Forget the key
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/release.jks"
+      # Карта обфускации нужна Play и разбору падений, но в публичный релиз не идёт.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ github.ref_name }}
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/mapping/release/mapping.txt
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd app/build/outputs/apk/release && sha256sum *.apk) > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/app-release.aab SHA256SUMS

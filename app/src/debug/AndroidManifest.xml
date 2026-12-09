@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Строгий режим живёт только в отладочной сборке: в релизном манифесте этого имени нет. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:name=".DebugApp">
+        <!-- Движок для витринных снимков, см. PromoRecognizer. Выключен, пока его не включит тест. -->
+        <service
+            android:name=".PromoRecognizer"
+            android:enabled="false"
+            android:exported="false"
+            android:label="Promo">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

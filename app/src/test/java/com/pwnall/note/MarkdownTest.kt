@@ -1,0 +1,400 @@
+package com.pwnall.note
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MarkdownTest {
+
+    @Test
+    fun `списки, чек-боксы и нумерация`() {
+        val blocks = listOf(
+            Block(type = BlockType.HEAD, html = "Заголовок"),
+            Block(type = BlockType.BULLET, html = "раз"),
+            Block(type = BlockType.NUMBER, html = "первый"),
+            Block(type = BlockType.NUMBER, html = "второй"),
+            Block(type = BlockType.CHECK, html = "сделано", done = true),
+            Block(type = BlockType.CHECK, html = "нет"),
+        )
+        assertEquals(
+            """
+            ## Заголовок
+
+            - раз
+            1. первый
+            2. второй
+            - [x] сделано
+            - [ ] нет
+            """.trimIndent() + "\n",
+            blocksToMarkdown(blocks),
+        )
+    }
+
+    @Test
+    fun `нумерация начинается заново после другого блока`() {
+        val blocks = listOf(
+            Block(type = BlockType.NUMBER, html = "а"),
+            Block(html = "разрыв"),
+            Block(type = BlockType.NUMBER, html = "б"),
+        )
+        val md = blocksToMarkdown(blocks)
+        assertTrue(md, md.contains("1. а"))
+        assertTrue(md, md.contains("1. б"))
+    }
+
+    @Test
+    fun `жирный и курсив возвращаются в звёздочки`() {
+        assertEquals("**ж** и *к*", inlineToMarkdown("<b>ж</b> и <i>к</i>"))
+        assertEquals("**ж**", inlineToMarkdown("<strong>ж</strong>"))
+    }
+
+    @Test
+    fun `подчёркивание, зачёркивание и выделение переживают круг через markdown`() {
+        val html = "<u>под</u> <s>за</s> " + highlightHtml("вы")
+        val md = inlineToMarkdown(html)
+        assertEquals("<u>под</u> ~~за~~ ==вы==", md)
+
+        val back = inlineToHtml(md)
+        assertEquals("<u>под</u> <s>за</s> " + highlightHtml("вы"), back)
+    }
+
+    @Test
+    fun `выделение и зачёркивание вместе не путают свои метки`() {
+        val html = highlightHtml("<s>оба</s>")
+        assertEquals("==~~оба~~==", inlineToMarkdown(html))
+    }
+
+    @Test
+    fun `равенство в коде выделением не становится`() {
+        assertEquals("if (a == b) {", inlineToHtml("if (a == b) {"))
+    }
+
+    @Test
+    fun `цитата едет уголком и возвращается цитатой`() {
+        val md = blocksToMarkdown(listOf(Block(type = BlockType.QUOTE, html = "слова")))
+        assertEquals("> слова\n", md)
+        assertEquals(BlockType.QUOTE, markdownToBlocks(md).single().type)
+    }
+
+    @Test
+    fun `блок кода едет с языком`() {
+        val md = blocksToMarkdown(listOf(Block(type = BlockType.CODE, lang = "kotlin", html = "fun a() = 1")))
+        assertEquals("```kotlin\nfun a() = 1\n```\n", md)
+    }
+
+    @Test
+    fun `таблица получает строку-разделитель`() {
+        val rows = listOf(listOf("Имя", "Возраст"), listOf("Аня", "30"))
+        val md = blocksToMarkdown(listOf(Block(type = BlockType.TABLE, rows = rows)))
+        assertEquals("| Имя | Возраст |\n| --- | --- |\n| Аня | 30 |\n", md)
+    }
+
+    @Test
+    fun `выгрузка и ввоз таблицы совпадают`() {
+        val rows = listOf(listOf("a", "b"), listOf("1", "2"))
+        val md = blocksToMarkdown(listOf(Block(type = BlockType.TABLE, rows = rows)))
+        assertEquals(rows, markdownToBlocks(md).single().rows)
+    }
+
+    @Test
+    fun `выгрузка и ввоз блока кода совпадают`() {
+        val code = "fun main() {\n    println(\"привет\")\n}"
+        val md = blocksToMarkdown(listOf(Block(type = BlockType.CODE, lang = "kotlin", html = inlineToHtml(code))))
+        val back = markdownToBlocks(md).single()
+        assertEquals(BlockType.CODE, back.type)
+        assertEquals("kotlin", back.lang)
+        assertEquals(code, back.html.htmlToPlainText())
+    }
+
+    @Test
+    fun `ссылки между заметками переживают круг`() {
+        val blocks = listOf(Block(html = "см. [[Другая заметка]]"))
+        val md = blocksToMarkdown(blocks)
+        assertEquals(listOf("Другая заметка"), wikiTargets(markdownToBlocks(md)))
+    }
+
+    @Test
+    fun `вложение становится ссылкой на папку media`() {
+        val md = blocksToMarkdown(listOf(Block(type = BlockType.IMAGE, file = "a.jpg")))
+        assertEquals("![](media/a.jpg)\n", md)
+    }
+
+    @Test
+    fun `расшифровка аудио попадает в markdown`() {
+        val block = Block(type = BlockType.AUDIO, file = "voice.m4a", transcript = "Текст записи")
+        assertEquals("[voice.m4a](media/voice.m4a)\n\nТекст записи\n", blocksToMarkdown(listOf(block)))
+    }
+
+    @Test
+    fun `имя файла чистится и не повторяется`() {
+        val taken = mutableSetOf<String>()
+        val a = markdownFileName(Note(title = "План/на: год?"), taken)
+        taken += a
+        val b = markdownFileName(Note(title = "План/на: год?"), taken)
+        assertEquals("План на год.md", a)
+        assertEquals("План на год (2).md", b)
+    }
+
+    @Test
+    fun `заметка без заголовка получает запасное имя`() {
+        assertEquals("Без заголовка.md", markdownFileName(Note(), emptySet()))
+    }
+
+    @Test
+    fun `файл заметки начинается с заголовка`() {
+        val note = Note(title = "Тема")
+        val md = noteToMarkdown(note, listOf(Block(html = "тело")))
+        assertTrue(md.startsWith("# Тема\n\n"))
+    }
+
+    @Test
+    fun `текст для передачи не тянет вложения`() {
+        val note = Note(title = "Тема")
+        val blocks = listOf(Block(html = "тело"), Block(type = BlockType.IMAGE, file = "a.jpg"))
+        assertEquals("Тема\n\nтело", noteToShareText(note, blocks))
+    }
+
+    @Test
+    fun `текст для передачи идёт без разметки`() {
+        val blocks = listOf(
+            Block(type = BlockType.HEAD, html = "Глава"),
+            Block(html = "<b>жирно</b> и <a href=\"https://a.b\">ссылка</a>"),
+            Block(html = "см. [[Другая заметка]]"),
+            Block(type = BlockType.BULLET, html = "пункт"),
+            Block(type = BlockType.CHECK, html = "сделано", done = true),
+        )
+
+        assertEquals(
+            "Глава\n\nжирно и ссылка (https://a.b)\n\nсм. Другая заметка\n\n• пункт\n☑ сделано",
+            noteToShareText(Note(), blocks),
+        )
+    }
+
+    @Test
+    fun `код в разметке возвращается обратными кавычками`() {
+        assertEquals("вызов `run()`\n", blocksToMarkdown(listOf(Block(html = "вызов <tt>run()</tt>"))))
+    }
+
+    @Test
+    fun `строки заметки для сравнения версий несут вид строки`() {
+        val blocks = listOf(
+            Block(type = BlockType.HEAD, html = "Тема"),
+            Block(type = BlockType.CHECK, html = "дело"),
+            Block(type = BlockType.TABLE, rows = listOf(listOf("a", "b"))),
+        )
+
+        assertEquals(listOf("# Тема", "☐ дело", "a | b"), blockLines(blocks))
+    }
+
+    @Test
+    fun `неизвестный язык ограды не подсвечивается`() {
+        assertEquals("", normaliseLang("cobol"))
+        assertEquals("csharp", normaliseLang("C#"))
+        assertEquals("python", normaliseLang("py"))
+    }
+
+    @Test
+    fun `шапка YAML не попадает в текст, но метка из неё берётся`() {
+        val text = "---\ntags: [дом, дела]\n---\n\nТело заметки"
+        assertEquals("Тело заметки", stripFrontMatter(text).trim())
+        // Метки берутся все: раньше выживала только первая.
+        assertEquals("дом, дела", frontMatterTag(text))
+    }
+
+    @Test
+    fun `шапка списком тоже читается`() {
+        val text = "---\ntitle: X\ntags:\n  - работа\n  - дом\n---\nтело"
+        assertEquals("работа, дом", frontMatterTag(text))
+    }
+
+    @Test
+    fun `кириллица из Html-toHtml не остаётся сущностями`() {
+        // Так android.text.Html.toHtml пишет любой не-ASCII: превью и экспорт должны это разобрать.
+        val block = Block(html = "&#1057;&#1082;&#1086;&#1088;&#1086; &#128512;")
+        assertEquals("Скоро \uD83D\uDE00\n", blocksToMarkdown(listOf(block)))
+        assertEquals("Скоро \uD83D\uDE00", plainOf(listOf(block)))
+    }
+
+    @Test
+    fun `правка разметкой возвращает те же вложения`() {
+        val blocks = listOf(
+            Block(type = BlockType.HEAD, html = "Заголовок"),
+            Block(html = "<b>жирный</b> текст"),
+            Block(type = BlockType.IMAGE, file = "a.jpg", sizeBytes = 42),
+            Block(type = BlockType.AUDIO, file = "voice.m4a", durationMs = 5000, transcript = "Текст записи"),
+            Block(type = BlockType.LOCATION, latitude = 55.75, longitude = 37.61, altitude = 150.0),
+            Block(type = BlockType.CHECK, html = "сделано", done = true),
+        )
+        val back = markdownToNoteBlocks(blocksToMarkdown(blocks), blocks)
+        assertEquals(blocks.map { it.type }, back.map { it.type })
+        // Вложения — те же объекты: ни длительность, ни расшифровка, ни высота не пересобираются.
+        assertEquals(blocks[2], back[2])
+        assertEquals(blocks[3], back[3])
+        assertEquals(blocks[4], back[4])
+        assertEquals("<b>жирный</b> текст", back[1].html)
+        assertTrue(back[5].done)
+    }
+
+    @Test
+    fun `убранная строка вложения убирает и вложение`() {
+        val blocks = listOf(
+            Block(html = "текст"),
+            Block(type = BlockType.IMAGE, file = "a.jpg"),
+        )
+        val back = markdownToNoteBlocks("текст", blocks)
+        assertEquals(listOf(BlockType.TEXT), back.map { it.type })
+    }
+
+    @Test
+    fun `расшифровка не превращается во второй блок текста`() {
+        val blocks = listOf(Block(type = BlockType.AUDIO, file = "voice.m4a", transcript = "Текст записи"))
+        assertEquals(1, markdownToNoteBlocks(blocksToMarkdown(blocks), blocks).size)
+    }
+
+    @Test
+    fun `сноски уходят вниз и получают номера по первой ссылке`() {
+        val body = preparePreview(
+            listOf(
+                Block(html = "Второе[^b] и первое[^a]"),
+                Block(html = "[^a]: про а"),
+                Block(html = "[^b]: про б"),
+            )
+        )
+        // Определения из текста ушли: остался один абзац.
+        assertEquals(1, body.blocks.size)
+        assertEquals(listOf(1 to "про б", 2 to "про а"), body.footnotes.map { it.number to it.text })
+        assertEquals(mapOf("b" to 1, "a" to 2), body.numbers)
+    }
+
+    @Test
+    fun `выключная формула на несколько строк собирается в один блок`() {
+        val body = preparePreview(
+            listOf(
+                Block(html = "текст"),
+                Block(html = "$$"),
+                Block(html = "a^2 + b^2"),
+                Block(html = "= c^2"),
+                Block(html = "$$"),
+            )
+        )
+        assertEquals(2, body.blocks.size)
+        val formula = body.blocks[1]
+        assertEquals(MATH_LANG, formula.lang)
+        assertEquals("a^2 + b^2\n= c^2", formula.html.htmlToPlainText())
+    }
+
+    @Test
+    fun `формула в одну строку тоже становится блоком`() {
+        val body = preparePreview(listOf(Block(html = "\$\$E = mc^2\$\$")))
+        assertEquals(MATH_LANG, body.blocks.single().lang)
+    }
+
+    @Test
+    fun `схема и формула переживают правку разметкой`() {
+        val blocks = listOf(
+            Block(type = BlockType.CODE, lang = MERMAID_LANG, html = "graph TD\n  A --&gt; B"),
+            Block(type = BlockType.CODE, lang = MATH_LANG, html = "E = mc^2"),
+        )
+        val back = markdownToNoteBlocks(blocksToMarkdown(blocks), blocks)
+        assertEquals(listOf(MERMAID_LANG, MATH_LANG), back.map { it.lang })
+        assertEquals("graph TD\n  A --> B", back[0].html.htmlToPlainText())
+    }
+
+    @Test
+    fun `рисунок переживает и хранение, и правку разметкой`() {
+        val sketch = Sketch(300f, 200f, listOf(Stroke(color = -1, width = 4f, points = listOf(1f, 2f, 3f, 4f))))
+        val blocks = listOf(Block(type = BlockType.IMAGE, file = "a.png", sketch = sketch))
+        assertEquals(blocks, decodeBlocks(blocks.encode()))
+        assertEquals(sketch, markdownToNoteBlocks(blocksToMarkdown(blocks), blocks).single().sketch)
+    }
+
+    @Test
+    fun `кнопка тулбара обёртывает выделенное и снимает свою же метку`() {
+        val on = mdWrap("любовь", 0, 6, "**")
+        assertEquals("**любовь**", on.text)
+        assertEquals(2 to 8, on.start to on.end)
+
+        val off = mdWrap(on.text, on.start, on.end, "**")
+        assertEquals("любовь", off.text)
+        assertEquals(0 to 6, off.start to off.end)
+
+        // Ничего не выделено — метки ставятся пустой парой, курсор встаёт между ними.
+        val empty = mdWrap("", 0, 0, "==")
+        assertEquals("====", empty.text)
+        assertEquals(2, empty.start)
+    }
+
+    @Test
+    fun `метка строки меняет чужую и снимает свою`() {
+        val list = mdLinePrefix("первая\nвторая", 8, "- ")
+        assertEquals("первая\n- вторая", list.text)
+
+        // Заголовок поверх списка: строка знает только одну метку.
+        val head = mdLinePrefix(list.text, list.start, "## ")
+        assertEquals("первая\n## вторая", head.text)
+
+        // Тот же заголовок второй раз — строка возвращается в обычный текст.
+        assertEquals("первая\nвторая", mdLinePrefix(head.text, head.start, "## ").text)
+    }
+
+    @Test
+    fun `ссылка с текстом переживает круг через разметку`() {
+        val html = """<a href="https://pwn-all.com">сайт</a>"""
+        assertEquals("[сайт](https://pwn-all.com)", inlineToMarkdown(html))
+        assertEquals(html, inlineToHtml("[сайт](https://pwn-all.com)"))
+
+        // Голый адрес скобками не обрастает: он и так ссылка.
+        assertEquals("https://pwn-all.com", inlineToMarkdown("""<a href="https://pwn-all.com">https://pwn-all.com</a>"""))
+    }
+
+    @Test
+    fun `вложение ссылкой не становится`() {
+        // По строке `[имя](media/имя)` заметка находит свой блок обратно: превратить её
+        // в тег значило бы потерять и запись, и фото при первой же правке разметкой.
+        val blocks = listOf(Block(type = BlockType.AUDIO, file = "a.m4a", transcript = ""))
+        assertEquals(blocks, markdownToNoteBlocks(blocksToMarkdown(blocks), blocks))
+        assertEquals("[a.m4a](media/a.m4a)", inlineToHtml("[a.m4a](media/a.m4a)"))
+    }
+
+    @Test
+    fun `отступ строки ставится и снимается`() {
+        val deeper = mdIndent("раз\nдва", 5, deeper = true)
+        assertEquals("раз\n" + MD_INDENT + "два", deeper.text)
+
+        val back = mdIndent(deeper.text, deeper.start, deeper = false)
+        assertEquals("раз\nдва", back.text)
+
+        // Снимать нечего — строка не двигается и текст не портится.
+        assertEquals("раз\nдва", mdIndent(back.text, back.start, deeper = false).text)
+    }
+
+    @Test
+    fun `таблица из тулбара разметки читается таблицей`() {
+        val block = markdownToBlocks(markdownTable()).single()
+        assertEquals(BlockType.TABLE, block.type)
+        assertEquals(listOf(listOf("", ""), listOf("", "")), block.rows)
+    }
+
+    @Test
+    fun `подчёркивание, индексы и зачёркивание не путают свои знаки`() {
+        assertEquals("x<sup>2</sup>", inlineToHtml("x^2^"))
+        assertEquals("H<sub>2</sub>O", inlineToHtml("H~2~O"))
+        // Двойная тильда осталась зачёркиванием, а не двумя нижними индексами.
+        assertEquals("<s>нет</s>", inlineToHtml("~~нет~~"))
+        assertEquals("<u>под</u>", inlineToHtml("<u>под</u>"))
+
+        assertEquals("x^2^", inlineToMarkdown("x<sup>2</sup>"))
+        assertEquals("H~2~O", inlineToMarkdown("H<sub>2</sub>O"))
+        assertEquals("<u>под</u>", inlineToMarkdown("<u>под</u>"))
+    }
+
+    @Test
+    fun `о потере выравнивания известно до переключения на разметку`() {
+        val plain = listOf(Block(html = "раз"), Block(type = BlockType.HEAD, html = "два"))
+        assertFalse(markdownLosesAlign(plain))
+        assertTrue(markdownLosesAlign(plain + Block(html = "три", align = Align.CENTER)))
+        // Терять у вложения нечего: выравнивания у него нет и в визуальном режиме.
+        assertFalse(markdownLosesAlign(listOf(Block(type = BlockType.IMAGE, file = "a.png", align = Align.END))))
+    }
+}

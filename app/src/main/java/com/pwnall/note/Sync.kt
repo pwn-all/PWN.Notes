@@ -1,0 +1,461 @@
+package com.pwnall.note
+
+import androidx.compose.runtime.Immutable
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import java.security.AlgorithmParameters
+import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.MessageDigest
+import java.security.PrivateKey
+import java.security.PublicKey
+import java.security.interfaces.ECPublicKey
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.ECParameterSpec
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
+import java.util.UUID
+import javax.crypto.KeyAgreement
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Синхронизация двух телефонов через QR: сверка хэшей, план миграции, слияние.
+ *
+ * Здесь только чистая логика без Android — её целиком проверяет `SyncTest`. Кадры и камера
+ * лежат в `QrStream.kt` и `ui/SyncScreen.kt`.
+ *
+ * Порядок обмена:
+ * 1. Получатель показывает [SyncManifest]: `id` + хэш + время правки каждой своей заметки
+ *    и одноразовый ключ сеанса.
+ * 2. Отправитель сканирует опись, считает [planSend] и показывает, что именно уйдёт.
+ * 3. Отправитель показывает пакет — расходящиеся заметки, их вложения, хэш каждой части
+ *    и общий хэш ([packageOf]).
+ * 4. Получатель собирает поток, сверяет хэши ([verifyPackage]), показывает [planApply]
+ *    и только после подтверждения пишет файлы и базу.
+ *
+ * Синхронизация никогда ничего не удаляет: отсутствие заметки у отправителя — не приказ стереть
+ * её у получателя, потому что «не создавали» и «удалили» по одному снимку не различить. Присланную
+ * корзину приёмка не берёт вовсе, а скрытию и защите молча не верит: такие правки стоят в плане
+ * отдельными строками.
+ */
+
+/**
+ * Версия протокола — поле `p` описи и `v` пакета. Чужую версию не разбираем наугад, а просим обновить
+ * приложение. 2 — приёмка проверяет присланные поля ([planApply]), напоминания не переезжают. 3 — ключ сеанса
+ * по ECDH ([sealPackage]): в описи только открытый ключ.
+ * У кадра своя версия ([QR_VERSION]): его формат не менялся, и старое приложение дочитывает поток до
+ * описи и говорит о версии, а не ищет код вечно.
+ */
+const val SYNC_VERSION = 3
+
+/** Часы другого телефона могут спешить, но не на сутки: дата правки дальше — уже не дата. */
+private const val CLOCK_SKEW_MS = 24L * 60 * 60 * 1000
+
+/** Хэш заметки в hex. 64 бита: шанс случайного совпадения ничтожен даже для тысяч заметок. */
+private const val HASH_CHARS = 16
+
+/** Разделитель полей в хэше: нулевого байта в тексте заметки нет, поля не склеятся в одно. */
+private const val FIELD_SEPARATOR = "\u0000"
+
+private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
+
+private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
+
+/**
+ * Хэш содержимого заметки. Время правки в него не входит: две одинаковые заметки, сохранённые
+ * в разное время, — это одна и та же заметка, и гонять её через камеру незачем. Время решает
+ * только спор о том, чья версия свежее.
+ *
+ * `bioUnlock` тоже не входит: ключ под отпечаток лежит в Keystore конкретного телефона и на
+ * другом устройстве не значит ничего.
+ */
+fun Note.contentHash(): String = sha256(
+    listOf(
+        id, title, body, preview, tag, hint, salt, media, prevId, nextId,
+        encrypted.toString(), pinned.toString(),
+    ).joinToString(FIELD_SEPARATOR).toByteArray()
+).hex().take(HASH_CHARS)
+
+/** Хэш содержимого вложения. Имена файлов случайны, но полагаться на имя нельзя — только на байты. */
+fun hashOf(bytes: ByteArray): String = sha256(bytes).hex().take(HASH_CHARS)
+
+/** Общий хэш пакета: по нему получатель понимает, что доехало ровно то, что отправляли. */
+fun digestOf(hashes: List<String>): String = sha256(hashes.joinToString(",").toByteArray()).hex()
+
+/** Имена вложений, на которые ссылается набор заметок. */
+fun mediaNames(notes: List<Note>): List<String> =
+    notes.flatMap { it.media.split(' ') }.filter { it.isNotBlank() }.distinct()
+
+@Serializable
+data class SyncEntry(
+    @SerialName("i") val id: String,
+    @SerialName("h") val hash: String,
+    @SerialName("t") val updatedAt: Long,
+)
+
+/**
+ * Что получатель показывает отправителю: опись своих заметок, список уже лежащих у него
+ * вложений и открытый ключ сеанса ([newSessionKeys]). Имена вложений случайны и неизменны, поэтому «имя уже есть» —
+ * это «файл уже есть», и второй раз фотографию гонять через камеру не нужно.
+ */
+@Serializable
+data class SyncManifest(
+    // Формат описи не менялся с первого выпуска, и `v` в нём остаётся 1: старое приложение по нему
+    // принимает опись и присылает свой пакет, а по пакету новое говорит, кому обновляться.
+    @SerialName("v") val version: Int = 1,
+    @SerialName("d") val device: String = "",
+    @SerialName("k") val key: String = "",
+    @SerialName("e") val entries: List<SyncEntry> = emptyList(),
+    @SerialName("f") val files: List<String> = emptyList(),
+    /** Версия протокола ([SYNC_VERSION]) того, кто показал опись. Нет поля — приложение до второй. */
+    @SerialName("p") val protocol: Int = 1,
+)
+
+/** Вложение в пакете: имя файла, длина и хэш содержимого. */
+@Serializable
+data class SyncFile(
+    @SerialName("n") val name: String,
+    @SerialName("s") val size: Int,
+    @SerialName("h") val hash: String,
+)
+
+/** Опись пакета: заметки, хэш каждой, опись вложений и общий хэш всего вместе. */
+@Serializable
+data class SyncPayload(
+    @SerialName("v") val version: Int = SYNC_VERSION,
+    @SerialName("d") val device: String = "",
+    @SerialName("n") val notes: List<Note> = emptyList(),
+    @SerialName("h") val hashes: List<String> = emptyList(),
+    @SerialName("f") val files: List<SyncFile> = emptyList(),
+    @SerialName("g") val digest: String = "",
+)
+
+/** Разобранный пакет: опись и байты вложений по именам. */
+class SyncPackage(val payload: SyncPayload, val files: Map<String, ByteArray>)
+
+/**
+ * Ключи сеанса. Заметки едут по воздуху картинкой: снять оба экрана на видео проще, чем влезть в чужой
+ * Wi-Fi. Поэтому ключа в кадрах нет вовсе: опись несёт открытый ключ получателя (P-256), пакет — открытый
+ * ключ одноразовой пары отправителя, а шифрует его общий ключ ECDH, которого по двум открытым не вывести.
+ * AES-GCM заодно ловит подмену кадров.
+ *
+ * shortcut: подмену самих кодов (чужой QR перед камерой, MITM) ловит только глаз — сверки короткого кода на
+ * обоих экранах нет. Нужна станет — SAS из [sessionKey].
+ */
+fun newSessionKeys(): KeyPair = KeyPairGenerator.getInstance("EC").apply { initialize(P256) }.generateKeyPair()
+
+private val P256: ECParameterSpec by lazy {
+    AlgorithmParameters.getInstance("EC").apply { init(ECGenParameterSpec("secp256r1")) }.getParameterSpec(ECParameterSpec::class.java)
+}
+
+/** Открытый ключ из описи или пакета. null — не EC или не P-256: с ключом чужой кривой общий не считаем. */
+fun decodePublicKey(encoded: ByteArray): PublicKey? = runCatching {
+    KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(encoded)) as ECPublicKey
+}.getOrNull()?.takeIf { it.params.curve == P256.curve && it.params.generator == P256.generator }
+
+fun String.decodePublicKey(): PublicKey? =
+    runCatching { Base64.getDecoder().decode(this) }.getOrNull()?.let(::decodePublicKey)
+
+/** AES-256 сеанса: SHA-256 секрета ECDH и обоих открытых ключей — получателя, затем отправителя. */
+private fun sessionKey(own: PrivateKey, theirs: PublicKey, receiver: ByteArray, sender: ByteArray): ByteArray {
+    val shared = KeyAgreement.getInstance("ECDH").run { init(own); doPhase(theirs, true); generateSecret() }
+    return MessageDigest.getInstance("SHA-256").run { update(shared); update(receiver); update(sender); digest() }
+        .also { shared.fill(0) }
+}
+
+/** Пакет к отправке: длина и открытый ключ одноразовой пары отправителя, затем [packStream] под общим ключом. */
+fun sealPackage(plain: ByteArray, receiver: PublicKey): ByteArray {
+    val own = newSessionKeys()
+    val sender = own.public.encoded
+    val key = sessionKey(own.private, receiver, receiver.encoded, sender)
+    val sealed = try { packStream(plain, key) } finally { key.fill(0) }
+    return byteArrayOf((sender.size shr 8).toByte(), sender.size.toByte()) + sender + sealed
+}
+
+/** Обратный разбор [sealPackage]. null — битый ключ отправителя, чужая пара, мусор или больше [limit] байт. */
+fun openPackage(blob: ByteArray, own: KeyPair, limit: Int = PACKAGE_LIMIT): ByteArray? {
+    if (blob.size < 2) return null
+    val size = ((blob[0].toInt() and 0xFF) shl 8) or (blob[1].toInt() and 0xFF)
+    if (size > blob.size - 2) return null
+    val sender = blob.copyOfRange(2, 2 + size)
+    val theirs = decodePublicKey(sender) ?: return null
+    val key = runCatching { sessionKey(own.private, theirs, own.public.encoded, sender) }.getOrNull() ?: return null
+    return try { unpackStream(blob, key, limit, from = 2 + size) } finally { key.fill(0) }
+}
+
+fun ByteArray.asKey(): SecretKeySpec = SecretKeySpec(this, "AES")
+
+fun manifestOf(
+    notes: List<Note>,
+    device: String,
+    key: PublicKey,
+    files: List<String>,
+): SyncManifest = SyncManifest(
+    device = device,
+    key = Base64.getEncoder().encodeToString(key.encoded),
+    entries = notes.map { SyncEntry(it.id, it.contentHash(), it.updatedAt) },
+    files = files,
+    protocol = SYNC_VERSION,
+)
+
+/** Что уйдёт с этого телефона и почему. Числа показываются человеку до показа кода. */
+@Immutable
+data class SendPlan(
+    val notes: List<Note> = emptyList(),
+    /** Нет у получателя. */
+    val fresh: Int = 0,
+    /** Есть у обоих, у нас свежее. */
+    val newer: Int = 0,
+    /** Есть у обоих, у получателя свежее — уйдёт всё равно, решать будет он. */
+    val older: Int = 0,
+    val same: Int = 0,
+    /** Вложения отправляемых заметок, которых у получателя ещё нет: имя и размер. */
+    val files: List<Outgoing> = emptyList(),
+)
+
+/** Вложение к отправке: имя и размер в хранилище. */
+@Immutable
+data class Outgoing(val name: String, val size: Long)
+
+/**
+ * Отправитель шлёт всё, что не совпало побайтово, включая заметки, где его версия старее:
+ * выбор «чья версия победит» принадлежит той базе, которую будут менять, а она у получателя.
+ */
+fun planSend(mine: List<Note>, theirs: SyncManifest, sizeOf: (String) -> Long?): SendPlan {
+    val known = theirs.entries.associateBy { it.id }
+    val sending = mutableListOf<Note>()
+    var fresh = 0
+    var newer = 0
+    var older = 0
+    var same = 0
+    for (note in mine) {
+        val their = known[note.id]
+        when {
+            their == null -> { fresh++; sending += note }
+            their.hash == note.contentHash() -> same++
+            note.updatedAt > their.updatedAt -> { newer++; sending += note }
+            else -> { older++; sending += note }
+        }
+    }
+    // Файла может не быть на диске — заметка тогда уже сломана здесь, и на том телефоне
+    // она будет сломана ровно так же: переносится состояние, а не догадки о нём.
+    val there = theirs.files.toSet()
+    val files = mediaNames(sending).filter { it !in there }
+        .mapNotNull { name -> sizeOf(name)?.let { Outgoing(name, it) } }
+    return SendPlan(sending, fresh, newer, older, same, files)
+}
+
+/** Длина описи в начале пакета. */
+private const val PACKAGE_HEADER = 4
+
+/**
+ * Пакет: `длина описи (4 байта) | опись JSON | байты вложений подряд`.
+ *
+ * Вложения лежат рядом с JSON, а не внутри него: base64 раздул бы каждую фотографию на треть,
+ * а треть лишних байт — это треть лишнего времени под камерой.
+ */
+fun packageOf(notes: List<Note>, device: String, files: List<String>, read: (String) -> ByteArray): ByteArray {
+    // Два прохода по вложениям, а не один: описи нужны их длины и хэши, а она идёт в пакете
+    // раньше самих байтов. Зато в куче живёт одно вложение за раз, а не все сразу и не втроём
+    // (список байтов, буфер потока и его копия) — на десятке фотографий это разница в разы.
+    val entries = files.map { name -> read(name).let { SyncFile(name, it.size, hashOf(it)) } }
+    val hashes = notes.map { it.contentHash() }
+    val head = json.encodeToString(
+        SyncPayload(
+            device = device,
+            notes = notes,
+            hashes = hashes,
+            files = entries,
+            digest = digestOf(hashes + entries.map { it.hash }),
+        )
+    ).toByteArray()
+    val out = ByteArray(PACKAGE_HEADER + head.size + entries.sumOf { it.size })
+    intArrayOf(24, 16, 8, 0).forEachIndexed { index, shift ->
+        out[index] = (head.size ushr shift and 0xFF).toByte()
+    }
+    head.copyInto(out, PACKAGE_HEADER)
+    var at = PACKAGE_HEADER + head.size
+    files.forEachIndexed { index, name ->
+        val bytes = read(name)
+        // Файл изменился между проходами — с описью он уже не сойдётся, отправлять нечего.
+        require(bytes.size == entries[index].size) { "вложение $name изменилось" }
+        bytes.copyInto(out, at)
+        at += bytes.size
+    }
+    return out
+}
+
+/** null — это не пакет: обрезанная опись, чужой формат или несходящиеся длины вложений. */
+fun readPackage(raw: ByteArray): SyncPackage? {
+    if (raw.size <= PACKAGE_HEADER) return null
+    var length = 0
+    for (index in 0 until PACKAGE_HEADER) length = length shl 8 or (raw[index].toInt() and 0xFF)
+    // Вычитанием, как и у вложений ниже: сложение при длине под Int.MAX_VALUE уходит в минус.
+    if (length <= 0 || length > raw.size - PACKAGE_HEADER) return null
+    val payload = runCatching {
+        json.decodeFromString<SyncPayload>(String(raw, PACKAGE_HEADER, length, Charsets.UTF_8))
+    }.getOrNull() ?: return null
+    var at = PACKAGE_HEADER + length
+    val files = LinkedHashMap<String, ByteArray>()
+    for (entry in payload.files) {
+        // Вычитанием, а не сложением: `at + entry.size` при заявленной длине под два миллиарда
+        // переполняет Int, уходит в минус и проходит проверку — а copyOfRange потом падает.
+        if (entry.size < 0 || entry.size > raw.size - at) return null
+        files[entry.name] = raw.copyOfRange(at, at + entry.size)
+        at += entry.size
+    }
+    return SyncPackage(payload, files)
+}
+
+/**
+ * Сверка приёмки: каждая заметка и каждое вложение совпадают со своим хэшем, а список хэшей —
+ * с общим. Не сошлось — на диск не пишется ничего.
+ */
+fun verifyPackage(pkg: SyncPackage): Boolean {
+    val payload = pkg.payload
+    if (payload.version != SYNC_VERSION) return false
+    if (payload.notes.size != payload.hashes.size) return false
+    if (payload.notes.indices.any { payload.notes[it].contentHash() != payload.hashes[it] }) return false
+    if (payload.files.size != pkg.files.size) return false
+    for (entry in payload.files) {
+        // Имя вложения — только имя. Путь в нём означает не файл, а попытку записать мимо папки
+        // вложений; свои имена — UUID с расширением, так что плоское правило ничего не теряет.
+        if (entry.name.isEmpty() || entry.name == "." || entry.name == "..") return false
+        if (entry.name.any { it == '/' || it == '\\' || it == '\u0000' }) return false
+        val bytes = pkg.files[entry.name] ?: return false
+        if (bytes.size != entry.size || hashOf(bytes) != entry.hash) return false
+    }
+    return digestOf(payload.hashes + payload.files.map { it.hash }) == payload.digest
+}
+
+/** Что делать с заметкой, которая есть у обоих, но разная. */
+enum class MergeMode {
+    /** Побеждает свежая по времени правки. */
+    NEWER,
+
+    /** Обе остаются: присланная ложится рядом копией. Не теряется ничего и никогда. */
+    BOTH,
+
+    /** Побеждает присланная. */
+    INCOMING,
+}
+
+/** План миграции базы: показывается до записи, ровно этими же списками потом и пишется. */
+@Immutable
+data class ApplyPlan(
+    /** Заметок нет у нас — появятся. */
+    val added: List<Note> = emptyList(),
+    /** Заметки есть у нас — будут переписаны присланной версией. */
+    val updated: List<Note> = emptyList(),
+    /** Присланные версии, которые лягут рядом отдельными заметками. */
+    val copies: List<Note> = emptyList(),
+    /** Расхождения, где наша версия остаётся как есть. */
+    val kept: Int = 0,
+    /** Совпало побайтово — трогать нечего. */
+    val same: Int = 0,
+    /** Из [updated]: защиту поставят, снимут или сменят соль либо подсказку. */
+    val protection: Int = 0,
+) {
+    /** Всё, что уйдёт в базу одной пачкой. */
+    val writes: List<Note> get() = added + updated + copies
+
+    val changes: Int get() = added.size + updated.size + copies.size
+}
+
+/**
+ * Разбор пакета против своей базы. Ничего не пишет — только считает, что произойдёт.
+ * `copyTitle` даёт заголовок копии («Планы» → «Планы (копия)»): строка приходит из ресурсов.
+ */
+fun planApply(
+    mine: List<Note>,
+    payload: SyncPayload,
+    mode: MergeMode,
+    copyTitle: (String) -> String,
+): ApplyPlan {
+    val now = System.currentTimeMillis()
+    val byId = mine.associateBy { it.id }
+    val added = mutableListOf<Note>()
+    val updated = mutableListOf<Note>()
+    val copies = mutableListOf<Note>()
+    var kept = 0
+    var same = 0
+    var protection = 0
+    // Один id — одна заметка. Повтор писался бы поверх себя же, и каждый прежний дубль уходил бы в
+    // историю, пока не вытеснил бы из неё все настоящие версии.
+    for (note in payload.notes.distinctBy { it.id }) {
+        val current = byId[note.id]
+        val incoming = note.accepted(current, now)
+        when {
+            // Чужая корзина — не приказ: синхронизация ничего не удаляет. Отправитель шлёт только живые
+            // заметки, так что это подделанный пакет.
+            note.deletedAt != 0L -> kept++
+            current == null -> added += incoming
+            current.contentHash() == incoming.contentHash() -> same++
+            mode == MergeMode.BOTH -> copies += note.accepted(null, now).copy(
+                id = UUID.randomUUID().toString(),
+                title = copyTitle(note.title),
+                pinned = false,
+            )
+            // Соль слабее нашей: прежний формат лёг бы на место переведённого, и подбор пароля снова
+            // стоил бы втрое дешевле. Тот же ли в ней ключ, без пароля не понять — такую версию не берём.
+            // shortcut: соль переводят только при входе паролем. Правки с телефона, где заметку открывают лишь
+            // отпечатком, сюда не лягут («Останется как есть»), пока там не войдут паролем.
+            current.encrypted && incoming.encrypted &&
+                iterationsOf(incoming.salt) < iterationsOf(current.salt) -> kept++
+            mode == MergeMode.INCOMING || incoming.updatedAt > current.updatedAt -> {
+                updated += incoming
+                if (incoming.encrypted != current.encrypted || incoming.salt != current.salt ||
+                    incoming.hint != current.hint
+                ) {
+                    protection++
+                }
+            }
+            else -> kept++
+        }
+    }
+    return ApplyPlan(added, updated, copies, kept, same, protection)
+}
+
+/** Итерации PBKDF2 по соли заметки. Нечитаемая соль — ноль: слабее любой настоящей. */
+private fun iterationsOf(salt: String): Int = runCatching { Crypto.kdfOf(salt).first }.getOrDefault(0)
+
+/**
+ * Присланная заметка в том виде, в каком её можно записать поверх [current] (null — новая).
+ *
+ * Ключ под отпечаток и напоминания остаются на своём телефоне: ключа у нас нет, а чужой будильник
+ * или геозона заводились бы здесь, так и не показавшись в плане. Сменилась защита — геометку не
+ * берём и свою: напоминание ставят заново.
+ *
+ * Дата из будущего выигрывала бы «свежую по времени» всегда и навсегда — она становится «сейчас».
+ * Открытой заметке соль не нужна; свою, если осталась, не трогаем — иначе запись ушла бы в ветку смены
+ * защиты, мимо истории. Присланная «соль» открытой заметки не берётся по той же причине.
+ */
+private fun Note.accepted(current: Note?, now: Long): Note {
+    val place = current?.takeIf { it.encrypted == encrypted }
+    val open = current?.takeIf { !it.encrypted }
+    return copy(
+        bioUnlock = false,
+        salt = if (encrypted) salt else open?.salt.orEmpty(),
+        hint = if (encrypted) hint else open?.hint.orEmpty(),
+        updatedAt = if (updatedAt > now + CLOCK_SKEW_MS) now else updatedAt,
+        remindAt = current?.remindAt ?: 0L,
+        placeLat = place?.placeLat ?: 0.0,
+        placeLon = place?.placeLon ?: 0.0,
+        placeRadius = place?.placeRadius ?: 0f,
+    )
+}
+
+/**
+ * Финальная проверка: записанное перечитывается из базы и сверяется по хэшу. Ловит не только
+ * помехи в канале, но и всё, что могло случиться при самой записи.
+ */
+fun verifyWritten(written: List<Note>, reread: List<Note?>): Boolean =
+    written.size == reread.size &&
+        written.indices.all { reread[it]?.contentHash() == written[it].contentHash() }
+
+/** То же самое для вложений: байты перечитываются из хранилища и сверяются по длине и хэшу. */
+fun verifyFiles(files: List<SyncFile>, read: (String) -> ByteArray?): Boolean = files.all { entry ->
+    val bytes = if (validMediaName(entry.name)) read(entry.name) else null
+    bytes != null && bytes.size == entry.size && hashOf(bytes) == entry.hash
+}

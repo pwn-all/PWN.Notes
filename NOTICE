@@ -1,0 +1,14 @@
+Notes for Android
+Copyright 2026 PWN-ALL Auditing, Reviewing & Testing Cyber Risks CO. L.L.C
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes the storage core in vault/ (Apache License 2.0) and uses, among others:
+- sherpa-onnx (Apache License 2.0) with ONNX Runtime (MIT License)
+- Bouncy Castle (MIT-style license)
+- ZXing (Apache License 2.0)
+- Apache Commons Compress (Apache License 2.0)
+- AndroidX and Jetpack Compose (Apache License 2.0)
+
+Speech, text-recognition and spell-checking models are not part of this repository; each model keeps its own
+license (see https://huggingface.co/pwn-all/notes-models).

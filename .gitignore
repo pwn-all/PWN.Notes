@@ -1,0 +1,30 @@
+*.iml
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+.DS_Store
+*.log
+hs_err_pid*
+
+# подпись релиза — никогда не коммитить
+keystore.properties
+keystore-*.properties
+*.jks
+*.keystore
+*.password
+*.p12
+*.pepk
+
+# сборка Play: bundletool кладёт сюда сплиты
+*.apks
+
+# нативная сборка моста к ONNX Runtime
+app/.cxx/
+
+# кэш байткода от scripts/*.py
+__pycache__/
+
+# Архивы моделей живут на Hugging Face (pwn-all/notes-models): в git — только их хэши и список.
+models/*/*.zip

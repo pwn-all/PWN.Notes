@@ -1,0 +1,1024 @@
+package com.pwnall.note
+
+import android.content.Context
+import androidx.room.withTransaction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
+import javax.crypto.spec.GCMParameterSpec
+import kotlin.coroutines.resume
+
+/**
+ * Заголовок зашифрованной копии: magic | итерации PBKDF2 (4) | salt (16) | префикс nonce (7), дальше куски STREAM
+ * ([Sealing]). Заголовок целиком — AAD каждого куска: подменённые итерации или соль не дадут ни байта.
+ */
+const val EXPORT_MAGIC = "NOTESBK3"
+
+/** Копия 4.0: `magic | итерации (4) | salt (16) | iv (12) | AES-256-GCM(zip)` одним куском — читается, но не пишется. */
+const val EXPORT_MAGIC_V2 = "NOTESBK2"
+
+/** Копия прежних выпусков: без числа итераций в заголовке, ключ на [OLD_PBKDF2_ITERATIONS]. */
+const val OLD_EXPORT_MAGIC = "NOTESBK1"
+
+/** Кусок STREAM: GCM на Android (Conscrypt) держит всё до doFinal в памяти, поэтому шифруем частями. */
+private const val SEAL_CHUNK = 64 * 1024
+private const val SEAL_TAG = 16
+private const val SEAL_PREFIX = 7
+private const val SALT_BYTES = 16
+
+/** Версия содержимого копии (`manifest.json`): по ней восстановление сверяет, всё ли доехало. */
+private const val BACKUP_FORMAT = 3
+
+/**
+ * Всё, что копия пространства возвращает на другом телефоне: заметки (и корзина), история, папки, настройки
+ * пространства и вложения — по именам из его хранилища. Ключи телефона (Keystore, отпечаток) сюда не входят:
+ * копия открывается паролем на любом телефоне, а «открывать по отпечатку» включают там заново.
+ */
+class BackupContent(
+    val notes: List<Note>,
+    val revisions: List<Revision> = emptyList(),
+    val folders: List<Folder> = emptyList(),
+    val prefs: Map<String, String> = emptyMap(),
+    val attachments: List<String> = notes.flatMap { it.media.split(' ') }.filter { it.isNotBlank() }.distinct(),
+)
+
+/** Опись копии — последней записью zip: что в ней должно быть, по ней же копия проверяется после записи. */
+@kotlinx.serialization.Serializable
+class BackupManifest(
+    val format: Int = BACKUP_FORMAT,
+    val notes: Int = 0,
+    val revisions: Int = 0,
+    val folders: Int = 0,
+    val files: List<BackupFile> = emptyList(),
+)
+
+@kotlinx.serialization.Serializable
+class BackupFile(val name: String, val size: Long, val sha256: String)
+
+/** Всё открытое пространство — и только оно: границы пространства копия не пересекает. */
+suspend fun backupOf(vault: Vault): BackupContent = withContext(Dispatchers.IO) {
+    val db = vault.db
+    val ids = db.notes().allIds()
+    BackupContent(
+        notes = ids.mapNotNull { db.note(it) },
+        revisions = ids.flatMap { db.history(it) },
+        folders = db.folders().list(),
+        prefs = vault.prefs.flow.value,
+        // Все вложения пространства, а не разбор имён из заметок: в старых именах бывают пробелы.
+        attachments = vault.attachmentNames(),
+    )
+}
+
+/** Прежний вызов: только заметки и их вложения. */
+suspend fun exportNotes(
+    target: OutputStream,
+    notes: List<Note>,
+    password: String?,
+    attachment: (String) -> InputStream?,
+): BackupManifest = exportNotes(target, BackupContent(notes), password, attachment)
+
+/**
+ * Бэкап: zip с `notes.json`, `revisions.json`, `folders.json`, `prefs.json`, файлами вложений и описью
+ * `manifest.json`. [attachment] отдаёт байты вложения по имени из хранилища открытого пространства.
+ *
+ * Защищённые заметки выгружаются как есть — их тело и вложения уже зашифрованы своими паролями. [password]
+ * добавляет второй слой поверх всего архива. Последний кусок дописывается явно и до возврата: ошибка записи —
+ * исключение, а не «выгружено». Вложение, которое не прочлось, — тоже исключение: неполная копия не копия.
+ */
+suspend fun exportNotes(
+    target: OutputStream,
+    content: BackupContent,
+    password: String?,
+    attachment: (String) -> InputStream?,
+): BackupManifest = withContext(Dispatchers.IO) {
+    val sealing = password?.let { Sealing.start(target, it) }
+    val buffered = (sealing ?: target).buffered()
+    val zip = ZipOutputStream(buffered)
+    fun entry(name: String, bytes: ByteArray) {
+        zip.putNextEntry(ZipEntry(name))
+        zip.write(bytes)
+        zip.closeEntry()
+    }
+    entry("notes.json", json.encodeToString(content.notes).toByteArray())
+    entry("revisions.json", json.encodeToString(content.revisions).toByteArray())
+    entry("folders.json", json.encodeToString(content.folders).toByteArray())
+    entry("prefs.json", json.encodeToString(content.prefs).toByteArray())
+    val files = content.attachments.distinct().mapNotNull { name ->
+        // Имя из заметки, а заметка могла приехать чужая: путь в нём испортил бы архив.
+        if (!validMediaName(name)) return@mapNotNull null
+        val source = attachment(name) ?: throw java.io.IOException("вложение $name не читается")
+        zip.putNextEntry(ZipEntry("media/$name"))
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val size = source.use { java.security.DigestInputStream(it, digest).copyTo(zip) }
+        zip.closeEntry()
+        BackupFile(name, size, digest.digest().toHex())
+    }
+    val manifest = BackupManifest(notes = content.notes.size, revisions = content.revisions.size, folders = content.folders.size, files = files)
+    entry("manifest.json", json.encodeToString(manifest).toByteArray())
+    zip.finish()
+    buffered.flush()
+    sealing?.finish()
+    target.flush()
+    manifest
+}
+
+/**
+ * Проверка записанной копии: прочесть её заново, как прочтёт восстановление, и сверить с описью — заметки,
+ * история, папки и каждое вложение по длине и SHA-256. «Файл создан» — ещё не копия.
+ */
+fun verifyBackup(source: InputStream, password: String?, expected: BackupManifest): Boolean = runCatching {
+    val plain = openBackup(source.buffered(), password) ?: return false
+    var manifest: BackupManifest? = null
+    val seen = HashMap<String, BackupFile>()
+    var notes = -1
+    var revisions = -1
+    var folders = -1
+    ZipInputStream(plain).let { zip ->
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            when {
+                entry.name == "notes.json" -> notes = json.decodeFromString<List<Note>>(zip.readBytes().decodeToString()).size
+                entry.name == "revisions.json" -> revisions = json.decodeFromString<List<Revision>>(zip.readBytes().decodeToString()).size
+                entry.name == "folders.json" -> folders = json.decodeFromString<List<Folder>>(zip.readBytes().decodeToString()).size
+                entry.name == "manifest.json" -> manifest = json.decodeFromString<BackupManifest>(zip.readBytes().decodeToString())
+                entry.name.startsWith("media/") -> {
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    val size = java.security.DigestInputStream(zip, digest).copyTo(NOWHERE)
+                    val name = entry.name.removePrefix("media/")
+                    seen[name] = BackupFile(name, size, digest.digest().toHex())
+                }
+            }
+        }
+        drain(plain)
+    }
+    val found = manifest ?: return false
+    found.notes == expected.notes && notes == expected.notes &&
+        found.revisions == expected.revisions && revisions == expected.revisions &&
+        found.folders == expected.folders && folders == expected.folders &&
+        expected.files.all { file -> seen[file.name]?.let { it.size == file.size && it.sha256 == file.sha256 } == true }
+}.getOrDefault(false)
+
+fun exportFileName(date: String, encrypted: Boolean): String =
+    "zametki-$date" + if (encrypted) ".notes" else ".zip"
+
+/** Magic зашифрованной копии в начале файла; у простого zip его нет — null. */
+private fun backupMagic(source: InputStream): String? {
+    val head = ByteArray(EXPORT_MAGIC.length)
+    var at = 0
+    while (at < head.size) {
+        val read = source.read(head, at, head.size - at)
+        // Файл короче метки — не зашифрованная копия; что это, скажет разбор zip.
+        if (read < 0) return null
+        at += read
+    }
+    return head.decodeToString().takeIf { it == EXPORT_MAGIC || it == EXPORT_MAGIC_V2 || it == OLD_EXPORT_MAGIC }
+}
+
+fun isLockedBackup(source: InputStream): Boolean = backupMagic(source) != null
+
+/**
+ * Расшифрованный поток копии любого выпуска; простой zip — как есть. null — копия зашифрована, а пароля нет.
+ * [source] должен уметь mark/reset (buffered).
+ */
+private fun openBackup(source: InputStream, password: String?): InputStream? {
+    source.mark(EXPORT_MAGIC.length + 64)
+    val magic = backupMagic(source)
+    if (magic == null) {
+        source.reset()
+        return source
+    }
+    if (password == null) return null
+    return when (magic) {
+        EXPORT_MAGIC -> Sealing.open(source, password)
+        else -> {
+            val iterations = if (magic == OLD_EXPORT_MAGIC) OLD_PBKDF2_ITERATIONS
+                else ByteBuffer.wrap(ByteArray(4).also { readFully(source, it) }).int
+            val salt = ByteArray(SALT_BYTES).also { readFully(source, it) }
+            val iv = ByteArray(12).also { readFully(source, it) }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(Cipher.DECRYPT_MODE, Crypto.deriveKey(password, salt, iterations), GCMParameterSpec(128, iv))
+            }
+            CipherInputStream(source, cipher)
+        }
+    }
+}
+
+/**
+ * Восстановление из копии: тот же zip, только наоборот. Заметки с уже известным `id` не трогаем —
+ * восстановление не должно затирать то, что человек успел написать после копии.
+ *
+ * Ничего не публикуется, пока копия не дочитана до конца и (у зашифрованной) последний кусок не прошёл проверку,
+ * а опись не сошлась: вложения до этого лежат в хранилище ничьими и при сбое убираются. Заметки, история и папки —
+ * одной транзакцией. Пространство сменилось посреди (замок, другой пароль) — отказ, в чужое не пишется ничего.
+ *
+ * Возвращает, сколько заметок добавилось, или null, если архив не читается (обычно — пароль).
+ * Архив больше предела распаковки — [ArchiveTooBig]: это не пароль, и человеку говорится иначе.
+ */
+suspend fun importBackup(
+    context: Context,
+    source: InputStream,
+    password: String?,
+): Int? = withContext(Dispatchers.IO) {
+    val vault = Vault.current ?: throw LockedException()
+    val before = vault.attachmentNames().toSet()
+    val restored = runCatching {
+        val plain = openBackup(source.buffered(), password) ?: return@runCatching null
+        fun sameSpace() = check(Vault.current === vault) { "пространство сменилось" }
+        var notes: List<Note> = emptyList()
+        var revisions: List<Revision> = emptyList()
+        var folders: List<Folder> = emptyList()
+        var prefs: Map<String, String> = emptyMap()
+        var manifest: BackupManifest? = null
+        val received = HashSet<String>()
+        // Копия бывает чужой — и бомбой: всё, что читается в память (описи), или пропускается, считается.
+        // Вложения — нет: они пишутся на диск потоком и при сорванном восстановлении убираются, а с пределом
+        // копия большого пространства, сделанная самим приложением, не вернулась бы.
+        val budget = UnpackBudget()
+        val zip = ZipInputStream(plain)
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            val data = budget.counted(zip)
+            fun text() = data.readBytes().decodeToString()
+            when {
+                entry.name == "notes.json" -> notes = json.decodeFromString(text())
+                entry.name == "revisions.json" -> revisions = json.decodeFromString(text())
+                entry.name == "folders.json" -> folders = json.decodeFromString(text())
+                entry.name == "prefs.json" -> prefs = json.decodeFromString(text())
+                entry.name == "manifest.json" -> manifest = json.decodeFromString(text())
+                entry.name.startsWith("media/") -> {
+                    // Имя из чужого архива с путём внутри прежде вело к базе заметок; здесь оно только
+                    // имя записи, но чужое имя с «..» всё равно не берём.
+                    val name = entry.name.removePrefix("media/")
+                    // Вложение с тем же именем уже лежит на месте: имена случайные, совпадение — тот же файл.
+                    if (validMediaName(name) && !vault.hasAttachment(name)) {
+                        sameSpace()
+                        putAttachmentStreamed(context, name, zip)
+                    }
+                    if (validMediaName(name)) received += name
+                }
+            }
+            // Недочитанное — вхолостую, но со счётом: иначе его распаковал бы closeEntry, мимо счёта.
+            data.skip(Long.MAX_VALUE)
+            zip.closeEntry()
+        }
+        // До конца файла ([drain]): у STREAM здесь проверяется последний кусок — обрезанная копия не восстановится наполовину.
+        drain(plain)
+        manifest?.let { m ->
+            val complete = m.format <= BACKUP_FORMAT && m.notes == notes.size && m.revisions == revisions.size &&
+                m.folders == folders.size && m.files.all { it.name in received }
+            if (!complete) throw java.io.IOException("копия неполная")
+        }
+        sameSpace()
+        val db = vault.db
+        // Не прочитавшиеся при открытии заметки тоже «известны»: копия не встанет поверх того, что ещё можно спасти.
+        val damaged = vault.unreadableRecords.filter { it.startsWith("n:") }.map { it.removePrefix("n:") }
+        val added = db.withTransaction {
+            val known = db.notes().allIds().toSet() + damaged
+            val fresh = notes.filter { it.id !in known }
+            fresh.forEach { db.notes().put(it) }
+            val ids = fresh.mapTo(HashSet()) { it.id }
+            // История — только у добавленных заметок; номера версий здесь свои, чужие могли бы совпасть.
+            revisions.filter { it.noteId in ids }.forEach { db.revisions().put(it.copy(id = 0)) }
+            folders.forEach { if (db.folders().byId(it.id) == null) db.folders().put(it) }
+            fresh.size
+        }
+        // Настройки — только недостающие: заданное здесь важнее копии.
+        prefs.forEach { (key, value) -> if (vault.prefs[key] == null) vault.prefs[key] = value }
+        added
+    }
+    // Вложения пропущенных заметок (их id уже есть) и оборванного чтения легли в хранилище зря. Среди
+    // них бывает и открытая копия вложения, которое с тех пор закрыли защитой, — стираем сразу.
+    withContext(NonCancellable) { mediaLock.withLock { dropFiles(context, vault.attachmentNames().toSet() - before) } }
+    Widget.refresh(context)
+    checkpoint(context)
+    (restored.exceptionOrNull() as? ArchiveTooBig)?.let { throw it }
+    restored.getOrNull()
+}
+
+private fun readFully(input: InputStream, into: ByteArray) {
+    var at = 0
+    while (at < into.size) {
+        val read = input.read(into, at, into.size - at)
+        if (read < 0) throw java.io.EOFException()
+        at += read
+    }
+}
+
+private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+
+/** OutputStream.nullOutputStream — только с Android 13. */
+private val NOWHERE: OutputStream = object : OutputStream() {
+    override fun write(b: Int) = Unit
+    override fun write(b: ByteArray, off: Int, len: Int) = Unit
+}
+
+/**
+ * STREAM (Hoang, Reyhanitabar, Rogaway, Vizár, 2015) поверх AES-256-GCM: каждый кусок в [SEAL_CHUNK] байт
+ * открытого текста — свой GCM с nonce `префикс(7) ‖ номер(4) ‖ последний(1)` и заголовком копии как AAD. Память
+ * не растёт с размером копии; переставленный, выпавший, лишний кусок и обрезанный хвост не проходят проверку.
+ */
+internal object Sealing {
+    fun start(target: OutputStream, password: String): Sink {
+        val salt = Crypto.newSalt()
+        val prefix = ByteArray(SEAL_PREFIX).also { java.security.SecureRandom().nextBytes(it) }
+        val header = EXPORT_MAGIC.toByteArray() + ByteBuffer.allocate(4).putInt(PBKDF2_ITERATIONS).array() + salt + prefix
+        target.write(header)
+        return Sink(target, Crypto.deriveKey(password, salt, PBKDF2_ITERATIONS), prefix, header)
+    }
+
+    /** Поток после magic: остаток заголовка читается здесь. */
+    fun open(source: InputStream, password: String): InputStream {
+        val iterations = ByteArray(4).also { readFully(source, it) }
+        val salt = ByteArray(SALT_BYTES).also { readFully(source, it) }
+        val prefix = ByteArray(SEAL_PREFIX).also { readFully(source, it) }
+        val header = EXPORT_MAGIC.toByteArray() + iterations + salt + prefix
+        val key = Crypto.deriveKey(password, salt, ByteBuffer.wrap(iterations).int)
+        return Opening(source, key, prefix, header)
+    }
+
+    private fun cipher(mode: Int, key: javax.crypto.SecretKey, prefix: ByteArray, index: Int, last: Boolean, aad: ByteArray): Cipher {
+        val nonce = prefix + ByteBuffer.allocate(4).putInt(index).array() + byteArrayOf(if (last) 1 else 0)
+        return Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(mode, key, GCMParameterSpec(SEAL_TAG * 8, nonce))
+            updateAAD(aad)
+        }
+    }
+
+    class Sink internal constructor(
+        private val out: OutputStream,
+        private val key: javax.crypto.SecretKey,
+        private val prefix: ByteArray,
+        private val aad: ByteArray,
+    ) : OutputStream() {
+        private val buffer = ByteArray(SEAL_CHUNK)
+        private var filled = 0
+        private var index = 0
+        private var finished = false
+
+        override fun write(b: Int) {
+            if (filled == SEAL_CHUNK) seal(last = false)
+            buffer[filled++] = b.toByte()
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            var from = off
+            var left = len
+            while (left > 0) {
+                if (filled == SEAL_CHUNK) seal(last = false)
+                val take = minOf(left, SEAL_CHUNK - filled)
+                System.arraycopy(b, from, buffer, filled, take)
+                filled += take
+                from += take
+                left -= take
+            }
+        }
+
+        /** Последний кусок — всегда, хоть и пустой: по нему чтение узнаёт, что копия целая. */
+        fun finish() {
+            if (finished) return
+            seal(last = true)
+            finished = true
+            out.flush()
+        }
+
+        private fun seal(last: Boolean) {
+            check(!finished)
+            out.write(cipher(Cipher.ENCRYPT_MODE, key, prefix, index, last, aad).doFinal(buffer, 0, filled))
+            buffer.fill(0, 0, filled)
+            filled = 0
+            index = Math.addExact(index, 1)
+        }
+
+        override fun flush() = out.flush()
+
+        override fun close() {
+            finish()
+            out.close()
+        }
+    }
+
+    private class Opening(
+        private val input: InputStream,
+        private val key: javax.crypto.SecretKey,
+        private val prefix: ByteArray,
+        private val aad: ByteArray,
+    ) : InputStream() {
+        private val sealed = ByteArray(SEAL_CHUNK + SEAL_TAG)
+        private var plain = ByteArray(0)
+        private var at = 0
+        private var index = 0
+        private var done = false
+        private var ahead = -1
+
+        override fun read(): Int = if (fill()) plain[at++].toInt() and 0xFF else -1
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len == 0) return 0
+            if (!fill()) return -1
+            val take = minOf(len, plain.size - at)
+            System.arraycopy(plain, at, b, off, take)
+            at += take
+            return take
+        }
+
+        private fun fill(): Boolean {
+            while (at == plain.size) {
+                if (done) return false
+                var count = 0
+                if (ahead >= 0) {
+                    sealed[0] = ahead.toByte()
+                    count = 1
+                    ahead = -1
+                }
+                while (count < sealed.size) {
+                    val read = input.read(sealed, count, sealed.size - count)
+                    if (read < 0) break
+                    count += read
+                }
+                // Кусок последний, только если за ним файл кончился; иначе — проверка с флагом «не последний».
+                val next = if (count == sealed.size) input.read() else -1
+                val last = next < 0
+                if (!last) ahead = next
+                if (count < SEAL_TAG) throw java.io.IOException("копия обрезана")
+                plain = try {
+                    cipher(Cipher.DECRYPT_MODE, key, prefix, index, last, aad).doFinal(sealed, 0, count)
+                } catch (e: java.security.GeneralSecurityException) {
+                    throw java.io.IOException("копия не сходится", e)
+                }
+                at = 0
+                index = Math.addExact(index, 1)
+                if (last) done = true
+            }
+            return true
+        }
+    }
+}
+
+/**
+ * Выгрузка в Markdown: обычный zip с файлом на заметку и папкой `media` рядом.
+ *
+ * Это второй, «человеческий» формат выгрузки. Первый — `notes.json` в [exportNotes] — нужен,
+ * чтобы вернуть всё обратно без потерь; этот нужен, чтобы заметки можно было открыть где угодно
+ * и вообще без нас. Защищённые заметки сюда не идут: их тело зашифровано, и класть его
+ * в открытый архив было бы обманом.
+ */
+suspend fun exportMarkdown(
+    target: OutputStream,
+    notes: List<Note>,
+    attachment: (String) -> InputStream?,
+): Int = withContext(Dispatchers.IO) {
+    val plain = notes.filter { !it.encrypted }
+    val taken = mutableSetOf<String>()
+    var written = 0
+    ZipOutputStream(target.buffered()).use { zip ->
+        plain.forEach { note ->
+            val blocks = decodeBlocks(note.body)
+            val name = markdownFileName(note, taken)
+            taken += name
+            zip.putNextEntry(ZipEntry(name))
+            zip.write(noteToMarkdown(note, blocks).toByteArray())
+            zip.closeEntry()
+            written++
+        }
+        plain.flatMap { it.media.split(' ') }.filter { it.isNotBlank() }.distinct().forEach { name ->
+            if (!validMediaName(name)) return@forEach
+            val source = attachment(name) ?: return@forEach
+            zip.putNextEntry(ZipEntry("media/$name"))
+            source.use { it.copyTo(zip) }
+            zip.closeEntry()
+        }
+    }
+    written
+}
+
+/**
+ * Выгрузка заметок в PDF.
+ *
+ * Печатается разметка через [android.webkit.WebView]: только его печать умеет то, чего от PDF
+ * ждут — картинки на своих местах и ссылки, по которым можно нажать. Своей вёрсткой такого
+ * не сделать: [android.graphics.pdf.PdfDocument] аннотаций-ссылок не поддерживает вовсе.
+ *
+ * Путь опирается на [android.print.PdfPrint] — обход закрытого конструктора системных
+ * callback'ов. Если он однажды перестанет работать, заметки всё равно выгрузятся: тогда
+ * работает запасная построчная вёрстка [drawNotes], без картинок и без ссылок.
+ */
+suspend fun exportPdf(
+    context: Context,
+    target: OutputStream,
+    notes: List<Note>,
+): Int {
+    val plain = notes.filter { !it.encrypted }
+    if (plain.isEmpty()) return 0
+    val html = withContext(Dispatchers.IO) { notesToPrintHtml(context, plain) }
+    // Файл печати — вся заметка открытым текстом, у защищённой тоже: поэтому он [EphemeralFile] —
+    // на диске только под ключом из памяти, и стирается при любом исходе, в том числе при отмене,
+    // сорванной печати и ошибке записи в выбранный файл.
+    val out = EphemeralFile(context)
+    try {
+        val printed = runCatching { printToCache(context, html, out) }.getOrDefault(false)
+        withContext(Dispatchers.IO) {
+            if (!printed) drawNotes(target, plain) else out.inputStream().use { it.copyTo(target) }
+        }
+    } finally {
+        withContext(NonCancellable + Dispatchers.IO) { out.close() }
+    }
+    return plain.size
+}
+
+/** Сколько ждём печать, прежде чем считать её зависшей. Страница своя и без сети — это с запасом. */
+private const val PRINT_TIMEOUT_MS = 60_000L
+
+/** Печатает готовую страницу в [out]. Бросает исключение, если напечатать не вышло. */
+private suspend fun printToCache(context: Context, html: String, out: EphemeralFile): Boolean =
+    withContext(Dispatchers.Main) {
+        withTimeout(PRINT_TIMEOUT_MS) {
+            suspendCancellableCoroutine { continuation ->
+                val web = android.webkit.WebView(context)
+                val main = android.os.Handler(android.os.Looper.getMainLooper())
+                // Страница целиком лежит внутри строки, вместе с картинками (`data:`): наружу ей незачем.
+                // Ни сети, ни файлов, ни content:// — разметка чужой заметки не подтянет в PDF вложения других.
+                web.settings.blockNetworkLoads = true
+                web.settings.allowFileAccess = false
+                web.settings.allowContentAccess = false
+                var printing = false
+                web.webViewClient = object : android.webkit.WebViewClient() {
+                    override fun onPageFinished(view: android.webkit.WebView, url: String?) {
+                        // Загрузка страницы отзывается и не по одному разу — печатаем однажды. И не
+                        // печатаем вовсе, если выгрузку уже отменили: файл печати стёрт, а печать
+                        // создала бы его заново — с текстом заметки.
+                        if (printing || !continuation.isActive) return
+                        printing = true
+                        val attributes = android.print.PrintAttributes.Builder()
+                            .setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4)
+                            .setResolution(android.print.PrintAttributes.Resolution("pdf", "pdf", 300, 300))
+                            .setMinMargins(android.print.PrintAttributes.Margins.NO_MARGINS)
+                            .build()
+                        // Сломается обход скрытых конструкторов печати — ошибка вылетит здесь, в callback
+                        // WebView, мимо runCatching выгрузки. Ловим сами: тогда заметки печатает drawNotes.
+                        try {
+                            android.print.PdfPrint.toFile(
+                                view.createPrintDocumentAdapter("note"),
+                                attributes,
+                                out.fd(context),
+                            ) { ok ->
+                                // Уничтожать WebView прямо из его же callback нельзя — откладываем.
+                                main.post { runCatching { view.destroy() } }
+                                if (!continuation.isActive) return@toFile
+                                if (ok) continuation.resume(true)
+                                else continuation.resumeWith(Result.failure(IllegalStateException("pdf")))
+                            }
+                        } catch (e: Throwable) {
+                            main.post { runCatching { view.destroy() } }
+                            if (continuation.isActive) continuation.resumeWith(Result.failure(e))
+                        }
+                    }
+                }
+                continuation.invokeOnCancellation { main.post { runCatching { web.destroy() } } }
+                web.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+            }
+        }
+    }
+
+/** Ширина картинки в странице. Больше незачем: поле A4 всё равно уже. */
+private const val PDF_IMAGE_SIDE = 1400
+
+/**
+ * Заметки одной страницей разметки. Инлайновый HTML блоков проходит [printableHtml]: блок
+ * бывает чужим — из ввоза, копии или синхронизации. Картинки вкладываются прямо в страницу
+ * как `data:`, потому что за пределами приложения путь к файлу вложения ничего не значит.
+ */
+private fun notesToPrintHtml(context: Context, notes: List<Note>): String {
+    val out = StringBuilder()
+    out.append("<!doctype html><html><head><meta charset=\"utf-8\">")
+    out.append("<style>")
+    out.append("@page{margin:14mm}")
+    out.append("body{font-family:sans-serif;font-size:11pt;line-height:1.5;color:#111;margin:0}")
+    out.append("h1{font-size:19pt;margin:0 0 10pt}")
+    out.append("h2{font-size:16pt}h3{font-size:14pt}h4,h5,h6{font-size:12pt}")
+    out.append("p{margin:0 0 8pt}ul,ol{margin:0 0 8pt;padding-left:20pt}")
+    out.append("img{max-width:100%;margin:6pt 0}")
+    out.append("a{color:#1a4fd6}")
+    out.append("table{border-collapse:collapse;margin:6pt 0}")
+    out.append("td{border:1px solid #999;padding:3pt 6pt;font-size:10pt}")
+    out.append("pre{background:#f1f1f4;padding:8pt;border-radius:6pt;white-space:pre-wrap;")
+    out.append("word-break:break-word;font-size:9.5pt;margin:6pt 0}")
+    out.append("blockquote{border-left:3px solid #aaa;margin:0 0 8pt;padding-left:10pt;color:#444}")
+    out.append(".check{list-style:none;margin-left:-16pt}")
+    out.append(".note{page-break-after:always}.note:last-child{page-break-after:auto}")
+    out.append("</style></head><body>")
+    notes.forEach { note -> noteToPrintHtml(context, note, out) }
+    out.append("</body></html>")
+    return out.toString()
+}
+
+private fun noteToPrintHtml(context: Context, note: Note, out: StringBuilder) {
+    out.append("<div class=\"note\">")
+    if (note.title.isNotBlank()) out.append("<h1>").append(escapeHtmlText(note.title)).append("</h1>")
+    // Список открывается один на подряд идущие пункты: иначе каждый пункт стал бы своим списком.
+    var list: String? = null
+    fun openList(tag: String?) {
+        if (list == tag) return
+        list?.let { out.append("</").append(it).append('>') }
+        tag?.let { out.append('<').append(it).append('>') }
+        list = tag
+    }
+    decodeBlocks(note.body).forEach { block ->
+        openList(
+            when (block.type) {
+                BlockType.BULLET, BlockType.CHECK -> "ul"
+                BlockType.NUMBER -> "ol"
+                else -> null
+            }
+        )
+        when (block.type) {
+            BlockType.HEAD -> {
+                // Первый уровень занят заголовком самой заметки, поэтому всё внутри — на ступень ниже.
+                val level = (if (block.level in 1..6) block.level else 2) + 1
+                out.append("<h").append(minOf(level, 6)).append('>')
+                    .append(printableHtml(block.html)).append("</h").append(minOf(level, 6)).append('>')
+            }
+            BlockType.BULLET, BlockType.NUMBER -> out.append("<li>").append(printableHtml(block.html)).append("</li>")
+            BlockType.CHECK -> out.append("<li class=\"check\">")
+                .append(if (block.done) "&#9745; " else "&#9744; ")
+                .append(printableHtml(block.html)).append("</li>")
+            BlockType.QUOTE -> out.append("<blockquote>").append(printableHtml(block.html)).append("</blockquote>")
+            BlockType.CODE -> out.append("<pre>").append(escapeHtmlText(block.html.htmlToPlainText()))
+                .append("</pre>")
+            BlockType.TABLE -> {
+                out.append("<table>")
+                block.rows.forEach { row ->
+                    out.append("<tr>")
+                    row.forEach { cell -> out.append("<td>").append(escapeHtmlText(cell)).append("</td>") }
+                    out.append("</tr>")
+                }
+                out.append("</table>")
+            }
+            BlockType.IMAGE -> imageData(context, block.file)?.let { out.append("<img src=\"").append(it).append("\">") }
+            BlockType.AUDIO -> {
+                out.append("<p>").append(escapeHtmlText(block.file)).append("</p>")
+                if (block.transcript.isNotBlank()) {
+                    out.append("<p>").append(escapeHtmlText(block.transcript.trim())).append("</p>")
+                }
+            }
+            BlockType.FILE -> out.append("<p>").append(escapeHtmlText(block.file)).append("</p>")
+            BlockType.LOCATION -> {
+                val point = "%.5f,%.5f".format(block.latitude, block.longitude)
+                out.append("<p><a href=\"geo:").append(point).append("\">")
+                    .append("%.5f, %.5f".format(block.latitude, block.longitude)).append("</a></p>")
+            }
+            BlockType.TEXT ->
+                if (block.html.isBlank()) {
+                    out.append("<p>&nbsp;</p>")
+                } else {
+                    val align = when (block.align) {
+                        Align.START -> ""
+                        Align.CENTER -> " style=\"text-align:center\""
+                        Align.END -> " style=\"text-align:end\""
+                    }
+                    out.append("<p").append(align).append('>').append(printableHtml(block.html)).append("</p>")
+                }
+        }
+    }
+    openList(null)
+    out.append("</div>")
+}
+
+/** Теги, которые печать берёт из блока, — без атрибутов: их пишут редактор и ввоз. */
+private val PRINT_TAGS = setOf("b", "i", "u", "s", "tt", "sup", "sub")
+
+/** Обёртки абзацев из вставленного текста: в печать не идут, но и текстом не печатаются. */
+private val PRINT_DROPPED = setOf("p", "div", "blockquote")
+
+/** `<span style="…">`: из стиля печать берёт только цвет букв и выделения. */
+private val PRINT_SPAN = Regex("""^span\s+style\s*=\s*"([^"]*)"\s*/?$""", RegexOption.IGNORE_CASE)
+private val PRINT_COLOR = Regex("(?:background-)?color:#[0-9a-f]{3,8}")
+
+/** `<a href="…">` и куда ссылка из PDF может вести: сеть, почта и телефон. */
+private val PRINT_LINK = Regex("""^a\s+href\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE)
+private val PRINT_SCHEMES = listOf("http://", "https://", "mailto:", "tel:")
+
+/**
+ * Инлайновый HTML блока для печати — только по списку: жирный, курсив, подчёркнутый,
+ * зачёркнутый, моноширинный, индексы, перенос строки, цвет и выделение, ссылки на сеть, почту
+ * и телефон. Ссылка с другим адресом печатается подписью, прочий стиль и обёртки абзацев
+ * опускаются. Остальные теги печатаются текстом, как набраны.
+ *
+ * Страница печатает все заметки разом: `<style>` одной спрятал бы в PDF другие, а ссылка вела
+ * бы куда угодно. Незакрытое закрывается в конце блока — иначе жирный или ссылка перетекли бы
+ * на соседей. Разбор идёт один раз вперёд: «<» без «>» после неё — уже текст до конца.
+ */
+internal fun printableHtml(html: String): String {
+    val out = StringBuilder()
+    // Открытые теги: имя и чем закрыть; null — тег напечатан текстом, и закрывающий тоже.
+    val open = ArrayDeque<Pair<String, String?>>()
+    // Сколько открыто с каждым именем: закрывающий ищется в стопке, только когда там есть что закрыть.
+    val opened = HashMap<String, Int>()
+    fun push(name: String, close: String?) {
+        open.addLast(name to close)
+        opened[name] = (opened[name] ?: 0) + 1
+    }
+    fun pop(): String? {
+        val (name, close) = open.removeLastOrNull() ?: return null
+        opened[name] = (opened[name] ?: 0) - 1
+        return close
+    }
+    var at = 0
+    while (true) {
+        val lt = html.indexOf('<', at)
+        val gt = if (lt < 0) -1 else html.indexOf('>', lt)
+        if (gt < 0) break
+        out.append(html, at, lt)
+        val raw = html.substring(lt, gt + 1)
+        val tag = raw.substring(1, raw.length - 1)
+        val name = tag.removePrefix("/").takeWhile { it.isLetterOrDigit() }.lowercase()
+        val kept: String? = when {
+            tag.startsWith("/") -> when {
+                (opened[name] ?: 0) > 0 -> buildString {
+                    // Закрывается ближайший открытый с тем же именем, а с ним и всё, что осталось внутри.
+                    while (open.last().first != name) append(pop().orEmpty())
+                    append(pop() ?: escapeHtmlText(raw))
+                }
+                // Лишний закрывающий из списка ничего не открывал — его просто нет.
+                name in PRINT_TAGS || name in PRINT_DROPPED || name == "span" || name == "a" -> ""
+                else -> null
+            }
+            name == "br" -> "<br>"
+            // Абзацы вставленного текста: Html.toHtml оборачивает в них всё, что пришло из буфера обмена.
+            name in PRINT_DROPPED -> ""
+            name in PRINT_TAGS -> {
+                push(name, "</$name>")
+                "<$name>"
+            }
+            name == "span" -> {
+                val style = PRINT_SPAN.find(tag)?.groupValues?.get(1)?.split(';')
+                    ?.map { it.filterNot(Char::isWhitespace).lowercase() }?.filter { it.isNotEmpty() }
+                when {
+                    // Зачёркивание редактор пишет стилем — в печать оно идёт тегом `s`.
+                    style == listOf("text-decoration:line-through") -> {
+                        push(name, "</s>")
+                        "<s>"
+                    }
+                    style == null -> {
+                        push(name, null)
+                        null
+                    }
+                    // Вставленный текст приносит и размер, и шрифт: из них в печать идёт только цвет, остальное —
+                    // молча, а не разметкой в тексте своей же заметки.
+                    else -> {
+                        val colors = style.filter(PRINT_COLOR::matches)
+                        if (colors.isEmpty()) {
+                            push(name, "")
+                            ""
+                        } else {
+                            push(name, "</span>")
+                            "<span style=\"${colors.joinToString(";")}\">"
+                        }
+                    }
+                }
+            }
+            name == "a" -> {
+                val href = PRINT_LINK.find(tag)?.groupValues?.get(1)?.decodeEntities()?.trim()
+                when {
+                    href == null -> {
+                        push(name, null)
+                        null
+                    }
+                    PRINT_SCHEMES.any { href.startsWith(it, ignoreCase = true) } -> {
+                        push(name, "</a>")
+                        "<a href=\"${escapeHtmlText(href).replace("\"", "&quot;")}\">"
+                    }
+                    // Адрес без схемы («example.com», «Другая.md») или чужая схема: печатается подпись, без ссылки.
+                    else -> {
+                        push(name, "")
+                        ""
+                    }
+                }
+            }
+            else -> null
+        }
+        out.append(kept ?: escapeHtmlText(raw))
+        at = gt + 1
+    }
+    // Хвост без тегов: одиночная «<» в нём — текст.
+    out.append(html.substring(at).replace("<", "&lt;"))
+    while (open.isNotEmpty()) out.append(pop().orEmpty())
+    return out.toString()
+}
+
+/** Вложенная в страницу картинка. Null — файла нет или он не картинка. */
+private fun imageData(context: Context, name: String): String? {
+    if (name.isBlank() || name.endsWith(".enc")) return null
+    val bytes = runCatching { com.pwnall.note.ui.readMedia(context, name, null) }.getOrNull() ?: return null
+    val bitmap = com.pwnall.note.ui.decodeSampled(bytes, PDF_IMAGE_SIDE) ?: return null
+    // Рисунок лежит в PNG и бывает с прозрачным фоном: в JPEG прозрачность стала бы чёрным.
+    val png = name.substringAfterLast('.', "").lowercase() == "png"
+    val encoded = java.io.ByteArrayOutputStream()
+    bitmap.compress(
+        if (png) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG,
+        if (png) 100 else 80,
+        encoded,
+    )
+    bitmap.recycle()
+    return "data:image/${if (png) "png" else "jpeg"};base64," + android.util.Base64.encodeToString(
+        encoded.toByteArray(),
+        android.util.Base64.NO_WRAP,
+    )
+}
+
+/**
+ * Запасная печать: заметки построчно средствами [android.graphics.pdf.PdfDocument].
+ *
+ * shortcut: это построчная вёрстка, а не типографика. Есть перенос по словам, отступы списков
+ * и моноширинный шрифт для кода; нет картинок, стилей внутри строки и ссылок. Работает всегда
+ * и без единой зависимости — потому и оставлена запасной.
+ */
+private fun drawNotes(
+    target: OutputStream,
+    notes: List<Note>,
+) {
+    val document = android.graphics.pdf.PdfDocument()
+    val body = android.graphics.Paint().apply { textSize = PDF_TEXT_SIZE; isAntiAlias = true }
+    val head = android.graphics.Paint().apply {
+        textSize = PDF_HEAD_SIZE
+        isFakeBoldText = true
+        isAntiAlias = true
+    }
+    val mono = android.graphics.Paint().apply {
+        textSize = PDF_CODE_SIZE
+        typeface = android.graphics.Typeface.MONOSPACE
+        isAntiAlias = true
+    }
+    notes.forEach { note ->
+        val page = PdfPage(document)
+        page.line(note.title.ifBlank { "" }, head, 0f)
+        decodeBlocks(note.body).forEach { block ->
+            when (block.type) {
+                BlockType.HEAD -> page.line(block.html.htmlToPlainText(), head, 0f)
+                BlockType.BULLET -> page.line("• " + block.html.htmlToPlainText(), body, PDF_INDENT)
+                BlockType.NUMBER -> page.line("— " + block.html.htmlToPlainText(), body, PDF_INDENT)
+                BlockType.CHECK ->
+                    page.line((if (block.done) "☑ " else "☐ ") + block.html.htmlToPlainText(), body, PDF_INDENT)
+                BlockType.QUOTE -> page.line("│ " + block.html.htmlToPlainText(), body, PDF_INDENT)
+                BlockType.CODE -> block.html.htmlToPlainText().split('\n').forEach {
+                    page.line(it, mono, PDF_INDENT)
+                }
+                BlockType.TABLE -> block.rows.forEach { row ->
+                    page.line(row.joinToString("   "), mono, PDF_INDENT)
+                }
+                BlockType.IMAGE, BlockType.FILE ->
+                    page.line("[${block.file}]", body, PDF_INDENT)
+                BlockType.AUDIO -> {
+                    page.line("[${block.file}]", body, PDF_INDENT)
+                    if (block.transcript.isNotBlank()) page.line(block.transcript, body, PDF_INDENT)
+                }
+                BlockType.LOCATION ->
+                    page.line("%.5f, %.5f".format(block.latitude, block.longitude), body, PDF_INDENT)
+                BlockType.TEXT -> page.line(block.html.htmlToPlainText(), body, 0f)
+            }
+        }
+        page.finish()
+    }
+    document.writeTo(target)
+    document.close()
+}
+
+private const val PDF_TEXT_SIZE = 11f
+private const val PDF_HEAD_SIZE = 15f
+private const val PDF_CODE_SIZE = 9.5f
+private const val PDF_INDENT = 16f
+
+/** A4 в точках при 72 dpi — размер по умолчанию для [android.graphics.pdf.PdfDocument]. */
+private const val PDF_WIDTH = 595
+private const val PDF_HEIGHT = 842
+
+/** Те же размеры в дробных числах — ими считается вёрстка. */
+private const val PDF_WIDTH_F = PDF_WIDTH.toFloat()
+private const val PDF_HEIGHT_F = PDF_HEIGHT.toFloat()
+private const val PDF_MARGIN = 40f
+
+/** Страница PDF, которая сама переносит строки и заводит следующую, когда кончается место. */
+private class PdfPage(private val document: android.graphics.pdf.PdfDocument) {
+    private var number = 1
+    private var page = document.startPage(
+        android.graphics.pdf.PdfDocument.PageInfo.Builder(PDF_WIDTH, PDF_HEIGHT, number).create()
+    )
+    private var y = PDF_MARGIN
+
+    fun line(text: String, paint: android.graphics.Paint, indent: Float) {
+        val width = PDF_WIDTH_F - 2 * PDF_MARGIN - indent
+        val step = paint.textSize * 1.45f
+        if (text.isBlank()) {
+            y += step / 2
+            return
+        }
+        wrap(text, paint, width).forEach { part ->
+            if (y + step > PDF_HEIGHT_F - PDF_MARGIN) newPage()
+            y += step
+            page.canvas.drawText(part, PDF_MARGIN + indent, y, paint)
+        }
+    }
+
+    /** Перенос по словам; слово длиннее строки рвётся по знакам, иначе оно уедет за поле. */
+    private fun wrap(text: String, paint: android.graphics.Paint, width: Float): List<String> {
+        val out = mutableListOf<String>()
+        var current = StringBuilder()
+        text.split(' ').forEach { word ->
+            val candidate = if (current.isEmpty()) word else "$current $word"
+            if (paint.measureText(candidate) <= width) {
+                current = StringBuilder(candidate)
+                return@forEach
+            }
+            if (current.isNotEmpty()) out += current.toString()
+            current = StringBuilder()
+            var rest = word
+            while (paint.measureText(rest) > width && rest.length > 1) {
+                var cut = rest.length
+                while (cut > 1 && paint.measureText(rest.take(cut)) > width) cut--
+                out += rest.take(cut)
+                rest = rest.drop(cut)
+            }
+            current = StringBuilder(rest)
+        }
+        if (current.isNotEmpty()) out += current.toString()
+        return out
+    }
+
+    private fun newPage() {
+        document.finishPage(page)
+        number++
+        page = document.startPage(
+            android.graphics.pdf.PdfDocument.PageInfo.Builder(PDF_WIDTH, PDF_HEIGHT, number).create()
+        )
+        y = PDF_MARGIN
+    }
+
+    fun finish() = document.finishPage(page)
+}
+
+/**
+ * Выгрузка одной заметки в Markdown — обычным файлом, а не архивом: ради одной заметки
+ * распаковывать zip незачем.
+ *
+ * Возвращает число вложений, которые в файл не попали. Ноль — значит выгружено всё;
+ * иначе вызывающий обязан сказать об этом человеку, а не промолчать.
+ */
+suspend fun exportNoteMarkdown(
+    target: OutputStream,
+    note: Note,
+): Int = withContext(Dispatchers.IO) {
+    val blocks = decodeBlocks(note.body)
+    target.write(noteToMarkdown(note, blocks).toByteArray())
+    blocks.count { it.file.isNotBlank() }
+}
+
+/**
+ * Выгрузка одной заметки «с файлами»: zip, где лежат сама заметка (.md или .pdf) и папка
+ * `media` рядом — ссылки `media/...` из Markdown в нём открываются как есть.
+ *
+ * Вложения защищённой заметки зашифрованы её [key]; в архив они ложатся открытыми и без
+ * суффикса `.enc`, иначе снаружи их не открыть. Возвращает, сколько вложений прочитать не
+ * вышло, — как [exportNoteMarkdown], чтобы вызывающий сказал об этом человеку.
+ */
+suspend fun exportNoteZip(
+    context: Context,
+    target: OutputStream,
+    note: Note,
+    key: javax.crypto.SecretKey?,
+    pdf: Boolean,
+): Int = withContext(Dispatchers.IO) {
+    val blocks = decodeBlocks(note.body)
+    val plain = note.copy(body = blocks.map { it.copy(file = it.file.removeSuffix(".enc")) }.encode())
+    var missed = 0
+    ZipOutputStream(target.buffered()).use { zip ->
+        zip.putNextEntry(ZipEntry(noteFileName(note, if (pdf) ".pdf" else ".md")))
+        if (pdf) exportPdf(context, zip, listOf(plain))
+        else zip.write(noteToMarkdown(plain, decodeBlocks(plain.body)).toByteArray())
+        zip.closeEntry()
+        blocks.map { it.file }.filter { it.isNotBlank() }.distinct().forEach { name ->
+            val bytes = com.pwnall.note.ui.readMedia(context, name, key)
+            if (bytes == null) {
+                missed++
+                return@forEach
+            }
+            zip.putNextEntry(ZipEntry("media/" + name.removeSuffix(".enc")))
+            zip.write(bytes)
+            zip.closeEntry()
+        }
+    }
+    missed
+}
+
+/** Имя файла для выгрузки одной заметки: заголовок плюс нужное расширение. */
+fun noteFileName(note: Note, extension: String): String =
+    markdownFileName(note, emptySet()).removeSuffix(".md") + extension

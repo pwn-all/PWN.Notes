@@ -1,0 +1,316 @@
+package com.pwnall.note
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ImportFormatsTest {
+
+    private fun text(note: ImportedNote) = note.blocks.map { it.html.htmlToPlainText() }
+
+    // ------------------------------------------------------------------ HTML
+
+    @Test
+    fun `оставляет только жирный и курсив`() {
+        assertEquals("а <b>б</b> <i>в</i> г", keepInline("""<span style="x">а <strong>б</strong> <em>в</em> г</span>"""))
+    }
+
+    @Test
+    fun `сущности раскрываются`() {
+        assertEquals("<a> & \"б\" —", "&lt;a&gt; &amp; &quot;б&quot; &#8212;".decodeEntities())
+    }
+
+    @Test
+    fun `таблица становится блоком таблицы`() {
+        val html = "<table><tr><th>Имя</th><th>Возраст</th></tr><tr><td>Аня</td><td>30</td></tr></table>"
+        val (blocks, _) = htmlToBlocks(html)
+        assertEquals(1, blocks.size)
+        assertEquals(BlockType.TABLE, blocks[0].type)
+        assertEquals(listOf(listOf("Имя", "Возраст"), listOf("Аня", "30")), blocks[0].rows)
+    }
+
+    @Test
+    fun `блок кода сохраняет переводы строк`() {
+        val (blocks, _) = htmlToBlocks("<pre>fun main() {\n    println(1)\n}</pre>")
+        assertEquals(BlockType.CODE, blocks.single().type)
+        assertEquals("fun main() {\n    println(1)\n}", blocks.single().html.htmlToPlainText())
+    }
+
+    @Test
+    fun `чек-бокс Evernote читается вместе с состоянием`() {
+        val html = """<div><en-todo checked="true"/>готово</div><div><en-todo/>нет</div>"""
+        val (blocks, _) = htmlToBlocks(html)
+        assertEquals(listOf(BlockType.CHECK, BlockType.CHECK), blocks.map { it.type })
+        assertEquals(listOf(true, false), blocks.map { it.done })
+        assertEquals(listOf("готово", "нет"), blocks.map { it.html })
+    }
+
+    @Test
+    fun `ненайденное вложение попадает в потери`() {
+        val (blocks, lost) = htmlToBlocks("""<div><en-media hash="abc" type="image/png"/></div>""")
+        assertTrue(blocks.isEmpty())
+        assertEquals(listOf("вложение abc"), lost)
+    }
+
+    @Test
+    fun `найденное вложение становится картинкой`() {
+        val (blocks, lost) = htmlToBlocks("""<div><en-media hash="abc"/></div>""") { "abc.png" }
+        assertEquals(BlockType.IMAGE, blocks.single().type)
+        assertEquals("abc.png", blocks.single().file)
+        assertTrue(lost.isEmpty())
+    }
+
+    // ------------------------------------------------------------------ ENEX
+
+    private val enex = """<?xml version="1.0" encoding="UTF-8"?>
+        <en-export export-date="20260101T000000Z">
+          <note>
+            <title>Первая</title>
+            <content><![CDATA[<en-note><div>текст <b>жирный</b></div><div><en-todo checked="true"/>дело</div></en-note>]]></content>
+            <created>20240115T101500Z</created>
+            <updated>20240116T101500Z</updated>
+            <tag>работа</tag>
+            <tag>личное</tag>
+            <task><title>задача</title></task>
+          </note>
+          <note>
+            <title>Вторая</title>
+            <content><![CDATA[<en-note><div>ещё</div></en-note>]]></content>
+            <created>20240117T101500Z</created>
+          </note>
+        </en-export>"""
+
+    @Test
+    fun `enex - две заметки, метки, даты`() {
+        val notes = parseEnex(enex.toByteArray(), notebook = "Блокнот")
+        assertEquals(listOf("Первая", "Вторая"), notes.map { it.title })
+        // Метки переносятся все: раньше вторая пропадала и попадала в список потерь.
+        assertEquals("работа, личное", notes[0].tag)
+        assertEquals("Блокнот", notes[0].folder)
+        assertEquals(parseEnexDate("20240115T101500Z"), notes[0].createdAt)
+        assertEquals(parseEnexDate("20240116T101500Z"), notes[0].updatedAt)
+        // Без <updated> время правки берётся от создания.
+        assertEquals(notes[1].createdAt, notes[1].updatedAt)
+    }
+
+    @Test
+    fun `enex - тело разбирается в блоки`() {
+        val note = parseEnex(enex.toByteArray()).first()
+        assertEquals(listOf(BlockType.TEXT, BlockType.CHECK), note.blocks.map { it.type })
+        assertEquals("текст <b>жирный</b>", note.blocks[0].html)
+        assertTrue(note.blocks[1].done)
+    }
+
+    @Test
+    fun `enex - потери названы поимённо`() {
+        val note = parseEnex(enex.toByteArray()).first()
+        assertTrue(note.lost.any { it.contains("задача") })
+        // Метки больше не теряются, значит, и в списке потерь им делать нечего.
+        assertTrue(note.lost.none { it.contains("метки") })
+    }
+
+    @Test
+    fun `enex - вложение склеивается с телом по md5`() {
+        val bytes = byteArrayOf(1, 2, 3, 4)
+        val hash = md5Hex(bytes)
+        val b64 = java.util.Base64.getEncoder().encodeToString(bytes)
+        val xml = """<en-export><note><title>С картинкой</title>
+            <content><![CDATA[<en-note><div><en-media hash="$hash" type="image/png"/></div></en-note>]]></content>
+            <resource><data encoding="base64">$b64</data><mime>image/png</mime>
+            <resource-attributes><file-name>кот.png</file-name></resource-attributes></resource>
+            </note></en-export>"""
+        val note = parseEnex(xml.toByteArray()).single()
+        assertEquals(BlockType.IMAGE, note.blocks.single().type)
+        assertEquals("$hash.png", note.blocks.single().file)
+        assertTrue(note.attachments.containsKey("$hash.png"))
+        assertTrue(note.lost.isEmpty())
+    }
+
+    @Test
+    fun `enex - битый xml не роняет разбор`() {
+        assertTrue(parseEnex("<en-export><note><title>обрыв".toByteArray()).isEmpty())
+    }
+
+    // ------------------------------------------------------------------ Keep
+
+    @Test
+    fun `keep - текстовая заметка`() {
+        val src = """{"title":"Покупки","textContent":"хлеб\nмолоко","isPinned":true,"isArchived":false,
+            "createdTimestampUsec":1690514572858000,"userEditedTimestampUsec":1690866236591000,
+            "labels":[{"name":"дом"}],"color":"BLUE"}"""
+        val note = parseKeep(src) { null }!!
+        assertEquals("Покупки", note.title)
+        assertEquals(listOf("хлеб", "молоко"), text(note))
+        assertTrue(note.pinned)
+        assertEquals("дом", note.tag)
+        assertEquals(1690514572858L, note.createdAt)
+        assertTrue(note.lost.any { it.contains("цвет") })
+    }
+
+    @Test
+    fun `keep - список с состоянием и честной потерей вложенности`() {
+        val src = """{"title":"Дела","listContent":[{"text":"раз","isChecked":true},{"text":"два","isChecked":false}]}"""
+        val note = parseKeep(src) { null }!!
+        assertEquals(listOf(BlockType.CHECK, BlockType.CHECK), note.blocks.map { it.type })
+        assertEquals(listOf(true, false), note.blocks.map { it.done })
+        assertTrue(note.lost.any { it.contains("вложенность") })
+    }
+
+    @Test
+    fun `keep - вложение находится по имени файла`() {
+        val src = """{"title":"Фото","attachments":[{"filePath":"1690.png","mimetype":"image/png"}]}"""
+        val note = parseKeep(src) { if (it == "1690.png") "media-1.png" else null }!!
+        assertEquals("media-1.png", note.blocks.single().file)
+        assertTrue(note.lost.isEmpty())
+    }
+
+    @Test
+    fun `keep - не json возвращает null`() {
+        assertNull(parseKeep("совсем не json") { null })
+    }
+
+    // ------------------------------------------------------------------ Joplin
+
+    @Test
+    fun `joplin - заметка с хвостом свойств`() {
+        val raw = """Заголовок
+
+# Тело
+- пункт
+
+id: 1b175bb38bba47baac22b0b47f778113
+parent_id: aaaa
+user_created_time: 1700000000000
+user_updated_time: 1700000001000
+source_url: https://example.org
+type_: 1"""
+        val note = parseJoplinItem(raw)!!
+        assertEquals("Заголовок", note.title)
+        assertEquals("1b175bb38bba47baac22b0b47f778113", note.sourceId)
+        assertEquals(1700000000000L, note.createdAt)
+        assertEquals(listOf(BlockType.HEAD, BlockType.BULLET), note.blocks.map { it.type })
+        assertTrue(note.lost.any { it.contains("источник") })
+    }
+
+    @Test
+    fun `joplin - папка заметкой не считается`() {
+        assertNull(parseJoplinItem("Папка\n\nid: x\ntype_: 2"))
+    }
+
+    // ------------------------------------------------------------------ Standard Notes
+
+    @Test
+    fun `standard notes - заметки, метки через references и флаги`() {
+        val src = """{"version":"004","items":[
+            {"uuid":"n1","content_type":"Note","created_at":"2024-03-01T10:00:00.000Z",
+             "updated_at":"2024-03-02T10:00:00.000Z",
+             "content":{"title":"Идея","text":"первая строка\nвторая","pinned":true,"archived":false}},
+            {"uuid":"t1","content_type":"Tag","content":{"title":"мысли","references":[{"uuid":"n1"}]}}]}"""
+        val notes = parseStandardNotes(src)
+        assertEquals(1, notes.size)
+        assertEquals("Идея", notes[0].title)
+        assertEquals("мысли", notes[0].tag)
+        assertTrue(notes[0].pinned)
+        assertEquals(listOf("первая строка", "вторая"), text(notes[0]))
+    }
+
+    @Test
+    fun `standard notes - super-заметка помечена как потеря форматирования`() {
+        val src = """{"items":[{"uuid":"n1","content_type":"Note",
+            "content":{"title":"Super","text":"{\"root\":{\"children\":[]}}","noteType":"super"}}]}"""
+        val note = parseStandardNotes(src).single()
+        assertTrue(note.lost.any { it.contains("Super") })
+        // Дерево блоков не разбирается в Markdown, а кладётся текстом — чтобы ничего не потерять молча.
+        assertEquals(1, note.blocks.size)
+    }
+
+    // ------------------------------------------------------------------ Bear
+
+    @Test
+    fun `bear - info json читает даты и архив`() {
+        val info = """{"net.shinyfrog.bear":{"uniqueIdentifier":"A","creationDate":"2024-05-01T12:00:00Z",
+            "modificationDate":"2024-05-02T12:00:00Z","archived":"1"}}"""
+        val (created, modified, archived) = parseTextBundleInfo(info)
+        assertEquals(isoToMillis("2024-05-01T12:00:00"), created)
+        assertTrue(modified > created)
+        assertTrue(archived)
+    }
+
+    @Test
+    fun `bear - тильда это подчёркивание, а не зачёркивание`() {
+        val (out, lost) = bearToMarkdown("текст ~важно~ дальше")
+        // Тильда Bear — это подчёркивание, и у нас оно теперь есть: терять нечего.
+        assertEquals("текст <u>важно</u> дальше", out)
+        assertTrue(lost.none { it.contains("подчёркивание") })
+    }
+
+    @Test
+    fun `bear - все теги становятся метками`() {
+        assertEquals("проект/дом, другое", bearTags("Заметка #проект/дом# и #другое"))
+    }
+
+    // ------------------------------------------------------------------ Notion
+
+    @Test
+    fun `notion - идентификатор снимается с имени файла`() {
+        assertEquals("Моя страница.html", stripNotionId("Моя страница 1590080aa5a3802488c2e857dea7aa7e.html"))
+        assertEquals("1590080aa5a3802488c2e857dea7aa7e", notionId("Моя страница 1590080aa5a3802488c2e857dea7aa7e.html"))
+    }
+
+    @Test
+    fun `notion - заголовок берётся из title, а не из обрезанного имени`() {
+        val html = """<html><head><title>Полное название страницы</title></head><body>
+            <article id="x" class="page sans"><header><h1 class="page-title">Полное название страницы</h1>
+            <table class="properties"><tbody>
+            <tr class="property-row property-row-select"><th>Статус</th><td><span>В работе</span></td></tr>
+            <tr class="property-row property-row-formula"><th>Итог</th><td>42</td></tr>
+            </tbody></table></header>
+            <div class="page-body"><p>Первый абзац</p><p>Второй</p></div></article></body></html>"""
+        val note = parseNotionPage(html, "Полное назв 1590080aa5a3802488c2e857dea7aa7e.html") { null }
+        assertEquals("Полное название страницы", note.title)
+        assertEquals("В работе", note.tag)
+        assertTrue(note.lost.any { it.contains("формулы") })
+        assertTrue(text(note).any { it == "Первый абзац" })
+    }
+
+    @Test
+    fun `notion - без title берётся очищенное имя файла`() {
+        val note = parseNotionPage("<html><body><div class=\"page-body\"><p>тело</p></div></body></html>",
+            "Запасное имя 1590080aa5a3802488c2e857dea7aa7e.html") { null }
+        assertEquals("Запасное имя", note.title)
+    }
+
+    // ------------------------------------------------------------------ отчёт
+
+    @Test
+    fun `отчёты складываются`() {
+        val a = ImportReport(added = 2, lost = listOf(LostItem("A", "метки")))
+        val b = ImportReport(added = 3, failed = 1, lost = listOf(LostItem("B", "вложение")))
+        val sum = a + b
+        assertEquals(5, sum.added)
+        assertEquals(1, sum.failed)
+        assertEquals(2, sum.lost.size)
+        assertTrue(!sum.clean)
+        assertTrue(ImportReport(added = 1).clean)
+    }
+
+    @Test
+    fun `дата enex разбирается в utc`() {
+        assertEquals(1705313700000L, parseEnexDate("20240115T101500Z"))
+        assertEquals(0L, parseEnexDate("мусор"))
+    }
+
+    @Test
+    fun `непустой разбор enex не теряет вложения без имени файла`() {
+        val bytes = byteArrayOf(9, 9)
+        val b64 = java.util.Base64.getEncoder().encodeToString(bytes)
+        val xml = """<en-export><note><title>X</title>
+            <content><![CDATA[<en-note><div><en-media hash="${md5Hex(bytes)}"/></div></en-note>]]></content>
+            <resource><data encoding="base64">$b64</data><mime>application/pdf</mime></resource>
+            </note></en-export>"""
+        val note = parseEnex(xml.toByteArray()).single()
+        assertNotNull(note.attachments.keys.firstOrNull { it.endsWith(".pdf") })
+    }
+}

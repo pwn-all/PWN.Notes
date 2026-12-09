@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Иллюстрация стартового экрана. Вектор: одинаково резкая на любой
+     плотности экрана. Палитра — res/values{,-night}/lake_colors.xml.
+     width/height вдвое меньше viewport: рисуется всегда через ContentScale,
+     от них нужны только пропорции, а 400dp ловит линт VectorRaster. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="200dp"
+    android:height="138dp"
+    android:viewportWidth="400"
+    android:viewportHeight="276">
+    <path
+        android:pathData="M0,0 h400 v188.1 h-400 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0" android:startY="0"
+                    android:endX="0" android:endY="187.1">
+                    <item android:offset="0" android:color="@color/lake_sky_clear" />
+                    <item android:offset="0.42" android:color="@color/lake_sky_haze" />
+                    <item android:offset="1" android:color="@color/lake_sky_haze_low" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M154.6,78 a34.9,34.9 0 1 0 69.9,0 a34.9,34.9 0 1 0 -69.9,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="radial"
+                    android:centerX="189.5" android:centerY="78.0"
+                    android:gradientRadius="34.9">
+                    <item android:offset="0" android:color="@color/lake_sun_core" />
+                    <item android:offset="0.8" android:color="@color/lake_sun_core" />
+                    <item android:offset="0.87" android:color="@color/lake_sun_edge" />
+                    <item android:offset="1" android:color="@color/lake_sun_fade" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M56.9,168.4 C62.1,166.3 77.7,159.8 88.1,155.9 C98.5,152 110,148.1 119.3,145 C128.7,141.9 137.6,138.8 144.2,137.2 C150.8,135.6 153.5,137.4 159.1,135.7 C164.7,134 171.6,129.4 177.8,127.1 C184,124.8 191.8,122.1 196.5,121.6 C201.2,121.1 202.7,124 205.8,124 C208.9,124 210.5,123.2 215.2,121.6 C219.9,120 227.7,117.2 233.9,114.6 C240.1,112 246.4,109 252.6,106 C258.8,103 265.1,99.3 271.3,96.7 C277.6,94.1 285.4,91.7 290.1,90.4 C294.8,89.1 294.7,90.6 299.4,88.9 C304.1,87.2 311.9,83.2 318.1,80.3 C324.3,77.4 332.1,73.1 336.8,71.7 C341.5,70.3 341.5,70.5 346.2,71.7 C350.9,72.9 358.7,76.7 364.9,78.8 C371.1,80.9 377.8,82.8 383.6,84.2 C389.5,85.6 397.3,86.8 400,87.3 L400,187.1 L56.9,187.1 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0" android:startY="72.5"
+                    android:endX="0" android:endY="187.1">
+                    <item android:offset="0" android:color="@color/lake_range_far_top" />
+                    <item android:offset="1" android:color="@color/lake_range_far_bot" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M0,86.5 C1.6,86.9 6.3,87.9 9.4,88.9 C12.5,90 15.6,91.5 18.7,92.8 C21.8,94.1 25,95.4 28.1,96.7 C31.2,98 34.3,100.2 37.4,100.6 C40.5,101 43.7,99.5 46.8,99 C49.9,98.5 53,98 56.1,97.5 C59.2,97 62.4,96.4 65.5,95.9 C68.6,95.4 71.8,94.7 74.9,94.3 C78,93.9 81.1,93.5 84.2,93.6 C87.3,93.7 90.5,94.2 93.6,95.1 C96.7,96 99.8,97.6 102.9,99 C106,100.4 109.2,102 112.3,103.7 C115.4,105.4 118.5,107.2 121.6,109.2 C124.7,111.2 127.9,113.7 131,115.4 C134.1,117.1 137.3,118.1 140.4,119.3 C143.5,120.5 146.6,121 149.7,122.4 C152.8,123.8 156,126.2 159.1,127.9 C162.2,129.6 165.3,130.9 168.4,132.6 C171.5,134.3 174.7,136.2 177.8,138 C180.9,139.8 184,141.9 187.1,143.5 C190.2,145.1 193.4,146.2 196.5,147.4 C199.6,148.6 202.7,149.5 205.8,150.5 C208.9,151.5 212.1,152.7 215.2,153.6 C218.3,154.5 221.5,155.1 224.6,155.9 C227.7,156.7 230.8,157.5 233.9,158.3 C237,159.1 240.2,159.7 243.3,160.6 C246.4,161.5 248.3,162 252.6,163.7 C256.9,165.4 263.4,168.3 269,170.8 C274.6,173.3 280.5,175.9 286.2,178.6 C291.9,181.3 300.4,185.7 303.3,187.1 L303.3,187.1 L0,187.1 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0" android:startY="88.1"
+                    android:endX="0" android:endY="187.1">
+                    <item android:offset="0" android:color="@color/lake_hill_lit_top" />
+                    <item android:offset="1" android:color="@color/lake_hill_lit_bot" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M65.5,115.4 C67.1,115.9 71.8,117.3 74.9,118.5 C78,119.7 81.1,121.1 84.2,122.4 C87.3,123.7 90.5,125.1 93.6,126.3 C96.7,127.5 99.8,128 102.9,129.4 C106,130.8 109.2,133.6 112.3,134.9 C115.4,136.2 118.5,136.2 121.6,137.2 C124.7,138.2 127.9,140 131,141.1 C134.1,142.2 137.3,142.6 140.4,143.5 C143.5,144.4 146.6,145.3 149.7,146.6 C152.8,147.9 156,149.8 159.1,151.3 C162.2,152.9 165.3,154.5 168.4,155.9 C171.5,157.3 174.7,158.6 177.8,159.8 C180.9,161 184,161.9 187.1,163 C190.2,164.1 193.4,165.1 196.5,166.1 C199.6,167.1 202.7,168 205.8,169.2 C208.9,170.4 212.1,172.1 215.2,173.1 C218.3,174.1 221.5,174.5 224.6,175.4 C227.7,176.3 230.7,177.4 233.9,178.6 C237.2,179.8 240.8,181.1 244.1,182.5 C247.3,183.9 251.8,186.3 253.4,187.1 L253.4,187.1 L185.6,187.1 L167.6,180.9 L150.5,174.7 L131,168.4 L103.7,163.7 L95.9,150.5 L80.3,131 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0" android:startY="115.4"
+                    android:endX="0" android:endY="187.1">
+                    <item android:offset="0" android:color="@color/lake_hill_shade_top" />
+                    <item android:offset="1" android:color="@color/lake_hill_shade_bot" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M237.8,187.1 C240.3,183.7 248.6,170.8 252.6,166.9 C256.6,163 258.9,164.8 262,163.7 C265.1,162.6 268.2,161.9 271.3,160.6 C274.4,159.3 277.6,157.4 280.7,155.9 C283.8,154.4 287,153 290.1,151.3 C293.2,149.6 296.3,147.9 299.4,145.8 C302.5,143.7 305.7,141.1 308.8,138.8 C311.9,136.5 315,134 318.1,131.8 C321.2,129.6 324.4,127.5 327.5,125.5 C330.6,123.5 333.7,121.5 336.8,120.1 C339.9,118.7 343.1,117.9 346.2,117 C349.3,116.1 352.5,115.2 355.6,114.6 C358.7,113.9 361.8,113.6 364.9,113.1 C368,112.6 371.2,112.5 374.3,111.5 C377.4,110.5 380.5,108.5 383.6,106.8 C386.7,105.1 390.3,102.8 393,101.4 C395.7,100 398.8,98.7 400,98.2 L400,187.1 L237.8,187.1 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0" android:startY="98.2"
+                    android:endX="0" android:endY="187.1">
+                    <item android:offset="0" android:color="@color/lake_massif_top" />
+                    <item android:offset="1" android:color="@color/lake_massif_bot" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M326.7,187.9 C328.4,187 333.6,184.1 336.8,182.5 C340.1,180.9 343.1,179.8 346.2,178.6 C349.3,177.4 352.5,176.4 355.6,175.4 C358.7,174.4 361.8,173.9 364.9,172.3 C368,170.8 371.2,168.3 374.3,166.1 C377.4,163.9 380.5,161.3 383.6,159.1 C386.7,156.9 390.3,154.5 393,152.8 C395.7,151.1 398.8,149.6 400,148.9 L400,187.1 L326.7,187.1 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="400" android:startY="148.9"
+                    android:endX="322.0" android:endY="187.1">
+                    <item android:offset="0" android:color="@color/lake_ridge_near_top" />
+                    <item android:offset="1" android:color="@color/lake_ridge_near_bot" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M0,187.1 h400 v88.9 h-400 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0" android:startY="187.1"
+                    android:endX="0" android:endY="276.0">
+                    <item android:offset="0" android:color="@color/lake_water_0" />
+                    <item android:offset="0.09" android:color="@color/lake_water_1" />
+                    <item android:offset="0.26" android:color="@color/lake_water_2" />
+                    <item android:offset="0.48" android:color="@color/lake_water_3" />
+                    <item android:offset="0.7" android:color="@color/lake_water_4" />
+                    <item android:offset="1" android:color="@color/lake_water_5" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M0,186.5 h331.4 v4.6 h-331.4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0" android:startY="186.5"
+                    android:endX="0" android:endY="191.1">
+                    <item android:offset="0" android:color="@color/lake_rim" />
+                    <item android:offset="1" android:color="@color/lake_rim_fade" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M400,187.1 L315.8,187.9 L323.6,196.5 L332.2,205.8 L340.7,216.8 L352.4,229.2 L366.5,241.7 L382.1,254.2 L400,263.5 Z"
+        android:fillAlpha="0.38">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0" android:startY="187.1"
+                    android:endX="0" android:endY="255.8">
+                    <item android:offset="0" android:color="@color/lake_refl_ridge" />
+                    <item android:offset="1" android:color="@color/lake_refl_ridge_out" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M400,187.1 L326.7,187.9 L334.5,194.9 L342.3,202.7 L350.1,212.1 L361,223 L375,233.9 L389.1,244.8 L400,252.6 Z"
+        android:fillAlpha="0.75">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0" android:startY="187.1"
+                    android:endX="0" android:endY="246.4">
+                    <item android:offset="0" android:color="@color/lake_refl_ridge" />
+                    <item android:offset="1" android:color="@color/lake_refl_ridge_out" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M0,193.4 L201.9,193.4 L197.3,201.9 L178.6,208.2 L167.6,215.2 L158.3,220.7 L138,228.5 L124,233.1 L100.6,237.8 L89.7,245.6 L68.6,253.4 L59.3,260.4 L39.8,268.2 L0,276 Z"
+        android:fillAlpha="0.22">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0" android:startY="193.4"
+                    android:endX="0" android:endY="279.1">
+                    <item android:offset="0" android:color="@color/lake_refl_cape" />
+                    <item android:offset="0.5" android:color="@color/lake_refl_cape_mid" />
+                    <item android:offset="1" android:color="@color/lake_refl_cape_out" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M0,193.4 L191,193.4 L186.4,198.8 L167.6,203.5 L157.5,209.7 L148.1,214.4 L128.7,221.4 L115.4,225.3 L92.8,229.2 L82.7,236.3 L62.4,243.3 L53.8,249.5 L34.3,257.3 L0,265.1 Z"
+        android:fillAlpha="0.45">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0" android:startY="193.4"
+                    android:endX="0" android:endY="271.3">
+                    <item android:offset="0" android:color="@color/lake_refl_cape" />
+                    <item android:offset="0.5" android:color="@color/lake_refl_cape_mid" />
+                    <item android:offset="1" android:color="@color/lake_refl_cape_out" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M0,193.4 L178.6,193.4 L173.1,195.7 L154.4,198.8 L145,204.3 L135.7,207.4 L117,213.6 L102.9,216.8 L79.5,219.9 L70.2,226.1 L49.1,232.4 L41.3,238.6 L21.8,245.6 L0,252.6 Z"
+        android:fillAlpha="0.82">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0" android:startY="193.4"
+                    android:endX="0" android:endY="265.1">
+                    <item android:offset="0" android:color="@color/lake_refl_cape" />
+                    <item android:offset="0.5" android:color="@color/lake_refl_cape_mid" />
+                    <item android:offset="1" android:color="@color/lake_refl_cape_out" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group android:pivotX="190.3" android:pivotY="282.3" android:scaleY="2.406">
+    <path
+        android:pathData="M155.3,282.3 a35,35 0 1 0 70,0 a35,35 0 1 0 -70,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="radial"
+                    android:centerX="190.3" android:centerY="282.3"
+                    android:gradientRadius="35.0">
+                    <item android:offset="0" android:color="@color/lake_glitter" />
+                    <item android:offset="0.35" android:color="@color/lake_glitter" />
+                    <item android:offset="1" android:color="@color/lake_glitter_out" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    </group>
+    <path
+        android:pathData="M0,132.6 C1.6,132.8 6.3,133.8 9.4,134.1 C12.5,134.3 15.6,133.7 18.7,134.1 C21.8,134.5 25,135.4 28.1,136.5 C31.2,137.6 34.3,139 37.4,140.4 C40.5,141.8 43.7,143.4 46.8,145 C49.9,146.6 53,148.1 56.1,149.7 C59.2,151.3 62.4,152.8 65.5,154.4 C68.6,156 71.8,157.6 74.9,159.1 C78,160.6 81.1,162.5 84.2,163.7 C87.3,164.9 90.5,165.4 93.6,166.1 C96.7,166.8 99.8,167.1 102.9,167.6 C106,168.1 109.2,168.8 112.3,169.2 C115.4,169.6 118.5,169.5 121.6,170 C124.7,170.5 127.9,171.4 131,172.3 C134.1,173.2 137.3,174.1 140.4,175.4 C143.5,176.7 146.6,178.7 149.7,180.1 C152.8,181.5 156,182.7 159.1,184 C162.2,185.3 165.2,186.3 168.4,187.9 C171.7,189.5 176.9,192.5 178.6,193.4 L178.6,193.4 L0,193.4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="10.1" android:startY="132.6"
+                    android:endX="103.7" android:endY="193.4">
+                    <item android:offset="0" android:color="@color/lake_cape_top" />
+                    <item android:offset="1" android:color="@color/lake_cape_bot" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M0,132.6 L9.4,134.1 L18.7,134.1 L28.1,136.5 L37.4,140.4 L46.8,145 L55.4,149.7 L47.6,151.3 L30.4,147.4 L10.1,147.4 L0,148.1 Z"
+        android:fillColor="@color/lake_cape_cap" />
+    <path
+        android:pathData="M90.4,165.3 L102.9,167.6 L112.3,169.2 L121.6,170 L131,172.3 L140.4,175.4 L149.7,180.1 L159.1,184 L167.6,189.5 L144.2,187.1 L122.4,181.7 L103.7,175.4 Z"
+        android:fillColor="@color/lake_cape_facet" />
+    <path
+        android:pathData="M82.5,206 h213.9 a2.2,2.2 0 0 1 0,4.4 h-213.9 a2.2,2.2 0 0 1 0,-4.4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="80.3" android:startY="0"
+                    android:endX="298.6" android:endY="0">
+                    <item android:offset="0" android:color="@color/lake_glitter_out" />
+                    <item android:offset="0.3" android:color="@color/lake_ripple" />
+                    <item android:offset="0.7" android:color="@color/lake_ripple" />
+                    <item android:offset="1" android:color="@color/lake_glitter_out" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M12.4,233.9 h198.1 a2.3,2.3 0 0 1 0,4.7 h-198.1 a2.3,2.3 0 0 1 0,-4.7 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="10.1" android:startY="0"
+                    android:endX="212.9" android:endY="0">
+                    <item android:offset="0" android:color="@color/lake_glitter_out" />
+                    <item android:offset="0.3" android:color="@color/lake_ripple" />
+                    <item android:offset="0.7" android:color="@color/lake_ripple" />
+                    <item android:offset="1" android:color="@color/lake_glitter_out" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M1.7,217.4 h154.9 a1.7,1.7 0 0 1 0,3.4 h-154.9 a1.7,1.7 0 0 1 0,-3.4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0.0" android:startY="0"
+                    android:endX="158.3" android:endY="0">
+                    <item android:offset="0" android:color="@color/lake_glitter_out" />
+                    <item android:offset="0.3" android:color="@color/lake_ripple" />
+                    <item android:offset="0.7" android:color="@color/lake_ripple" />
+                    <item android:offset="1" android:color="@color/lake_glitter_out" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M144.6,225.8 h183.3 a1.9,1.9 0 0 1 0,3.8 h-183.3 a1.9,1.9 0 0 1 0,-3.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="142.7" android:startY="0"
+                    android:endX="329.8" android:endY="0">
+                    <item android:offset="0" android:color="@color/lake_glitter_out" />
+                    <item android:offset="0.3" android:color="@color/lake_ripple" />
+                    <item android:offset="0.7" android:color="@color/lake_ripple" />
+                    <item android:offset="1" android:color="@color/lake_glitter_out" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M297.1,208.2 L314.2,208.2 L311.5,233.9 L299.8,233.9 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="0" android:startY="208.2"
+                    android:endX="0" android:endY="233.9">
+                    <item android:offset="0" android:color="@color/lake_refl_boat" />
+                    <item android:offset="1" android:color="@color/lake_refl_boat_out" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M306.4,169.2 L306.4,199.1 L294,199.1 Z"
+        android:fillColor="@color/lake_sail_fore" />
+    <path
+        android:pathData="M307.4,168.4 L318,199.1 L307.4,199.1 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                    android:type="linear"
+                    android:startX="307.4" android:startY="0"
+                    android:endX="318.1" android:endY="0">
+                    <item android:offset="0" android:color="@color/lake_sail_main" />
+                    <item android:offset="1" android:color="@color/lake_sail_main_lit" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M306.3,167.6 L307.4,167.6 L307.4,200.1 L306.3,200.1 Z"
+        android:fillColor="@color/lake_mast" />
+    <path
+        android:pathData="M292.2,199.5 L318.8,199.5 L318.8,201.2 L292.2,201.2 Z"
+        android:fillColor="@color/lake_boom" />
+    <path
+        android:pathData="M292,201.2 L318.9,201.2 L315.4,207.1 L296.3,207.1 Z"
+        android:fillColor="@color/lake_hull" />
+    <path
+        android:pathData="M335.2,23.8 C337.6,25.6 342.5,28.4 345,30.4 C347.5,28.4 352.4,25.6 354.8,23.8 C353.4,24.2 347.9,25.9 345,27.5 C342.1,25.9 336.6,24.2 335.2,23.8 Z"
+        android:fillColor="@color/lake_bird" />
+    <path
+        android:pathData="M364.1,10.9 C365.6,12.4 368.8,14.7 370.4,16.4 C372,14.7 375.1,12.4 376.6,10.9 C375.8,11.2 372.3,12.7 370.4,14 C368.5,12.7 365,11.2 364.1,10.9 Z"
+        android:fillColor="@color/lake_bird" />
+</vector>

@@ -1,0 +1,13 @@
+# Те же версии, что в gradle/libs.versions.toml приложения Notes: поднимать вместе.
+[versions]
+kotlin = "2.5.0"
+bouncycastle = "1.87"
+junit = "4.13.2"
+
+[libraries]
+# Argon2id: в JCE его нет, а чистая Java работает и на телефоне, и на JVM.
+bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+junit = { module = "junit:junit", version.ref = "junit" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

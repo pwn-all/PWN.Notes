@@ -1,0 +1,662 @@
+package com.pwnall.note
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import java.io.ByteArrayInputStream
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import javax.xml.parsers.SAXParserFactory
+import org.xml.sax.Attributes
+import org.xml.sax.helpers.DefaultHandler
+
+/**
+ * Разбор чужих форматов. Здесь только чистая логика без Android — её целиком проверяют
+ * юнит-тесты; работа с файлами и архивами лежит в [Import].
+ *
+ * Общее правило: мы честно записываем, чего не смогли перенести. Импорт, который молча
+ * теряет напоминания и вложенность списков, хуже импорта, который об этом говорит.
+ */
+
+/** Чужая заметка, разобранная до записи в базу. */
+data class ImportedNote(
+    val title: String,
+    val blocks: List<Block>,
+    val tag: String = "",
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+    val pinned: Boolean = false,
+    val archived: Boolean = false,
+    /** Имя папки в исходном приложении: блокнот Evernote, папка Joplin, тетрадь Bear. */
+    val folder: String = "",
+    /** Идентификатор в исходном приложении — по нему повторный ввоз не плодит дублей. */
+    val sourceId: String = "",
+    /** Вложения: имя файла внутри архива или хэш — и байты. */
+    val attachments: Map<String, ByteArray> = emptyMap(),
+    /** Что не перенеслось. Попадает в ведомость потерь. */
+    val lost: List<String> = emptyList(),
+)
+
+/** Строка ведомости: у какой заметки что потерялось. */
+data class LostItem(val note: String, val what: String)
+
+/** Итог ввоза: сколько добавлено, сколько пропущено и что именно потерялось. */
+data class ImportReport(
+    val added: Int = 0,
+    val skipped: Int = 0,
+    val failed: Int = 0,
+    val attachments: Int = 0,
+    val lost: List<LostItem> = emptyList(),
+) {
+    operator fun plus(other: ImportReport) = ImportReport(
+        added + other.added,
+        skipped + other.skipped,
+        failed + other.failed,
+        attachments + other.attachments,
+        lost + other.lost,
+    )
+
+    val clean: Boolean get() = skipped == 0 && failed == 0 && lost.isEmpty()
+}
+
+// ---------------------------------------------------------------- HTML → блоки
+
+/** Блочные теги, после которых начинается новая строка заметки. */
+private val BLOCK_SPLIT = Regex(
+    """</?(?:div|p|br|li|tr|h[1-6]|blockquote|pre|hr)[^>]*>""",
+    RegexOption.IGNORE_CASE,
+)
+
+private val TAG = Regex("<[^>]*>")
+
+/** Ячейка таблицы — и обычной, и таблицы свойств Notion. */
+private val CELL_OPEN = tagRegex("<t[dh][^>]*>")
+private val CELL_CLOSE = tagRegex("</t[dh]>")
+
+/**
+ * Строка до последней «>» включительно. Тег кончается «>», и за ней тегов нет: регулярки тегов
+ * ищут только здесь — иначе хвост без «>» они пробегали бы заново от каждой «<», квадратом.
+ */
+private fun String.tagHead() = substring(0, lastIndexOf('>') + 1)
+
+/** Снимает теги — за один проход, см. [tagHead]. */
+private fun stripTags(html: String): String {
+    val head = html.tagHead()
+    return TAG.replace(head, "") + html.substring(head.length)
+}
+
+/**
+ * Метки-заполнители из области частного использования Unicode. Ими помечаются куски, вынутые
+ * из HTML до общей нарезки по блочным тегам. Такие же знаки в самом HTML на входе становятся
+ * сущностями и раскрываются уже в готовом тексте: иначе кусок между двумя U+E000 из чужого
+ * текста приняли бы за таблицу.
+ */
+private const val MARK_TABLE = '\uE000'
+private const val MARK_CODE = '\uE001'
+private const val MARK_NEWLINE = '\uE002'
+
+/** Наш inline-набор в чужом HTML: жирный, курсив и код — у чужих он `code` или `tt`, у нас `tt`. */
+private val KEPT_TAG = Regex("<(/?)(?:(b|strong)|(i|em)|code|tt)[^>]*>", RegexOption.IGNORE_CASE)
+
+/**
+ * Снимает всё лишнее, оставляя только наш inline-набор. Текст между тегами раскрывается и
+ * экранируется заново: `&lt;img&gt;` из чужого файла — это текст, и живым тегом он не станет.
+ */
+internal fun keepInline(html: String): String {
+    fun text(part: String) = escapeHtmlText(stripTags(part).decodeEntities())
+    val out = StringBuilder()
+    var at = 0
+    KEPT_TAG.findAll(html.tagHead()).forEach { tag ->
+        val name = when {
+            tag.groups[2] != null -> "b"
+            tag.groups[3] != null -> "i"
+            else -> "tt"
+        }
+        out.append(text(html.substring(at, tag.range.first))).append('<').append(tag.groupValues[1]).append(name).append('>')
+        at = tag.range.last + 1
+    }
+    return out.append(text(html.substring(at))).toString().trim()
+}
+
+/** Регулярка тега без учёта регистра: `<TABLE>` и `<table>` в чужом HTML — одно и то же. */
+internal fun tagRegex(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
+
+/** Открывающий тег [open], текст до первого закрывающего после него — [inner], и где весь кусок — [range]. */
+internal class TagPair(val open: MatchResult, val inner: String, val range: IntRange)
+
+/**
+ * Пары тегов по порядку — замена регулярке `<x[^>]*>(.*?)</x>`. Та на тысячах незакрытых `<x>`
+ * искала бы закрывающий заново от каждого — квадрат. Здесь поиск идёт только вперёд: после
+ * одного тега закрывающего нет — после следующих его нет тоже.
+ */
+internal fun String.tagPairs(open: Regex, close: Regex): Sequence<TagPair> {
+    val head = tagHead()
+    return sequence {
+        var from = 0
+        while (true) {
+            val start = open.find(head, from) ?: break
+            val end = close.find(head, start.range.last + 1) ?: break
+            yield(TagPair(start, head.substring(start.range.last + 1, end.range.first), start.range.first..end.range.last))
+            from = end.range.last + 1
+        }
+    }
+}
+
+/** [tagPairs] с заменой каждой пары на то, что вернёт [write]; остальное — как было. */
+internal fun String.replaceTagPairs(open: Regex, close: Regex, write: (TagPair) -> String): String {
+    val out = StringBuilder()
+    var at = 0
+    tagPairs(open, close).forEach { pair ->
+        out.append(this, at, pair.range.first).append(write(pair))
+        at = pair.range.last + 1
+    }
+    return out.append(this, at, length).toString()
+}
+
+/** Код символа в текст. Пара суррогатов (эмодзи) приходит двумя сущностями — обе валидны. */
+private fun Int?.asCodePoint(): String? =
+    this?.takeIf { Character.isValidCodePoint(it) }?.let { String(Character.toChars(it)) }
+
+/** Числовые и именованные сущности HTML. Полной таблицы нет — только то, что реально встречается. */
+internal fun String.decodeEntities(): String {
+    var out = replace(Regex("&#x([0-9a-fA-F]+);")) { m ->
+        m.groupValues[1].toIntOrNull(16).asCodePoint() ?: m.value
+    }
+    out = out.replace(Regex("&#(\\d+);")) { m ->
+        m.groupValues[1].toIntOrNull().asCodePoint() ?: m.value
+    }
+    return out
+        .replace("&nbsp;", " ")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+/**
+ * HTML чужой заметки в наши блоки. Понимает списки, чек-боксы Evernote, таблицы, блоки кода
+ * и картинки; остальную разметку сплющивает в текст.
+ *
+ * shortcut: это не парсер HTML, а разметка по блочным тегам. Вложенные списки схлопываются
+ * в плоские — у нас всё равно нет вложенности. Если однажды понадобится настоящее дерево,
+ * начинать надо с готового парсера, а не с усложнения этих правил.
+ */
+internal fun htmlToBlocks(html: String, attachmentName: (String) -> String? = { null }): Pair<List<Block>, List<String>> {
+    val lost = mutableListOf<String>()
+    val blocks = mutableListOf<Block>()
+    var rest = html.replace(Regex("[$MARK_TABLE-$MARK_NEWLINE]")) { "&#${it.value[0].code};" }
+
+    // Таблицы вынимаем целиком: внутри них блочная разметка означает совсем другое.
+    rest = rest.replaceTagPairs(tagRegex("<table[^>]*>"), tagRegex("</table>")) { m ->
+        val rows = m.inner.tagPairs(tagRegex("<tr[^>]*>"), tagRegex("</tr>")).map { row ->
+            row.inner.tagPairs(CELL_OPEN, CELL_CLOSE).map { keepInline(it.inner).decodeEntities() }.toList()
+        }.filter { it.isNotEmpty() }.toList()
+        // Ячейка — текст, и `<br>` в нём ещё будет: в JSON он едет как \u003c, иначе нарезка по
+        // блочным тегам разрезала бы саму таблицу.
+        if (rows.isEmpty()) "" else "$MARK_TABLE${json.encodeToString(rows).replace("<", "\\u003c")}$MARK_TABLE"
+    }
+
+    // Блоки кода — тоже до общей нарезки: переводы строк внутри них значимы. Сущности раскрываются
+    // уже после нарезки: `&lt;div&gt;` в коде — текст, а не блочный тег.
+    rest = rest.replaceTagPairs(tagRegex("<pre[^>]*>"), tagRegex("</pre>")) { m ->
+        val code = stripTags(m.inner)
+        "$MARK_CODE${code.replace("\n", MARK_NEWLINE.toString())}$MARK_CODE"
+    }
+
+    // Нарезка — по [tagHead]: хвост без «>» блочных тегов не содержит и едет в последний кусок.
+    val head = rest.tagHead()
+    val chunks = head.split(BLOCK_SPLIT)
+    (chunks.dropLast(1) + (chunks.last() + rest.substring(head.length))).forEach { chunkRaw ->
+        val chunk = chunkRaw.trim()
+        if (chunk.isEmpty()) return@forEach
+
+        if (chunk.length > 1 && chunk.first() == MARK_TABLE && chunk.last() == MARK_TABLE) {
+            val rows = runCatching {
+                json.decodeFromString<List<List<String>>>(chunk.trim(MARK_TABLE))
+            }.getOrNull()
+            if (rows != null) blocks += Block(type = BlockType.TABLE, rows = rows)
+            return@forEach
+        }
+        if (chunk.length > 1 && chunk.first() == MARK_CODE && chunk.last() == MARK_CODE) {
+            val code = chunk.trim(MARK_CODE).replace(MARK_NEWLINE, '\n').decodeEntities()
+            blocks += Block(type = BlockType.CODE, html = escapeHtmlText(code))
+            return@forEach
+        }
+
+        // Картинка или вложение Evernote: `<en-media hash="...">` и обычный `<img src>`. Атрибут ищется
+        // только внутри своего тега — до следующей «<»: иначе от каждого `<img` поиск шёл бы до конца.
+        val media = Regex("""<en-media[^<>]*hash="([0-9a-f]+)"""", RegexOption.IGNORE_CASE).find(chunkRaw)
+        val img = Regex("""<img[^<>]*src="([^"]+)"""", RegexOption.IGNORE_CASE).find(chunkRaw)
+        val ref = media?.groupValues?.get(1) ?: img?.groupValues?.get(1)?.substringAfterLast('/')?.decodeEntities()
+        if (ref != null) {
+            val file = attachmentName(ref)
+            if (file != null) {
+                blocks += Block(type = BlockType.IMAGE, file = file)
+            } else {
+                lost += "вложение $ref"
+            }
+            val without = stripTags(chunkRaw).decodeEntities().trim()
+            if (without.isNotEmpty()) blocks += Block(html = escapeHtmlText(without))
+            return@forEach
+        }
+
+        val todo = Regex("""<en-todo[^<>]*checked="?(true)"?""", RegexOption.IGNORE_CASE).find(chunkRaw)
+        val hasTodo = chunkRaw.contains("<en-todo", ignoreCase = true)
+        val text = keepInline(chunkRaw)
+        if (text.isBlank()) return@forEach
+        val tags = chunkRaw.tagHead()
+        blocks += when {
+            hasTodo -> Block(type = BlockType.CHECK, html = text, done = todo != null)
+            Regex("<h[1-3][^>]*>", RegexOption.IGNORE_CASE).containsMatchIn(tags) ->
+                Block(type = BlockType.HEAD, html = text)
+            Regex("<li[^>]*>", RegexOption.IGNORE_CASE).containsMatchIn(tags) ->
+                Block(type = BlockType.BULLET, html = text)
+            else -> Block(html = text)
+        }
+    }
+    return blocks to lost
+}
+
+// ---------------------------------------------------------------- Evernote ENEX
+
+private val ENEX_DATE = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.US).apply {
+    timeZone = TimeZone.getTimeZone("UTC")
+}
+
+internal fun parseEnexDate(value: String): Long =
+    runCatching { ENEX_DATE.parse(value)?.time ?: 0L }.getOrDefault(0L)
+
+/** Сколько знаков после `<!ENTITY` смотрим, чтобы узнать внешнюю сущность. Дальше — считаем своей. */
+private const val ENTITY_DECL_WINDOW = 256
+
+/**
+ * Внешняя сущность: `<!ENTITY e SYSTEM "…">`. Expat на Android без своего resolveEntity её не читает.
+ * Имя с `%` не начинается: иначе `<!ENTITY % SYSTEM "…">` — своя сущность по имени SYSTEM — сошла бы за внешнюю.
+ */
+private val EXTERNAL_ENTITY = Regex("""^<!ENTITY\s+(?:%\s+)?[^\s%]\S*\s+(?:SYSTEM|PUBLIC)\s""")
+
+/**
+ * Объявлена ли в файле сущность со своим текстом (`<!ENTITY a "…">`). Из десятка таких строк
+ * «миллиард смешков» раскрывается в гигабайты, а Expat старше 2.4 (Android 8–9 без обновлений)
+ * этого не ограничивает. Выгрузки Evernote сущностей не объявляют. Файл бывает в сотни
+ * мегабайт, поэтому UTF-8 читается прямо по байтам, без копии в строку.
+ */
+private fun declaresEntity(xml: ByteArray): Boolean {
+    // UTF-16 Expat узнаёт по первым байтам, и мы по ним же.
+    val text: CharSequence = when {
+        xml.size > 1 && (xml[0] == 0.toByte() || xml[0] == 0xFE.toByte()) -> String(xml, Charsets.UTF_16BE)
+        xml.size > 1 && (xml[1] == 0.toByte() || xml[0] == 0xFF.toByte()) -> String(xml, Charsets.UTF_16LE)
+        else -> object : CharSequence {
+            override val length = xml.size
+            override fun get(index: Int) = (xml[index].toInt() and 0xFF).toChar()
+            override fun subSequence(startIndex: Int, endIndex: Int) =
+                String(xml, startIndex, endIndex - startIndex, Charsets.ISO_8859_1)
+        }
+    }
+    var at = text.indexOf("<!ENTITY")
+    while (at >= 0) {
+        if (!EXTERNAL_ENTITY.containsMatchIn(text.subSequence(at, minOf(text.length, at + ENTITY_DECL_WINDOW)))) return true
+        at = text.indexOf("<!ENTITY", at + 1)
+    }
+    return false
+}
+
+/**
+ * Разбор `.enex`. Формат Evernote: XML по DTD `evernote-export4`, тело в ENML, вложения
+ * лежат тут же в base64 и склеиваются с телом по MD5 своих байтов.
+ *
+ * Что теряется и почему — записывается в [ImportedNote.lost]: подветка `<task>` и `<reminder>`
+ * нам некуда положить (у нас одно напоминание на заметку), а вложенность тегов в самом формате
+ * отсутствует — Evernote отдаёт их плоским списком.
+ *
+ * [broken] зовётся, если файл не разобрался до конца: заметки до обрыва возвращаются, но ввоз
+ * такого файла чистым не считается.
+ */
+fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): List<ImportedNote> {
+    if (declaresEntity(xml)) {
+        broken()
+        return emptyList()
+    }
+    val notes = mutableListOf<ImportedNote>()
+    val handler = object : DefaultHandler() {
+        private val text = StringBuilder()
+        private var inNote = false
+        private var title = ""
+        private var content = ""
+        private var created = 0L
+        private var updated = 0L
+        private val tags = mutableListOf<String>()
+        private var lost = mutableListOf<String>()
+        private var resources = mutableMapOf<String, ByteArray>()
+        private var resourceData: String? = null
+        private var resourceMime = ""
+        private var resourceFile = ""
+
+        override fun startElement(uri: String?, local: String?, qName: String, attrs: Attributes?) {
+            text.setLength(0)
+            when (qName.lowercase()) {
+                "note" -> {
+                    inNote = true
+                    title = ""; content = ""; created = 0; updated = 0
+                    tags.clear(); lost = mutableListOf(); resources = mutableMapOf()
+                }
+                "resource" -> { resourceData = null; resourceMime = ""; resourceFile = "" }
+                "task" -> lost += "задача Evernote"
+                "reminder" -> lost += "напоминание Evernote"
+            }
+        }
+
+        override fun characters(ch: CharArray, start: Int, length: Int) {
+            text.appendRange(ch, start, start + length)
+        }
+
+        override fun endElement(uri: String?, local: String?, qName: String) {
+            val value = text.toString()
+            when (qName.lowercase()) {
+                "title" -> if (inNote && title.isEmpty()) title = value.trim()
+                "content" -> if (inNote) content = value
+                "created" -> created = parseEnexDate(value.trim())
+                "updated" -> updated = parseEnexDate(value.trim())
+                "tag" -> if (value.isNotBlank()) tags += value.trim()
+                "data" -> resourceData = value
+                "mime" -> resourceMime = value.trim()
+                "file-name" -> resourceFile = value.trim()
+                "resource" -> {
+                    val raw = resourceData
+                    if (raw != null) {
+                        val bytes = runCatching {
+                            java.util.Base64.getMimeDecoder().decode(raw.trim())
+                        }.getOrNull()
+                        if (bytes != null) {
+                            val hash = md5Hex(bytes)
+                            val ext = mediaExtension(
+                                resourceFile.substringAfterLast('.', "").ifBlank { resourceMime.substringAfterLast('/', "bin") }
+                            )
+                            resources[hash] = bytes
+                            names[hash] = "$hash.$ext"
+                        } else {
+                            lost += "вложение ${resourceFile.ifBlank { "без имени" }}"
+                        }
+                    }
+                    resourceData = null
+                }
+                "note" -> {
+                    inNote = false
+                    val (blocks, mediaLost) = htmlToBlocks(content) { ref -> names[ref] }
+                    notes += ImportedNote(
+                        title = title,
+                        blocks = blocks,
+                        tag = tags.toTagField(),
+                        createdAt = created,
+                        updatedAt = if (updated > 0) updated else created,
+                        folder = notebook,
+                        attachments = resources.mapKeys { names.getValue(it.key) },
+                        lost = (lost + mediaLost).distinct(),
+                    )
+                    names.clear()
+                }
+            }
+            text.setLength(0)
+        }
+
+        private val names = mutableMapOf<String, String>()
+
+    }
+    // DOCTYPE разрешён: он есть в каждой выгрузке Evernote. Внешние сущности не загружаются:
+    // на JVM их выключают признаки ниже, а Expat на Android без своего resolveEntity их не читает
+    // и признака запрета DOCTYPE не знает — отсюда runCatching. Свои сущности отсекает declaresEntity.
+    val factory = SAXParserFactory.newInstance().apply {
+        runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", false) }
+        runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+        runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+    }
+    runCatching { factory.newSAXParser().parse(ByteArrayInputStream(xml), handler) }.onFailure { broken() }
+    return notes
+}
+
+internal fun md5Hex(bytes: ByteArray): String =
+    java.security.MessageDigest.getInstance("MD5").digest(bytes)
+        .joinToString("") { "%02x".format(it) }
+
+// ---------------------------------------------------------------- Google Keep
+
+/**
+ * Разбор одной заметки из Google Takeout. Что теряется, знает сам формат: вложенности
+ * у пунктов списка в нём нет вовсе, напоминаний — ни временных, ни по месту.
+ */
+fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? {
+    val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
+    // Заметка Keep — это текст, список или хотя бы заголовок; чужой JSON заметкой не считается.
+    if (listOf("title", "textContent", "listContent", "attachments").none { it in root }) return null
+    fun str(key: String) = (root[key] as? JsonPrimitive)?.content.orEmpty()
+    fun flag(key: String) = (root[key] as? JsonPrimitive)?.booleanOrNull ?: false
+    fun micros(key: String) = ((root[key] as? JsonPrimitive)?.longOrNull ?: 0L) / 1000
+
+    val lost = mutableListOf<String>()
+    val blocks = mutableListOf<Block>()
+    str("textContent").split('\n').forEach { line ->
+        if (line.isNotBlank() || blocks.isNotEmpty()) blocks += Block(html = escapeHtmlText(line))
+    }
+    // Элемент не того вида пропускается: один битый пункт не должен срывать ввоз всей заметки.
+    (root["listContent"] as? JsonArray)?.forEach { item ->
+        val obj = item as? JsonObject ?: return@forEach
+        blocks += Block(
+            type = BlockType.CHECK,
+            html = escapeHtmlText((obj["text"] as? JsonPrimitive)?.content.orEmpty()),
+            done = (obj["isChecked"] as? JsonPrimitive)?.booleanOrNull ?: false,
+        )
+    }
+    if (root["listContent"] != null) lost += "вложенность пунктов списка (в выгрузке Keep её нет)"
+
+    (root["attachments"] as? JsonArray)?.forEach { item ->
+        val obj = item as? JsonObject ?: return@forEach
+        val path = (obj["filePath"] as? JsonPrimitive)?.content.orEmpty()
+        val name = attachmentName(path)
+        if (name != null) blocks += Block(type = BlockType.IMAGE, file = name) else lost += "вложение $path"
+    }
+    val labels = (root["labels"] as? JsonArray)?.mapNotNull {
+        ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.content
+    }.orEmpty()
+    if (labels.size > 1) lost += "ярлыки кроме первого: ${labels.drop(1).joinToString(", ")}"
+    if (root["sharees"] != null) lost += "совместный доступ"
+    val color = str("color")
+    if (color.isNotBlank() && color != "DEFAULT") lost += "цвет заметки ($color)"
+
+    return ImportedNote(
+        title = str("title"),
+        blocks = blocks.dropLastWhile { it.html.isBlank() && it.type == BlockType.TEXT },
+        tag = labels.toTagField(),
+        createdAt = micros("createdTimestampUsec"),
+        updatedAt = micros("userEditedTimestampUsec"),
+        pinned = flag("isPinned"),
+        archived = flag("isArchived"),
+        lost = lost,
+    )
+}
+
+// ---------------------------------------------------------------- Joplin RAW / JEX
+
+/**
+ * Один файл из `.jex`. Формат: заголовок, пустая строка, тело, пустая строка и хвост
+ * из пар `ключ: значение`. Тип объекта лежит в `type_`: 1 — заметка, 2 — папка.
+ */
+fun parseJoplinItem(text: String): ImportedNote? {
+    val lines = text.replace("\r\n", "\n").split('\n')
+    // Хвост — последний блок строк вида `ключ: значение` без пустых строк внутри.
+    var start = lines.size
+    val meta = mutableMapOf<String, String>()
+    for (i in lines.indices.reversed()) {
+        val line = lines[i]
+        if (line.isBlank()) break
+        val colon = line.indexOf(": ")
+        val key = if (colon > 0) line.take(colon) else line.removeSuffix(":")
+        if (!Regex("^[a-z_][a-z0-9_]*$").matches(key)) break
+        meta[key] = if (colon > 0) line.substring(colon + 2) else ""
+        start = i
+    }
+    if (meta["type_"] != "1") return null
+    val head = lines.take(start).dropLastWhile { it.isBlank() }
+    val title = head.firstOrNull().orEmpty()
+    val body = head.drop(1).dropWhile { it.isBlank() }.joinToString("\n")
+    val lost = mutableListOf<String>()
+    if (meta["todo_due"]?.toLongOrNull()?.takeIf { it > 0 } != null) lost += "срок задачи Joplin"
+    if (meta["source_url"]?.isNotBlank() == true) lost += "адрес источника"
+    return ImportedNote(
+        title = title,
+        blocks = markdownToBlocks(body),
+        createdAt = meta["user_created_time"]?.toLongOrNull() ?: 0,
+        updatedAt = meta["user_updated_time"]?.toLongOrNull() ?: 0,
+        sourceId = meta["id"].orEmpty(),
+        lost = lost,
+    )
+}
+
+// ---------------------------------------------------------------- Standard Notes
+
+/** Расшифрованная резервная копия Standard Notes: JSON со списком `items`. */
+fun parseStandardNotes(text: String): List<ImportedNote> {
+    val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return emptyList()
+    val items = (root["items"] as? JsonArray) ?: return emptyList()
+    val tagsByNote = mutableMapOf<String, MutableList<String>>()
+    items.forEach { item ->
+        val obj = item as? JsonObject ?: return@forEach
+        if ((obj["content_type"] as? JsonPrimitive)?.content != "Tag") return@forEach
+        val content = obj["content"] as? JsonObject ?: return@forEach
+        val name = (content["title"] as? JsonPrimitive)?.content ?: return@forEach
+        (content["references"] as? JsonArray)?.forEach { ref ->
+            val id = ((ref as? JsonObject)?.get("uuid") as? JsonPrimitive)?.content ?: return@forEach
+            tagsByNote.getOrPut(id) { mutableListOf() } += name
+        }
+    }
+    // Элементы не того вида пропускаются: мусор в items не должен терять остальные заметки.
+    return items.mapNotNull { item ->
+        val obj = item as? JsonObject ?: return@mapNotNull null
+        if ((obj["content_type"] as? JsonPrimitive)?.content != "Note") return@mapNotNull null
+        val content = obj["content"] as? JsonObject ?: return@mapNotNull null
+        val uuid = (obj["uuid"] as? JsonPrimitive)?.content.orEmpty()
+        val body = (content["text"] as? JsonPrimitive)?.content.orEmpty()
+        val editor = (content["noteType"] as? JsonPrimitive)?.content.orEmpty()
+        val lost = mutableListOf<String>()
+        // Super-заметка держит в поле text дерево блоков в JSON: как текст это мусор.
+        val superNote = editor == "super" || body.trimStart().startsWith("{\"root\"")
+        if (superNote) lost += "форматирование заметки Super (в text лежит JSON)"
+        if ((content["protected"] as? JsonPrimitive)?.booleanOrNull == true) lost += "признак «защищено»"
+        ImportedNote(
+            title = (content["title"] as? JsonPrimitive)?.content.orEmpty(),
+            blocks = if (superNote) listOf(Block(html = escapeHtmlText(body))) else markdownToBlocks(body),
+            tag = tagsByNote[uuid].orEmpty().toTagField(),
+            createdAt = isoToMillis((obj["created_at"] as? JsonPrimitive)?.content.orEmpty()),
+            updatedAt = isoToMillis((obj["updated_at"] as? JsonPrimitive)?.content.orEmpty()),
+            pinned = (content["pinned"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            archived = (content["archived"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            sourceId = uuid,
+            lost = lost,
+        )
+    }
+}
+
+private val ISO = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
+    timeZone = TimeZone.getTimeZone("UTC")
+}
+
+internal fun isoToMillis(value: String): Long {
+    if (value.isBlank()) return 0
+    return runCatching { ISO.parse(value.take(19))?.time ?: 0L }.getOrDefault(0L)
+}
+
+// ---------------------------------------------------------------- Bear / TextBundle
+
+/** `info.json` из `.textbundle`: время и флаги лежат в словаре под ключом приложения. */
+fun parseTextBundleInfo(text: String): Triple<Long, Long, Boolean> {
+    val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+        ?: return Triple(0, 0, false)
+    val bear = (root["net.shinyfrog.bear"] as? JsonObject) ?: return Triple(0, 0, false)
+    fun date(key: String) = isoToMillis((bear[key] as? JsonPrimitive)?.content.orEmpty())
+    val archived = ((bear["archived"] as? JsonPrimitive)?.content ?: "0") == "1"
+    return Triple(date("creationDate"), date("modificationDate"), archived)
+}
+
+/**
+ * Разметка Bear («Polar Bear») в наш Markdown. Отличий от CommonMark немного, но они есть:
+ * одиночная тильда — подчёркивание, а не зачёркивание, и тег может быть из нескольких слов.
+ */
+fun bearToMarkdown(text: String): Pair<String, List<String>> {
+    val lost = mutableListOf<String>()
+    var out = text
+    // Подчёркивание Bear теперь не теряется: в нашей разметке оно пишется тем же тегом,
+    // что и в любом Markdown, — а одиночная тильда у нас занята нижним индексом.
+    out = out.replace(Regex("~([^~\n]+)~"), "<u>$1</u>")
+    if (Regex("""!\[[^\[\]]*]\([^)\[]*\)<!-- \{""").containsMatchIn(out)) {
+        lost += "заданный размер картинок"
+        out = out.replace(Regex("""<!-- \{[^}]*\} -->"""), "")
+    }
+    return out to lost
+}
+
+/** Теги Bear из текста — все они станут метками заметки. */
+fun bearTags(text: String): String =
+    Regex("(?:^|\\s)#([\\p{L}\\p{N}_/]+)#?").findAll(text).map { it.groupValues[1] }.toList().toTagField()
+
+// ---------------------------------------------------------------- Notion
+
+/** Идентификатор Notion — 32 шестнадцатеричных знака в конце имени файла. */
+private val NOTION_ID = Regex("([0-9a-f]{32})(?:\\.|$)")
+
+internal fun stripNotionId(name: String): String =
+    name.replace("-", "").replace(Regex("[ -]?[0-9a-f]{32}(\\.|$)"), "$1")
+
+internal fun notionId(path: String): String =
+    NOTION_ID.find(path.replace("-", ""))?.groupValues?.get(1).orEmpty()
+
+/**
+ * Страница Notion из HTML-выгрузки. Именно HTML, а не Markdown: Markdown-выгрузка Notion
+ * беднее — в ней нет таблицы свойств, и по этой же причине её отвергает импортёр Obsidian.
+ *
+ * Заголовок читается из `<title>`, а не из имени файла: Notion режет имена посреди слова.
+ */
+fun parseNotionPage(html: String, fallbackTitle: String, attachmentName: (String) -> String?): ImportedNote {
+    val title = html.tagPairs(tagRegex("<title>"), tagRegex("</title>"))
+        .firstOrNull()?.inner?.let { keepInline(it).decodeEntities() }
+        ?.ifBlank { null } ?: stripNotionId(fallbackTitle).substringBeforeLast('.')
+
+    val lost = mutableListOf<String>()
+    val properties = html.tagPairs(
+        tagRegex("""<tr class="property-row property-row-([a-z_]+)"[^>]*>"""),
+        tagRegex("</tr>"),
+    ).toList()
+    val blocks = mutableListOf<Block>()
+    var tag = ""
+    properties.forEach { row ->
+        val kind = row.open.groupValues[1]
+        val cells = row.inner.tagPairs(CELL_OPEN, CELL_CLOSE).map { keepInline(it.inner).decodeEntities() }.toList()
+        if (cells.size < 2 || cells[1].isBlank()) return@forEach
+        when (kind) {
+            "select", "multi_select", "status" -> if (tag.isBlank()) tag = cells[1].toTagList().toTagField()
+            "formula", "rollup" -> lost += "свойство «${cells[0]}» перенесено как текст (формулы Notion не сохраняются)"
+            "relation" -> lost += "связь «${cells[0]}» перенесена как текст"
+        }
+        blocks += Block(html = escapeHtmlText("${cells[0]}: ${cells[1]}"))
+    }
+    if (properties.isNotEmpty()) blocks += Block()
+
+    val body = html.tagPairs(Regex("""<div class="page-body">"""), Regex("""</div>\s*</article>"""))
+        .firstOrNull()?.inner ?: html
+    val (bodyBlocks, bodyLost) = htmlToBlocks(body, attachmentName)
+    blocks += bodyBlocks
+    if (html.contains("class=\"comment", ignoreCase = true)) lost += "комментарии"
+
+    return ImportedNote(
+        title = title,
+        blocks = blocks,
+        tag = tag,
+        sourceId = notionId(fallbackTitle),
+        lost = (lost + bodyLost).distinct(),
+    )
+}

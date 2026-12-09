@@ -1,0 +1,40 @@
+name: Weekly dependency and model audit
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Stable dependency versions
+        run: |
+          echo '### Stable dependency versions' >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/check-versions.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Speech model integrity
+        if: ${{ !cancelled() }}
+        run: |
+          echo '### Speech model integrity' >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/sherpa-catalog.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Text correction model integrity
+        if: ${{ !cancelled() }}
+        run: |
+          echo '### Text correction model integrity' >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/grammar-catalog.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Find new models
+        if: ${{ !cancelled() }}
+        run: python3 scripts/discover-models.py | tee -a "$GITHUB_STEP_SUMMARY"

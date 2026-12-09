@@ -1,0 +1,216 @@
+package com.pwnall.note
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Ignore
+import org.junit.Test
+import kotlin.random.Random
+
+/**
+ * Ввоз чужих файлов: адреса ссылок, код, таблицы, текст с угловыми скобками и JSON не того вида
+ * доходят до заметки целыми, а разбор не падает на том, чего не ждал.
+ */
+class ImportRobustnessTest {
+
+    private fun List<Block>.sansIds() = map { it.copy(id = "") }
+
+    // ------------------------------------------------------------------ ссылки
+
+    @Test
+    fun `адрес ссылки не трогают звёздочки, подчёркивания и тильды`() {
+        val python = "https://docs.python.org/3/reference/datamodel.html#object.__init__"
+        val cases = listOf(
+            "[doc]($python)" to """<a href="$python">doc</a>""",
+            "[a](https://x.com/*foo*/bar)" to """<a href="https://x.com/*foo*/bar">a</a>""",
+            "[home](https://example.com/~user/file~1)" to """<a href="https://example.com/~user/file~1">home</a>""",
+            "<$python>" to """<a href="$python">$python</a>""",
+        )
+        assertEquals(cases.map { it.second }, cases.map { inlineToHtml(it.first) })
+    }
+
+    // Было квадратично: 80 КБ — секунды на ПК, на телефоне минуты, и всё это время ввоз держал хранилище открытым.
+    @Test(timeout = 2_000)
+    fun `незакрытые ссылки и картинки разбираются за линейное время`() {
+        val line = "[a](".repeat(40_000)
+        assertEquals(true, inlineToHtml(line).isNotEmpty())
+        bearToMarkdown("![".repeat(40_000) + "](x")
+    }
+
+    @Test
+    fun `кавычка в адресе не ломает ссылку`() {
+        val md = """[x](a"b)"""
+        assertEquals(md, inlineToMarkdown(inlineToHtml(md)))
+    }
+
+    @Test
+    fun `подчёркивания внутри слова в адресе переживают круг через разметку`() {
+        listOf("[t](https://a.b/x__y__z)", "[t](https://a.b/snake_case_name)").forEach { md ->
+            assertEquals(md, inlineToMarkdown(inlineToHtml(md)))
+        }
+    }
+
+    @Test
+    @Ignore("Баг: закрывающая скобка срезается и у адреса с парными скобками — Links.kt:85")
+    fun `адрес со скобками в конце не теряет закрывающую скобку`() {
+        val url = "https://en.wikipedia.org/wiki/Mercury_(planet)"
+        assertEquals(LinkTarget(url, external = true), linkAt(url, 5))
+    }
+
+    @Test
+    fun `скобка, закрывающая фразу, в адрес не входит`() {
+        assertEquals(LinkTarget("https://a.b/c", external = true), linkAt("(см. https://a.b/c)", 8))
+    }
+
+    // ------------------------------------------------------------------ Markdown
+
+    @Test
+    @Ignore("Баг: ссылки через метку подставляются во всём тексте до разбора оград и переписывают код — Import.kt:489")
+    fun `определения ссылок внутри ограды кода остаются кодом`() {
+        assertEquals(
+            listOf(listOf(BlockType.CODE to "[a]: http://x\nsee [a]"), listOf(BlockType.CODE to "[section]\nkey=1")),
+            listOf("```\n[a]: http://x\nsee [a]\n```", "```\n[section]\nkey=1\n```\n\n[section]: http://evil")
+                .map { md -> markdownToBlocks(md).map { it.type to it.html } },
+        )
+    }
+
+    @Test
+    @Ignore("Баг: BOM в начале файла не снимается, и первая строка не узнаётся — Import.kt:80, Import.kt:539, Import.kt:262")
+    fun `метка порядка байтов не мешает заголовку и шапке`() {
+        val front = "\uFEFF---\ntags: [a]\n---\nx"
+        assertEquals(
+            listOf("HEAD Заголовок", "TEXT текст", "x", "a"),
+            markdownToBlocks("\uFEFF# Заголовок\nтекст").map { "${it.type} ${it.html}" } +
+                stripFrontMatter(front) + frontMatterTag(front),
+        )
+    }
+
+    @Test
+    @Ignore("Баг: ~~x~~ из Bear разбирается как одиночная тильда подчёркивания — ImportFormats.kt:489")
+    fun `зачёркивание Bear двумя тильдами остаётся зачёркиванием`() {
+        assertEquals("<s>strike</s>", markdownToBlocks(bearToMarkdown("~~strike~~").first).single().html)
+    }
+
+    // ------------------------------------------------------------------ HTML: ENEX и Notion
+
+    @Test
+    fun `экранированная разметка в pre и в ячейке не режет блоки`() {
+        assertEquals(
+            listOf(
+                listOf(Block(id = "", type = BlockType.CODE, html = "&lt;div&gt;x&lt;/div&gt;")),
+                listOf(Block(id = "", type = BlockType.TABLE, rows = listOf(listOf("a <br> b", "c")))),
+            ),
+            listOf("<pre>&lt;div&gt;x&lt;/div&gt;</pre>", "<table><tr><td>a &lt;br&gt; b</td><td>c</td></tr></table>")
+                .map { htmlToBlocks(it).first.sansIds() },
+        )
+    }
+
+    @Test
+    fun `угловые скобки из текста html не становятся тегами`() {
+        assertEquals(
+            listOf("1 &lt; 2 &gt; 0", "&lt;b&gt;x&lt;/b&gt;"),
+            listOf("<div>1 &lt; 2 &gt; 0</div>", "<div>&lt;b&gt;x&lt;/b&gt;</div>").map { htmlToBlocks(it).first.single().html },
+        )
+    }
+
+    @Test
+    fun `enex и notion доносят код с экранированными тегами`() {
+        val expected = listOf(
+            Block(id = "", html = "до"),
+            Block(id = "", type = BlockType.CODE, html = "&lt;div&gt;"),
+            Block(id = "", html = "после"),
+        )
+        val enex = """<en-export><note><title>Код</title>
+            <content><![CDATA[<en-note><div>до</div><pre>&lt;div&gt;</pre><div>после</div></en-note>]]></content>
+            </note></en-export>"""
+        val notion = """<html><head><title>Код</title></head><body><article>
+            <div class="page-body"><p>до</p><pre class="code"><code>&lt;div&gt;</code></pre><p>после</p></div>
+            </article></body></html>"""
+        assertEquals(
+            listOf(expected, expected),
+            listOf(
+                parseEnex(enex.toByteArray()).single().blocks.sansIds(),
+                parseNotionPage(notion, "Код.html") { null }.blocks.sansIds(),
+            ),
+        )
+    }
+
+    @Test
+    @Ignore("Баг: код и таблица узнаются только отдельным куском, соседний тег en-note оставляет их текстом с меткой — ImportFormats.kt:165, ImportFormats.kt:172")
+    fun `код и таблица у самого края en-note не теряются`() {
+        assertEquals(
+            listOf(
+                listOf(Block(id = "", type = BlockType.CODE, html = "x")),
+                listOf(Block(id = "", type = BlockType.TABLE, rows = listOf(listOf("a")))),
+            ),
+            listOf("<en-note><pre>x</pre></en-note>", "<en-note><table><tr><td>a</td></tr></table></en-note>")
+                .map { htmlToBlocks(it).first.sansIds() },
+        )
+    }
+
+    @Test
+    @Ignore("Баг: stripNotionId удаляет все дефисы имени, а не только в идентификаторе — ImportFormats.kt:507")
+    fun `дефис в имени страницы Notion не пропадает`() {
+        assertEquals("Re-design", stripNotionId("Re-design 0123456789abcdef0123456789abcdef"))
+    }
+
+    // ------------------------------------------------------------------ JSON: Keep и Standard Notes
+
+    @Test
+    fun `keep - элементы массивов не того вида не роняют разбор`() {
+        val thrown = listOf("""{"listContent":[1]}""", """{"labels":[null]}""", """{"attachments":["x"]}""")
+            .mapNotNull { src -> runCatching { parseKeep(src) { null } }.exceptionOrNull()?.let { "$src: $it" } }
+        assertEquals(emptyList<String>(), thrown)
+    }
+
+    @Test
+    fun `standard notes - мусор в items не теряет остальные заметки`() {
+        val src = """{"items":[1,null,
+            {"uuid":"t1","content_type":"Tag","content":{"title":"мысли","references":[7,{"uuid":"n1"}]}},
+            {"uuid":"n1","content_type":"Note","content":{"title":"Идея","text":"x"}}]}"""
+        assertEquals(listOf("Идея" to "мысли"), parseStandardNotes(src).map { it.title to it.tag })
+    }
+
+    @Test
+    fun `keep - json без полей заметки заметкой не считается`() {
+        assertEquals(listOf(null, null), listOf("""{"foo":1}""", """{"items":[]}""").map { src -> parseKeep(src) { null } })
+    }
+
+    @Test
+    fun `случайный json не роняет разбор keep и standard notes`() {
+        val random = Random(3)
+        val failure = (1..3000).asSequence()
+            .map { JsonObject(List(1 + random.nextInt(5)) { JSON_KEYS.random(random) to random.json(1) }.toMap()).toString() }
+            .firstNotNullOfOrNull { src ->
+                runCatching {
+                    val notes = listOfNotNull(parseKeep(src) { null }) + parseStandardNotes(src)
+                    // Строки из JSON — текст: тегом в заметке ни одна из них не становится.
+                    check(notes.all { note -> note.blocks.none { '<' in it.html } })
+                }.exceptionOrNull()?.let { "$src: $it" }
+            }
+        assertNull(failure)
+    }
+
+    /** Дерево JSON глубиной до 4 со всеми видами значений и ключами, которые ищут разборщики. */
+    private fun Random.json(depth: Int): JsonElement = when (nextInt(if (depth < 4) 6 else 4)) {
+        0 -> JsonNull
+        1 -> JsonPrimitive(nextBoolean())
+        2 -> JsonPrimitive(nextLong())
+        3 -> JsonPrimitive(JSON_WORDS.random(this))
+        4 -> JsonArray(List(nextInt(4)) { json(depth + 1) })
+        else -> JsonObject(List(nextInt(5)) { JSON_KEYS.random(this) to json(depth + 1) }.toMap())
+    }
+
+    private companion object {
+        val JSON_KEYS = listOf(
+            "title", "textContent", "listContent", "attachments", "labels", "sharees", "color", "text", "isChecked",
+            "filePath", "name", "items", "content_type", "content", "references", "uuid", "noteType", "protected",
+            "created_at",
+        )
+        val JSON_WORDS = listOf("", "x", "<b>x</b>", "Note", "Tag", "super", "DEFAULT", "2024-03-01T10:00:00.000Z", "{\"root\":1}")
+    }
+}

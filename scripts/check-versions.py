@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Сверяет, что проект собирается на последнем: библиотеки из gradle/libs.versions.toml —
+с Maven Central, Google Maven и Gradle Plugin Portal.
+
+Запуск: python3 scripts/check-versions.py [--allow-prerelease]
+Код возврата 1, если хоть что-то отстало — этого достаточно для гейта в CI.
+
+"""
+import json
+import os
+import re
+import sys
+import urllib.request
+from pathlib import Path
+from xml.etree import ElementTree
+
+REPOS = (
+    "https://dl.google.com/dl/android/maven2",
+    "https://repo1.maven.org/maven2",
+    "https://plugins.gradle.org/m2",
+)
+
+PRERELEASE = re.compile(r"-(alpha|beta|rc|dev|eap|M|SNAPSHOT)", re.IGNORECASE)
+
+# Зависимости, которых нет ни на одном maven: их версия — тег последнего релиза на GitHub.
+GITHUB = {
+    "com.k2fsa.sherpa.onnx:sherpa-onnx": "k2-fsa/sherpa-onnx",
+}
+
+
+
+def parse_catalog(path):
+    """-> (versions, [(имя, group, artifact, ключ-версии)])"""
+    text = open(path).read()
+    versions = dict(re.findall(r'^(\w[\w-]*)\s*=\s*"([^"]+)"', text, re.M))
+    coords = []
+    for name, group, artifact, ref in re.findall(
+        r'^([\w-]+)\s*=\s*\{\s*module\s*=\s*"([^:]+):([^"]+)"\s*,\s*version\.ref\s*=\s*"([^"]+)"',
+        text, re.M,
+    ):
+        coords.append((name, group, artifact, ref))
+    for name, plugin_id, ref in re.findall(
+        r'^([\w-]+)\s*=\s*\{\s*id\s*=\s*"([^"]+)"\s*,\s*version\.ref\s*=\s*"([^"]+)"', text, re.M
+    ):
+        coords.append((name, plugin_id, f"{plugin_id}.gradle.plugin", ref))
+    return versions, coords
+
+
+def latest(group, artifact, allow_pre):
+    repo = GITHUB.get(f"{group}:{artifact}")
+    if repo:
+        try:
+            tag = fetch_json(f"https://api.github.com/repos/{repo}/releases/latest")["tag_name"]
+        except Exception:
+            return None
+        return tag.lstrip("v") if re.fullmatch(r"v?\d+(\.\d+)+", tag) else None
+    path = f"{group.replace('.', '/')}/{artifact}/maven-metadata.xml"
+    for repo in REPOS:
+        try:
+            with urllib.request.urlopen(f"{repo}/{path}", timeout=15) as response:
+                tree = ElementTree.fromstring(response.read())
+        except Exception:
+            continue
+        found = [v.text for v in tree.iter("version") if v.text]
+        if not allow_pre:
+            found = [v for v in found if not PRERELEASE.search(v)]
+        if found:
+            return found[-1]
+    return None
+
+
+def key(version):
+    """Числовое сравнение с оглядкой на суффиксы: 1.10.0 > 1.9.0, 1.0 > 1.0-rc01."""
+    parts = re.split(r"[.\-]", version)
+    out = []
+    for p in parts:
+        out.append((0, int(p)) if p.isdigit() else (1, 0))
+    return (out, 0 if PRERELEASE.search(version) else 1)
+
+
+def fetch_json(url):
+    headers = {"User-Agent": "notes-release-gate"}
+    if url.startswith("https://api.github.com/") and (token := os.getenv("GH_TOKEN")):
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return json.load(response)
+
+
+def main():
+    allow_pre = "--allow-prerelease" in sys.argv
+    versions, coords = parse_catalog("gradle/libs.versions.toml")
+    stale, unknown, ahead = [], [], []
+    seen = {}
+    for name, group, artifact, ref in coords:
+        current = versions.get(ref)
+        if current is None:
+            continue
+        newest = seen.get((group, artifact)) or latest(group, artifact, allow_pre)
+        seen[(group, artifact)] = newest
+        if newest is None:
+            unknown.append(f"{group}:{artifact}")
+            continue
+        if key(newest) > key(current):
+            stale.append((f"{group}:{artifact}", current, newest, ref))
+        elif f"{group}:{artifact}" in GITHUB and key(current) > key(newest):
+            # Версии новее последнего тега на GitHub у этих библиотек не бывает: так выглядит
+            # подделка, выложенная под той же группой в Maven Central.
+            ahead.append((f"{group}:{artifact}", current, newest))
+        else:
+            print(f"  ok       {group}:{artifact} {current}")
+    wrapper = Path("gradle/wrapper/gradle-wrapper.properties").read_text(encoding="utf-8")
+    installed = re.search(r"gradle-([\d.]+)-(?:bin|all)\.zip", wrapper)
+    try:
+        newest_gradle = fetch_json("https://services.gradle.org/versions/current")["version"]
+    except Exception:
+        newest_gradle = None
+    if not installed or not newest_gradle:
+        unknown.append("Gradle Wrapper")
+    elif key(newest_gradle) > key(installed[1]):
+        stale.append(("Gradle Wrapper", installed[1], newest_gradle, "distributionUrl"))
+    else:
+        print(f"  ok       Gradle Wrapper {installed[1]}")
+    for module, current, newest, ref in stale:
+        print(f"  ОТСТАЛА  {module} {current} -> {newest}   (ключ {ref})")
+    for module in unknown:
+        print(f"  ?        {module}: метаданные не найдены")
+    for module, current, newest in ahead:
+        print(f"  НОВЕЕ    {module} {current}: на GitHub последний релиз {newest} — не подмена ли из Central?")
+    # Ненайденные метаданные — это «не проверили», а не «всё хорошо»: выпускать под таким
+    # ответом нельзя, иначе отвалившаяся сеть молча превращает гейт в зелёный.
+    if stale or unknown or ahead:
+        print(f"\nустарело: библиотек {len(stale)}, не проверено: {len(unknown)}, нет в релизах: {len(ahead)}")
+        return 1
+    print("\nвсё на последних стабильных версиях")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,866 @@
+package com.pwnall.note
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.pwnall.note.ui.readMedia
+import com.pwnall.note.ui.saveMedia
+import com.pwnall.note.ui.savedHere
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.io.File
+import javax.crypto.SecretKey
+
+/**
+ * Жизнь вложений: смена защиты, история, общие файлы, стирание, обрезка, данные прежних выпусков.
+ *
+ * Что проверяется всегда:
+ * - у защищённой заметки каждый файл — и нынешний, и из истории — `.enc` и открывается её ключом,
+ *   а открытой копии его содержимого на диске нет;
+ * - файл, на который ссылается хоть кто-то (заметка, чужая копия, шаблон, версия), не стирается;
+ * - файл, на который не ссылается никто, не остаётся лежать.
+ *
+ * Ключи выводятся с одной итерацией (соль `1:…` — законный формат): проверяется здесь не PBKDF2.
+ */
+@RunWith(AndroidJUnit4::class)
+class MediaLifecycleTest {
+
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val db = Db.get(context)
+    private val vault get() = Vault.current!!
+    private lateinit var vm: NotesVm
+
+    private val photo = byteArrayOf(1, 2, 3)
+    private val other = byteArrayOf(4, 5, 6)
+    private val third = byteArrayOf(7, 8, 9)
+
+    @Before
+    fun startClean() = runBlocking {
+        db.clearAllTables()
+        vault.deleteAttachments(vault.attachmentNames())
+        File(context.cacheDir, "plain").deleteRecursively()
+        savedHere.clear()
+        vm = NotesVm(app)
+        vm.startup.join()
+    }
+
+    // ------------------------------------------------------------------ помощники
+
+    private fun image(file: String) = Block(type = BlockType.IMAGE, file = file)
+
+    private fun text(html: String) = Block(html = html)
+
+    private fun file(bytes: ByteArray, key: SecretKey? = null): String = saveMedia(context, bytes, "jpg", key)
+
+    private fun exists(name: String) = vault.hasAttachment(name)
+
+    /** Вложение «записано давно»: уборка меряет возраст по времени записи этим процессом. */
+    private fun age(name: String, ms: Long) { savedHere[name] = System.currentTimeMillis() - ms }
+
+    /** Все имена вложений хранилища. */
+    private fun names() = vault.attachmentNames()
+
+    /** Сырые байты вложения — как лежат (у `.enc` это шифротекст). */
+    private fun raw(name: String) = vault.openAttachment(name)!!.use { it.readBytes() }
+
+    /** Открытые копии этих байтов среди вложений. */
+    private fun plainCopies(bytes: ByteArray) =
+        names().filter { !it.endsWith(".enc") && raw(it).contentEquals(bytes) }
+
+    private fun newSalt() = "1:" + Crypto.newSalt().b64()
+
+    private fun open(body: String, key: SecretKey?): List<Block> =
+        decodeBlocks(if (body.startsWith("[")) body else Crypto.decrypt(key!!, body.unb64())!!.decodeToString())
+
+    private suspend fun note(id: String) = db.notes().byId(id)!!
+
+    private suspend fun history(id: String) = db.revisions().byNote(id)
+
+    /** Сохраняет заметку так, как её сохранил бы редактор: тело под ключом, `media` по блокам. */
+    private suspend fun save(id: String, key: SecretKey?, vararg blocks: Block, bg: String = "", revision: Boolean = true) {
+        val list = blocks.toList()
+        val text = list.encode()
+        val stored = db.notes().byId(id) ?: Note(id = id, encrypted = key != null)
+        vm.put(
+            stored.copy(
+                body = key?.let { Crypto.encrypt(it, text.toByteArray()).b64() } ?: text,
+                media = mediaOf(list, bg),
+                bgPhoto = bg,
+                updatedAt = stored.updatedAt + 1,
+            ),
+            revision,
+        )
+    }
+
+    private suspend fun protect(id: String, from: SecretKey? = null): SecretKey {
+        val salt = newSalt()
+        val key = Crypto.noteKey("пароль", salt)
+        val target = note(id)
+        vm.rekey(target, target.title, open(target.body, from), from, key, salt, "")
+        return key
+    }
+
+    private suspend fun unprotect(id: String, key: SecretKey) {
+        val target = note(id)
+        vm.rekey(target, target.title, open(target.body, key), key, null, "", "")
+    }
+
+    /** Заметка насовсем — тем же путём, что вычистка корзины через [TRASH_DAYS] дней. */
+    private suspend fun purge(id: String) {
+        db.notes().put(note(id).copy(deletedAt = 1))
+        NotesVm(app).startup.join()
+    }
+
+    /** Все файлы заметки: нынешние и из истории. */
+    private suspend fun filesOf(id: String) = namesOf(note(id).media) + history(id).flatMap { namesOf(it.media) }
+
+    /** Защищённая заметка целиком под ключом: тело, история, файлы; открытых копий [contents] нет. */
+    private suspend fun assertSealed(id: String, key: SecretKey, vararg contents: ByteArray) {
+        assertNotNull(open(note(id).body, key))
+        history(id).forEach { assertFalse("версия открытым текстом", it.body.startsWith("[")) }
+        filesOf(id).forEach { name ->
+            assertTrue("$name не .enc", name.endsWith(".enc"))
+            assertNotNull("$name не открывается ключом заметки", readMedia(context, name, key))
+        }
+        contents.forEach { assertEquals("открытая копия", emptyList<String>(), plainCopies(it)) }
+    }
+
+    /** Версия истории, в которой есть файл, — её блоки, открытые ключом. */
+    private suspend fun versionWithFile(id: String, key: SecretKey?): List<Block> =
+        history(id).map { open(it.body, key) }.first { blocks -> blocks.any { it.file.isNotBlank() } }
+
+    // ------------------------------------------------------------------ установка защиты
+
+    /** Та самая ошибка: картинку убрали, потом защитили — она оставалась открытой навсегда. */
+    @Test
+    fun картинка_убранная_до_защиты_закрывается_и_остаётся_в_истории() = runBlocking {
+        val a = file(photo)
+        save("n", null, image(a))
+        save("n", null, text("без картинки"))
+        assertEquals(listOf(a), namesOf(history("n").single().media))
+
+        val key = protect("n")
+
+        assertFalse(exists(a))
+        assertSealed("n", key, photo)
+        val old = versionWithFile("n", key).single { it.file.isNotBlank() }
+        assertArrayEquals(photo, readMedia(context, old.file, key))
+    }
+
+    /** Файл в заметке и в её версиях переезжает один раз и под одно имя: история не ломается. */
+    @Test
+    fun вложение_из_заметки_и_истории_переезжает_под_одно_имя() = runBlocking {
+        val a = file(photo)
+        save("n", null, image(a))
+        save("n", null, image(a), text("подпись"))
+
+        val key = protect("n")
+
+        val current = namesOf(note("n").media).single()
+        history("n").forEach { assertEquals(listOf(current), namesOf(it.media)) }
+        history("n").forEach { revision ->
+            assertEquals(listOf(current), open(revision.body, key).map { it.file }.filter { it.isNotBlank() })
+        }
+        assertFalse(exists(a))
+        assertSealed("n", key, photo)
+    }
+
+    /** Файл, вставленный и убранный между двумя версиями, не держит никто — при защите он стирается сразу. */
+    @Test
+    fun вставленное_и_убранное_между_версиями_стирается_при_защите_сразу() = runBlocking {
+        save("n", null, text("начало"))
+        save("n", null, text("начало"), text("ещё"))
+        val a = file(photo)
+        save("n", null, text("начало"), text("ещё"), image(a), revision = false)
+        save("n", null, text("начало"), text("ещё"), revision = false)
+        assertTrue(exists(a))
+
+        val key = protect("n")
+
+        assertFalse("открытая копия пережила защиту", exists(a))
+        assertSealed("n", key, photo)
+    }
+
+    /** Старый снимок фона держит версия; при защите он закрывается вместе с ней. */
+    @Test
+    fun прежний_снимок_фона_закрывается_вместе_с_историей() = runBlocking {
+        val bg1 = file(photo)
+        val bg2 = file(other)
+        save("n", null, text("фон"), bg = bg1)
+        save("n", null, text("фон"), bg = bg2)
+        assertTrue(bg1 in namesOf(history("n").single().media))
+
+        val key = protect("n")
+
+        assertFalse(exists(bg1))
+        assertFalse(exists(bg2))
+        assertTrue(note("n").bgPhoto.endsWith(".enc"))
+        assertArrayEquals(other, readMedia(context, note("n").bgPhoto, key))
+        val old = history("n").flatMap { namesOf(it.media) }.map { readMedia(context, it, key) }
+        assertTrue(old.any { it.contentEquals(photo) })
+        assertSealed("n", key, photo, other)
+    }
+
+    /**
+     * Запись остановили или картинка догрузилась, пока заметка переходила под новый ключ: файл лёг
+     * под старым ключом (открытым) и переходит под новый, а открытая копия стирается.
+     */
+    @Test
+    fun вложение_доехавшее_посреди_смены_защиты_переходит_под_новый_ключ() = runBlocking {
+        save("n", null, text("x"))
+        val key = protect("n")
+        val arrived = file(photo)
+
+        val adopted = vm.adopt(listOf(image(arrived)), null, key).single()
+
+        assertFalse(exists(arrived))
+        assertTrue(adopted.file.endsWith(".enc"))
+        assertArrayEquals(photo, readMedia(context, adopted.file, key))
+    }
+
+    /** Файла нет на диске (не доехал с синхронизации) — защита не падает и имя не теряет. */
+    @Test
+    fun отсутствующий_файл_не_роняет_защиту() = runBlocking {
+        val a = file(photo)
+        save("n", null, image("missing.jpg"), image(a))
+
+        val key = protect("n")
+
+        val names = namesOf(note("n").media)
+        assertTrue("missing.jpg" in names)
+        assertArrayEquals(photo, readMedia(context, names.single { it != "missing.jpg" }, key))
+    }
+
+    // ------------------------------------------------------------------ снятие и смена защиты
+
+    @Test
+    fun снятие_защиты_открывает_и_заметку_и_историю_и_их_файлы() = runBlocking {
+        val a = file(photo)
+        val h = file(other)
+        save("n", null, image(a), image(h))
+        save("n", null, image(a))
+        val key = protect("n")
+
+        unprotect("n", key)
+
+        val stored = note("n")
+        assertFalse(stored.encrypted)
+        assertEquals("", stored.salt)
+        assertTrue(stored.body.startsWith("["))
+        history("n").forEach { assertTrue(it.body.startsWith("[")) }
+        filesOf("n").forEach { name ->
+            assertFalse("$name всё ещё .enc", name.endsWith(".enc"))
+            assertNotNull(readMedia(context, name, null))
+        }
+        assertEquals(emptyList<String>(), names().filter { it.endsWith(".enc") })
+        // Самая старая версия — та, где были обе картинки.
+        val old = open(history("n").last().body, null).map { it.file }.filter { it.isNotBlank() }
+        assertEquals(setOf(photo.toList(), other.toList()), old.map { readMedia(context, it, null)!!.toList() }.toSet())
+    }
+
+    /** Смена пароля — это снятие и новая защита: вся история открывается новым ключом. */
+    @Test
+    fun смена_пароля_переводит_историю_на_новый_ключ() = runBlocking {
+        save("n", null, text("начало"))
+        val k1 = protect("n")
+        // Уже под защитой: картинку добавили, версию сохранили, картинку убрали.
+        val h = file(photo, k1)
+        save("n", k1, image(h))
+        save("n", k1, text("без картинки"))
+
+        unprotect("n", k1)
+        val k2 = protect("n")
+
+        assertSealed("n", k2, photo)
+        names().filter { it.endsWith(".enc") }.forEach { name ->
+            assertNotNull("$name остался под старым ключом", readMedia(context, name, k2))
+        }
+        val old = versionWithFile("n", k2).single { it.file.isNotBlank() }
+        assertArrayEquals(photo, readMedia(context, old.file, k2))
+    }
+
+    // ------------------------------------------------------------------ общие файлы
+
+    /** Заметка из шаблона делит с ним файл: её защита не трогает шаблон. */
+    @Test
+    fun общий_с_шаблоном_файл_переживает_защиту_копии() = runBlocking {
+        val t = file(photo)
+        db.notes().put(Note(id = "template", template = true, body = listOf(image(t)).encode(), media = t))
+        val copy = vm.newFromTemplate(note("template"))
+
+        val key = protect(copy.id)
+
+        assertTrue(exists(t))
+        assertArrayEquals(photo, readMedia(context, t, null))
+        assertSealed(copy.id, key)
+
+        // Шаблон стёрт — открытый файл больше не держит никто.
+        purge("template")
+        assertFalse(exists(t))
+        assertSealed(copy.id, key)
+    }
+
+    /** Версия копии держит общий файл: стирание шаблона его не уносит. */
+    @Test
+    fun версия_копии_держит_общий_файл_после_стирания_шаблона() = runBlocking {
+        val t = file(photo)
+        db.notes().put(Note(id = "template", template = true, body = listOf(image(t)).encode(), media = t))
+        val copy = vm.newFromTemplate(note("template"))
+        save(copy.id, null, text("картинку убрали"))
+
+        purge("template")
+
+        assertTrue(exists(t))
+        assertEquals(listOf(t), history(copy.id).flatMap { namesOf(it.media) })
+    }
+
+    /** Копия синхронизации «обе версии» делит `.enc` с оригиналом: снятие защиты с одной не портит другую. */
+    @Test
+    fun снятие_защиты_с_одной_из_копий_не_трогает_общий_файл() = runBlocking {
+        val salt = newSalt()
+        val key = Crypto.noteKey("пароль", salt)
+        val a = file(photo, key)
+        val body = Crypto.encrypt(key, listOf(image(a)).encode().toByteArray()).b64()
+        db.notes().put(Note(id = "a", encrypted = true, salt = salt, body = body, media = a))
+        db.notes().put(Note(id = "b", encrypted = true, salt = salt, body = body, media = a))
+
+        unprotect("a", key)
+
+        assertTrue(exists(a))
+        assertArrayEquals(photo, readMedia(context, a, key))
+        assertEquals(a, note("b").media)
+    }
+
+    // ------------------------------------------------------------------ стирание и обрезка
+
+    @Test
+    fun стирание_уносит_файлы_истории_но_не_чужие() = runBlocking {
+        val current = file(photo)
+        val historyOnly = file(other)
+        val shared = file(third)
+        save("n", null, image(historyOnly), image(shared))
+        save("n", null, image(current))
+        save("keeper", null, image(shared))
+
+        purge("n")
+
+        assertFalse(exists(current))
+        assertFalse(exists(historyOnly))
+        assertTrue(exists(shared))
+        assertEquals(emptyList<Revision>(), history("n"))
+    }
+
+    @Test
+    fun стирание_защищённой_заметки_уносит_её_файлы_целиком() = runBlocking {
+        val a = file(photo)
+        save("n", null, image(a))
+        save("n", null, text("убрали"))
+        protect("n")
+        val files = names()
+        assertTrue(files.isNotEmpty())
+
+        purge("n")
+
+        assertEquals(emptyList<String>(), names())
+    }
+
+    /** Файл держит только самая старая версия: обрезка истории её выбрасывает — и файл с ней. */
+    @Test
+    fun обрезка_истории_стирает_файлы_выброшенных_версий() = runBlocking {
+        val old = file(photo)
+        val kept = file(other)
+        save("n", null, image(old))
+        save("n", null, image(kept))
+        repeat(REVISIONS) { save("n", null, image(kept), text("правка $it")) }
+
+        assertEquals(REVISIONS, history("n").size)
+        assertFalse(exists(old))
+        assertTrue(exists(kept))
+    }
+
+    // ------------------------------------------------------------------ данные прежних выпусков
+
+    /**
+     * Версии прежних выпусков без списка файлов. Открытые разбираются при запуске; зашифрованные
+     * держат `.enc` до открытия заметки; открытая копия в истории защищённой заметки закрывается,
+     * как только заметку открывают ключом.
+     */
+    @Test
+    fun версии_прежних_выпусков_разбираются_при_запуске_и_при_открытии() = runBlocking {
+        val threeDays = 3L * 24 * 60 * 60 * 1000
+        val salt = newSalt()
+        val key = Crypto.noteKey("пароль", salt)
+        val current = file(photo, key)
+        val leak = file(other)
+        val orphan = file(third)
+        val orphanEnc = file(third, key)
+        val fresh = file(byteArrayOf(0))
+        listOf(current, leak, orphan, orphanEnc).forEach { age(it, threeDays) }
+        db.notes().put(
+            Note(
+                id = "s", encrypted = true, salt = salt, media = current,
+                body = Crypto.encrypt(key, listOf(image(current)).encode().toByteArray()).b64(),
+            )
+        )
+        db.revisions().put(Revision(noteId = "s", title = "до защиты", body = listOf(image(leak)).encode(), at = 1))
+        db.revisions().put(
+            Revision(
+                noteId = "s", title = "после защиты", at = 2,
+                body = Crypto.encrypt(key, listOf(image(current)).encode().toByteArray()).b64(),
+            )
+        )
+
+        Upgrade.migrate(context)
+
+        val byTitle = history("s").associateBy { it.title }
+        assertEquals(leak, byTitle.getValue("до защиты").media)
+        assertNull(byTitle.getValue("после защиты").media)
+        assertFalse("открытая сирота", exists(orphan))
+        assertTrue("неоткрытая версия может держать .enc", exists(orphanEnc))
+        assertTrue("без ключа утечку не закрыть, а стереть — потерять историю", exists(leak))
+        assertTrue("свежий файл ещё пишется", exists(fresh))
+
+        vm.seal("s", key)
+
+        assertFalse(exists(leak))
+        assertSealed("s", key, other)
+        assertEquals(current, history("s").associateBy { it.title }.getValue("после защиты").media)
+
+        vm.tidyMedia()
+        assertFalse("неизвестных версий не осталось", exists(orphanEnc))
+        assertTrue(exists(current))
+    }
+
+    /** Открытые версии обычной заметки прежнего выпуска: файлы держатся, пока жива версия. */
+    @Test
+    fun открытая_версия_прежнего_выпуска_держит_свои_файлы() = runBlocking {
+        val h = file(photo)
+        age(h, 3L * 24 * 60 * 60 * 1000)
+        db.notes().put(Note(id = "p", body = listOf(text("x")).encode()))
+        db.revisions().put(Revision(noteId = "p", title = "", body = listOf(image(h)).encode(), at = 1))
+
+        Upgrade.migrate(context)
+
+        assertTrue(exists(h))
+        assertEquals(h, history("p").single().media)
+    }
+
+    /** Зашифрованная версия у заметки без защиты: соль стёрта, открыть её нечем — файлов у неё нет. */
+    @Test
+    fun зашифрованная_версия_открытой_заметки_считается_без_файлов() = runBlocking {
+        val dead = Crypto.encrypt(Crypto.noteKey("старый", newSalt()), listOf(text("x")).encode().toByteArray()).b64()
+        db.notes().put(Note(id = "p", body = listOf(text("x")).encode()))
+        db.revisions().put(Revision(noteId = "p", title = "", body = dead, at = 1))
+
+        Upgrade.migrate(context)
+
+        assertEquals("", history("p").single().media)
+    }
+
+    /**
+     * Версия прежнего выпуска под давно сменённым ключом (защиту снимали и ставили заново): открыть её
+     * нечем. После открытия заметки она больше ничего не держит — тело остаётся, файл уходит с уборкой.
+     */
+    @Test
+    fun версия_под_чужим_ключом_отпускает_свои_файлы() = runBlocking {
+        save("n", null, text("x"))
+        val key = protect("n")
+        val foreign = Crypto.noteKey("старый", newSalt())
+        val deadFile = file(photo, foreign)
+        age(deadFile, 2 * MEDIA_GRACE_MS)
+        val body = Crypto.encrypt(foreign, listOf(image(deadFile)).encode().toByteArray()).b64()
+        db.revisions().put(Revision(noteId = "n", title = "чужая", body = body, at = 0))
+
+        vm.tidyMedia()
+        assertTrue("пока версия не открыта, её .enc не трогаем", exists(deadFile))
+
+        vm.seal("n", key)
+
+        val dead = history("n").single { it.title == "чужая" }
+        assertEquals("", dead.media)
+        assertEquals(body, dead.body)
+        vm.tidyMedia()
+        assertFalse(exists(deadFile))
+    }
+
+    @Test
+    fun повторное_открытие_ничего_не_переписывает() = runBlocking {
+        val a = file(photo)
+        save("n", null, image(a))
+        save("n", null, text("убрали"))
+        val key = protect("n")
+        vm.seal("n", key)
+        val before = history("n")
+        val files = names().toSet()
+
+        vm.seal("n", key)
+
+        assertEquals(before, history("n"))
+        assertEquals(files, names().toSet())
+    }
+
+    /**
+     * Прежний выпуск вернул в защищённую заметку открытый файл (откат к версии до защиты, синхронизация
+     * со старым телефоном). Открытие ключом закрывает и его — до того, как заметку получит редактор.
+     */
+    @Test
+    fun открытый_файл_в_самой_защищённой_заметке_закрывается_при_открытии() = runBlocking {
+        val salt = newSalt()
+        val key = Crypto.noteKey("пароль", salt)
+        val plain = file(photo)
+        val body = Crypto.encrypt(key, listOf(image(plain)).encode().toByteArray()).b64()
+        db.notes().put(Note(id = "s", encrypted = true, salt = salt, body = body, media = plain, updatedAt = 42))
+
+        vm.seal("s", key)
+
+        val sealed = note("s")
+        // На миллисекунду свежее: синхронизация должна увидеть закрытую версию новее, а список — почти не заметить.
+        assertEquals(43L, sealed.updatedAt)
+        assertFalse(exists(plain))
+        assertSealed("s", key, photo)
+        assertEquals(sealed.media, open(sealed.body, key).single().file)
+    }
+
+    // ------------------------------------------------------------------ уборка
+
+    /**
+     * Первый запуск после обновления: копия шаблона держит общий файл только старой версией, а шаблон
+     * как раз пора вычистить из корзины. Пока перенос не прочитал старые версии, не стирается ничего —
+     * даже если вычистка успела раньше него (перенос оборвался, и приложение открыли без него).
+     */
+    @Test
+    fun пока_перенос_не_закончен_не_стирается_ничего() = runBlocking {
+        val t = file(photo)
+        val orphan = file(other)
+        listOf(t, orphan).forEach { age(it, 2 * MEDIA_GRACE_MS) }
+        db.notes().put(Note(id = "template", template = true, body = listOf(image(t)).encode(), media = t, deletedAt = 1))
+        db.notes().put(Note(id = "copy", body = listOf(text("картинку убрали")).encode()))
+        db.revisions().put(Revision(noteId = "copy", title = "", body = listOf(image(t)).encode(), at = 1))
+
+        NotesVm(app).startup.join()
+        vm.tidyMedia()
+        assertNull(db.notes().byId("template"))
+        assertTrue("вычистка корзины до переноса", exists(t))
+
+        Upgrade.migrate(context)
+
+        assertTrue(exists(t))
+        assertEquals(t, history("copy").single().media)
+        assertFalse("после переноса уборка снова работает", exists(orphan))
+    }
+
+    /** Пока хоть одна старая версия не прочитана, её файлом может оказаться любой — не стирается ничего. */
+    @Test
+    fun пока_старая_версия_не_прочитана_файлы_не_стираются() = runBlocking {
+        val held = file(photo)
+        val orphan = file(other)
+        listOf(held, orphan).forEach { age(it, 2 * MEDIA_GRACE_MS) }
+        db.notes().put(Note(id = "p", body = listOf(text("x")).encode()))
+        db.revisions().put(Revision(noteId = "p", title = "", body = listOf(image(held)).encode(), at = 1))
+
+        mediaLock.withLock {
+            assertEquals(emptyList<String>(), dropFiles(context, listOf(held, orphan)))
+            sweepMedia(context, System.currentTimeMillis())
+        }
+        assertTrue(exists(held))
+        assertTrue(exists(orphan))
+
+        Upgrade.readHistory(context)
+        mediaLock.withLock { sweepMedia(context, System.currentTimeMillis()) }
+        assertTrue(exists(held))
+        assertFalse(exists(orphan))
+    }
+
+    /** Версия с рисунками больше окна курсора Android (2 МБ): целиком её не прочесть, но перенос на ней не встаёт. */
+    @Test
+    fun перенос_разбирает_версию_больше_окна_курсора() = runBlocking {
+        val a = file(photo)
+        val huge = listOf(text("я".repeat(3_000_000)), image(a)).encode()
+        db.notes().put(Note(id = "big", body = listOf(text("x")).encode()))
+        db.revisions().put(Revision(noteId = "big", title = "", body = huge, at = 1))
+
+        Upgrade.migrate(context)
+
+        assertEquals(listOf<String?>(a), db.revisions().allMedia())
+        assertTrue(exists(a))
+    }
+
+    /**
+     * Процесс убили посреди переноса: часть версий прочитана и записана, часть — нет. Следующий запуск
+     * продолжает с того же места, прочитанное не трогает, и ни один файл по дороге не теряется.
+     */
+    @Test
+    fun перенос_продолжается_после_обрыва_и_не_повторяет_сделанное() = runBlocking {
+        db.notes().put(Note(id = "p", body = listOf(text("x")).encode()))
+        val names = (0 until 100).map { file(byteArrayOf(it.toByte())).also { name -> age(name, 2 * MEDIA_GRACE_MS) } }
+        names.forEachIndexed { i, name ->
+            db.revisions().put(Revision(noteId = "p", title = "$i", body = listOf(image(name)).encode(), at = i.toLong()))
+        }
+        // Первые сорок прочитаны до обрыва — с пометкой, чтобы было видно, что второй раз их не читают.
+        history("p").filter { it.title.toInt() < 40 }.forEach { db.revisions().setMedia(it.id, "${it.title}-done ${names[it.title.toInt()]}") }
+
+        Upgrade.migrate(context)
+        Upgrade.migrate(context)
+
+        val media = history("p").associate { it.title.toInt() to it.media }
+        (0 until 40).forEach { assertEquals("$it-done ${names[it]}", media[it]) }
+        (40 until 100).forEach { assertEquals(names[it], media[it]) }
+        assertFalse(db.revisions().anyUnknownPlain())
+        names.forEach { assertTrue(it, exists(it)) }
+    }
+
+    /** Перенос отмечается сделанным только в конце — и второй раз не идёт. */
+    @Test
+    fun перенос_ставит_отметку_и_не_повторяется() = runBlocking {
+        val prefs = Prefs(context)
+        prefs.dataVersion = 0
+        val a = file(photo)
+        db.notes().put(Note(id = "p", body = listOf(text("x")).encode()))
+        db.revisions().put(Revision(noteId = "p", title = "первая", body = listOf(image(a)).encode(), at = 1))
+
+        assertEquals(Upgrade.State.Ready, Upgrade.run(context))
+
+        assertEquals(DATA_VERSION, prefs.dataVersion)
+        assertEquals(a, history("p").single().media)
+        db.revisions().put(Revision(noteId = "p", title = "вторая", body = listOf(image(a)).encode(), at = 2))
+        assertEquals(Upgrade.State.Ready, Upgrade.run(context))
+        assertNull("перенос не повторился", history("p").single { it.title == "вторая" }.media)
+    }
+
+    /** Прежние выпуски брали расширение из имени файла как есть — с пробелами. Такой файл жив, пока на него ссылаются. */
+    @Test
+    fun имя_с_пробелом_не_считается_ничьим() = runBlocking {
+        val spaced = "legacy.03 page 1"
+        vault.putAttachment(spaced, photo.size.toLong(), photo.inputStream())
+        age(spaced, 2 * MEDIA_GRACE_MS)
+        save("n", null, Block(type = BlockType.FILE, file = spaced))
+
+        vm.tidyMedia()
+        assertTrue(exists(spaced))
+
+        save("m", null, text("x"))
+        protect("m")
+        assertTrue(exists(spaced))
+    }
+
+    /** Файл, который держит редактор в другом окне и ещё не сохранил, не трогают ни защита, ни уборка. */
+    @Test
+    fun файл_открытого_редактора_не_стирается_из_другого_окна() = runBlocking {
+        val held = file(photo)
+        age(held, 2 * MEDIA_GRACE_MS)
+        val owner = Any()
+        LiveMedia.hold(owner, setOf(held))
+        try {
+            save("n", null, text("x"))
+            protect("n")
+            vm.tidyMedia()
+            assertTrue(exists(held))
+        } finally {
+            LiveMedia.release(owner)
+        }
+        vm.tidyMedia()
+        assertFalse(exists(held))
+    }
+
+    /** Заметку удалили сразу после выбора фона: `media` ещё без него, но снимок держит колонка фона. */
+    @Test
+    fun снимок_фона_держится_и_без_записи_в_media() = runBlocking {
+        val bg = file(photo)
+        age(bg, 2 * MEDIA_GRACE_MS)
+        db.notes().put(Note(id = "n", body = listOf(text("x")).encode(), bgPhoto = bg, deletedAt = System.currentTimeMillis()))
+
+        vm.tidyMedia()
+
+        assertTrue(exists(bg))
+    }
+
+    /** «Стереть скрытые» уносит и ту скрытую заметку, что лежит в корзине, — с файлами. */
+    /** Файл записан, заметка — нет (процесс убили между шагами): уборка его стирает, но не раньше часа. */
+    @Test
+    fun брошенные_файлы_стираются_уборкой_не_раньше_часа() = runBlocking {
+        val old = file(photo)
+        val fresh = file(other)
+        val used = file(third)
+        age(old, 2 * MEDIA_GRACE_MS)
+        age(used, 2 * MEDIA_GRACE_MS)
+        save("n", null, image(used))
+
+        vm.tidyMedia()
+
+        assertFalse(exists(old))
+        assertTrue(exists(fresh))
+        assertTrue(exists(used))
+    }
+
+    /** Версии заметки, которой уже нет (её стёрли, а историю — не успели), не держат её файлы вечно. */
+    @Test
+    fun версии_стёртой_заметки_убираются_при_запуске() = runBlocking {
+        val h = file(photo)
+        age(h, 2 * MEDIA_GRACE_MS)
+        db.revisions().put(Revision(noteId = "ghost", title = "", body = listOf(image(h)).encode(), at = 1, media = h))
+
+        Upgrade.migrate(context)
+
+        assertEquals(emptyList<Revision>(), history("ghost"))
+        assertFalse(exists(h))
+    }
+
+    /** Файл, брошенный умершим процессом (картинку убрали и приложение закрыли), не ждёт часа. */
+    @Test
+    fun файл_умершего_процесса_стирается_сразу() = runBlocking {
+        val orphan = file(photo)
+        // Умерший процесс — это вложение без отметки о записи в этом.
+        savedHere.remove(orphan)
+
+        vm.tidyMedia()
+
+        assertFalse(exists(orphan))
+    }
+
+    /** Временные файлы, пережившие свой процесс: зашифрованные нынешние и открытые копии прежних выпусков. */
+    @Test
+    fun уборка_стирает_временные_копии_пережившие_процесс() = runBlocking {
+        val hourAgo = System.currentTimeMillis() - 2 * MEDIA_GRACE_MS
+        val plainDir = File(context.cacheDir, "plain").apply { mkdirs() }
+        val scratch = File(plainDir, "play_x.m4a").apply { writeBytes(photo); setLastModified(hourAgo) }
+        val live = File(EphemeralFile.dir(context), "e-live").apply { writeBytes(photo) }
+        val shot = File(File(context.cacheDir, "camera").apply { mkdirs() }, "shot_1.jpg")
+            .apply { writeBytes(photo); setLastModified(hourAgo) }
+        val opened = File(context.cacheDir, "Паспорт.pdf").apply { writeBytes(photo); setLastModified(hourAgo) }
+
+        vm.tidyMedia()
+
+        assertFalse(scratch.exists())
+        assertTrue(live.exists())
+        assertFalse(shot.exists())
+        assertFalse(opened.exists())
+    }
+
+    // ------------------------------------------------------------------ копии и синхронизация
+
+    /**
+     * Старая копия восстанавливается после того, как заметку защитили: сама заметка пропускается
+     * (её id уже есть), а открытый файл из копии не должен остаться лежать.
+     */
+    @Test
+    fun восстановление_старой_копии_не_возвращает_открытый_файл() = runBlocking {
+        val a = file(photo)
+        save("n", null, image(a))
+        val backup = ByteArrayOutputStream()
+        exportNotes(backup, listOf(note("n")), password = null) { vault.openAttachment(it) }
+        val key = protect("n")
+        assertFalse(exists(a))
+
+        val added = importBackup(context, backup.toByteArray().inputStream(), null)
+
+        assertEquals(0, added)
+        assertFalse("открытая копия вернулась из архива", exists(a))
+        assertSealed("n", key, photo)
+    }
+
+    /** Присланная версия заменила нашу: наша уходит в историю вместе с файлом — к ней можно откатиться. */
+    @Test
+    fun синхронизация_заменила_версию_и_наша_осталась_в_истории() = runBlocking {
+        val old = file(photo)
+        save("n", null, image(old), revision = false)
+        val incomingFile = "incoming.jpg"
+        val incoming = note("n").copy(
+            body = listOf(image(incomingFile)).encode(), media = incomingFile, updatedAt = note("n").updatedAt + 10,
+        )
+        val pkg = readPackage(packageOf(listOf(incoming), "отправитель", listOf(incomingFile)) { other })!!
+        val plan = planApply(listOf(note("n")), pkg.payload, MergeMode.INCOMING) { it }
+
+        assertTrue(vm.applySync(plan, pkg))
+
+        assertArrayEquals(other, raw(incomingFile))
+        assertEquals(listOf(old), history("n").flatMap { namesOf(it.media) })
+        assertTrue(exists(old))
+        // Версия ушла из истории — и файл вместе с ней.
+        repeat(REVISIONS) { save("n", null, image(incomingFile), text("правка $it")) }
+        assertFalse(exists(old))
+    }
+
+    /** Защиту сняли на другом телефоне: версии под прежним ключом здесь не откроет уже ничто — их файлы уходят. */
+    @Test
+    fun синхронизация_сняла_защиту_и_версии_под_старым_ключом_отпускают_файлы() = runBlocking {
+        save("n", null, text("x"))
+        val key = protect("n")
+        val h = file(photo, key)
+        save("n", key, image(h))
+        save("n", key, text("убрали"))
+        assertTrue(exists(h))
+        val incoming = note("n").copy(
+            encrypted = false, salt = "", body = listOf(text("открыто")).encode(), media = "", updatedAt = note("n").updatedAt + 10,
+        )
+        val pkg = readPackage(packageOf(listOf(incoming), "отправитель", emptyList()) { error(it) })!!
+        val plan = planApply(listOf(note("n")), pkg.payload, MergeMode.INCOMING) { it }
+
+        assertTrue(vm.applySync(plan, pkg))
+
+        assertFalse(exists(h))
+        history("n").filter { !it.body.startsWith("[") }.forEach { assertEquals("", it.media) }
+    }
+
+    /** Заметка лежит в корзине, а на другом телефоне жива: синхронизация не достаёт её из корзины чужой версией. */
+    @Test
+    fun синхронизация_не_перезаписывает_заметку_из_корзины() = runBlocking {
+        val mine = file(photo)
+        save("n", null, image(mine), revision = false)
+        db.notes().put(note("n").copy(deletedAt = System.currentTimeMillis()))
+        val incoming = note("n").copy(deletedAt = 0, body = listOf(text("чужая")).encode(), media = "", updatedAt = note("n").updatedAt + 10)
+        val pkg = readPackage(packageOf(listOf(incoming), "отправитель", emptyList()) { error(it) })!!
+        // Экран синхронизации видит только живые заметки: для плана этой нет.
+        val plan = planApply(emptyList(), pkg.payload, MergeMode.INCOMING) { it }
+        assertEquals(1, plan.added.size)
+
+        vm.applySync(plan, pkg)
+
+        assertTrue(note("n").deletedAt > 0)
+        assertEquals(mine, note("n").media)
+        assertTrue(exists(mine))
+    }
+
+    /** Наша версия новее — присланная не легла, и её файл лежать не остаётся. */
+    @Test
+    fun синхронизация_оставила_нашу_версию_и_чужой_файл_не_лёг() = runBlocking {
+        save("n", null, text("наша"), revision = false)
+        val incomingFile = "older.jpg"
+        val incoming = note("n").copy(
+            body = listOf(image(incomingFile)).encode(), media = incomingFile, updatedAt = 1,
+        )
+        val pkg = readPackage(packageOf(listOf(incoming), "отправитель", listOf(incomingFile)) { other })!!
+        val plan = planApply(listOf(note("n")), pkg.payload, MergeMode.NEWER) { it }
+        assertEquals(1, plan.kept)
+
+        vm.applySync(plan, pkg)
+
+        assertFalse(exists(incomingFile))
+    }
+
+    /** Чужой пакет с именем, которое у нас уже занято другими байтами, наш файл не подменяет. */
+    @Test
+    fun пакет_не_подменяет_наш_файл_с_тем_же_именем() = runBlocking {
+        val mine = file(photo)
+        save("n", null, image(mine), revision = false)
+        val incoming = Note(id = "m", body = listOf(image(mine)).encode(), media = mine)
+        val pkg = readPackage(packageOf(listOf(incoming), "чужой", listOf(mine)) { other })!!
+        val plan = planApply(emptyList(), pkg.payload, MergeMode.NEWER) { it }
+
+        assertFalse("подмена прошла сверку", vm.applySync(plan, pkg))
+
+        assertArrayEquals(photo, raw(mine))
+    }
+}

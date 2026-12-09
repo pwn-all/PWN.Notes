@@ -1,0 +1,251 @@
+package com.pwnall.note
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import com.pwnall.note.ui.formatCoordinates
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.util.Base64
+import java.util.Locale
+import java.util.zip.ZipInputStream
+
+/** The parts that must not silently break: encryption, block storage, and the search rules. */
+class NotesLogicTest {
+
+    @Test
+    fun `note body round trips through aes and rejects a wrong password`() {
+        val salt = Crypto.newSalt()
+        val key = Crypto.deriveKey("correct horse", salt, PBKDF2_ITERATIONS)
+        val blob = Crypto.encrypt(key, "секретный текст".toByteArray())
+
+        assertEquals("секретный текст", Crypto.decrypt(key, blob)?.decodeToString())
+        assertNull(Crypto.decrypt(Crypto.deriveKey("wrong horse", salt, PBKDF2_ITERATIONS), blob))
+        assertNull(Crypto.decrypt(Crypto.deriveKey("correct horse", Crypto.newSalt(), PBKDF2_ITERATIONS), blob))
+    }
+
+    @Test
+    fun `пересохранение без правок — не сохранение`() {
+        val stored = Note(id = "1", title = "раз", body = "тело", updatedAt = 100)
+        // Отличается только дата — значит, на диске уже лежит ровно эта заметка.
+        assertTrue(stored.copy(updatedAt = 500).sameAs(stored))
+        assertFalse(stored.copy(title = "два", updatedAt = 500).sameAs(stored))
+        assertFalse(stored.copy(pinned = true).sameAs(stored))
+        // Новой заметке совпадать не с чем: её надо записать.
+        assertFalse(stored.sameAs(null))
+    }
+
+    @Test
+    fun `encryption is randomised per save`() {
+        val key = Crypto.deriveKey("pw", Crypto.newSalt(), PBKDF2_ITERATIONS)
+        assertTrue(!Crypto.encrypt(key, "x".toByteArray()).contentEquals(Crypto.encrypt(key, "x".toByteArray())))
+    }
+
+    /**
+     * Заметки, защищённые до 600 000 итераций, обязаны открываться всегда. Вектор снят со старого
+     * кода: PBKDF2-HMAC-SHA256 на 210 000, соль 00..0f, IV 10..1b.
+     */
+    @Test
+    fun `старая заметка открывается своим числом итераций, новая соль несёт своё`() {
+        val (iterations, salt) = Crypto.kdfOf("AAECAwQFBgcICQoLDA0ODw==")
+        val blob = Base64.getDecoder()
+            .decode("EBESExQVFhcYGRobva7504udM28aC4Fhzk+riUXDZkuqFpPUrtvp2pEuTWwmRT7EVSnw2mQSvQ==")
+        val key = Crypto.deriveKey("correct horse", Base64.getDecoder().decode(salt), iterations)
+
+        assertEquals(OLD_PBKDF2_ITERATIONS, iterations)
+        assertEquals("старая заметка", Crypto.decrypt(key, blob)?.decodeToString())
+        assertEquals(PBKDF2_ITERATIONS to "AAECAwQFBgcICQoLDA0ODw==", Crypto.kdfOf("600000:AAECAwQFBgcICQoLDA0ODw=="))
+    }
+
+    /** Переводить при открытии паролем надо только заметку, чей ключ выведен на меньшем числе итераций. */
+    @Test
+    fun `прежняя соль считается старой, нынешняя и конверт — нет`() {
+        assertTrue(Crypto.isOldSalt("AAECAwQFBgcICQoLDA0ODw=="))
+        assertTrue(Crypto.isOldSalt("210000:AAECAwQFBgcICQoLDA0ODw=="))
+        assertFalse(Crypto.isOldSalt("600000:AAECAwQFBgcICQoLDA0ODw=="))
+        assertFalse(Crypto.isOldSalt("600000:AAECAwQFBgcICQoLDA0ODw==:EBESExQV"))
+        // Битая соль — не повод что-то переписывать.
+        assertFalse(Crypto.isOldSalt("abc:AAAA"))
+    }
+
+    @Test
+    fun `blocks survive the json round trip`() {
+        val blocks = listOf(
+            Block(type = BlockType.HEAD, html = "Идеи"),
+            Block(type = BlockType.CHECK, html = "Купить <b>хлеб</b>", done = true),
+            Block(
+                type = BlockType.AUDIO,
+                file = "a.m4a.enc",
+                durationMs = 4_000,
+                amps = listOf(1, 2, 3),
+                transcript = "встретимся завтра",
+                transcriptLanguage = "ru",
+            ),
+        )
+        assertEquals(blocks, decodeBlocks(blocks.encode()))
+        assertEquals(emptyList<Block>(), decodeBlocks("not json"))
+    }
+
+    @Test
+    fun `search skips encrypted notes but the list shows them`() {
+        val plain = Note(title = "План", preview = "созвон с командой")
+        val secret = Note(title = "План В", encrypted = true)
+        val all = listOf(plain, secret)
+
+        assertEquals(all, filterNotes(all, ""))
+        assertEquals(listOf(plain), filterNotes(all, "план"))
+        assertEquals(listOf(plain), filterNotes(all, "созвон"))
+    }
+}
+
+/** Экспорт: архив читается обратно, а с чужим паролем — нет. */
+class ExportTest {
+
+    private val notes = listOf(
+        Note(title = "План", preview = "созвон", media = "a.jpg"),
+        Note(title = "Личное", encrypted = true, body = "ciphertext", salt = "c2FsdA=="),
+    )
+
+    /** Вложения — по имени из хранилища; здесь их заменяет карта. */
+    private val media = mapOf("a.jpg" to byteArrayOf(1, 2, 3, 4))
+    private val attachment: (String) -> java.io.InputStream? = { name -> media[name]?.inputStream() }
+
+    private fun unzip(bytes: ByteArray): Map<String, ByteArray> {
+        val entries = mutableMapOf<String, ByteArray>()
+        ZipInputStream(bytes.inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entries[entry.name] = zip.readBytes()
+            }
+        }
+        return entries
+    }
+
+    @Test
+    fun `plain export is a readable zip with notes and attachments`() = runBlocking {
+        val out = ByteArrayOutputStream()
+        exportNotes(out, notes, password = null, attachment = attachment)
+
+        val entries = unzip(out.toByteArray())
+        assertEquals(notes, json.decodeFromString<List<Note>>(entries.getValue("notes.json").decodeToString()))
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), entries.getValue("media/a.jpg"))
+    }
+
+    @Test
+    fun `encrypted export opens only with its password`() = runBlocking {
+        val out = ByteArrayOutputStream()
+        val manifest = exportNotes(out, notes, password = "archive-pass", attachment = attachment)
+        val blob = out.toByteArray()
+
+        assertEquals(EXPORT_MAGIC, blob.copyOfRange(0, 8).decodeToString())
+        assertEquals(PBKDF2_ITERATIONS, ByteBuffer.wrap(blob, 8, 4).int)
+        fun open(password: String, bytes: ByteArray = blob): ByteArray? = runCatching {
+            Sealing.open(bytes.inputStream().also { it.skip(8) }, password).readBytes()
+        }.getOrNull()
+
+        assertNull(open("wrong-pass"))
+        val entries = unzip(open("archive-pass")!!)
+        assertEquals(notes, json.decodeFromString<List<Note>>(entries.getValue("notes.json").decodeToString()))
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), entries.getValue("media/a.jpg"))
+        assertTrue(verifyBackup(blob.inputStream(), "archive-pass", manifest))
+        assertFalse(verifyBackup(blob.inputStream(), "wrong-pass", manifest))
+    }
+
+    /** STREAM: копия больше куска; обрезанная, подменённая, с лишним хвостом или переставленными кусками — не открывается. */
+    @Test
+    fun `encrypted export catches truncation, tampering and reordering`() = runBlocking {
+        // Случайные: zip сжал бы повторяющиеся байты в один кусок, и проверять было бы нечего.
+        val big = kotlin.random.Random(1).nextBytes(200_000)
+        val out = ByteArrayOutputStream()
+        val manifest = exportNotes(out, notes, password = "archive-pass") { if (it == "a.jpg") big.inputStream() else null }
+        val blob = out.toByteArray()
+        fun opens(bytes: ByteArray) = runCatching {
+            Sealing.open(bytes.inputStream().also { it.skip(8) }, "archive-pass").readBytes()
+        }.isSuccess
+        assertTrue(opens(blob))
+        assertTrue(verifyBackup(blob.inputStream(), "archive-pass", manifest))
+        val header = 8 + 4 + 16 + 7
+        val chunk = 64 * 1024 + 16
+        // Обрезана ровно по границе куска: последним оказался «не последний».
+        assertFalse(opens(blob.copyOf(header + chunk)))
+        assertFalse(opens(blob.copyOf(blob.size - 1)))
+        assertFalse(opens(blob + byteArrayOf(0)))
+        assertFalse(opens(blob.copyOf().also { it[header + 100] = (it[header + 100] + 1).toByte() }))
+        // Первые два куска местами.
+        val swapped = blob.copyOf().also {
+            blob.copyInto(it, header, header + chunk, header + 2 * chunk)
+            blob.copyInto(it, header + chunk, header, header + chunk)
+        }
+        assertFalse(opens(swapped))
+        // Подменённое число итераций — часть AAD.
+        assertFalse(opens(blob.copyOf().also { it[11] = (it[11] + 1).toByte() }))
+        // Опись не сходится с тем, что лежит в копии.
+        assertFalse(verifyBackup(blob.inputStream(), "archive-pass", BackupManifest(notes = manifest.notes + 1, files = manifest.files)))
+    }
+
+    @Test
+    fun `plain export carries a manifest that verifies`() = runBlocking {
+        val out = ByteArrayOutputStream()
+        val manifest = exportNotes(out, notes, password = null, attachment = attachment)
+        assertEquals(2, manifest.notes)
+        assertEquals(listOf("a.jpg"), manifest.files.map { it.name })
+        assertTrue(verifyBackup(out.toByteArray().inputStream(), null, manifest))
+    }
+
+    @Test
+    fun `export of an unreadable attachment fails instead of a silent partial copy`() {
+        val result = runCatching { runBlocking { exportNotes(ByteArrayOutputStream(), notes, password = null) { null } } }
+        assertTrue(result.isFailure)
+    }
+}
+
+/** Геометка не должна ломать сериализацию всей заметки — JSON не знает NaN и бесконечностей. */
+class LocationBlockTest {
+
+    @Test
+    fun `геометка переживает json и остаётся обычным json`() {
+        val pinned = Block(
+            type = BlockType.LOCATION,
+            latitude = 25.204849,
+            longitude = 55.270783,
+            altitude = 12.5,
+            accuracy = 8f,
+        )
+        val encoded = listOf(pinned).encode()
+
+        assertEquals(listOf(pinned), decodeBlocks(encoded))
+        assertTrue(!encoded.contains("NaN") && !encoded.contains("Infinity"))
+    }
+
+    @Test
+    fun `место без высоты и точности тоже сохраняется`() {
+        val bare = Block(type = BlockType.LOCATION, latitude = 55.75, longitude = 37.61)
+
+        assertEquals(listOf(bare), decodeBlocks(listOf(bare).encode()))
+        assertNull(bare.altitude)
+        assertNull(bare.accuracy)
+    }
+
+    @Test
+    fun `координаты пишутся точкой независимо от языка`() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ru"))
+            assertEquals("25.204849, 55.270783", formatCoordinates(25.204849, 55.270783))
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun `backup is recognised as encrypted by its magic, a plain zip is not`() {
+        assertTrue(isLockedBackup((EXPORT_MAGIC + "salt").byteInputStream()))
+        assertTrue(isLockedBackup((OLD_EXPORT_MAGIC + "salt").byteInputStream()))
+        assertFalse(isLockedBackup(byteArrayOf(0x50, 0x4B, 3, 4, 0, 0, 0, 0).inputStream()))
+        assertFalse(isLockedBackup(ByteArray(0).inputStream()))
+    }
+}

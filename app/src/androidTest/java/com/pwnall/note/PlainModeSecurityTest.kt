@@ -1,0 +1,154 @@
+package com.pwnall.note
+
+import android.content.Context
+import android.os.Bundle
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.pwnall.note.vault.PlainSecret
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.security.KeyStore
+
+/**
+ * Обычный режим (секрет под ключом Keystore) и поля ввода секрета: что где лежит, что бывает, когда
+ * Keystore сбоит или ключа нет, и что попадает в сохранённое состояние окна.
+ */
+@RunWith(AndroidJUnit4::class)
+class PlainModeSecurityTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private var scenario: ActivityScenario<MainActivity>? = null
+    private val realLookup = PlainSecret.lookup
+    private fun text(id: Int) = context.getString(id)
+    private fun has(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+    private val passwordField get() = compose.onNode(hasText(text(R.string.password)) and hasSetTextAction())
+
+    @Before fun plainVault() {
+        runBlocking { Vault.lock() }
+        wipe()
+        val secret = PlainSecret.generate()
+        Prefs(context).plainSecret = PlainSecret.seal(secret)
+        // 32 МиБ, как у TestVault: случайное заполнение — доли секунды.
+        runBlocking { Vault.create(context, secret, 8192) }
+        secret.fill('\u0000')
+        runBlocking { Vault.lock() }
+        notes().edit().putBoolean("onboarded", true).commit()
+    }
+
+    @After fun restore() {
+        scenario?.close()
+        PlainSecret.lookup = realLookup
+        runBlocking { Vault.lock() }
+        wipe()
+        TestVault.ensure(context)
+        notes().edit().putBoolean("onboarded", true).commit()
+    }
+
+    private fun notes() = context.getSharedPreferences("notes", Context.MODE_PRIVATE)
+
+    private fun wipe() {
+        Vault.file(context).delete()
+        PlainSecret.drop()
+        notes().edit().clear().commit()
+    }
+
+    private fun sealed() = requireNotNull(Prefs(context).plainSecret)
+
+    @Test fun секрет_лежит_только_запечатанным_а_ключ_keystore_не_выгружается() {
+        val secret = String(requireNotNull(PlainSecret.open(sealed())))
+        val xml = File(context.applicationInfo.dataDir, "shared_prefs/notes.xml").readText()
+        assertFalse("секрет в настройках открытым текстом", xml.contains(secret))
+        assertFalse(sealed().contains(secret))
+        val key = (KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getEntry("vault_plain", null) as KeyStore.SecretKeyEntry).secretKey
+        assertNull("ключ Keystore не отдаёт своих байт", key.encoded)
+        // Тот же секрет открывает хранилище — то есть запечатано именно то, что нужно.
+        assertNotNull(runBlocking { Vault.unlock(context, secret.toCharArray()) })
+    }
+
+    @Test fun испорченная_запись_секрета_не_открывает_и_не_роняет() {
+        assertNull(PlainSecret.open("не base64"))
+        assertNull(PlainSecret.open("AAAA"))
+        val bytes = android.util.Base64.decode(sealed(), android.util.Base64.NO_WRAP)
+        bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 1).toByte()
+        assertNull("подмена байта ловится тегом GCM", PlainSecret.open(android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)))
+    }
+
+    @Test fun мгновенный_промах_keystore_не_выглядит_потерей_ключа() {
+        var misses = 2
+        PlainSecret.lookup = { if (misses-- > 0) null else realLookup() }
+        assertNotNull(PlainSecret.open(sealed()))
+    }
+
+    @Test fun стёртый_ключ_больше_ничего_не_открывает() {
+        val sealed = sealed()
+        PlainSecret.drop()
+        assertNull(PlainSecret.lookup())
+        assertNull(PlainSecret.open(sealed))
+    }
+
+    @Test fun обычный_режим_открывается_сам() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(30_000) { compose.onAllNodes(hasContentDescription(text(R.string.new_note))).fetchSemanticsNodes().isNotEmpty() }
+        assertFalse(has(text(R.string.unlock)))
+    }
+
+    /** Ключ не отдаётся: хранилище не трогается, человек видит, что делать, и «Повторить» открывает, когда ключ вернулся. */
+    @Test fun ключ_не_отдаётся_хранилище_цело_и_повтор_открывает() {
+        PlainSecret.lookup = { null }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(30_000) { has(text(R.string.vault_plain_failed)) }
+        assertTrue("хранилище не стёрто", Vault.file(context).exists())
+        assertNull(Vault.current)
+        assertNotNull("запечатанный секрет на месте", Prefs(context).plainSecret)
+
+        PlainSecret.lookup = realLookup
+        compose.onNodeWithText(text(R.string.upgrade_retry)).performClick()
+        compose.waitUntil(30_000) { compose.onAllNodes(hasContentDescription(text(R.string.new_note))).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Набранный пароль и ПИН не уходят в сохранённое состояние окна: его хранит система, а не приложение. */
+    @Test fun сохранённое_состояние_окна_не_несёт_набранного_секрета() {
+        PlainSecret.lookup = { null }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(30_000) { has(text(R.string.vault_plain_failed)) }
+
+        passwordField.performTextInput("S3cret-typed-9")
+        // Набранное дошло до поля — иначе отсутствие в состоянии ничего бы не значило.
+        passwordField.assert(hasText("S3cret-typed-9"))
+        assertFalse(savedState().contains("S3cret-typed-9"))
+
+        compose.onNodeWithContentDescription(text(R.string.secret_use_pin)).performClick()
+        val pin = compose.onNode(hasText(text(R.string.enter_pin)) and hasSetTextAction())
+        pin.performTextInput("975318")
+        pin.assert(hasText("975318"))
+        assertFalse(savedState().contains("975318"))
+    }
+
+    /** Всё, что окно отдало бы системе при уходе в фон, одной строкой. */
+    private fun savedState(): String {
+        compose.waitForIdle()
+        val saved = Bundle()
+        scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnSaveInstanceState(it, saved) }
+        return saved.toString()
+    }
+
+}

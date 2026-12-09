@@ -1,0 +1,1042 @@
+package com.pwnall.note.ui
+
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.graphics.pdf.PdfRenderer
+import androidx.core.graphics.createBitmap
+import androidx.exifinterface.media.ExifInterface
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.pwnall.note.Block
+import com.pwnall.note.BlockType
+import com.pwnall.note.Prefs
+import com.pwnall.note.OcrEngine
+import com.pwnall.note.openOcr
+import com.pwnall.note.Crypto
+import com.pwnall.note.R
+import com.pwnall.note.asDuration
+import com.pwnall.note.asListDate
+import com.pwnall.note.asSize
+import com.pwnall.note.BytesSource
+import com.pwnall.note.EphemeralFile
+import com.pwnall.note.LockedException
+import com.pwnall.note.ProxyFd
+import com.pwnall.note.RandomSource
+import com.pwnall.note.RecordSource
+import com.pwnall.note.Vault
+import com.pwnall.note.VaultProvider
+import com.pwnall.note.validMediaName
+import com.pwnall.note.mediaExtension
+import com.pwnall.note.vault.Space
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.isActive
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.SecretKey
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+// ---------------------------------------------------------------- storage
+
+/**
+ * Вложения, записанные этим процессом, и когда: по ним уборка даёт час на то, чтобы заметка успела
+ * сослаться на файл ([com.pwnall.note.sweepMedia]). Вложение, убранное из заметки раньше, чем его
+ * запомнила хоть одна версия, не держит никто; при защите заметки такое надо стереть сразу.
+ */
+internal val savedHere: ConcurrentHashMap<String, Long> = ConcurrentHashMap()
+
+/**
+ * Кладёт вложение в хранилище открытого пространства. Attachments of an encrypted note are encrypted
+ * with the same key and get a `.enc` suffix. На диске ни открытого, ни даже шифротекста заметки
+ * отдельным файлом нет: байты лежат блоками контейнера под ключом пространства.
+ */
+fun saveMedia(context: Context, bytes: ByteArray, extension: String, key: SecretKey?): String {
+    val stored = if (key != null) Crypto.encrypt(key, bytes) else bytes
+    return saveMediaStream(context, ByteArrayInputStream(stored), stored.size.toLong(), extension, null, key != null)
+}
+
+/**
+ * То же потоком: [length] байт из [source] блоками по 4 КиБ, без копии в памяти. С ключом — шифруется
+ * на лету; [sealed] — байты уже под ключом заметки, только имя получает `.enc`.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun saveMediaStream(context: Context, source: InputStream, length: Long, extension: String, key: SecretKey?, sealed: Boolean = false): String {
+    val vault = Vault.current ?: throw LockedException()
+    val name = UUID.randomUUID().toString() + "." + mediaExtension(extension) + if (key != null || sealed) ".enc" else ""
+    if (key != null) vault.putAttachment(name, length + Crypto.OVERHEAD, Crypto.encrypting(key, source))
+    else vault.putAttachment(name, length, source)
+    savedHere[name] = System.currentTimeMillis()
+    return name
+}
+
+/**
+ * [saveMedia] для вложений из редактора: не легло — null, и человеку сказано почему. Кончился резерв
+ * хранилища ([Space.NoSpaceException]) — так и сказано; хранилище заперли посреди записи
+ * ([LockedException]) или пространство уже закрыто — общей строкой. Исключение из области экрана
+ * поймать некому: приложение упало бы, унося и несохранённые правки. Отмену не глотает; поток любой.
+ *
+ * shortcut: тост, а не окно — двух строк хватает. Понадобится кнопка «Увеличить резерв» — окно.
+ */
+internal fun saveMediaOrToast(context: Context, bytes: ByteArray, extension: String, key: SecretKey?): String? = try {
+    saveMedia(context, bytes, extension, key)
+} catch (e: CancellationException) {
+    throw e
+} catch (e: IOException) {
+    saveFailed(context, e)
+} catch (e: IllegalStateException) {
+    saveFailed(context, e)
+}
+
+/** Почему вложение не легло — тостом на главном потоке: запись идёт из IO. Всегда null. */
+private fun saveFailed(context: Context, error: Exception): String? {
+    val message = if (error is Space.NoSpaceException) R.string.vault_reserve_full else R.string.export_failed
+    ContextCompat.getMainExecutor(context).execute { Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
+    return null
+}
+
+@Suppress("UNUSED_PARAMETER")
+fun readMedia(context: Context, name: String, key: SecretKey?): ByteArray? {
+    val vault = Vault.current ?: return null
+    // Имя приходит из тела заметки, а заметка могла приехать из чужой выгрузки: как имя записи оно
+    // безобидно, но и искать по нему что-то, кроме вложения, незачем.
+    if (!validMediaName(name)) return null
+    val raw = readable { vault.openAttachment(name)?.use { it.readBytes() } } ?: return null
+    return if (name.endsWith(".enc")) key?.let { Crypto.decrypt(it, raw) } else raw
+}
+
+/**
+ * Вложение для дескриптора ([ProxyFd]): открытое читается прямо из блоков контейнера, защищённое —
+ * из расшифрованных байтов в памяти (GCM не читается с середины). Null — нет вложения, ключа или
+ * запись уже не прочесть.
+ */
+fun mediaSource(context: Context, name: String, key: SecretKey?): RandomSource? {
+    val vault = Vault.current ?: return null
+    if (!validMediaName(name)) return null
+    if (!name.endsWith(".enc")) return readable { vault.openAttachment(name) }?.let { RecordSource(it) }
+    return readMedia(context, name, key)?.let { BytesSource(it) }
+}
+
+/**
+ * Запись, которой уже не прочесть, — как отсутствующая: все копии её блока затёрло нижнее пространство
+ * (RFC 7.3, [Space.LostRecordException]) или пространство закрыли посреди чтения. Исключение из эффекта
+ * экрана роняет приложение, и заметка с таким вложением падала бы при каждом открытии. Отмену не глотает.
+ */
+private inline fun <T> readable(read: () -> T?): T? = try {
+    read()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: IOException) {
+    null
+} catch (_: IllegalStateException) {
+    null
+}
+
+@Suppress("UNUSED_PARAMETER")
+fun mediaExists(context: Context, name: String): Boolean = Vault.current?.hasAttachment(name) == true
+
+/** Картинка из байтов, ужатая до [maxSide] и уже повёрнутая по EXIF. */
+internal fun decodeSampled(bytes: ByteArray, maxSide: Int): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0) return null
+    var sample = 1
+    while (max(bounds.outWidth, bounds.outHeight) / sample > maxSide) sample *= 2
+    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+        inSampleSize = sample
+    }) ?: return null
+    val degrees = runCatching {
+        when (ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+    }.getOrDefault(0f)
+    if (degrees == 0f) return bitmap
+    val rotate = Matrix().apply { postRotate(degrees) }
+    val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, rotate, true)
+    // Неповёрнутый снимок больше не нужен: держать в памяти два кадра по десятку мегабайт незачем.
+    bitmap.recycle()
+    return rotated
+}
+
+suspend fun importImage(context: Context, uri: Uri, key: SecretKey?): Block? = withContext(Dispatchers.IO) {
+    val raw = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+        ?: return@withContext null
+    importImage(context, raw, key)
+}
+
+/** Снимок из зашифрованного временного файла — камеры своей или чужой. */
+suspend fun importImage(context: Context, shot: EphemeralFile, key: SecretKey?): Block? = withContext(Dispatchers.IO) {
+    val raw = runCatching { shot.inputStream().use { it.readBytes() } }.getOrNull()?.takeIf { it.isNotEmpty() }
+        ?: return@withContext null
+    importImage(context, raw, key)
+}
+
+/**
+ * Снимок заново в JPEG, до 2048 px по большей стороне: заметке хватает, а метаданные (и место съёмки) не переходят.
+ * null — это не картинка.
+ */
+internal fun reencodedJpeg(raw: ByteArray): ByteArray? = decodeSampled(raw, 2048)?.let { bitmap ->
+    ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+}
+
+private fun importImage(context: Context, raw: ByteArray, key: SecretKey?): Block? {
+    // shortcut: re-encode to max 2048px JPEG — keeps note attachments a sane size, drops nothing visible.
+    val jpeg = reencodedJpeg(raw) ?: return null
+    return Block(
+        type = BlockType.IMAGE,
+        file = saveMediaOrToast(context, jpeg, "jpg", key) ?: return null,
+        sizeBytes = jpeg.size.toLong(),
+        createdAt = System.currentTimeMillis(),
+    )
+}
+
+// ---------------------------------------------------------------- image block
+
+/** Ниже этого не опускаемся, каким бы узким ни оказалось окно: это уже мыло, а не фотография. */
+private const val MIN_IMAGE_SIDE = 720
+
+@Composable
+fun ImageBlockView(
+    block: Block,
+    key: SecretKey?,
+    /** Дорисовать: есть только у рисунков, сделанных в самом приложении. */
+    onEdit: (() -> Unit)? = null,
+    /** Текст на снимке: включить — прочесть и показать под ним, выключить — убрать. null — без кнопки. */
+    ocr: Ocr? = null,
+    onDelete: (() -> Unit)?,
+) = Column(Modifier.fillMaxWidth()) {
+    val context = LocalContext.current
+    var bitmap by remember(block.file) { mutableStateOf<ImageBitmap?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    // Картинка рисуется во всю ширину и не крупнее, поэтому и разбирать её крупнее окна незачем.
+    // Свои снимки приложение и так ужимает до 2048 точек, а вот пришедшие из чужого архива —
+    // нет: фотография на 4000 точек занимала бы двенадцать мегабайт вместо четырёх, и все они
+    // держались бы одновременно — заметка складывается целиком, а не по мере прокрутки.
+    val maxSide = LocalWindowInfo.current.containerSize.width.coerceAtLeast(MIN_IMAGE_SIDE)
+
+    LaunchedEffect(block.file, maxSide) {
+        bitmap = withContext(Dispatchers.IO) {
+            readMedia(context, block.file, key)?.let { decodeSampled(it, maxSide)?.asImageBitmap() }
+        }
+    }
+
+    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        val shape = RoundedCornerShape(14.dp)
+        val image = bitmap
+        if (image == null) {
+            Box(
+                Modifier.fillMaxWidth().height(160.dp).clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            )
+        } else {
+            androidx.compose.foundation.Image(
+                bitmap = image,
+                contentDescription = stringResource(R.string.photo),
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier.fillMaxWidth().clip(shape),
+            )
+        }
+        if (onDelete != null) Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (ocr != null) OcrButton(block, ocr, onPhoto = true)
+            Box {
+            IconButton(
+                onClick = { menu = true },
+                // Кнопка лежит поверх произвольного фото, поэтому носит свою подложку:
+                // без неё контраст иконки не гарантирован.
+                modifier = Modifier.size(TOUCH_TARGET).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_more),
+                    contentDescription = stringResource(R.string.menu),
+                    tint = Color.White,
+                )
+            }
+            ActionMenu(
+                menu,
+                { menu = false },
+                listOfNotNull(
+                    onEdit?.let { MenuAction(R.drawable.ic_edit, stringResource(R.string.edit_drawing), onClick = it) },
+                    MenuAction(R.drawable.ic_trash, stringResource(R.string.delete_photo), danger = true, onClick = onDelete),
+                ),
+            )
+            }
+        }
+    }
+    if (ocr != null) OcrText(block, ocr)
+}
+
+// ---------------------------------------------------------------- text on attachments
+
+/** Чтение текста на вложении: идёт ли, не вышло ли и что нажали. */
+class Ocr(val running: Boolean, val failed: Boolean, val onToggle: () -> Unit)
+
+/** Можно ли прочесть текст во вложении: снимок, картинка файлом или PDF. */
+fun ocrReadable(block: Block): Boolean = when (block.type) {
+    BlockType.IMAGE -> true
+    BlockType.FILE -> ocrPdf(block) || block.html.ifBlank { block.file }.substringAfterLast('.', "").lowercase() in OCR_IMAGES
+    else -> false
+}
+
+fun ocrPdf(block: Block): Boolean = block.html.ifBlank { block.file }.substringAfterLast('.', "").lowercase() == "pdf"
+
+private val OCR_IMAGES = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "gif")
+
+/** Сторона снимка или страницы PDF для чтения: столько же, до скольки ужимаются снимки заметок. */
+private const val OCR_SIDE = 2048
+
+/** shortcut: читаются первые страницы PDF — минуты работы процессора и память на большее; нужно — читать в фоне. */
+private const val OCR_MAX_PAGES = 30
+
+/**
+ * Текст вложения своей моделью: снимок — целиком, PDF — по странице, отрисованной системой. Расшифрованное лежит
+ * только в памяти. null — модель не открылась или файл не прочесть. [alive] — бросить на полпути.
+ */
+internal fun ocrAttachment(context: Context, prefs: Prefs, block: Block, key: SecretKey?, alive: () -> Boolean): String? =
+    openOcr(context, prefs)?.use { readAttachment(context, it, block, key, alive) }
+
+/** То же уже открытой моделью — когда вложений много, модель открывается один раз. */
+internal fun readAttachment(context: Context, ocr: OcrEngine, block: Block, key: SecretKey?, alive: () -> Boolean): String? =
+    if (ocrPdf(block)) {
+        val source = mediaSource(context, block.file, key) ?: return null
+        val fd = ProxyFd.read(context, source)
+        val pdf = try {
+            PdfRenderer(fd)
+        } catch (e: Exception) {
+            fd.close()
+            throw e
+        }
+        pdf.use {
+            (0 until min(pdf.pageCount, OCR_MAX_PAGES)).asSequence().takeWhile { alive() }.map { index ->
+                pdf.openPage(index).use { page ->
+                    val scale = OCR_SIDE / max(page.width, page.height).coerceAtLeast(1).toFloat()
+                    val bitmap = createBitmap(
+                        (page.width * scale).toInt().coerceAtLeast(1),
+                        (page.height * scale).toInt().coerceAtLeast(1),
+                    )
+                    // Страница рисуется прозрачной: без белого под ней чёрный текст лёг бы на чёрное.
+                    bitmap.eraseColor(android.graphics.Color.WHITE)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    try {
+                        ocr.read(bitmap, alive)
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }
+            }.filter { it.isNotBlank() }.joinToString("\n\n")
+        }
+    } else {
+        val bitmap = readMedia(context, block.file, key)?.let { decodeSampled(it, OCR_SIDE) } ?: return null
+        try {
+            ocr.read(bitmap, alive)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+/** Значок «текст на снимке»: включён, когда текст уже прочтён и лежит под вложением. */
+@Composable
+private fun OcrButton(block: Block, ocr: Ocr, onPhoto: Boolean) {
+    val on = block.transcript.isNotBlank()
+    val colors = MaterialTheme.colorScheme
+    // На фото кнопка носит свою подложку, как и меню рядом: контраст поверх снимка иначе не гарантирован.
+    val background = when {
+        on -> colors.primary
+        onPhoto -> Color.Black.copy(alpha = 0.55f)
+        else -> Color.Transparent
+    }
+    val tint = when {
+        on -> colors.onPrimary
+        onPhoto -> Color.White
+        else -> colors.onSurfaceVariant
+    }
+    // Переключатель, а не кнопка: TalkBack говорит «Текст на снимке, вкл» — включено ли, слышно без цвета.
+    IconToggleButton(
+        checked = on,
+        onCheckedChange = { ocr.onToggle() },
+        enabled = !ocr.running,
+        modifier = Modifier.size(TOUCH_TARGET).clip(CircleShape).background(background),
+    ) {
+        Icon(painterResource(R.drawable.ic_text_scan), contentDescription = stringResource(R.string.ocr_label), tint = tint)
+    }
+}
+
+/** Под вложением: ход чтения, неудача или прочтённый текст — его можно выделить и скопировать. */
+@Composable
+private fun OcrText(block: Block, ocr: Ocr) {
+    when {
+        ocr.running -> Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            LinearProgressIndicator(Modifier.weight(1f))
+            Text(
+                stringResource(R.string.ocr_running),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.liveStatus(),
+            )
+        }
+        ocr.failed -> Text(
+            stringResource(R.string.ocr_failed),
+            color = MaterialTheme.colorScheme.error,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(top = 4.dp, bottom = 6.dp).liveStatus(),
+        )
+        block.transcript.isNotBlank() -> SelectionContainer {
+            Text(
+                block.transcript,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 15.sp,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(12.dp),
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- audio block
+
+/**
+ * Столбиков в волне. Ровно столько и рисуется, поэтому в заметке хранится тоже столько:
+ * час записи — это 36 000 замеров громкости, и все они ездили бы в JSON заметки, в базу,
+ * в синхронизацию и обратно при каждом автосохранении.
+ */
+private const val WAVE_BARS = 48
+
+private fun List<Int>.resample(count: Int): List<Int> {
+    if (isEmpty()) return List(count) { 6 }
+    if (size <= count) return this
+    val step = size.toFloat() / count
+    return List(count) { i ->
+        val from = (i * step).toInt()
+        val to = ((i + 1) * step).toInt().coerceIn(from + 1, size)
+        subList(from, to).average().toInt()
+    }
+}
+
+/**
+ * Вложенный файл: имя, размер и открытие тем, чем его умеет открывать система. Чужому приложению
+ * вложение отдаётся по временной ссылке [VaultProvider] — расшифрованным на лету, без копии на диске.
+ */
+@Composable
+fun FileBlockView(block: Block, key: SecretKey?, ocr: Ocr? = null, onDelete: (() -> Unit)?) = Column(Modifier.fillMaxWidth()) {
+    val context = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    var shared by remember { mutableStateOf<Uri?>(null) }
+    var noApp by remember { mutableStateOf(false) }
+
+    DisposableEffect(block.file) {
+        onDispose { VaultProvider.revoke(shared) }
+    }
+
+    fun open() {
+        VaultProvider.revoke(shared)
+        // Имя показывается человеку и приходит из тела заметки: в ссылке оно только подпись.
+        val uri = VaultProvider.share(context, block.file, key, block.html).also { shared = it }
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, context.contentResolver.getType(uri) ?: "*/*")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (runCatching { context.startActivity(intent) }.isFailure) noApp = true
+    }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(role = Role.Button) { open() }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_text),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp),
+        )
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(
+                block.html.ifBlank { stringResource(R.string.attach_file) },
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+            )
+            Text(
+                block.sizeBytes.asSize(context),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (ocr != null && onDelete != null) OcrButton(block, ocr, onPhoto = false)
+        if (onDelete != null) Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(
+                    painterResource(R.drawable.ic_more),
+                    contentDescription = stringResource(R.string.menu),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            ActionMenu(
+                menu,
+                { menu = false },
+                listOf(MenuAction(R.drawable.ic_trash, stringResource(R.string.delete), danger = true, onClick = onDelete)),
+            )
+        }
+    }
+
+    if (ocr != null) OcrText(block, ocr)
+
+    if (noApp) {
+        NoticeDialog(
+            title = stringResource(R.string.no_file_app),
+            message = stringResource(R.string.no_file_app_msg),
+            icon = R.drawable.ic_export,
+            tint = MaterialTheme.colorScheme.error,
+            onDismiss = { noApp = false },
+        )
+    }
+}
+
+@Composable
+fun AudioBlockView(
+    block: Block,
+    key: SecretKey?,
+    transcribing: Boolean,
+    transcriptionFailed: Boolean,
+    onTranscribe: () -> Unit,
+    /** Просмотр разметки показывает те же вложения, но убирать их оттуда нечему: там null. */
+    onDelete: (() -> Unit)?,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    // Дескриптор живёт, пока играет проигрыватель: за ним — блоки контейнера, а не файл на диске.
+    var descriptor by remember { mutableStateOf<ParcelFileDescriptor?>(null) }
+    var playing by remember { mutableStateOf(false) }
+    var position by remember { mutableIntStateOf(0) }
+    var menu by remember { mutableStateOf(false) }
+
+    DisposableEffect(block.file) {
+        onDispose {
+            // Файл сменил имя (сменили защиту) — проигрыватель освобождён, и держать его здесь
+            // нельзя: следующее «Играть» обратилось бы к уже освобождённому.
+            player?.release()
+            player = null
+            playing = false
+            runCatching { descriptor?.close() }
+            descriptor = null
+        }
+    }
+
+    /** Тап по полоске — перемотка: полоска знает, какой миллисекунде соответствует место. */
+    fun tap(ms: Int) {
+        player?.seekTo(ms)
+        position = ms
+    }
+
+    LaunchedEffect(playing) {
+        while (playing) {
+            position = player?.currentPosition ?: 0
+            delay(60)
+        }
+    }
+
+    fun toggle() = scope.launch {
+        val existing = player
+        if (existing != null) {
+            if (existing.isPlaying) {
+                existing.pause()
+                playing = false
+            } else {
+                existing.start()
+                playing = true
+            }
+            return@launch
+        }
+        val prepared = withContext(Dispatchers.IO) {
+            val source = mediaSource(context, block.file, key) ?: return@withContext null
+            val fd = runCatching { ProxyFd.read(context, source) }.getOrElse {
+                source.close()
+                return@withContext null
+            }
+            runCatching {
+                MediaPlayer().apply {
+                    setDataSource(fd.fileDescriptor)
+                    prepare()
+                }
+            }.getOrNull()?.let { it to fd } ?: run {
+                runCatching { fd.close() }
+                null
+            }
+        } ?: return@launch
+        // Экран могли закрыть, пока готовился проигрыватель: onDispose освобождает то, что лежит
+        // в player, а туда он попадает только строкой ниже — иначе готовый плеер остался бы жить.
+        if (!isActive) {
+            prepared.first.release()
+            runCatching { prepared.second.close() }
+            return@launch
+        }
+        prepared.first.setOnCompletionListener {
+            playing = false
+            position = 0
+            it.seekTo(0)
+        }
+        player = prepared.first
+        descriptor = prepared.second
+        prepared.first.start()
+        playing = true
+    }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(12.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = { toggle() },
+                modifier = Modifier.size(TOUCH_TARGET).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+            ) {
+                Icon(
+                    painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+                    contentDescription = stringResource(if (playing) R.string.pause else R.string.play),
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                val duration = block.durationMs.toInt()
+                val seekLabel = stringResource(R.string.audio_position)
+                val seekState = stringResource(R.string.of_total, position.toLong().asDuration(), block.durationMs.asDuration())
+                Waveform(
+                    amps = block.amps,
+                    // Тап по полоске TalkBack не сделает: та же перемотка — действием ползунка, место — словами.
+                    modifier = Modifier.fillMaxWidth().height(28.dp).clearAndSetSemantics {
+                        if (duration > 0) {
+                            contentDescription = seekLabel
+                            stateDescription = seekState
+                            progressBarRangeInfo = ProgressBarRangeInfo(position.toFloat(), 0f..duration.toFloat())
+                            setProgress { tap(it.toInt().coerceIn(0, duration)); true }
+                        }
+                    },
+                    positionMs = position,
+                    durationMs = duration,
+                    onTap = ::tap,
+                )
+                Text(
+                    "${block.createdAt.asListDate()} · ${block.sizeBytes.asSize(context)}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Text(
+                (if (playing || position > 0) position.toLong() else block.durationMs).asDuration(),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (onDelete != null) Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(
+                        painterResource(R.drawable.ic_more),
+                        contentDescription = stringResource(R.string.menu),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                ActionMenu(
+                    menu,
+                    { menu = false },
+                    listOf(
+                        MenuAction(
+                            R.drawable.ic_text,
+                            stringResource(if (block.transcript.isBlank()) R.string.transcribe else R.string.transcribe_again),
+                            enabled = !transcribing,
+                            onClick = onTranscribe,
+                        ),
+                        MenuAction(R.drawable.ic_trash, stringResource(R.string.delete_recording), danger = true, onClick = onDelete),
+                    ),
+                )
+            }
+        }
+        if (transcribing) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                LinearProgressIndicator(Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.transcribing_audio),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.liveStatus(),
+                )
+            }
+        } else if (transcriptionFailed) {
+            Text(
+                stringResource(R.string.transcription_failed),
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 10.dp).liveStatus(),
+            )
+        }
+        if (block.transcript.isNotBlank()) {
+            if (block.transcriptLanguage.isNotBlank()) {
+                Text(
+                    block.transcriptLanguage.uppercase(),
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+            Text(
+                block.transcript,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 15.sp,
+                modifier = Modifier.padding(top = if (block.transcriptLanguage.isBlank()) 10.dp else 2.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Полоска записи. Тап отдаёт миллисекунду, на которую пришлось касание, — по ней перематывают.
+ */
+@Composable
+private fun Waveform(
+    amps: List<Int>,
+    modifier: Modifier,
+    positionMs: Int = 0,
+    durationMs: Int = 0,
+    onTap: ((Int) -> Unit)? = null,
+) {
+    val played = MaterialTheme.colorScheme.primary
+    val rest = MaterialTheme.colorScheme.outline
+    val touch = if (onTap == null) modifier else modifier.pointerInput(durationMs) {
+        detectTapGestures { onTap((it.x / size.width * durationMs).toInt().coerceIn(0, durationMs)) }
+    }
+    Canvas(touch) {
+        val bars = amps.resample(WAVE_BARS)
+        val gap = size.width / bars.size
+        val width = (gap * 0.45f).coerceAtLeast(1.5f)
+        // Без длительности это индикатор уровня при записи: он закрашен целиком.
+        val progress = if (durationMs <= 0) 1f else positionMs.toFloat() / durationMs
+        bars.forEachIndexed { index, amp ->
+            val height = (size.height * (0.12f + 0.88f * (amp / 100f).coerceIn(0f, 1f)))
+            val x = index * gap + gap / 2
+            drawLine(
+                color = if (index.toFloat() / bars.size <= progress) played else rest,
+                start = androidx.compose.ui.geometry.Offset(x, (size.height - height) / 2),
+                end = androidx.compose.ui.geometry.Offset(x, (size.height + height) / 2),
+                strokeWidth = width,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- recorder
+
+/**
+ * Inline recording bar. The mic permission is checked by the caller before this is shown.
+ * Запись идёт в [EphemeralFile] через дескриптор: открытого звука на диске нет ни секунды.
+ */
+@Composable
+fun AudioRecorderBar(key: SecretKey?, onDone: (Block) -> Unit, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    val amps = remember { mutableListOf<Int>() }
+    var elapsed by remember { mutableIntStateOf(0) }
+    var level by remember { mutableIntStateOf(0) }
+    val recorder = remember {
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder()
+    }
+    val target = remember { EphemeralFile(context) }
+    var failed by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        var descriptor: ParcelFileDescriptor? = null
+        val started = runCatching {
+            // Источник для распознавания, а не «микрофон вообще»: система сама включает на нём
+            // подавление шума и автоусиление, настроенные под речь, — своего кода и своих
+            // библиотек под это не нужно.
+            recorder.setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            // Пишем сразу в том виде, в каком звук нужен модели: моно 16 кГц. Пересчёт при
+            // разборе становится ничем, а запись худеет вдвое. Речи этого хватает с запасом,
+            // сорок четыре килогерца в голосовой заметке не слышны никому.
+            recorder.setAudioChannels(1)
+            recorder.setAudioEncodingBitRate(48_000)
+            recorder.setAudioSamplingRate(16_000)
+            val fd = target.fd(context)
+            descriptor = fd
+            recorder.setOutputFile(fd.fileDescriptor)
+            recorder.prepare()
+            recorder.start()
+        }.isSuccess
+        if (!started) failed = true
+        onDispose {
+            runCatching { recorder.release() }
+            runCatching { descriptor?.close() }
+            target.close()
+        }
+    }
+
+    LaunchedEffect(failed) {
+        if (failed) {
+            onCancel()
+            return@LaunchedEffect
+        }
+        val startedAt = SystemClock.elapsedRealtime()
+        while (true) {
+            delay(100)
+            elapsed = (SystemClock.elapsedRealtime() - startedAt).toInt()
+            level = runCatching { recorder.maxAmplitude * 100 / 32767 }.getOrDefault(0)
+            amps += level
+        }
+    }
+
+    val scope = rememberCoroutineScope()
+    fun finish() {
+        val duration = elapsed.toLong()
+        val captured = if (amps.isEmpty()) emptyList() else amps.toList().resample(WAVE_BARS)
+        scope.launch {
+            val block = withContext(Dispatchers.IO) {
+                runCatching { recorder.stop() }
+                val size = target.size
+                if (size <= 0) return@withContext null
+                // Не легло — запись пропала, но приложение не падает и человеку сказано почему, как в
+                // [saveMediaOrToast]. Бар уже закрыт (крестик, выход из заметки, замок) — файл стёрт
+                // при его закрытии, это не сбой: тоста нет.
+                val saved = try {
+                    saveMediaStream(context, target.inputStream(), size, "m4a", key)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (isActive) saveFailed(context, e) else null
+                } ?: return@withContext null
+                Block(
+                    type = BlockType.AUDIO,
+                    file = saved,
+                    durationMs = duration,
+                    amps = captured,
+                    sizeBytes = size,
+                    createdAt = System.currentTimeMillis(),
+                )
+            }
+            if (block == null) onCancel() else onDone(block)
+        }
+    }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error)
+        )
+        // Объявляется начало записи, а не каждая секунда счётчика рядом.
+        Text(stringResource(R.string.recording), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.liveStatus())
+        Waveform(amps.takeLast(WAVE_BARS), Modifier.weight(1f).height(24.dp).clearAndSetSemantics { })
+        Text(
+            elapsed.toLong().asDuration(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+        )
+        IconButton(onClick = { onCancel() }) {
+            Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.cancel))
+        }
+        IconButton(
+            onClick = { finish() },
+            modifier = Modifier.size(TOUCH_TARGET).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_check),
+                contentDescription = stringResource(R.string.save),
+                tint = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- dictation
+
+/** Как часто полоска диктовки сдвигается на палку. Десять с небольшим кадров в секунду — глазу хватает. */
+private const val DICTATION_TICK_MS = 60L
+
+/** Ширина полоски. Постоянная нарочно: диктовка бывает долгой, а панель прыгать не должна. */
+private val DICTATION_WAVE = 150.dp
+
+/**
+ * Полоска диктовки. Пока движок заводится (своя модель поднимает веса секунды) — кружок
+ * ожидания; отозвался — живой звук с микрофона.
+ *
+ * Длина полоски постоянная, сменяются только палки: новый уровень вытесняет самый старый.
+ * Поэтому молчание видно ровной чертой — там, где ничего не сказано, в заметку ничего и не
+ * пишется, и полоска не замирает на последнем слове, делая вид, что человек ещё говорит.
+ *
+ * Текста здесь нет: разобранное уходит в заметку сразу, куском за куском, и читать его надо
+ * там, а не в панели.
+ */
+@Composable
+fun DictationBar(hearing: Boolean, finishing: Boolean, level: Int, onStop: () -> Unit) {
+    val bars = remember { mutableStateListOf<Int>().apply { repeat(WAVE_BARS) { add(0) } } }
+    // Громкость читаем ту, что сейчас, а не ту, что была при заводе цикла: цикл живёт весь
+    // сеанс диктовки, а уровень меняется по десять раз в секунду.
+    val loud by rememberUpdatedState(level)
+    LaunchedEffect(hearing) {
+        if (!hearing) return@LaunchedEffect
+        while (true) {
+            delay(DICTATION_TICK_MS)
+            bars.removeAt(0)
+            bars.add(loud)
+        }
+    }
+
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                .padding(start = 18.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val label = stringResource(
+                when {
+                    finishing -> R.string.transcribing_audio
+                    hearing -> R.string.listening
+                    else -> R.string.connecting
+                }
+            )
+            if (hearing && !finishing) {
+                Waveform(
+                    bars,
+                    Modifier
+                        .width(DICTATION_WAVE)
+                        .height(26.dp)
+                        // Полоска — картинка звука: проводнику по экрану читаем состояние,
+                        // а не полсотни палок.
+                        .semantics { contentDescription = label },
+                )
+            } else {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Text(
+                    label,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            IconButton(onClick = onStop) {
+                Icon(
+                    painterResource(R.drawable.ic_close),
+                    contentDescription = stringResource(R.string.done),
+                )
+            }
+        }
+    }
+}

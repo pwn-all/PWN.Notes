@@ -1,0 +1,87 @@
+package com.pwnall.note
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DiagramTest {
+
+    @Test
+    fun `блок-схема разбирается вместе с подписями и формами`() {
+        val diagram = parseDiagram(
+            """
+            graph TD
+                A[Начало] --> B{Готово?}
+                B -->|да| C(Конец)
+                B -->|нет| A
+            """.trimIndent()
+        )!!
+        assertEquals(listOf("Начало", "Готово?", "Конец"), diagram.nodes.map { it.label })
+        assertEquals(NodeShape.DIAMOND, diagram.nodes[1].shape)
+        assertEquals(NodeShape.ROUND, diagram.nodes[2].shape)
+        assertEquals(listOf("да", "нет"), diagram.edges.drop(1).map { it.label })
+        assertTrue(diagram.vertical)
+    }
+
+    @Test
+    fun `узлы раскладываются по длине пути`() {
+        val diagram = parseDiagram("graph TD\n A --> B\n B --> C")!!
+        assertEquals(listOf(0, 1, 2), diagram.nodes.map { it.level })
+        assertEquals(3, diagram.levels)
+        assertEquals(1, diagram.widest)
+    }
+
+    @Test
+    fun `ветки одного уровня встают рядом`() {
+        val diagram = parseDiagram("graph TD\n A --> B\n A --> C")!!
+        assertEquals(listOf(0, 1, 1), diagram.nodes.map { it.level })
+        assertEquals(listOf(0, 0, 1), diagram.nodes.map { it.slot })
+        assertEquals(2, diagram.widest)
+    }
+
+    @Test
+    fun `цепочка в одной строке даёт две связи`() {
+        val diagram = parseDiagram("flowchart LR\n A --> B --> C")!!
+        assertEquals(listOf(0 to 1, 1 to 2), diagram.edges.map { it.from to it.to })
+        assertTrue(!diagram.vertical)
+    }
+
+    @Test
+    fun `пунктирная связь помечена`() {
+        val diagram = parseDiagram("graph TD\n A -.-> B")!!
+        assertTrue(diagram.edges.single().dashed)
+    }
+
+    @Test
+    fun `оформление и подграфы пропускаются, а не ломают разбор`() {
+        val diagram = parseDiagram(
+            """
+            graph TD
+                %% комментарий
+                A --> B
+                style A fill:#f9f
+            """.trimIndent()
+        )!!
+        assertEquals(2, diagram.nodes.size)
+        assertEquals(1, diagram.edges.size)
+    }
+
+    @Test
+    fun `цикл не зацикливает раскладку`() {
+        val diagram = parseDiagram("graph TD\n A --> B\n B --> A")!!
+        assertTrue(diagram.levels <= diagram.nodes.size)
+    }
+
+    @Test
+    fun `чужой вид схемы честно не разбирается`() {
+        assertNull(parseDiagram("sequenceDiagram\n Алиса->>Боб: привет"))
+        assertNull(parseDiagram("просто текст"))
+    }
+
+    @Test(timeout = 2_000)
+    fun `огромная схема не разбирается — показывается кодом`() {
+        val huge = "graph TD\n" + (0 until 20_000).joinToString("\n") { "n$it-->n${it + 1}" }
+        assertNull(parseDiagram(huge))
+    }
+}

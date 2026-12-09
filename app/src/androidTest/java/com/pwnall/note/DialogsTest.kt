@@ -1,0 +1,213 @@
+package com.pwnall.note
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.espresso.Espresso
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.pwnall.note.ui.ChoiceDialog
+import com.pwnall.note.ui.ChoiceRow
+import com.pwnall.note.ui.ConfirmDialog
+import com.pwnall.note.ui.DeleteConfirm
+import com.pwnall.note.ui.NoticeDialog
+import com.pwnall.note.ui.NotesTheme
+import com.pwnall.note.ui.TopSheet
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Общие окна и карточки выбора сами по себе: какая кнопка что вызывает и что слышит TalkBack. */
+@RunWith(AndroidJUnit4::class)
+class DialogsTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun text(id: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
+
+    /** Узлы с текстом: заголовок, пояснение и по одному на кнопку — подписи кнопок сливаются с ними. */
+    private val texts = SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)
+
+    @Test
+    fun удаление_различает_отмену_и_согласие() {
+        var dismissed = 0
+        var confirmed = 0
+        compose.setContent {
+            NotesTheme { DeleteConfirm(title = "Т", message = "М", onDismiss = { dismissed++ }) { confirmed++ } }
+        }
+
+        compose.onNodeWithText("Т").assertIsDisplayed()
+        compose.onNodeWithText("М").assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.cancel)).performClick()
+        compose.runOnIdle { assertEquals(1 to 0, dismissed to confirmed) }
+
+        compose.onNodeWithText(text(R.string.delete)).performClick()
+        compose.runOnIdle { assertEquals(1 to 1, dismissed to confirmed) }
+    }
+
+    @Test
+    fun своя_надпись_заменяет_удалить_а_пустое_пояснение_не_рисуется() {
+        compose.setContent {
+            NotesTheme { DeleteConfirm(title = "Т", message = "", confirmLabel = "Стереть", onDismiss = {}) {} }
+        }
+
+        compose.onNodeWithText("Стереть").assertIsDisplayed()
+        compose.onAllNodesWithText(text(R.string.delete)).assertCountEquals(0)
+        // Заголовок и две кнопки — пустой строки между ними нет.
+        compose.onAllNodes(texts).assertCountEquals(3)
+    }
+
+    @Test
+    fun кнопка_назад_закрывает_подтверждение_удаления() {
+        var dismissed = 0
+        var confirmed = 0
+        compose.setContent {
+            NotesTheme { DeleteConfirm(title = "Т", onDismiss = { dismissed++ }) { confirmed++ } }
+        }
+        compose.onNodeWithText("Т").assertIsDisplayed()
+
+        Espresso.pressBack()
+
+        compose.runOnIdle { assertEquals(1 to 0, dismissed to confirmed) }
+    }
+
+    @Test
+    fun уведомление_закрывается_своей_единственной_кнопкой() {
+        var dismissed = 0
+        var step by mutableIntStateOf(0)
+        compose.setContent {
+            NotesTheme {
+                if (step == 0) NoticeDialog(title = "Сохранено", onDismiss = { dismissed++ })
+                else NoticeDialog(title = "Сохранено", label = "Ясно", onDismiss = {})
+            }
+        }
+
+        compose.onAllNodes(hasClickAction()).assertCountEquals(1)
+        compose.onNodeWithText(text(R.string.got_it)).performClick()
+        compose.runOnIdle {
+            assertEquals(1, dismissed)
+            step = 1
+        }
+
+        compose.onNodeWithText("Ясно").assertIsDisplayed()
+        compose.onAllNodesWithText(text(R.string.got_it)).assertCountEquals(0)
+    }
+
+    @Test
+    fun вопрос_без_своей_надписи_отказа_предлагает_отмену() {
+        var dismissed = 0
+        var confirmed = 0
+        compose.setContent {
+            NotesTheme {
+                ConfirmDialog(
+                    icon = R.drawable.ic_check,
+                    title = "Продолжить?",
+                    confirmLabel = "Да",
+                    onDismiss = { dismissed++ },
+                ) { confirmed++ }
+            }
+        }
+
+        compose.onNodeWithText(text(R.string.cancel)).performClick()
+        compose.runOnIdle { assertEquals(1 to 0, dismissed to confirmed) }
+        compose.onNodeWithText("Да").performClick()
+        compose.runOnIdle { assertEquals(1 to 1, dismissed to confirmed) }
+    }
+
+    @Test
+    fun карточка_выбора_сообщает_выбрана_ли_она() {
+        compose.setContent {
+            NotesTheme {
+                Column {
+                    ChoiceRow(title = "Выбранная", onClick = {}, selected = true)
+                    ChoiceRow(title = "Другая", onClick = {}, selected = false)
+                    // Действие, а не вариант: «не выбрана» о нём говорить нельзя.
+                    ChoiceRow(title = "Действие", onClick = {})
+                }
+            }
+        }
+
+        compose.onNode(hasText("Выбранная") and hasClickAction()).assertIsSelected()
+        compose.onNode(hasText("Другая") and hasClickAction()).assertIsNotSelected()
+        compose.onNode(hasText("Действие") and hasClickAction())
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+    }
+
+    @Test
+    fun удаление_в_карточке_выбора_нажимается_отдельно() {
+        var clicked = 0
+        var deleted = 0
+        compose.setContent {
+            NotesTheme {
+                ChoiceRow(title = "Модель", onClick = { clicked++ }, selected = true, onDelete = { deleted++ })
+            }
+        }
+
+        // Два отдельных узла: карточка и «Удалить», а не один слитый.
+        compose.onNode(hasText("Модель") and hasClickAction()).assert(!hasText(text(R.string.delete)))
+        compose.onNode(hasText(text(R.string.delete)) and hasClickAction()).performClick()
+        compose.runOnIdle { assertEquals(0 to 1, clicked to deleted) }
+
+        compose.onNode(hasText("Модель") and hasClickAction()).performClick()
+        compose.runOnIdle { assertEquals(1 to 1, clicked to deleted) }
+    }
+
+    @Test
+    fun окно_выбора_без_пояснения_закрывается_отменой() {
+        var dismissed = 0
+        compose.setContent {
+            NotesTheme {
+                ChoiceDialog(icon = R.drawable.ic_check, title = "Формат", onDismiss = { dismissed++ }) {
+                    ChoiceRow(title = "Вариант", onClick = {})
+                }
+            }
+        }
+
+        // Заголовок, карточка и «Отмена» — места под пустое пояснение нет.
+        compose.onAllNodes(texts).assertCountEquals(3)
+        compose.onNodeWithText(text(R.string.cancel)).performClick()
+        compose.runOnIdle { assertEquals(1, dismissed) }
+    }
+
+    @Test
+    fun верхняя_шторка_закрывается_назад_только_когда_уехала() {
+        var dismissed = 0
+        var open by mutableStateOf(true)
+        compose.setContent {
+            // Как на экранах: по onDismiss шторку убирают из композиции.
+            NotesTheme { if (open) TopSheet(onDismiss = { dismissed++; open = false }) { Text("Пункт") } }
+        }
+
+        compose.onNodeWithText("Пункт").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, dismissed) }
+
+        compose.mainClock.autoAdvance = false
+        Espresso.pressBack()
+        compose.mainClock.advanceTimeByFrame()
+        // Шторка ещё едет вверх: убери окно сейчас — анимация оборвалась бы на середине.
+        compose.onNodeWithText("Пункт").assertExists()
+        assertEquals(0, dismissed)
+
+        compose.mainClock.autoAdvance = true
+        compose.runOnIdle { assertEquals(1, dismissed) }
+        compose.onAllNodesWithText("Пункт").assertCountEquals(0)
+    }
+}

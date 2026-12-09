@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Окно на рабочем столе: заголовок с кнопкой новой заметки и список последних. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_background"
+    android:padding="8dp">
+
+    <!-- Значок отдельным вью, а не картинкой внутри надписи: на него нажимают,
+         а у составной картинки своей области нажатия нет. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="8dp"
+        tools:ignore="UseCompoundDrawables">
+
+        <!-- Без идентификатора: надпись статическая, из кода её никто не трогает. -->
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/app_name"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="?android:attr/textColorPrimary" />
+
+        <!-- Кнопка 48dp, как велит Android для касания; значок в ней прежний, 20dp. -->
+        <ImageView
+            android:id="@+id/widget_add"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="-8dp"
+            android:padding="14dp"
+            android:src="@drawable/ic_add"
+            android:contentDescription="@string/new_note"
+            android:tint="?android:attr/textColorPrimary"
+            tools:ignore="UseAppTint" />
+    </LinearLayout>
+
+    <ListView
+        android:id="@+id/widget_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:divider="@null"
+        android:dividerHeight="0dp" />
+
+    <TextView
+        android:id="@+id/widget_empty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:padding="16dp"
+        android:text="@string/empty_notes_short"
+        android:textSize="13sp"
+        android:textColor="?android:attr/textColorSecondary" />
+</LinearLayout>

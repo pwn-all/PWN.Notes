@@ -1,0 +1,26 @@
+version: 2
+updates:
+  # Зависимости живут в gradle/libs.versions.toml — Dependabot правит каталог сам.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      # Мелкие версии одной пачкой, мажорные — по одному PR: их ломает чаще.
+      minor-patch:
+        update-types: [minor, patch]
+  # Ядро хранилища — своя сборка со своим каталогом версий: без этой строки он отставал бы от приложения.
+  - package-ecosystem: gradle
+    directory: /vault
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      minor-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday

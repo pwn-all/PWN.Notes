@@ -1,0 +1,6 @@
+vault — the storage core of the Notes app for Android
+Copyright 2026 PWN-ALL Auditing, Reviewing & Testing Cyber Risks CO. L.L.C
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+It depends on, but does not include, the Bouncy Castle Crypto APIs (bcprov-jdk18on),
+which are distributed under their own MIT-style licence.

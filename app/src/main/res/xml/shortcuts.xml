@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Ярлыки на значке приложения: долгое нажатие в лаунчере. Те же намерения, что у виджета, плюс чек-лист и
+    диктовка; хранилище они не отпирают — сначала вход. Пакет записан строкой: так требует формат файла.
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_note"
+        android:icon="@drawable/ic_add"
+        android:shortcutShortLabel="@string/new_note">
+        <intent
+            android:action="com.pwnall.note.NEW_NOTE"
+            android:targetClass="com.pwnall.note.MainActivity"
+            android:targetPackage="com.pwnall.note" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_checklist"
+        android:icon="@drawable/ic_checklist"
+        android:shortcutShortLabel="@string/checklist">
+        <intent
+            android:action="com.pwnall.note.NEW_CHECKLIST"
+            android:targetClass="com.pwnall.note.MainActivity"
+            android:targetPackage="com.pwnall.note" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="dictate"
+        android:icon="@drawable/ic_mic"
+        android:shortcutShortLabel="@string/dictate">
+        <intent
+            android:action="com.pwnall.note.DICTATE"
+            android:targetClass="com.pwnall.note.MainActivity"
+            android:targetPackage="com.pwnall.note" />
+    </shortcut>
+</shortcuts>

@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!--
+        QR-коды синхронизации и снимки в защищённую заметку — своей камерой: такой снимок не должен
+        проходить через чужое приложение. В обычную заметку снимает камера системы.
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!--
+        Android 12+: пока на экране ввод ПИНа или пароля, чужие окна поверх приложения не рисуются —
+        ни поддельной клавиатуры, ни подставленных кнопок. Разрешение обычное, выдаётся при установке.
+    -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!--
+        Напоминание по месту. Геозону считает системная служба на этом же телефоне, но чтобы она
+        сработала при закрытом приложении, Android 10+ требует «Разрешать всегда». Спрашивается
+        только в момент, когда человек ставит первое такое напоминание; без него геозона живёт,
+        но срабатывает лишь пока приложение открыто. Play за это разрешение требует обоснования
+        в карточке приложения.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- Видимость приложений карт: без этого resolveActivity для geo: всегда вернёт null. -->
+    <!-- Напоминания: уведомление показываем сами, будильники заводятся заново после перезагрузки. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!--
+        Точное время напоминания. USE_EXACT_ALARM Play оставляет будильникам и календарям, поэтому — это:
+        с Android 14 у новой установки оно выключено, и включает его сам человек («Будильники и напоминания»).
+        Не включил — напоминание приходит неточным будильником, как раньше.
+    -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <!--
+        androidx.media3 (приезжает транзитивно с CameraX) объявляет ACCESS_NETWORK_STATE.
+        Сети у приложения нет, состояние её нам не нужно, а в списке разрешений эта строка
+        читается как «что-то всё-таки про сеть» — и обесценивает единственную проверяемую
+        вещь, которую мы обещаем. Вычёркиваем из объединённого манифеста.
+    -->
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+        <!-- Без этого на Android 11+ система не покажет ни одного движка синтеза речи. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- То же и для распознавания: своей модели у приложения нет, движок всегда чужой. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
+    <!--
+        `memtagMode="sync"` — пометки памяти ARMv9 (MTE): обращение к освобождённому и выход за
+        границу падают сразу, в точке ошибки. Покрыты платформенные библиотеки внутри процесса
+        (SQLite, Skia, кодеки) и движок распознавания (onnxruntime, sherpa-onnx), а объекты
+        Kotlin в ART — нет. Работает только на Pixel 8 и новее и только когда MTE включён в настройках
+        разработчика с перезагрузкой; на прочем железе атрибут не значит ничего.
+    -->
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:memtagMode="sync"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Notes"
+        tools:ignore="UnusedAttribute">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density|fontScale|uiMode|layoutDirection|locale"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+            <!--
+                Приём из системного «Поделиться». Без этого фильтра приложения нет в списке,
+                и положить в заметку ссылку из браузера или снимок из галереи нечем.
+                Сеть тут ни при чём: намерение приходит от другого приложения на том же телефоне.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Отдаёт вложение чужому приложению по временной ссылке прямо из хранилища (расшифрованным
+             на лету, без файла на диске) и принимает снимок чужой камеры в зашифрованный временный файл.
+             Прямого доступа к нашим файлам ни у кого нет; ссылка живёт, пока открыт сеанс и блок. -->
+        <provider
+            android:name=".VaultProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!--
+            Не экспортирован: APPWIDGET_UPDATE присылает system_server, а системе закрытый ресивер
+            доступен. Обновляет окно сам процесс через AppWidgetManager — рассылкой себе он не пишет.
+        -->
+        <receiver
+            android:name=".Widget"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
+
+        <service
+            android:name=".Widget$Feed"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!--
+            Плитка «Новая заметка» в шторке. Экспорт нужен системе, чтобы привязаться к службе; чужим
+            приложениям её закрывает BIND_QUICK_SETTINGS_TILE — это разрешение есть только у system_server.
+        -->
+        <service
+            android:name=".QuickTile"
+            android:exported="true"
+            android:icon="@drawable/ic_feather"
+            android:label="@string/new_note"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".Remind$Alarm"
+            android:exported="false" />
+
+        <!-- Вход в геозону. Интент изменяемый: признак «вошёл или вышел» кладёт система. -->
+        <receiver
+            android:name=".Place$Entered"
+            android:exported="false" />
+
+        <!--
+            BOOT_COMPLETED — защищённая рассылка: подделать её чужое приложение не может, а шлёт её
+            система, которой закрытый ресивер доступен. Экспорт не нужен вовсе.
+        -->
+        <receiver
+            android:name=".Remind$Boot"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <!-- Человек разрешил точный будильник: заведённые перезаводятся точными. Тоже защищённая. -->
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+    </application>
+</manifest>

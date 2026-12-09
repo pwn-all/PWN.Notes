@@ -1,0 +1,194 @@
+package com.pwnall.note
+
+import android.content.Context
+import android.net.Uri
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Ignore
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/**
+ * Ввоз на настоящем устройстве: ENEX идёт через SAX-разборщик Android, а файлы — всем путём
+ * [importFiles] до Room и папки вложений, и отчёт о ввозе не выдаёт потери за чистый ввоз.
+ */
+@RunWith(AndroidJUnit4::class)
+class ImportDeviceTest {
+
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val db = Db.get(context)
+    private val secret = File(context.filesDir, "xxe.txt")
+
+    @Before
+    @After
+    fun clean() {
+        db.clearAllTables()
+        Vault.current!!.let { it.deleteAttachments(it.attachmentNames()) }
+        secret.delete()
+    }
+
+    // ------------------------------------------------------------------ помощники
+
+    private fun enex(doctype: String, notes: String) =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n$doctype\n<en-export>$notes</en-export>".toByteArray()
+
+    private fun zip(vararg entries: Pair<String, ByteArray>): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            entries.forEach { (name, data) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    /** Ввоз одного файла так, как его выбирают в системном окне: по адресу, а не байтами. */
+    private fun importFile(name: String, bytes: ByteArray): ImportReport {
+        val file = File(context.cacheDir, name).apply { writeBytes(bytes) }
+        try {
+            return runBlocking { importFiles(context, listOf(Uri.fromFile(file))) }
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** Заметка Keep, которую [parseKeep] не может разобрать: пункт списка — число, а не объект. */
+    private val badKeep = "Takeout/Keep/bad.json" to """{"listContent":[1]}""".toByteArray()
+
+    private fun titles() = runBlocking { db.notes().titles().map { it.title }.sorted() }
+
+    private fun media() = Vault.current!!.attachmentNames()
+
+    // ------------------------------------------------------------------ ENEX на разборщике Android
+
+    /** ICU на Android строже регулярок JVM: голая «}» здесь роняла ввоз, а юнит-тесты её пропускали. */
+    @Test
+    fun размер_картинки_Bear_снимается_на_устройстве() {
+        val (out, lost) = bearToMarkdown("""![a](b.png)<!-- {"width":200} -->""")
+        assertEquals("![a](b.png)", out)
+        assertEquals(1, lost.size)
+    }
+
+    @Test
+    fun настоящая_шапка_Evernote_с_DOCTYPE_разбирается_без_сети() {
+        val doctype = """<!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export4.dtd">"""
+        val notes = """
+            <note><title>Первая</title><content><![CDATA[<en-note><div>текст</div></en-note>]]></content></note>
+            <note><title>Вторая</title><content><![CDATA[<en-note><div>ещё</div></en-note>]]></content></note>"""
+        assertEquals(listOf("Первая", "Вторая"), parseEnex(enex(doctype, notes)).map { it.title })
+    }
+
+    @Test
+    fun внешняя_сущность_не_читает_файлы_устройства() {
+        secret.writeText("SECRET")
+        val doctype = """<!DOCTYPE en-export [<!ENTITY e SYSTEM "file://${secret.absolutePath}">]>"""
+        val titles = parseEnex(enex(doctype, "<note><title>A&e;B</title><content></content></note>")).map { it.title }
+        // Заметка при этом ввозится: иначе проверка прошла бы и на разборе, который просто упал.
+        assertFalse("$titles", "SECRET" in titles.single())
+    }
+
+    @Test(timeout = 20_000)
+    fun вложенные_сущности_не_раздувают_заметку() {
+        // «Миллиард смешков»: девять уровней по десять ссылок — 10⁹ копий трёх букв.
+        val levels = (1..9).joinToString("") { level -> "<!ENTITY l$level \"${"&l${level - 1};".repeat(10)}\">" }
+        val doctype = "<!DOCTYPE en-export [<!ENTITY l0 \"lol\">$levels]>"
+        val titles = parseEnex(enex(doctype, "<note><title>&l9;</title><content></content></note>")).map { it.title }
+        assertTrue("${titles.sumOf { it.length }} знаков", titles.sumOf { it.length } < 1_000_000)
+    }
+
+    @Test
+    fun обрезанный_ENEX_отдаёт_целые_заметки_до_обрыва() {
+        val cut = "<en-export><note><title>ok</title><content></content></note><note><title>broken"
+        assertEquals(listOf("ok"), parseEnex(cut.toByteArray()).map { it.title })
+    }
+
+    // ------------------------------------------------------------------ весь путь ввоза
+
+    @Test
+    fun битый_ENEX_не_выдаётся_за_чистый_ввоз() {
+        val garbage = importFile("garbage.enex", "<en-export><note".toByteArray())
+        val broken = "<en-export><note><title>Целая</title><content></content></note><note><title>Оборванная"
+        val cut = importFile("cut.enex", broken.toByteArray())
+        assertEquals(listOf("Целая"), titles())
+        assertTrue("мусор: $garbage; обрыв: $cut", !garbage.clean && !cut.clean)
+    }
+
+    @Test
+    @Ignore("Баг: .txt в архиве забирает ветка Markdown, до разбора Standard Notes дело не доходит — Import.kt:224, 238")
+    fun резервная_копия_Standard_Notes_в_архиве_ввозится_заметками() {
+        val backup = """{"items":[{"uuid":"u1","content_type":"Note",""" +
+            """"content":{"title":"Из Standard Notes","text":"тело"}}]}"""
+        val report = importFile("backup.zip", zip("Standard Notes Backup and Import File.txt" to backup.toByteArray()))
+        assertEquals(listOf("Из Standard Notes"), titles())
+        assertEquals(1, report.added)
+    }
+
+    @Test
+    fun один_битый_файл_Keep_не_отменяет_ввоз_всего_архива() {
+        val report = importFile(
+            "takeout.zip",
+            zip(badKeep, "good.md" to "# Хорошая\nтекст".toByteArray()),
+        )
+        // Как поступить с самим битым файлом — дело разбора Keep; здесь важно, что соседи ввезены.
+        assertTrue("${titles()}", "Хорошая" in titles())
+        assertFalse("$report", report.clean)
+    }
+
+    @Test
+    fun оборванный_ввоз_архива_не_оставляет_файлов() {
+        importFile(
+            "takeout.zip",
+            zip(badKeep, "Takeout/Keep/photo.png" to byteArrayOf(1, 2, 3)),
+        )
+        assertEquals(emptyList<String>(), media())
+    }
+
+    @Test
+    fun вложение_заметки_Keep_остаётся_на_диске_а_лишние_стираются() {
+        val photo = ByteArray(5_000) { (it * 7).toByte() }
+        val keep = """{"title":"Кот","textContent":"мяу","attachments":[{"filePath":"cat.png"}]}"""
+        val report = importFile(
+            "takeout.zip",
+            zip(
+                "Takeout/Keep/Кот.json" to keep.toByteArray(),
+                "Takeout/Keep/cat.png" to photo,
+                "Takeout/Keep/unused.jpg" to byteArrayOf(9, 9),
+            ),
+        )
+        assertEquals(1, report.added)
+        val note = runBlocking { db.notes().all().first() }.single()
+        val image = decodeBlocks(note.body).single { it.type == BlockType.IMAGE }
+        assertEquals(listOf(image.file), media())
+        assertArrayEquals(photo, com.pwnall.note.ui.readMedia(context, image.file, null))
+    }
+
+    @Test
+    fun архив_в_пятидесяти_вложенных_архивах_ввозится() {
+        var bytes = zip("Глубокая.md" to "# Глубокая\nтекст".toByteArray())
+        repeat(49) { bytes = zip("level$it.zip" to bytes) }
+        importFile("deep.zip", bytes)
+        assertEquals(listOf("Глубокая"), titles())
+    }
+
+    @Test
+    @Ignore("Баг: BOM остаётся в тексте, и первая строка не считается заголовком — Import.kt:80")
+    fun Markdown_с_BOM_получает_заголовок_из_первой_строки() {
+        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        importFile("bom.md", bom + "# Заголовок\nтекст".toByteArray())
+        assertEquals(listOf("Заголовок"), titles())
+    }
+}

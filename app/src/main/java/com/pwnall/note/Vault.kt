@@ -1,0 +1,832 @@
+package com.pwnall.note
+
+import android.content.Context
+import android.os.storage.StorageManager
+import androidx.fragment.app.FragmentActivity
+import androidx.room.InvalidationTracker
+import androidx.room.withTransaction
+import com.pwnall.note.vault.Container
+import com.pwnall.note.vault.LowerRef
+import com.pwnall.note.vault.QuickAccess
+import com.pwnall.note.vault.SlotPayload
+import com.pwnall.note.vault.Slots
+import com.pwnall.note.vault.Space
+import com.pwnall.note.vault.VaultCrypto
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+
+/** Хранилище закрыто: ключей нет, базы нет. Фоновые компоненты ловят это и молчат. */
+class LockedException : IllegalStateException("хранилище закрыто")
+
+/** Новый пароль уже открывает какое-то пространство: выбрать другой. */
+class PasswordInUseException : IllegalStateException("пароль уже используется")
+
+/** Введённый пароль не открывает ни одного пространства. */
+class WrongPasswordException : IllegalStateException("неверный пароль")
+
+/** Быстрый вход не открыть ничем: область не привязана или ключа Keystore больше нет. Остаётся пароль. */
+class QuickAccessUnavailableException : IllegalStateException("быстрый вход недоступен")
+
+/**
+ * Вход опоздал: пока он ждал очереди, сеанс открыло другое окно ([Vault.unlock] с `onlyIfLocked`). Тот
+ * сеанс не закрыт, а пароль не проверялся — ни удачи, ни промаха.
+ */
+class VaultAlreadyOpenException : IllegalStateException("хранилище уже открыто")
+
+/**
+ * Типы и имена записей хранилища. Тип и имя лежат в индексе под ключом карты, содержимое —
+ * под ключом данных. Имя — с префиксом по типу: так одно пространство имён на всё.
+ */
+object Records {
+    const val NOTE = 1
+    const val REVISIONS = 2
+    const val FOLDER = 3
+    const val ATTACHMENT = 4
+    const val PREFS = 5
+    const val MIGRATION = 6
+
+    fun note(id: String) = "n:$id"
+    fun revisions(noteId: String) = "r:$noteId"
+    fun folder(id: String) = "f:$id"
+    fun attachment(name: String) = "a:$name"
+    const val PREFS_ID = "prefs"
+    const val MIGRATION_ID = "migration"
+
+    fun isAttachment(id: String) = id.startsWith("a:")
+    fun attachmentName(id: String) = id.removePrefix("a:")
+}
+
+/**
+ * Заметка в хранилище: сама строка, её исходящие связи, то, что в [Note] помечено `@Transient`
+ * ради выгрузки и синхронизации, а здесь, под ключом пространства, должно остаться, и флажок
+ * сработавшего напоминания ([Alert]; [alertAt] 0 — флажка нет).
+ */
+@Serializable
+class NoteRecord(
+    val note: Note,
+    val links: List<String> = emptyList(),
+    val bioWrapped: String = "",
+    val alertAt: Long = 0,
+    val alertPlace: Boolean = false,
+)
+
+/**
+ * Открытое пространство: контейнер, ключи, база в памяти и запись изменений обратно. Одно на
+ * процесс; [lock] закрывает всё и обнуляет ключи. Экраны живут, пока [flow] не null.
+ */
+class Vault private constructor(
+    private val context: Context,
+    val container: Container,
+    private var payload: SlotPayload,
+    val space: Space,
+    val db: Db,
+    val unreadableRecords: Set<String>,
+    prefsLoaded: Map<String, String>,
+) {
+    /** Каждое открытие получает новый ключ композиции, даже для того же пространства. */
+    val id: String = java.util.UUID.randomUUID().toString()
+
+    val level: Int get() = payload.level
+
+    val slot: Int get() = payload.slot
+
+    private val spaceId = payload.spaceId.copyOf()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val persist = Persist(db, space, scope, unreadableRecords)
+
+    /** Настройки этого пространства: запись PREFS, а не общий notes.xml. */
+    val prefs = SpacePrefs(space, scope, prefsLoaded, Records.PREFS_ID in unreadableRecords)
+
+    /** Работа клиентов сеанса ([attach]); после начала [stop] новая отменяется сразу. */
+    private val clients = mutableSetOf<Job>()
+    private var closing = false
+
+    /** Записи мимо клиентов, вошедшие в ворота ([enter]) и ещё не вышедшие; после закрытия ворот новых нет. */
+    private val writers = MutableStateFlow(0)
+    private var writable = true
+
+    /** Напоминания, пока сеанс открыт ([Remind.watch]): [stop] останавливает их до последнего flush. */
+    private var watcher: Job? = null
+
+    /**
+     * Привязывает работу клиента — вьюмодели окна, ввоза — к сеансу: замок отменяет её и дожидается,
+     * прежде чем записать последнее и закрыть базу. Защищённая от отмены запись, начатая до замка, доходит
+     * до контейнера; прочая работа останавливается в ближайшей точке приостановки, и в закрытую базу не
+     * пишет никто. Пока клиентов ждут, сеанс ещё опубликован: [current], база и токены напоминаний живы и
+     * для их уборки. Сеанс уже закрывается — работа отменяется сразу.
+     *
+     * Работа клиента не должна ждать [lock], [unlock], [create] и прочих смен сеанса: замок держит
+     * их мьютекс, пока ждёт клиентов, и они ждали бы друг друга вечно.
+     */
+    fun attach(job: Job) {
+        val late = synchronized(clients) {
+            if (!closing) clients += job
+            closing
+        }
+        if (late) job.cancel() else job.invokeOnCompletion { synchronized(clients) { clients -= job } }
+    }
+
+    /**
+     * Ворота записи мимо [attach] — [NotesVm.save]: она начинается и в уже отменённой вьюмодели, и замок
+     * иначе о ней не знал бы. Ворота закрываются, когда клиенты уже остановлены ([stop]): вошедшую раньше
+     * запись замок дожидается до последнего flush; позже — false, писать некуда: последнее вот-вот
+     * запишется, база закроется. На каждый true — ровно один [leave].
+     */
+    fun enter(): Boolean = synchronized(clients) {
+        if (writable) writers.value++
+        writable
+    }
+
+    fun leave() {
+        synchronized(clients) { writers.value-- }
+    }
+
+    /** Payload для быстрого входа: ровно то, что открывает пароль. Копия — вызывающий её стирает. */
+    fun payloadCopy(): SlotPayload = payload.copy()
+
+    private fun flag(key: String, default: Boolean): Boolean = prefs[key]?.toBooleanStrictOrNull() ?: default
+
+    /** Что пространство разрешает снаружи (RFC 8.5, 8.8); у секретных по умолчанию — ничего. */
+    val backgroundReminders: Boolean get() = flag("background_reminders", level == 0)
+
+    val reminderTitle: Boolean get() = flag("reminder_title", level == 0)
+
+    val widgetAllowed: Boolean get() = flag("widget", level == 0)
+
+    /** Токен напоминания по времени: снаружи это случайная строка, здесь — ровно эта заметка. */
+    fun token(noteId: String): String = Alarms.token(spaceId, "t:$noteId")
+
+    fun placeToken(noteId: String): String = Alarms.token(spaceId, "p:$noteId")
+
+    /** Заметка по токену будильника, геозоны или виджета; null — не из этого пространства. */
+    suspend fun noteIdOf(token: String): String? =
+        db.notes().allIds().firstOrNull { token(it) == token || placeToken(it) == token }
+
+    // ------------------------------------------------------------------ вложения
+
+    /** Потоком, блоками по 4 КиБ: файл любого размера, без копии в памяти и на диске. */
+    fun putAttachment(name: String, length: Long, source: InputStream) =
+        space.put(Records.attachment(name), Records.ATTACHMENT, length, source)
+
+    fun openAttachment(name: String): Space.RecordStream? = space.openRead(Records.attachment(name))
+
+    fun attachmentLength(name: String): Long? = space.entry(Records.attachment(name))?.length
+
+    fun hasAttachment(name: String): Boolean = space.entry(Records.attachment(name)) != null
+
+    fun attachmentNames(): List<String> =
+        space.entries().filter { it.type == Records.ATTACHMENT }.map { Records.attachmentName(it.id) }
+
+    fun deleteAttachments(names: Collection<String>) {
+        val changes = names.distinct().filter { hasAttachment(it) }.map { Space.Change.Del(Records.attachment(it)) }
+        if (changes.isNotEmpty()) space.commit(changes)
+    }
+
+    fun usage(): Space.Usage = space.usage()
+
+    /**
+     * Первая половина закрытия, пока сеанс ещё опубликован: клиенты ([attach]) — вьюмодели всех окон, ввоз —
+     * и напоминания отменены и дождались, затем закрыты ворота записей ([enter]) и дописано вошедшее.
+     * Записи ложатся до последнего flush, а после закрытия базы не случается ни одной; защищённое от отмены
+     * (save, синхронизация) доходит до конца, прочее останавливается в ближайшей точке приостановки.
+     * Отметка напоминания «показано» после последнего flush пропала бы. Пока ждут, [current], база и
+     * токены живы: без них уборка клиентов молча ничего не делала бы, а запись падала бы [LockedException].
+     */
+    private suspend fun stop() {
+        val running = synchronized(clients) {
+            closing = true
+            clients.toList()
+        } + listOfNotNull(watcher)
+        running.forEach { it.cancel() }
+        running.joinAll()
+        synchronized(clients) { writable = false }
+        writers.first { it <= 0 }
+    }
+
+    /** Вторая половина, уже снятая с публикации ([stop] — до неё): последнее — в контейнер, ключи — в ноль. */
+    private suspend fun close(destroy: Boolean = false) {
+        try {
+            runCatching { Remind.suspend(context, this) }
+            // Удачная последняя запись снимает и прежнюю ошибку: экран входа не пугает тем, что уже
+            // записано, и не выдаёт сбой другого сеанса. Стёртому пространству доносить нечего.
+            failure.value = if (destroy || persist.stop()) null else persist.error.value
+            if (destroy) persist.stopQuietly()
+            prefs.stop(write = !destroy)
+        } catch (e: Exception) {
+            failure.value = e
+        } finally {
+            scope.cancel()
+            runCatching { db.close() }
+            if (destroy) runCatching { space.destroy() } else space.close()
+            runCatching { container.close() }
+            payload.wipe()
+            spaceId.fill(0)
+            runCatching { Widget.refresh(context) }
+        }
+    }
+
+    companion object {
+        private val state = MutableStateFlow<Vault?>(null)
+        private val lifecycle = Mutex()
+        private val failure = MutableStateFlow<Throwable?>(null)
+
+        /** Очередь напоминаний уже заведена в системе этим процессом ([open]). Только под [lifecycle]. */
+        private var restored = false
+
+        /** Ошибка последнего сохранения остаётся видимой и после закрытия базы — до закрытия без неё. */
+        val lastFailure: StateFlow<Throwable?> get() = failure
+
+        val flow: StateFlow<Vault?> get() = state
+
+        val current: Vault? get() = state.value
+
+        fun db(): Db = current?.db ?: throw LockedException()
+
+        fun dbOrNull(): Db? = current?.db
+
+        fun file(context: Context): File = File(context.filesDir, "vault")
+
+        /** Прежняя база есть, а перенос не доведён до конца: контейнер, если он есть, — недоделанный. */
+        fun needsMigration(context: Context): Boolean =
+            context.getDatabasePath("notes.db").exists() && Prefs(context).dataVersion < DATA_VERSION
+
+        fun exists(context: Context): Boolean = file(context).exists() && !needsMigration(context)
+
+        /** Новый контейнер и первое пространство под [secret]. Файл с таким именем уже есть — ошибка. */
+        suspend fun create(context: Context, secret: CharArray, blocks: Int): Vault = exclusive {
+            require(Strength.acceptable(String(secret))) { "секрет короче восьми знаков" }
+            check(!needsMigration(context)) { "сначала нужен перенос прежней базы" }
+            closeCurrent()
+            val file = file(context)
+            val container = Container.create(file, blocks)
+            var createdPayload: SlotPayload? = null
+            var createdSpace: Space? = null
+            try {
+                val slot = Slots.pickFree(emptySet()) ?: error("нет свободной ячейки")
+                val payload = SlotPayload(
+                    slot = slot,
+                    level = 0,
+                    rootArea = VaultCrypto.randomInt(Container.ROOT_AREAS),
+                    replicas = 1,
+                    seq = 0,
+                    spaceId = VaultCrypto.random(16),
+                    kData = VaultCrypto.random(VaultCrypto.KEY),
+                    kMap = VaultCrypto.random(VaultCrypto.KEY),
+                    lower = emptyList(),
+                )
+                createdPayload = payload
+                val space = Space.create(container, payload)
+                createdSpace = space
+                val kpw = Slots.deriveKey(container, secret)
+                try {
+                    Slots.write(container, slot, kpw, payload)
+                } finally {
+                    kpw.fill(0)
+                }
+                open(context, container, payload, space)
+            } catch (e: Throwable) {
+                createdSpace?.close()
+                createdPayload?.wipe()
+                container.close()
+                file.delete()
+                throw e
+            }
+        }
+
+        /**
+         * Новое, более секретное пространство из открытого сеанса (RFC 6.7). [others] — пароли других
+         * пространств, чьи блоки новое должно знать, чтобы не портить их. Пароль, открывающий уже
+         * существующую ячейку, — [PasswordInUseException]; чужой пароль, не открывающий ничего, —
+         * [WrongPasswordException].
+         */
+        suspend fun createSpace(context: Context, secret: CharArray, others: List<CharArray>): Unit = exclusive {
+            val session = current ?: throw LockedException()
+            require(Strength.acceptable(String(secret))) { "секрет короче восьми знаков" }
+            val container = session.container
+            val known = mutableListOf<SlotPayload>()
+            val kpw = Slots.deriveKey(container, secret)
+            try {
+                Slots.unlock(container, kpw)?.let {
+                    it.second.wipe()
+                    throw PasswordInUseException()
+                }
+                for (other in others) {
+                    val otherKpw = Slots.deriveKey(container, other)
+                    val found = try { Slots.unlock(container, otherKpw) } finally { otherKpw.fill(0) }
+                    known += found?.second ?: throw WrongPasswordException()
+                }
+                val all = listOf(session.payload) + known
+                // Карты: своя, введённых и всех их нижних — без повторов, по ячейке.
+                val lower = LinkedHashMap<Int, LowerRef>()
+                all.forEach { p ->
+                    lower[p.slot] = LowerRef(p.slot, p.rootArea, p.kMap.copyOf())
+                    p.lower.forEach { l -> lower.putIfAbsent(l.slot, LowerRef(l.slot, l.rootArea, l.kMap.copyOf())) }
+                }
+                check(lower.size < Container.SLOTS) { "больше пространств не завести" }
+                val slot = Slots.pickFree(lower.keys) ?: error("нет свободной ячейки")
+                val busyAreas = lower.values.map { it.rootArea }.toSet()
+                val freeAreas = (0 until Container.ROOT_AREAS).filter { it !in busyAreas }
+                val payload = SlotPayload(
+                    slot = slot,
+                    level = all.maxOf { it.level } + 1,
+                    rootArea = freeAreas[VaultCrypto.randomInt(freeAreas.size)],
+                    replicas = 2,
+                    seq = 0,
+                    spaceId = VaultCrypto.random(16),
+                    kData = VaultCrypto.random(VaultCrypto.KEY),
+                    kMap = VaultCrypto.random(VaultCrypto.KEY),
+                    lower = lower.values.toList(),
+                )
+                try {
+                    Space.create(container, payload).close()
+                    Slots.write(container, slot, kpw, payload)
+                } finally {
+                    payload.wipe()
+                }
+            } finally {
+                kpw.fill(0)
+                known.forEach { it.wipe() }
+            }
+        }
+
+        /** Открывает ли [secret] какое-нибудь пространство этого хранилища: проверка поля в окне [createSpace]. */
+        suspend fun opensSpace(secret: CharArray): Boolean = exclusive {
+            val session = current ?: throw LockedException()
+            val kpw = Slots.deriveKey(session.container, secret)
+            try {
+                Slots.unlock(session.container, kpw)?.second?.let { it.wipe(); true } ?: false
+            } finally {
+                kpw.fill(0)
+            }
+        }
+
+        /**
+         * Смена пароля открытого пространства (RFC 6.6). [current] должен открывать именно это
+         * пространство, иначе [WrongPasswordException]; новый не должен открывать никакое —
+         * [PasswordInUseException].
+         */
+        suspend fun changePassword(context: Context, current: CharArray, new: CharArray): Unit = exclusive {
+            val session = this.current ?: throw LockedException()
+            require(Strength.acceptable(String(new))) { "секрет короче восьми знаков" }
+            val container = session.container
+            val kpw = Slots.deriveKey(container, current)
+            val found = try { Slots.unlock(container, kpw) } finally { kpw.fill(0) }
+            if (found == null || found.first != session.slot) {
+                found?.second?.wipe()
+                throw WrongPasswordException()
+            }
+            // Основа — свежее поколение из самой ячейки, а не payload сеанса: после быстрого входа у того seq
+            // дня, когда вход включали. Сменили пароль с тех пор — его seq + 1 пришёлся бы на живое поколение,
+            // и оборванная запись не оставила бы ни одного читаемого.
+            val fresh = found.second
+            val newKpw = Slots.deriveKey(container, new)
+            try {
+                Slots.unlock(container, newKpw)?.let {
+                    it.second.wipe()
+                    throw PasswordInUseException()
+                }
+                val old = session.payload
+                session.payload = Slots.changePassword(container, session.slot, fresh, newKpw)
+                old.wipe()
+            } finally {
+                newKpw.fill(0)
+                fresh.wipe()
+            }
+        }
+
+        /** Стирает открытое пространство (RFC 6.8): блоки, корень, ячейка — случайные байты; сеанс закрыт. */
+        suspend fun deleteSpace(context: Context): Unit = exclusive {
+            val session = state.value ?: throw LockedException()
+            // Сначала клиенты и напоминания: посреди уборки они завели бы будильник или карточку снова, и
+            // пережили бы пространство. Уборка — пока база открыта и токены ещё вычисляются.
+            session.stop()
+            runCatching { Remind.forget(context, session) }
+            state.value = null
+            session.close(destroy = true)
+            Container.open(file(context))?.use { container ->
+                Slots.erase(container, session.slot)
+                // Привязана ли область быстрого входа к этому пространству, без отпечатка не узнать:
+                // снимаем в любом случае, в оставшемся пространстве её включат заново.
+                QuickAccess.disable(container)
+            }
+            Prefs(context).quickAccess = false
+        }
+
+        /**
+         * Место под рост файла [disk] ([Space.diskRoom]): система освобождает что может (кэши других приложений) и
+         * говорит, сколько можно занять. Общее для сеанса и переноса.
+         */
+        internal fun diskRoom(context: Context, disk: File): (Long) -> Long {
+            val storage = context.getSystemService(StorageManager::class.java)
+            return { wanted ->
+                runCatching {
+                    val uuid = storage.getUuidForPath(disk)
+                    val room = storage.getAllocatableBytes(uuid)
+                    storage.allocateBytes(uuid, minOf(wanted, room))
+                    room
+                }.getOrDefault(0L)
+            }
+        }
+
+        /** Удваивает контейнер заранее (RFC 7.5). Кончится место — запись и так растит его сама ([Space.diskRoom]). */
+        suspend fun grow(context: Context): Unit = exclusive {
+            val session = current ?: throw LockedException()
+            synchronized(session.container) { session.container.grow(session.container.blocks) }
+        }
+
+        /**
+         * Null — не тот секрет. Повреждённый контейнер — [IOException]. [onlyIfLocked] — вход с экрана входа:
+         * сеанс, который другое окно открыло, пока этот вход ждал мьютекса, не закрывается —
+         * [VaultAlreadyOpenException] раньше вывода ключа.
+         */
+        suspend fun unlock(context: Context, secret: CharArray, onlyIfLocked: Boolean = false): Vault? = exclusive {
+            // Внутри мьютекса: между проверкой снаружи и closeCurrent сеанс успел бы открыться.
+            if (onlyIfLocked && state.value != null) throw VaultAlreadyOpenException()
+            closeCurrent()
+            val container = Container.open(file(context)) ?: throw IOException("не контейнер")
+            try {
+                val kpw = Slots.deriveKey(container, secret)
+                val found = try { Slots.unlock(container, kpw) } finally { kpw.fill(0) }
+                if (found == null) {
+                    container.close()
+                    return@exclusive null
+                }
+                openFound(context, container, found.second)
+            } catch (e: Throwable) {
+                container.close()
+                throw e
+            }
+        }
+
+        /**
+         * Быстрый вход: биометрия отпирает ключ Keystore, тот — область с payload пространства.
+         * Запрос показывается до мьютекса сеансов: пока человек смотрит на него, замок и смена
+         * сеанса в другом окне никого не ждут. Null — запрос отменили или, пока он шёл, сеанс открыло
+         * другое окно: тот не закрывается, как и у [unlock] с `onlyIfLocked`. Область не привязана или
+         * ключа Keystore больше нет (новый отпечаток) — [QuickAccessUnavailableException], и флаг
+         * [Prefs.quickAccess] снят: экран входа больше не предлагает отпечаток сам. Файл не
+         * открылся, это не контейнер или пространство повреждено — [IOException].
+         */
+        suspend fun unlockQuick(context: Context, activity: FragmentActivity): Vault? {
+            var opened: Container? = null
+            var payload: SlotPayload? = null
+            var transferred = false
+            try {
+                // Запоминается внутри, как и ключи ниже: отмена на возврате из withContext выбросила бы
+                // открытый файл, не закрыв его.
+                withContext(Dispatchers.IO) { opened = Container.open(file(context)) }
+                val container = opened ?: throw IOException("не контейнер")
+                val cipher = withContext(Dispatchers.IO) { QuickAccess.decryptCipher(container) ?: unavailable(context) }
+                val authed = bioCipher(activity, context.getString(R.string.locked_title), cipher) ?: return null
+                // Запоминается внутри: отмена на возврате из withContext выбросила бы ключи, не стерев их.
+                val found = withContext(Dispatchers.IO) {
+                    (QuickAccess.unwrap(container, authed) ?: unavailable(context)).also { payload = it }
+                }
+                return exclusive {
+                    // Сеанс, открытый за время запроса другим окном, не закрываем: зовут только с экрана входа.
+                    if (state.value != null) return@exclusive null
+                    // Дальше контейнер и ключи — у openFound: при сбое он стирает и закрывает их сам.
+                    transferred = true
+                    openFound(context, container, found)
+                }
+            } finally {
+                // В том числе отмена в ожидании мьютекса и чужой сеанс: до openFound дело не дошло.
+                if (!transferred) {
+                    payload?.wipe()
+                    opened?.close()
+                }
+            }
+        }
+
+        /** Быстрый вход не открыть: флаг снимается, чтобы экран входа не предлагал отпечаток впустую. */
+        private fun unavailable(context: Context): Nothing {
+            Prefs(context).quickAccess = false
+            throw QuickAccessUnavailableException()
+        }
+
+        /**
+         * Привязывает открытое пространство к биометрии. Запрос — тоже до мьютекса, как у
+         * [unlockQuick]; сеанс, который за это время закрыли или сменили, не привязывается. false —
+         * отменили, Keystore не отвечает или сеанс уже другой.
+         */
+        suspend fun enableQuick(context: Context, activity: FragmentActivity): Boolean {
+            val session = current ?: return false
+            val cipher = withContext(Dispatchers.IO) { QuickAccess.encryptCipher() } ?: return false
+            val authed = bioCipher(activity, context.getString(R.string.confirm_identity), cipher) ?: return false
+            return exclusive {
+                if (current !== session) return@exclusive false
+                val payload = session.payloadCopy()
+                try {
+                    QuickAccess.wrap(session.container, authed, payload).also { if (it) Prefs(context).quickAccess = true }
+                } finally {
+                    payload.wipe()
+                }
+            }
+        }
+
+        /**
+         * Отключает быстрый вход без пароля, в том числе при закрытом сеансе. Отключать нечего — файла
+         * нет или это не контейнер, — флаг снимается всё равно: иначе экран входа на каждом запуске
+         * предлагал бы отпечаток впустую. Область не стёрлась — флаг остаётся, отключение повторяют.
+         */
+        suspend fun disableQuick(context: Context): Unit = exclusive {
+            val own = current?.container
+            val container = own ?: file(context).takeIf { it.exists() }?.let { Container.open(it) }
+            if (container == null) {
+                Prefs(context).quickAccess = false
+                return@exclusive
+            }
+            try {
+                QuickAccess.disable(container)
+                Prefs(context).quickAccess = false
+            } finally {
+                if (own == null) container.close()
+            }
+        }
+
+        private suspend fun openFound(context: Context, container: Container, payload: SlotPayload): Vault = try {
+            val space = Space.open(container, payload) ?: throw IOException("хранилище повреждено")
+            open(context, container, payload, space)
+        } catch (e: Throwable) {
+            payload.wipe()
+            container.close()
+            throw e
+        }
+
+        private suspend fun open(context: Context, container: Container, payload: SlotPayload, space: Space): Vault {
+            // Резерв кончился — растёт сам, пока есть место на телефоне (RFC 7.5). allocateBytes чистит
+            // под рост кэши других приложений: иначе запись упёрлась бы в ENOSPC при «свободном» месте.
+            space.diskRoom = diskRoom(context, file(context))
+            val db = Db.inMemory(context)
+            try {
+                val (unreadable, prefs) = load(space, db)
+                val app = context.applicationContext
+                return Vault(app, container, payload, space, db, unreadable, prefs).also {
+                    it.persist.start()
+                    state.value = it
+                    runCatching { Alarms.ensure(app) }
+                    runCatching { Remind.sync(app, it) }
+                    runCatching { Remind.noticed(app, it) }
+                    // Будильники и геозоны всех пространств, которые после перезагрузки не завёл запертый
+                    // телефон ([Remind.Boot]): очередь читается только при разблокированном, а вход — как
+                    // раз он. Раз на процесс; не прочлась — попробует следующий вход.
+                    if (!restored) restored = runCatching { Remind.restoreAll(app) }.getOrDefault(false)
+                    it.watcher = it.scope.launch { Remind.watch(app, it) }
+                    runCatching { Widget.refresh(app) }
+                }
+            } catch (e: Throwable) {
+                db.close()
+                space.close()
+                container.close()
+                payload.wipe()
+                throw e
+            }
+        }
+
+        /** Все записи пространства — в базу в памяти. Повреждённая запись пропускается, остальные живут. */
+        private suspend fun load(space: Space, db: Db): Pair<Set<String>, Map<String, String>> = db.withTransaction {
+            val unreadable = linkedSetOf<String>()
+            var prefs: Map<String, String> = emptyMap()
+            for (entry in space.entries()) {
+                if (entry.type !in LOADED) continue
+                val bytes = try { space.get(entry.id) } catch (_: Space.LostRecordException) {
+                    unreadable += entry.id
+                    continue
+                } ?: continue
+                try {
+                    val text = bytes.decodeToString()
+                    when (entry.type) {
+                        Records.NOTE -> {
+                            val record = json.decodeFromString<NoteRecord>(text)
+                            db.notes().put(record.note.copy(bioWrapped = record.bioWrapped))
+                            if (record.links.isNotEmpty()) db.links().put(record.links.map { NoteLink(record.note.id, it) })
+                            if (record.alertAt > 0) db.alerts().put(Alert(record.note.id, record.alertAt, record.alertPlace))
+                        }
+                        Records.REVISIONS -> json.decodeFromString<List<Revision>>(text).forEach { db.revisions().put(it) }
+                        Records.FOLDER -> db.folders().put(json.decodeFromString<Folder>(text))
+                        Records.PREFS -> prefs = json.decodeFromString<Map<String, String>>(text)
+                    }
+                } catch (_: SerializationException) {
+                    unreadable += entry.id
+                } finally {
+                    bytes.fill(0)
+                }
+            }
+            db.clearDirty()
+            unreadable.toSet() to prefs
+        }
+
+        private val LOADED = setOf(Records.NOTE, Records.REVISIONS, Records.FOLDER, Records.PREFS)
+
+        /**
+         * Закрывает сеанс: останавливает и дожидается клиентов ([attach]) — вьюмоделей всех окон — и
+         * начатых записей ([enter]), пока сеанс ещё опубликован; затем снимает его с публикации,
+         * записывает недописанное, обнуляет ключи, закрывает базу и файл.
+         */
+        suspend fun lock(expected: Vault? = null) = exclusive {
+            if (expected == null || current === expected) closeCurrent()
+        }
+
+        private suspend fun closeCurrent() {
+            val open = state.value ?: return
+            // С публикации — только после клиентов: их защищённая от отмены работа и уборка видят сеанс живым.
+            open.stop()
+            state.value = null
+            open.close()
+        }
+
+        private suspend fun <T> exclusive(block: suspend () -> T): T = lifecycle.withLock {
+            withContext(NonCancellable + Dispatchers.IO) { block() }
+        }
+    }
+}
+
+/**
+ * Настройки пространства: запись PREFS под его ключами. В памяти — карта строк; каждое изменение
+ * уходит в хранилище с небольшой задержкой одной записью. Настройка, изменённая в одном
+ * пространстве, из другого не видна — иначе она была бы необъяснимым изменением (RFC 8.6).
+ */
+class SpacePrefs internal constructor(
+    private val space: Space,
+    scope: CoroutineScope,
+    initial: Map<String, String>,
+    /** Запись настроек не прочлась при открытии: правки живут до замка, а поверх неё не пишутся. */
+    private val readOnly: Boolean = false,
+) {
+    private val state = MutableStateFlow(initial)
+    private val requests = Channel<Unit>(Channel.CONFLATED)
+    private val mutex = Mutex()
+    private var dirty = false
+
+    val flow: StateFlow<Map<String, String>> get() = state
+
+    private val worker: Job = scope.launch {
+        for (request in requests) {
+            delay(DELAY_MS)
+            write()
+        }
+    }
+
+    operator fun get(key: String): String? = state.value[key]
+
+    operator fun set(key: String, value: String?) {
+        state.update { if (value == null) it - key else it + (key to value) }
+        dirty = true
+        requests.trySend(Unit)
+    }
+
+    private suspend fun write() {
+        mutex.withLock {
+            if (!dirty || readOnly) return
+            dirty = false
+            withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { space.put(Records.PREFS_ID, Records.PREFS, json.encodeToString(state.value).toByteArray()) }
+                    .onFailure { dirty = true }
+            }
+        }
+    }
+
+    internal suspend fun stop(write: Boolean) {
+        requests.close()
+        worker.cancelAndJoin()
+        if (write) write()
+    }
+
+    private companion object {
+        const val DELAY_MS = 150L
+    }
+}
+
+/**
+ * Запись изменений базы в памяти обратно в хранилище. Что изменилось, говорят временные триггеры
+ * SQLite ([Db.DIRTY_SQL]): любой путь записи — редактор, ввоз, синхронизация, тесты — попадает в
+ * `_dirty`, и переписывать каждый из них не нужно. Наблюдатель Room будит запись, пакет
+ * изменений уходит одним коммитом с задержкой [DELAY_MS]. Новое уведомление не отменяет
+ * уже начатую запись; непрерывный ввод тоже не откладывает коммит бесконечно.
+ *
+ * shortcut: до коммита изменения живут только в памяти — до 0,3 с плюс сама запись. Уход в фон,
+ * закрытие сеанса, ввоз и синхронизация зовут [flush] сами.
+ */
+class Persist(
+    private val db: Db,
+    private val space: Space,
+    private val scope: CoroutineScope,
+    /** Записи, не прочитанные при открытии: их не переписываем — в них то, что ещё можно спасти ([Vault.unreadableRecords]). */
+    private val unreadable: Set<String> = emptySet(),
+) {
+    /** Последняя ошибка записи: экран предупреждает, что изменения не дошли до диска. */
+    val error = MutableStateFlow<Throwable?>(null)
+
+    private val mutex = Mutex()
+    private val requests = Channel<Unit>(Channel.CONFLATED)
+    private var worker: Job? = null
+
+    private val observer = object : InvalidationTracker.Observer(arrayOf("notes", "revisions", "folders", "links", "alerts")) {
+        override fun onInvalidated(tables: Set<String>) { requests.trySend(Unit) }
+    }
+
+    fun start() {
+        check(worker == null)
+        db.invalidationTracker.addObserver(observer)
+        worker = scope.launch {
+            for (request in requests) {
+                delay(DELAY_MS)
+                flush()
+            }
+        }
+    }
+
+    suspend fun stop(): Boolean {
+        db.invalidationTracker.removeObserver(observer)
+        requests.close()
+        worker?.cancelAndJoin()
+        return flush()
+    }
+
+    /** Остановка без записи: пространство стирается, доносить до него уже нечего. */
+    suspend fun stopQuietly() {
+        db.invalidationTracker.removeObserver(observer)
+        requests.close()
+        worker?.cancelAndJoin()
+    }
+
+    /** Пишет всё помеченное. false — не записалось; пометки возвращены, ошибка в [error]. */
+    suspend fun flush(): Boolean = mutex.withLock {
+        // Отмена экрана/наблюдателя между очисткой _dirty и коммитом не должна терять изменения.
+        withContext(NonCancellable + Dispatchers.IO) {
+            var marks = emptyList<Pair<String, String>>()
+            try {
+                val changes = db.withTransaction {
+                    marks = db.dirty()
+                    val changes = marks.mapNotNull { (table, id) -> changeFor(table, id) }
+                    if (marks.isNotEmpty()) db.clearDirty()
+                    changes
+                }
+                if (changes.isNotEmpty()) space.commit(changes)
+                error.value = null
+                true
+            } catch (e: Throwable) {
+                // Throwable: и после Error пометки должны вернуться, иначе правки молча не дойдут до диска никогда.
+                runCatching { db.withTransaction { db.markDirty(marks) } }
+                error.value = e
+                false
+            }
+        }
+    }
+
+    private suspend fun changeFor(table: String, id: String): Space.Change? = when {
+        // Например, история заметки не прочлась: записать поверх только новые версии — стереть старые насовсем.
+        recordOf(table, id) in unreadable -> null
+        else -> changeOf(table, id)
+    }
+
+    private fun recordOf(table: String, id: String): String? = when (table) {
+        "notes" -> Records.note(id)
+        "revisions" -> Records.revisions(id)
+        "folders" -> Records.folder(id)
+        else -> null
+    }
+
+    private suspend fun changeOf(table: String, id: String): Space.Change? = when (table) {
+        "notes" -> db.note(id)?.let { note ->
+            val alert = db.alerts().of(id)
+            val record = NoteRecord(note, db.links().from(id), note.bioWrapped, alert?.at ?: 0, alert?.place ?: false)
+            Space.Change.Put(Records.note(id), Records.NOTE, json.encodeToString(record).toByteArray())
+        } ?: Space.Change.Del(Records.note(id))
+        "revisions" -> db.history(id).let { history ->
+            if (history.isEmpty()) Space.Change.Del(Records.revisions(id))
+            else Space.Change.Put(Records.revisions(id), Records.REVISIONS, json.encodeToString(history).toByteArray())
+        }
+        "folders" -> db.folders().byId(id)?.let {
+            Space.Change.Put(Records.folder(id), Records.FOLDER, json.encodeToString(it).toByteArray())
+        } ?: Space.Change.Del(Records.folder(id))
+        else -> null
+    }
+
+    companion object {
+        const val DELAY_MS = 300L
+    }
+}

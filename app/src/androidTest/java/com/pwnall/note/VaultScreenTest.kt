@@ -1,0 +1,222 @@
+package com.pwnall.note
+
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.pwnall.note.ui.RichEditText
+import com.pwnall.note.ui.SecretDraft
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class VaultScreenTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private var scenario: ActivityScenario<MainActivity>? = null
+    private fun text(id: Int) = context.getString(id)
+
+    @Before fun clean() {
+        TestVault.ensure(context)
+        context.getSharedPreferences("notes", Context.MODE_PRIVATE).edit(commit = true) {
+            clear()
+            putBoolean("onboarded", true)
+        }
+        runBlocking { Vault.db().clearAllTables(); Vault.current!!.persist.flush() }
+    }
+
+    @After fun cleanup() {
+        scenario?.close()
+        // ON_STOP закрывает сеанс асинхронно. Дождаться закрытия, прежде чем открывать базу
+        // для следующего тестового класса, который берёт её прямо в конструкторе.
+        runBlocking { Vault.lock() }
+        TestVault.ensure(context)
+        Prefs(context).appLock = false
+    }
+
+    private fun launch() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription(text(R.string.new_note)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** Поле пароля на экране входа: «Пароль» там ещё и у переключателя вида секрета. */
+    private val passwordField get() = compose.onNode(hasText(text(R.string.password)) and hasSetTextAction())
+
+    private fun unlock() {
+        passwordField.performTextClearance()
+        passwordField.performTextInput(TestVault.SECRET)
+        compose.onNodeWithText(text(R.string.unlock)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription(text(R.string.new_note)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** Какие строки раздела «Пространства» есть на открытом экране настроек: по ним разделы пространств сравниваются. */
+    private fun spacesSection(): List<String> {
+        compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.spaces)).fetchSemanticsNodes().isNotEmpty() }
+        // Раздел — своим экраном настроек: из списка разделов в него заходят строкой «Пространства».
+        compose.onNodeWithText(text(R.string.spaces)).performClick()
+        compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.space_delete)).fetchSemanticsNodes().isNotEmpty() }
+        return listOf(
+            R.string.spaces, R.string.space_quick_access, R.string.space_change_password, R.string.space_add,
+            R.string.vault_reserve, R.string.space_background_reminders, R.string.space_reminder_title,
+            R.string.space_widget, R.string.space_delete,
+        ).map { text(it) }.filter { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun password_screen_rejects_wrong_secret_and_opens_a_fresh_session() {
+        runBlocking { Vault.db().notes().put(Note(title = "Saved before lock")) }
+        launch()
+        runBlocking { Vault.lock() }
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText(text(R.string.password)).fetchSemanticsNodes().isNotEmpty()
+        }
+        passwordField.performTextInput("wrong-secret")
+        compose.onNodeWithText(text(R.string.unlock)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText(text(R.string.wrong_password)).fetchSemanticsNodes().isNotEmpty()
+        }
+        unlock()
+        compose.onNodeWithContentDescription("Saved before lock", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun leaving_editor_flushes_before_autolock_closes_room() {
+        Prefs(context).appLock = true
+        launch()
+        compose.onNodeWithContentDescription(text(R.string.new_note)).performClick()
+        compose.onNodeWithText(text(R.string.plain_note)).performClick()
+        // Поле заголовка появляется раньше загрузки заметки. Ждём тело, как StateRestorationTest.
+        fun hasBody(view: View): Boolean = view is RichEditText ||
+            (view is ViewGroup && (0 until view.childCount).any { hasBody(view.getChildAt(it)) })
+        compose.waitUntil(15_000) {
+            var ready = false
+            scenario!!.onActivity { ready = hasBody(it.window.decorView) }
+            ready
+        }
+        compose.onNodeWithContentDescription(text(R.string.note_title_field)).performTextInput("Last edit before stop")
+        // Кадр после набора: иначе клавиатура при уходе в фон завершит ввод на устаревшем буфере поля и
+        // вернёт пустой заголовок (см. StateRestorationTest.newPlainNote).
+        compose.waitForIdle()
+        scenario!!.moveToState(Lifecycle.State.CREATED)
+        compose.waitUntil(15_000) { Vault.current == null }
+        scenario!!.moveToState(Lifecycle.State.RESUMED)
+        unlock()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Last edit before stop", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Last edit before stop", substring = true).assertIsDisplayed()
+    }
+
+    /** RFC 11.2: вход паролем A показывает только заметки A, паролем B — только B; настройки одинаковы. */
+    @Test fun each_password_opens_only_its_own_space() {
+        val second = "second-space-secret"
+        runBlocking {
+            Vault.db().notes().put(Note(title = "Ordinary note"))
+            Vault.current!!.persist.flush()
+            Vault.createSpace(context, second.toCharArray(), emptyList())
+            Vault.lock()
+            Vault.unlock(context, second.toCharArray())!!
+            Prefs(context).appLock = false
+            Vault.db().notes().put(Note(title = "Secret note"))
+            Vault.current!!.persist.flush()
+            Vault.lock()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.password)).fetchSemanticsNodes().isNotEmpty() }
+        unlock()
+        compose.onNodeWithContentDescription("Ordinary note", substring = true).assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Secret note", substring = true).assertCountEquals(0)
+        // Раздел «Пространства» есть в каждом пространстве и выглядит одинаково.
+        compose.onNodeWithContentDescription(text(R.string.settings)).performClick()
+        val section = spacesSection()
+        assertTrue("нет раздела «Пространства»: $section", text(R.string.space_add) in section)
+        runBlocking { Vault.lock() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.password)).fetchSemanticsNodes().isNotEmpty() }
+        passwordField.performTextInput(second)
+        compose.onNodeWithText(text(R.string.unlock)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription(text(R.string.new_note)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Secret note", substring = true).assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Ordinary note", substring = true).assertCountEquals(0)
+        compose.onNodeWithContentDescription(text(R.string.settings)).performClick()
+        assertEquals("раздел «Пространства» во втором пространстве другой", section, spacesSection())
+        runBlocking {
+            Vault.deleteSpace(context)
+            assertNull(Vault.unlock(context, second.toCharArray()))
+        }
+    }
+
+    /**
+     * «Забыли пароль», когда область быстрого входа не снять: файла нет, а флаг быстрого входа и счёт
+     * промахов — и хранилища, и паролей его заметок — сняты: их снимает сам сброс, disableQuick до своей
+     * правки флага не доходит.
+     */
+    @Test fun forgotten_password_reset_clears_quick_access_and_attempts() {
+        launch()
+        runBlocking { Vault.lock() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.password)).fetchSemanticsNodes().isNotEmpty() }
+        val file = Vault.file(context)
+        try {
+            // Только для чтения: disableQuick падает уже на открытии контейнера для записи, флага не сняв.
+            // Удалить файл это не мешает — удаление меняет папку, а не файл.
+            assertTrue(file.setWritable(false))
+            Prefs(context).quickAccess = true
+            // Шесть промахов — идёт пауза: новое хранилище не должно унаследовать ни её, ни счёт.
+            repeat(6) { Attempts.failed(Prefs(context), "vault") }
+            repeat(6) { Attempts.failed(Prefs(context), "note") }
+            compose.onNodeWithText(text(R.string.vault_forgot)).performSemanticsAction(SemanticsActions.OnClick)
+            compose.onNodeWithText(text(R.string.delete_forever)).performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithText(text(R.string.start_button)).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertFalse(file.exists())
+            assertFalse(Prefs(context).quickAccess)
+            val notes = context.getSharedPreferences("notes", Context.MODE_PRIVATE)
+            assertFalse(notes.contains("attempts_vault"))
+            assertFalse(notes.contains("attempts_note"))
+        } finally {
+            // Сброс не дошёл до конца — хранилище цело и тестовое: cleanup откроет его тем же паролем.
+            file.setWritable(true)
+        }
+    }
+
+    /** Поле ПИН берёт цифры любой письменности, и вне BMP тоже; пароль — как набран, а проверка видит его цифры, как ключ. */
+    @Test fun secret_draft_folds_digits_like_the_key() {
+        val draft = SecretDraft()
+        draft.pinMode = true
+        assertEquals("1234", draft.filtered("١𞥒a۳४"))
+        draft.pinMode = false
+        assertEquals("١𞥒a", draft.filtered("١𞥒a"))
+        // Три персидские цифры в режиме пароля — для ключа ПИН из трёх цифр: короток, и сказано про ПИН.
+        draft.secret = "۱۳۵"
+        draft.repeat = draft.secret
+        assertEquals(R.string.vault_pin_too_short, draft.validate())
+    }
+}

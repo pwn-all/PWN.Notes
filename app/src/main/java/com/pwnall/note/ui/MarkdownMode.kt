@@ -1,0 +1,720 @@
+package com.pwnall.note.ui
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CollectionItemInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
+import com.pwnall.note.Block
+import com.pwnall.note.BlockType
+import com.pwnall.note.Diagram
+import com.pwnall.note.Footnote
+import com.pwnall.note.InlineKind
+import com.pwnall.note.MATH_LANG
+import com.pwnall.note.MERMAID_LANG
+import com.pwnall.note.MathLevel
+import com.pwnall.note.NodeShape
+import com.pwnall.note.R
+import com.pwnall.note.escapeHtmlText
+import com.pwnall.note.formulaParts
+import com.pwnall.note.htmlToPlainText
+import com.pwnall.note.inlineMarks
+import com.pwnall.note.parseDiagram
+import com.pwnall.note.PreviewBody
+import com.pwnall.note.preparePreview
+import com.pwnall.note.MarkedBlock
+import javax.crypto.SecretKey
+
+/**
+ * Три способа смотреть на одну заметку: собранной, разметкой и снова собранной, но без правки.
+ *
+ * Кнопка в нижнем углу переключает правку: визуально ↔ разметка, и показывает, где мы сейчас.
+ * Просмотр стоит отдельно — глазом наверху, рядом с «закрепить»: он появляется только в
+ * разметке, потому что смотреть готовый вид имеет смысл именно оттуда.
+ */
+enum class EditMode { VISUAL, MARKDOWN, PREVIEW }
+
+/** Кнопка в углу: значок и название текущего режима, нажатие — другой режим правки. */
+@Composable
+fun ModeSwitch(mode: EditMode, onSwitch: () -> Unit) {
+    val icon = when (mode) {
+        EditMode.VISUAL -> R.drawable.ic_text
+        EditMode.MARKDOWN -> R.drawable.ic_code
+        EditMode.PREVIEW -> R.drawable.ic_eye
+    }
+    val label = stringResource(
+        when (mode) {
+            EditMode.VISUAL -> R.string.mode_visual
+            EditMode.MARKDOWN -> R.string.mode_markdown
+            EditMode.PREVIEW -> R.string.mode_preview
+        }
+    )
+    Row(
+        Modifier
+            .height(TOUCH_TARGET)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button) { onSwitch() }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+/**
+ * Заметка целиком одним полем с разметкой. Моноширинный шрифт: разметку видно по колонкам.
+ *
+ * Поле работает с выделением, а не с голым текстом: кнопки тулбара ставят метки вокруг
+ * выделенного куска, и без выделения им не за что взяться.
+ */
+@Composable
+@Suppress("DEPRECATION")
+fun MarkdownEditor(
+    value: TextFieldValue,
+    focus: FocusRequester,
+    onChange: (TextFieldValue) -> Unit,
+) {
+    BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        textStyle = TextStyle(
+            fontFamily = FontFamily.Monospace,
+            fontSize = 14.sp,
+            lineHeight = 21.sp,
+            color = MaterialTheme.colorScheme.onBackground,
+        ),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        decorationBox = { field ->
+            if (value.text.isEmpty()) {
+                Text(
+                    stringResource(R.string.write_placeholder),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            field()
+        },
+        // Фокус запрашивают снаружи: тап по пустому месту заметки продолжает набор здесь.
+        modifier = Modifier.fillMaxWidth().heightIn(min = 320.dp).focusRequester(focus),
+    )
+}
+
+/**
+ * Готовый вид разметки. Правки здесь нет вовсе — это просмотр, а не третий редактор:
+ * блоки те же самые, что покажет визуальный режим, поэтому и вид совпадает с ним, а не
+ * с чужим движком Markdown.
+ *
+ * Здесь же рисуется то, чего в блочном редакторе нет и быть не может: формулы `$…$`,
+ * схемы mermaid и сноски. Разметка — их родной вид, и просмотр — единственное место,
+ * где их честно показывать.
+ */
+/**
+ * Правки, размеченные по блокам заметки. Отдельный держатель, а не карта и не лямбда:
+ * предпросмотр обязан оставаться пропускаемым, а карта для Compose нестабильна.
+ */
+@Immutable
+class BlockMarks(private val byId: Map<String, MarkedBlock>) {
+    operator fun get(id: String): MarkedBlock? = byId[id]?.takeIf { it.changed }
+}
+
+/**
+ * Предпросмотр разметки.
+ *
+ * [marks] размечает правки прямо в тексте блока — этим история показывает, что в версии
+ * пришло, а что уйдёт. Слитые блоки (многострочная формула) получают новый идентификатор
+ * и пометок не имеют: они и в патче не строка, а несколько.
+ */
+@Composable
+fun MarkdownPreview(blocks: List<Block>, key: SecretKey?, marks: BlockMarks? = null) {
+    LinkGuard { PreviewContent(blocks, key, marks) }
+}
+
+/** Схемы, что открываются по нажатию сразу, как и раньше: сайт, письмо, звонок. */
+private val OPEN_SCHEMES = setOf("http", "https", "mailto", "tel")
+
+/** Сколько знаков адреса показываем в вопросе: длиннее — кнопки уехали бы за край окна. */
+private const val LINK_SHOWN = 200
+
+/**
+ * Ссылки просмотра и истории. Сам Compose открывает любой `href` одним нажатием: из
+ * импортированной заметки это чужой deep link с параметрами автора, а file:// и вовсе роняет
+ * приложение. Сайт, письмо и звонок открываются как раньше, остальное — после вопроса с адресом.
+ */
+@Composable
+private fun LinkGuard(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    var asked by remember { mutableStateOf<String?>(null) }
+    val handler = remember(context) {
+        object : UriHandler {
+            override fun openUri(uri: String) {
+                if (uri.toUri().scheme.orEmpty().lowercase() in OPEN_SCHEMES) openLink(context, uri) else asked = uri
+            }
+        }
+    }
+    CompositionLocalProvider(LocalUriHandler provides handler, content = content)
+    asked?.let { uri ->
+        ConfirmDialog(
+            icon = R.drawable.ic_link,
+            title = stringResource(
+                R.string.open_link_ask,
+                if (uri.length > LINK_SHOWN) uri.take(LINK_SHOWN) + "…" else uri,
+            ),
+            confirmLabel = stringResource(R.string.open_note_action),
+            onDismiss = { asked = null },
+        ) {
+            asked = null
+            openLink(context, uri)
+        }
+    }
+}
+
+/**
+ * Как браузер: только в то, что согласно открываться по ссылке. file:// — это
+ * FileUriExposedException, чужое под разрешением — SecurityException, некому открыть —
+ * ActivityNotFoundException; всё это просто «не открылось», а не падение.
+ */
+private fun openLink(context: Context, uri: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+    }
+}
+
+@Composable
+private fun PreviewContent(blocks: List<Block>, key: SecretKey?, marks: BlockMarks?) {
+    val outline = MaterialTheme.colorScheme.outlineVariant
+    val accent = MaterialTheme.colorScheme.primary
+    val faded = MaterialTheme.colorScheme.onSurfaceVariant
+    val body = remember(blocks.toList()) { preparePreview(blocks) }
+    Column(Modifier.fillMaxWidth()) {
+        body.blocks.forEachIndexed { index, block ->
+            val mark = marks?.get(block.id)
+            // Текст размечается внутри строки, а картинку или таблицу — только полосой сбоку:
+            // внутри них размечать нечего.
+            if (mark != null && !block.isText) {
+                MarkedBlockView(LocalGitColors.current.added) {
+                    PreviewBlock(block, index, body, key, accent, faded, null)
+                }
+            } else {
+                PreviewBlock(block, index, body, key, accent, faded, mark)
+            }
+        }
+
+        if (body.footnotes.isNotEmpty()) {
+            HorizontalDivider(Modifier.padding(top = 18.dp, bottom = 8.dp), color = outline)
+            body.footnotes.forEach { footnote ->
+                FootnoteRow(footnote, body.numbers, accent, faded)
+            }
+        }
+    }
+}
+
+/**
+ * Строка с правкой: ушедшее вычеркнуто и залито красным, пришедшее залито зелёным. Обе части
+ * стоят в одной строке, на своих местах, — правка читается как правка, а не как две непохожие
+ * строки подряд.
+ */
+@Composable
+private fun markedText(mark: MarkedBlock): AnnotatedString {
+    val git = LocalGitColors.current
+    val alpha = LocalTagColors.current.containerAlpha
+    return remember(mark, git, alpha) {
+        buildAnnotatedString {
+            append(mark.text)
+            for (range in mark.gone) {
+                addStyle(
+                    SpanStyle(
+                        background = git.removed.copy(alpha = alpha),
+                        textDecoration = TextDecoration.LineThrough,
+                    ),
+                    range.first,
+                    range.last + 1,
+                )
+            }
+            for (range in mark.came) {
+                addStyle(SpanStyle(background = git.added.copy(alpha = alpha)), range.first, range.last + 1)
+            }
+        }
+    }
+}
+
+/** Помеченный блок: полоса своей краски слева и её же лёгкая заливка под содержимым. */
+@Composable
+private fun MarkedBlockView(tint: Color, content: @Composable () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            // Полоса слева должна быть ростом с блок, а рост блока известен только по его
+            // содержимому — отсюда и собственная высота строки.
+            .height(IntrinsicSize.Min)
+            .background(tint.copy(alpha = LocalTagColors.current.containerAlpha)),
+    ) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(tint))
+        Box(Modifier.weight(1f).padding(start = 8.dp)) { content() }
+    }
+}
+
+@Composable
+private fun PreviewBlock(
+    block: Block,
+    index: Int,
+    body: PreviewBody,
+    key: SecretKey?,
+    accent: Color,
+    faded: Color,
+    mark: MarkedBlock?,
+) {
+    val outline = MaterialTheme.colorScheme.outlineVariant
+    Column(Modifier.fillMaxWidth()) {
+            val code = if (block.type == BlockType.CODE) block.html.htmlToPlainText() else ""
+            when {
+                block.type == BlockType.CODE && block.lang == MERMAID_LANG -> DiagramView(code)
+                block.type == BlockType.CODE && block.lang == MATH_LANG -> FormulaBlock(code)
+                block.type == BlockType.CODE -> CodeText(code, block.lang)
+                block.type == BlockType.IMAGE -> ImageBlockView(block, key, onDelete = null)
+                block.type == BlockType.AUDIO -> AudioBlockView(
+                    block = block,
+                    key = key,
+                    transcribing = false,
+                    transcriptionFailed = false,
+                    onTranscribe = {},
+                    onDelete = null,
+                )
+                block.type == BlockType.FILE -> FileBlockView(block, key, onDelete = null)
+                block.type == BlockType.LOCATION -> LocationBlockView(block, null) {}
+                // Таблицей, а не россыпью ячеек: TalkBack называет строку и столбец каждой.
+                block.type == BlockType.TABLE -> Column(
+                    Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics {
+                        collectionInfo = CollectionInfo(block.rows.size, block.rows.maxOfOrNull { it.size } ?: 0)
+                    },
+                ) {
+                    block.rows.forEachIndexed { row, cells ->
+                        Row(Modifier.fillMaxWidth()) {
+                            cells.forEachIndexed { column, cell ->
+                                Text(
+                                    cell,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (row == 0) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(1.dp, outline)
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        .semantics { collectionItemInfo = CollectionItemInfo(row, 1, column, 1) },
+                                )
+                            }
+                        }
+                    }
+                }
+                // Строка с галочкой читается одним узлом: «отмечено» вместе со своим текстом.
+                else -> Row(
+                    Modifier.fillMaxWidth().padding(vertical = 1.dp).then(
+                        if (block.type != BlockType.CHECK) Modifier
+                        else Modifier.semantics(mergeDescendants = true) { toggleableState = ToggleableState(block.done) }
+                    ),
+                ) {
+                    val marker = when (block.type) {
+                        BlockType.BULLET -> "•"
+                        BlockType.NUMBER -> "${numberOf(body.blocks, index)}."
+                        BlockType.CHECK -> if (block.done) "☑" else "☐"
+                        BlockType.QUOTE -> "│"
+                        else -> ""
+                    }
+                    if (marker.isNotEmpty()) {
+                        Text(
+                            marker,
+                            fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            // «☑» и «│» TalkBack читает названиями знаков: галочку уже сказало состояние строки.
+                            modifier = Modifier.width(28.dp).then(
+                                if (block.type == BlockType.CHECK || block.type == BlockType.QUOTE) {
+                                    Modifier.clearAndSetSemantics { }
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        )
+                    }
+                    // Уровень заголовка виден размером: `#` крупнее, чем `###`.
+                    val size = if (block.type != BlockType.HEAD) 16.sp else when (
+                        if (block.level in 1..6) block.level else 2
+                    ) {
+                        1 -> 22.sp
+                        2 -> 19.sp
+                        3 -> 17.sp
+                        else -> 16.sp
+                    }
+                    Text(
+                        if (mark == null) {
+                            inlineAnnotated(block.html, body.numbers, accent, size)
+                        } else {
+                            markedText(mark)
+                        },
+                        fontSize = size,
+                        fontWeight = if (block.type == BlockType.HEAD) FontWeight.Bold else FontWeight.Normal,
+                        color = if (block.done) faded else MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f).then(
+                            if (block.type == BlockType.HEAD) Modifier.headingText() else Modifier
+                        ),
+                    )
+                }
+            }
+    }
+}
+
+@Composable
+private fun FootnoteRow(footnote: Footnote, numbers: Map<String, Int>, accent: Color, faded: Color) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(
+            "${footnote.number}.",
+            fontSize = 13.sp,
+            color = accent,
+            modifier = Modifier.width(24.dp),
+        )
+        Text(
+            inlineAnnotated(escapeHtmlText(footnote.text), numbers, accent, 13.sp),
+            fontSize = 13.sp,
+            color = faded,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** Блок кода с подсветкой — он же запасной вид для схемы, которую мы не поняли. */
+@Composable
+private fun CodeText(code: String, lang: String) {
+    val colors = codeColors()
+    val painted = remember(code, lang, colors) {
+        CodeHighlight(lang, colors).filter(AnnotatedString(code)).text
+    }
+    Text(
+        painted,
+        fontFamily = FontFamily.Monospace,
+        fontSize = 13.sp,
+        color = colors.plain,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(12.dp),
+    )
+}
+
+/** Выключная формула: отдельной строкой, по центру и крупнее текста. */
+@Composable
+private fun FormulaBlock(tex: String) {
+    val size = 19.sp
+    val text = remember(tex) { buildAnnotatedString { appendFormula(tex, size) } }
+    Text(
+        text,
+        fontFamily = FontFamily.Serif,
+        fontSize = size,
+        textAlign = TextAlign.Center,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+    )
+}
+
+/** Текст блока: формулы `$…$` собраны, ссылки на сноски стали номерами. */
+private fun inlineAnnotated(
+    html: String,
+    numbers: Map<String, Int>,
+    accent: Color,
+    size: TextUnit,
+): AnnotatedString {
+    val base = AnnotatedString.fromHtml(html)
+    val marks = inlineMarks(base.text)
+    if (marks.isEmpty()) return base
+    return buildAnnotatedString {
+        var at = 0
+        marks.forEach { mark ->
+            if (mark.start > at) append(base.subSequence(at, mark.start))
+            val number = numbers[mark.text]
+            when {
+                mark.kind != InlineKind.FOOTNOTE -> appendFormula(mark.text, size)
+                number != null -> withStyle(
+                    SpanStyle(
+                        baselineShift = BaselineShift.Superscript,
+                        fontSize = size * 0.7f,
+                        color = accent,
+                    )
+                ) { append(number.toString()) }
+                // Ссылка на сноску, которой нет: показываем как написано, а не глотаем.
+                else -> append(base.subSequence(mark.start, mark.end))
+            }
+            at = mark.end
+        }
+        if (at < base.length) append(base.subSequence(at, base.length))
+    }
+}
+
+/** Формула кусками: надстрочное и подстрочное умеет сам Compose, шрифт с засечками — вид TeX. */
+private fun AnnotatedString.Builder.appendFormula(tex: String, size: TextUnit) {
+    withStyle(SpanStyle(fontFamily = FontFamily.Serif)) {
+        formulaParts(tex).forEach { part ->
+            when (part.level) {
+                MathLevel.BASE -> append(part.text)
+                MathLevel.SUP -> withStyle(
+                    SpanStyle(baselineShift = BaselineShift.Superscript, fontSize = size * 0.72f)
+                ) { append(part.text) }
+                MathLevel.SUB -> withStyle(
+                    SpanStyle(baselineShift = BaselineShift.Subscript, fontSize = size * 0.72f)
+                ) { append(part.text) }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- схемы mermaid
+
+private val BOX_WIDTH = 116.dp
+private val BOX_HEIGHT = 46.dp
+private val BOX_GAP_X = 14.dp
+private val BOX_GAP_Y = 34.dp
+
+/**
+ * Блок-схема mermaid. Узлы стоят рядами по длине пути от начала, ряд не влезает в ширину
+ * экрана — схема прокручивается вбок, а не сжимается в нечитаемое.
+ */
+@Composable
+private fun DiagramView(chart: String) {
+    val diagram = remember(chart) { parseDiagram(chart) }
+    if (diagram == null) {
+        // Не блок-схема: показываем как код. Соврать картинкой было бы хуже.
+        CodeText(chart, MERMAID_LANG)
+        return
+    }
+    val columns = if (diagram.vertical) diagram.widest else diagram.levels
+    val rows = if (diagram.vertical) diagram.levels else diagram.widest
+    val width = (BOX_WIDTH + BOX_GAP_X) * columns
+    val height = (BOX_HEIGHT + BOX_GAP_Y) * rows
+    // Цепочку в тысячу с лишним узлов холст Compose не вмещает — её тоже показываем кодом.
+    val fits = with(LocalDensity.current) {
+        runCatching { Constraints.fixed(width.roundToPx(), height.roundToPx()) }.isSuccess
+    }
+    if (!fits) {
+        CodeText(chart, MERMAID_LANG)
+        return
+    }
+    val measurer = rememberTextMeasurer()
+    val fill = MaterialTheme.colorScheme.surfaceVariant
+    val line = MaterialTheme.colorScheme.outline
+    val ink = MaterialTheme.colorScheme.onSurface
+    val faded = MaterialTheme.colorScheme.onSurfaceVariant
+    // Холст TalkBack не прочтёт — схему ему словами: кто куда ведёт, и узлы без связей.
+    val spoken = remember(diagram) {
+        val linked = diagram.edges.flatMap { listOf(it.from, it.to) }.toSet()
+        val arrows = diagram.edges.map { edge ->
+            val way = "${diagram.nodes[edge.from].label} → ${diagram.nodes[edge.to].label}"
+            if (edge.label.isBlank()) way else "$way (${edge.label})"
+        }
+        (arrows + diagram.nodes.filterIndexed { index, _ -> index !in linked }.map { it.label }).joinToString("; ")
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(vertical = 8.dp),
+    ) {
+        Canvas(
+            Modifier.requiredSize(width = width, height = height).semantics {
+                contentDescription = spoken
+                role = Role.Image
+            },
+        ) {
+            val boxW = BOX_WIDTH.toPx()
+            val boxH = BOX_HEIGHT.toPx()
+            val cellW = boxW + BOX_GAP_X.toPx()
+            val cellH = boxH + BOX_GAP_Y.toPx()
+            val dashes = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
+
+            fun centre(index: Int): Offset {
+                val node = diagram.nodes[index]
+                val across = (node.slot + 0.5f) * cellW
+                val along = (node.level + 0.5f) * cellH
+                return if (diagram.vertical) Offset(across, along)
+                else Offset((node.level + 0.5f) * cellW, (node.slot + 0.5f) * cellH)
+            }
+
+            diagram.edges.forEach { edge ->
+                val from = centre(edge.from)
+                val to = centre(edge.to)
+                val head = if (diagram.vertical) Offset(to.x, to.y - boxH / 2)
+                else Offset(to.x - boxW / 2, to.y)
+                drawLine(
+                    color = line,
+                    start = from,
+                    end = head,
+                    strokeWidth = 2f,
+                    pathEffect = if (edge.dashed) dashes else null,
+                )
+                arrowHead(head, diagram.vertical, line)
+                if (edge.label.isNotBlank()) {
+                    val layout = measurer.measure(
+                        AnnotatedString(edge.label),
+                        TextStyle(fontSize = 11.sp, color = faded),
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 1,
+                        constraints = Constraints(maxWidth = cellW.toInt()),
+                    )
+                    drawText(
+                        layout,
+                        topLeft = Offset(
+                            (from.x + head.x) / 2 + 4f,
+                            (from.y + head.y) / 2 - layout.size.height / 2f,
+                        ),
+                    )
+                }
+            }
+
+            diagram.nodes.indices.forEach { index ->
+                val node = diagram.nodes[index]
+                val middle = centre(index)
+                val corner = Offset(middle.x - boxW / 2, middle.y - boxH / 2)
+                val size = Size(boxW, boxH)
+                when (node.shape) {
+                    NodeShape.DIAMOND -> {
+                        val path = Path().apply {
+                            moveTo(middle.x, middle.y - boxH / 2)
+                            lineTo(middle.x + boxW / 2, middle.y)
+                            lineTo(middle.x, middle.y + boxH / 2)
+                            lineTo(middle.x - boxW / 2, middle.y)
+                            close()
+                        }
+                        drawPath(path, fill)
+                        drawPath(path, line, style = Stroke(width = 2f))
+                    }
+                    else -> {
+                        val radius = CornerRadius(if (node.shape == NodeShape.ROUND) boxH / 2 else 10f)
+                        drawRoundRect(fill, corner, size, radius)
+                        drawRoundRect(line, corner, size, radius, style = Stroke(width = 2f))
+                    }
+                }
+                val layout = measurer.measure(
+                    AnnotatedString(node.label),
+                    TextStyle(fontSize = 12.sp, color = ink, textAlign = TextAlign.Center),
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
+                    constraints = Constraints(maxWidth = (boxW - 16f).toInt()),
+                )
+                drawText(
+                    layout,
+                    topLeft = Offset(
+                        middle.x - layout.size.width / 2f,
+                        middle.y - layout.size.height / 2f,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+/** Наконечник стрелки в конце связи. */
+private fun DrawScope.arrowHead(at: Offset, vertical: Boolean, color: Color) {
+    val path = Path().apply {
+        moveTo(at.x, at.y)
+        if (vertical) {
+            lineTo(at.x - 7f, at.y - 12f)
+            lineTo(at.x + 7f, at.y - 12f)
+        } else {
+            lineTo(at.x - 12f, at.y - 7f)
+            lineTo(at.x - 12f, at.y + 7f)
+        }
+        close()
+    }
+    drawPath(path, color)
+}
