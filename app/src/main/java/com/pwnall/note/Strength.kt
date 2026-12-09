@@ -28,9 +28,12 @@ object Strength {
 
     fun isPin(secret: CharSequence): Boolean = secret.isNotEmpty() && Slots.foldDigits(secret).all { it in '0'..'9' }
 
-    /** Годится ли секрет вообще: ПИН из [PIN_MIN_DIGITS] цифр или пароль из [PASSWORD_MIN_CHARS] знаков. */
-    fun acceptable(secret: CharSequence): Boolean = Slots.foldDigits(secret).let {
-        if (isPin(it)) it.length >= PIN_MIN_DIGITS else it.length >= PASSWORD_MIN_CHARS
+    /**
+     * Годится ли секрет вообще: ПИН из [PIN_MIN_DIGITS] цифр или пароль из [PASSWORD_MIN_CHARS] знаков. Без
+     * [pinAllowed] (пароль заметки) и цифры — пароль: не короче [PASSWORD_MIN_CHARS].
+     */
+    fun acceptable(secret: CharSequence, pinAllowed: Boolean = true): Boolean = Slots.foldDigits(secret).let {
+        if (pinAllowed && isPin(it)) it.length >= PIN_MIN_DIGITS else it.length >= PASSWORD_MIN_CHARS
     }
 
     fun of(secret: CharSequence): Estimate = estimate(Slots.foldDigits(secret))

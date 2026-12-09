@@ -574,4 +574,6 @@
     <string name="model_pack_failed">モデルをインストールできませんでした</string>
     <string name="model_pack_bad">ファイルにモデルが入っていないか、ファイルが model.json の記述と一致しません。</string>
     <string name="model_pack_own">このファイルはアプリのカタログにないため、モデルは独自モデルとしてインストールしました。ファイルは model.json と照合済みです。</string>
+    <string name="hint_add">パスワードのヒントを追加</string>
+    <string name="hint_warning">ロック解除画面に表示されます。パスワードそのものは書かないでください。</string>
 </resources>

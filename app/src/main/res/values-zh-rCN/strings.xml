@@ -574,4 +574,6 @@
     <string name="model_pack_failed">模型未安装</string>
     <string name="model_pack_bad">文件中没有模型，或者其文件与 model.json 中的描述不符。</string>
     <string name="model_pack_own">该文件不在应用目录中，因此模型已作为自定义模型安装。其文件已与 model.json 核对。</string>
+    <string name="hint_add">添加密码提示</string>
+    <string name="hint_warning">会显示在解锁界面上。切勿直接写下密码本身。</string>
 </resources>

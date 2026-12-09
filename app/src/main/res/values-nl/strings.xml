@@ -574,4 +574,6 @@
     <string name="model_pack_failed">Model niet geïnstalleerd</string>
     <string name="model_pack_bad">Het bestand bevat geen model, of de bestanden komen niet overeen met de beschrijving in model.json.</string>
     <string name="model_pack_own">Dit bestand staat niet in de catalogus van de app, dus het model is als eigen model geïnstalleerd. De bestanden zijn gecontroleerd met model.json.</string>
+    <string name="hint_add">Wachtwoordhint toevoegen</string>
+    <string name="hint_warning">Zichtbaar op het ontgrendelscherm. Schrijf nooit het wachtwoord zelf op.</string>
 </resources>

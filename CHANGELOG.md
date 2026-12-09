@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.1 — 2026-12-09
+
+- Redesigned protected note creation to match the first-run password step: a large heading, a strength meter
+  under the password, and the confirmation field appears as you type and turns green when it matches.
+- The password hint is now optional behind "Add a password hint" and warns that it is shown on the unlock
+  screen; biometric unlock is a single card you tap anywhere to toggle.
+
 ## 4.0 — 2026-12-09
 
 First public release.

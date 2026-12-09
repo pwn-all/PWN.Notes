@@ -574,4 +574,6 @@
     <string name="model_pack_failed">Model nie został zainstalowany</string>
     <string name="model_pack_bad">W pliku nie ma modelu albo jego pliki nie zgadzają się z opisem w model.json.</string>
     <string name="model_pack_own">Tego pliku nie ma w katalogu aplikacji, więc model zainstalowano jako własny. Jego pliki sprawdzono z model.json.</string>
+    <string name="hint_add">Dodaj podpowiedź do hasła</string>
+    <string name="hint_warning">Widoczna na ekranie odblokowania. Nigdy nie wpisuj w niej samego hasła.</string>
 </resources>

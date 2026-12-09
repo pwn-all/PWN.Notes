@@ -574,4 +574,6 @@
     <string name="model_pack_failed">মডেল ইনস্টল হয়নি</string>
     <string name="model_pack_bad">ফাইলে কোনো মডেল নেই, অথবা এর ফাইলগুলো model.json-এর বিবরণের সঙ্গে মেলেনি।</string>
     <string name="model_pack_own">এই ফাইলটি অ্যাপের তালিকায় নেই, তাই মডেলটি আপনার নিজের হিসেবে ইনস্টল হয়েছে। এর ফাইলগুলো model.json-এর সঙ্গে মেলানো হয়েছে।</string>
+    <string name="hint_add">পাসওয়ার্ডের ইঙ্গিত যোগ করুন</string>
+    <string name="hint_warning">আনলক স্ক্রিনে দেখা যায়। পাসওয়ার্ডটি নিজে কখনও লিখবেন না।</string>
 </resources>

@@ -574,4 +574,6 @@
     <string name="model_pack_failed">모델을 설치하지 못했습니다</string>
     <string name="model_pack_bad">파일에 모델이 없거나, 파일이 model.json의 설명과 일치하지 않습니다.</string>
     <string name="model_pack_own">이 파일은 앱 카탈로그에 없어 모델을 사용자 모델로 설치했습니다. 파일은 model.json과 대조했습니다.</string>
+    <string name="hint_add">비밀번호 힌트 추가</string>
+    <string name="hint_warning">잠금 해제 화면에 표시됩니다. 비밀번호 자체는 절대 적지 마세요.</string>
 </resources>

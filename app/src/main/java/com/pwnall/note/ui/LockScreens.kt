@@ -16,7 +16,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
 import com.pwnall.note.vault.Slots
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -245,7 +251,11 @@ const val MIN_NEW_PASSWORD = 8
 @Composable
 internal fun LockBar(title: String, onBack: () -> Unit) = ScreenBar(title, onBack, Modifier.statusBarsPadding())
 
-/** Note protection — the screen behind + → protected note. */
+/**
+ * Note protection — the screen behind + → protected note. Устроен как шаг пароля при первом запуске: заголовок,
+ * пароль со шкалой стойкости, повтор появляется с первым знаком. Подсказка — по кнопке: она нужна не всем, а
+ * открытая видна каждому, кто возьмёт телефон, — раскрытое поле об этом и предупреждает.
+ */
 @Composable
 fun CreateSecureNoteScreen(
     onBack: () -> Unit,
@@ -255,126 +265,118 @@ fun CreateSecureNoteScreen(
     GuardScreen(secure = true, noOverlay = true)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val draft = remember { SecretDraft(pinAllowed = false) }
     var title by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var repeat by remember { mutableStateOf("") }
     var hint by remember { mutableStateOf("") }
-    var bio by remember { mutableStateOf(strongBiometricsAvailable(context)) }
+    var hinted by remember { mutableStateOf(false) }
+    val canBio = remember { strongBiometricsAvailable(context) }
+    var bio by remember { mutableStateOf(canBio) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val shortError = stringResource(R.string.auth_password_too_short)
-    val mismatchError = stringResource(R.string.passwords_differ)
+    val colors = MaterialTheme.colorScheme
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = colors.surface,
+        unfocusedContainerColor = colors.surface,
+    )
 
     fun submit() {
-        error = when {
-            password.length < MIN_NEW_PASSWORD -> shortError
-            password != repeat -> mismatchError
-            else -> null
-        }
-        if (error != null) return
+        draft.error = draft.validate()
+        if (draft.error != null) return
         busy = true
         scope.launch {
-            onCreate(title.trim(), password, hint.trim(), bio)
+            onCreate(title.trim(), draft.secret, hint.trim(), bio)
             busy = false
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .imePadding()
-            .navigationBarsPadding(),
+    SetupPage(
+        title = stringResource(R.string.secure_screen_title),
+        onBack = onBack,
+        action = stringResource(R.string.create_secure_note),
+        actionEnabled = draft.secret.isNotEmpty() && draft.repeat.isNotEmpty(),
+        busy = busy,
+        onAction = ::submit,
     ) {
-        // Создаёт одна кнопка внизу: вторая такая же в шапке только путала.
-        LockBar(stringResource(R.string.secure_screen_title), onBack)
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(12.dp))
-            LockBadge()
-            Spacer(Modifier.height(20.dp))
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text(stringResource(R.string.note_title_field), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
-            PasswordField(password, { password = it; error = null }, stringResource(R.string.password), isError = error != null, errorText = error)
-            Spacer(Modifier.height(12.dp))
-            PasswordField(repeat, { repeat = it; error = null }, stringResource(R.string.confirm_password), isError = error != null, errorText = error)
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = hint,
-                onValueChange = { hint = it },
-                label = { Text(stringResource(R.string.hint_optional), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (strongBiometricsAvailable(context)) {
-                // Подпись и переключатель — один узел: TalkBack читает их вместе, нажимается вся строка.
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                        .toggleable(value = bio, role = Role.Switch) { bio = it }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.bio_unlock),
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Switch(checked = bio, onCheckedChange = null)
-                }
-            }
-            error?.let {
-                Text(
-                    it,
-                    color = MaterialTheme.colorScheme.error,
-                    fontSize = 13.sp,
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).liveStatus(),
-                )
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_lock),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    stringResource(R.string.aes_notice),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
-        }
-        Button(
-            onClick = { submit() },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth().padding(20.dp).heightIn(min = BUTTON_HEIGHT),
-        ) {
-            val label = stringResource(R.string.create_secure_note)
-            if (busy) {
-                // Кнопка без текста осталась бы безымянной: имя ей даёт кружок.
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp).semantics { contentDescription = label },
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    strokeWidth = 2.dp,
+        Text(
+            stringResource(R.string.aes_notice),
+            fontSize = 14.sp,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
+        )
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text(stringResource(R.string.note_title_field), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            colors = fieldColors,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(16.dp))
+        SecretFields(draft, onDone = ::submit)
+        AnimatedContent(hinted, label = "hint") { open ->
+            if (open) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                OutlinedTextField(
+                    value = hint,
+                    onValueChange = { hint = it },
+                    label = { Text(stringResource(R.string.hint_optional), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_hint), contentDescription = null, modifier = Modifier.size(20.dp)) },
+                    // Убрать подсказку — то же, что не добавлять: поле снова прячется за кнопку.
+                    trailingIcon = {
+                        IconButton(onClick = { hint = ""; hinted = false }) {
+                            Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.delete))
+                        }
+                    },
+                    supportingText = { Text(stringResource(R.string.hint_warning)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp).focusRequester(focus),
                 )
             } else {
-                Text(label)
+                // Значок — под замочком полей пароля: те же 14 dp от края.
+                TextButton(
+                    onClick = { hinted = true },
+                    contentPadding = PaddingValues(start = 14.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_hint), contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Text(stringResource(R.string.hint_add))
+                }
+            }
+        }
+        if (canBio) {
+            // Подпись и переключатель — один узел: TalkBack читает их вместе, нажимается вся карточка.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.surface)
+                    .border(1.dp, colors.outlineVariant, RoundedCornerShape(16.dp))
+                    .toggleable(value = bio, role = Role.Switch) { bio = it }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(colors.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_fingerprint),
+                        contentDescription = null,
+                        tint = colors.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Text(
+                    stringResource(R.string.bio_unlock),
+                    color = colors.onSurface,
+                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+                )
+                Switch(checked = bio, onCheckedChange = null)
             }
         }
     }

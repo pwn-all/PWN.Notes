@@ -574,4 +574,6 @@
     <string name="model_pack_failed">Chưa cài được mô hình</string>
     <string name="model_pack_bad">Tệp không chứa mô hình, hoặc các tệp của nó không khớp với mô tả trong model.json.</string>
     <string name="model_pack_own">Tệp này không có trong danh mục của ứng dụng, nên mô hình được cài như mô hình riêng của bạn. Các tệp đã được đối chiếu với model.json.</string>
+    <string name="hint_add">Thêm gợi ý mật khẩu</string>
+    <string name="hint_warning">Hiển thị trên màn hình mở khóa. Đừng bao giờ ghi chính mật khẩu vào đây.</string>
 </resources>

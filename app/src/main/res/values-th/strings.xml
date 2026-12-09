@@ -574,4 +574,6 @@
     <string name="model_pack_failed">ติดตั้งโมเดลไม่สำเร็จ</string>
     <string name="model_pack_bad">ไฟล์นี้ไม่มีโมเดล หรือไฟล์ภายในไม่ตรงกับคำอธิบายใน model.json</string>
     <string name="model_pack_own">ไฟล์นี้ไม่อยู่ในแคตตาล็อกของแอป จึงติดตั้งโมเดลเป็นโมเดลของคุณเอง ไฟล์ต่างๆ ตรวจสอบกับ model.json แล้ว</string>
+    <string name="hint_add">เพิ่มคำใบ้รหัสผ่าน</string>
+    <string name="hint_warning">แสดงบนหน้าจอปลดล็อก อย่าเขียนรหัสผ่านลงไปโดยตรง</string>
 </resources>

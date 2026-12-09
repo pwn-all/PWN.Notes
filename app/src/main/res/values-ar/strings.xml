@@ -574,4 +574,6 @@
     <string name="model_pack_failed">لم يُثبَّت النموذج</string>
     <string name="model_pack_bad">لا يحتوي الملف على نموذج، أو أن ملفاته لا تطابق الوصف في model.json.</string>
     <string name="model_pack_own">هذا الملف ليس في فهرس التطبيق، لذا ثُبِّت النموذج كنموذجك الخاص. وقد طوبقت ملفاته مع model.json.</string>
+    <string name="hint_add">إضافة تلميح لكلمة المرور</string>
+    <string name="hint_warning">يظهر على شاشة فتح القفل. لا تكتب كلمة المرور نفسها أبدًا.</string>
 </resources>

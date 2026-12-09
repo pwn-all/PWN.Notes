@@ -331,9 +331,9 @@ internal fun RecoveryCode(code: String) {
     )
 }
 
-/** Страница шага: назад, крупный заголовок, содержимое и кнопка внизу. */
+/** Страница шага: назад, крупный заголовок, содержимое и кнопка внизу. Так же устроена и защита заметки. */
 @Composable
-private fun SetupPage(
+internal fun SetupPage(
     title: String,
     onBack: () -> Unit,
     action: String,

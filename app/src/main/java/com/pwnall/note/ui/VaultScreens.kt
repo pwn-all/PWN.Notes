@@ -118,9 +118,10 @@ private fun migrationReserve(legacy: Migration.Legacy, free: Long): Long =
 
 /**
  * Черновик нового секрета — ПИН из цифр или пароль, с повтором: один на все экраны, где его
- * придумывают (создание хранилища, перенос, новое пространство, смена пароля).
+ * придумывают (создание хранилища, перенос, новое пространство, смена пароля, защищённая заметка).
+ * Без [pinAllowed] — только пароль: у заметки ПИНа нет ([MIN_NEW_PASSWORD]).
  */
-class SecretDraft {
+class SecretDraft(val pinAllowed: Boolean = true) {
     var pinMode by mutableStateOf(false)
     var secret by mutableStateOf("")
     var repeat by mutableStateOf("")
@@ -135,7 +136,8 @@ class SecretDraft {
 
     /** Строка ошибки или null — секрет годится. */
     fun validate(): Int? = when {
-        !Strength.acceptable(secret) -> if (Strength.isPin(secret)) R.string.vault_pin_too_short else R.string.auth_password_too_short
+        !Strength.acceptable(secret, pinAllowed) ->
+            if (pinAllowed && Strength.isPin(secret)) R.string.vault_pin_too_short else R.string.auth_password_too_short
         secret != repeat -> if (pinMode) R.string.pins_differ else R.string.passwords_differ
         else -> null
     }
@@ -196,16 +198,18 @@ fun SecretFields(draft: SecretDraft, modifier: Modifier = Modifier, onDone: (() 
         stringResource(if (draft.pinMode) R.string.enter_pin else R.string.new_password),
         modifier,
         error = error,
-        onKind = { draft.pinMode = !draft.pinMode; draft.clear() },
+        onKind = if (draft.pinAllowed) ({ draft.pinMode = !draft.pinMode; draft.clear() }) else null,
     )
     // Вид секрета меняется замочком в поле — говорим это там, где секрет придумывают.
-    Text(
-        stringResource(if (draft.pinMode) R.string.secret_use_password else R.string.secret_use_pin),
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp),
-    )
-    SecretStrength(draft.secret)
+    if (draft.pinAllowed) {
+        Text(
+            stringResource(if (draft.pinMode) R.string.secret_use_password else R.string.secret_use_pin),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp),
+        )
+    }
+    SecretStrength(draft.secret, draft.pinAllowed)
     AnimatedVisibility(draft.secret.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
         Column {
             Spacer(Modifier.height(16.dp))
@@ -473,12 +477,12 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
  * Подробности — в [Strength].
  */
 @Composable
-fun SecretStrength(secret: String) {
+fun SecretStrength(secret: String, pinAllowed: Boolean = true) {
     if (secret.isEmpty()) return
     val colors = MaterialTheme.colorScheme
-    if (!Strength.acceptable(secret)) {
+    if (!Strength.acceptable(secret, pinAllowed)) {
         Text(
-            stringResource(if (Strength.isPin(secret)) R.string.vault_pin_too_short else R.string.auth_password_too_short),
+            stringResource(if (pinAllowed && Strength.isPin(secret)) R.string.vault_pin_too_short else R.string.auth_password_too_short),
             color = colors.onSurfaceVariant,
             fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -511,7 +515,7 @@ fun SecretStrength(secret: String) {
             // Оценка меняется по ходу набора: вслух — когда сменилась, не перебивая эхо клавиш.
             modifier = Modifier.padding(top = 4.dp).liveStatus(),
         )
-        if (!estimate.pin) return@Column
+        if (!estimate.pin || !pinAllowed) return@Column
         Text(
             stringResource(R.string.vault_secret_rule),
             color = colors.onSurfaceVariant,

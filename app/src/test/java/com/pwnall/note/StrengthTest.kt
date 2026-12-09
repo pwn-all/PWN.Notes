@@ -19,6 +19,14 @@ class StrengthTest {
     }
 
     @Test
+    fun `без ПИНа цифры — тоже пароль, не короче восьми`() {
+        assertFalse(Strength.acceptable("1234", pinAllowed = false))
+        assertFalse(Strength.acceptable("۱۲۳۴۵۶۷", pinAllowed = false))
+        assertTrue(Strength.acceptable("12345678", pinAllowed = false))
+        assertTrue(Strength.acceptable("abc12345", pinAllowed = false))
+    }
+
+    @Test
     fun `восемь цифр — слабый, двенадцать случайных знаков — сильный`() {
         val pin = Strength.of("83920174")
         assertEquals(Strength.Level.WEAK, pin.level)

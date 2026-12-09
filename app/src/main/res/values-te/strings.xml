@@ -574,4 +574,6 @@
     <string name="model_pack_failed">మోడల్ ఇన్‌స్టాల్ కాలేదు</string>
     <string name="model_pack_bad">ఫైల్‌లో మోడల్ లేదు, లేదా దాని ఫైళ్లు model.json వివరణతో సరిపోలలేదు.</string>
     <string name="model_pack_own">ఈ ఫైల్ యాప్ జాబితాలో లేదు, కాబట్టి మోడల్ మీ స్వంత మోడల్‌గా ఇన్‌స్టాల్ అయింది. దాని ఫైళ్లు model.jsonతో సరిచూడబడ్డాయి.</string>
+    <string name="hint_add">పాస్‌వర్డ్ సూచనను జోడించండి</string>
+    <string name="hint_warning">అన్‌లాక్ స్క్రీన్‌పై కనిపిస్తుంది. పాస్‌వర్డ్‌నే ఎప్పుడూ రాయవద్దు.</string>
 </resources>

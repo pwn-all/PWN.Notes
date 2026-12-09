@@ -574,4 +574,6 @@
     <string name="model_pack_failed">Model yüklenmedi</string>
     <string name="model_pack_bad">Dosyada model yok ya da dosyaları model.json içindeki açıklamayla uyuşmuyor.</string>
     <string name="model_pack_own">Bu dosya uygulamanın kataloğunda yok; model sizin modeliniz olarak yüklendi. Dosyaları model.json ile doğrulandı.</string>
+    <string name="hint_add">Parola ipucu ekle</string>
+    <string name="hint_warning">Kilit açma ekranında görünür. Parolanın kendisini asla yazmayın.</string>
 </resources>

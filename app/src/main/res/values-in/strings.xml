@@ -574,4 +574,6 @@
     <string name="model_pack_failed">Model tidak terpasang</string>
     <string name="model_pack_bad">Tidak ada model di file ini, atau file-filenya tidak cocok dengan deskripsi di model.json.</string>
     <string name="model_pack_own">File ini tidak ada di katalog aplikasi, jadi model dipasang sebagai milik Anda sendiri. File-filenya sudah dicocokkan dengan model.json.</string>
+    <string name="hint_add">Tambahkan petunjuk kata sandi</string>
+    <string name="hint_warning">Ditampilkan di layar buka kunci. Jangan pernah menulis kata sandinya sendiri.</string>
 </resources>

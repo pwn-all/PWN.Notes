@@ -574,4 +574,6 @@
     <string name="model_pack_failed">مدل نصب نشد</string>
     <string name="model_pack_bad">در فایل مدلی نیست، یا فایل‌های آن با شرح model.json نمی‌خواند.</string>
     <string name="model_pack_own">این فایل در فهرست برنامه نیست؛ مدل به‌عنوان مدل شخصی نصب شد. فایل‌های آن با model.json تطبیق داده شد.</string>
+    <string name="hint_add">افزودن راهنمای رمز عبور</string>
+    <string name="hint_warning">در صفحهٔ بازکردن قفل نمایش داده می‌شود. هرگز خود رمز عبور را ننویسید.</string>
 </resources>

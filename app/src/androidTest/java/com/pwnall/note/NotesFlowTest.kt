@@ -78,7 +78,7 @@ class NotesFlowTest {
         compose.onNodeWithContentDescription(text(R.string.new_note)).performClick()
         compose.onNodeWithText(text(R.string.secure_note)).performClick()
         compose.onNodeWithText(text(R.string.note_title_field)).performTextInput("Личное")
-        compose.onNodeWithText(text(R.string.password)).performTextInput("12345678")
+        compose.onNodeWithText(text(R.string.new_password)).performTextInput("12345678")
         compose.onNodeWithText(text(R.string.confirm_password)).performTextInput("12345678")
         compose.onNodeWithText(text(R.string.create_secure_note)).performClick()
         // Ключ выводится PBKDF2 в фоне: ждём именно редактор, а не просто «простоя» Compose.

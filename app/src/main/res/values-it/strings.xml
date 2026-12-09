@@ -574,4 +574,6 @@
     <string name="model_pack_failed">Modello non installato</string>
     <string name="model_pack_bad">Il file non contiene un modello, oppure i suoi file non corrispondono alla descrizione in model.json.</string>
     <string name="model_pack_own">Questo file non è nel catalogo dell’app, quindi il modello è installato come tuo. I suoi file sono stati verificati con model.json.</string>
+    <string name="hint_add">Aggiungi un suggerimento per la password</string>
+    <string name="hint_warning">Compare nella schermata di sblocco. Non scrivere mai la password stessa.</string>
 </resources>

@@ -576,4 +576,6 @@
     <string name="model_pack_failed">Модель не установлена</string>
     <string name="model_pack_bad">В файле нет модели, или её файлы не совпали с описанием в model.json.</string>
     <string name="model_pack_own">Этого файла нет в каталоге приложения — модель поставлена как своя. Её файлы сверены с model.json.</string>
+    <string name="hint_add">Добавить подсказку к паролю</string>
+    <string name="hint_warning">Видна на экране ввода пароля. Не пишите в ней сам пароль.</string>
 </resources>

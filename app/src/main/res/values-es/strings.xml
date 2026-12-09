@@ -574,4 +574,6 @@
     <string name="model_pack_failed">Modelo no instalado</string>
     <string name="model_pack_bad">El archivo no contiene un modelo o sus archivos no coinciden con la descripción de model.json.</string>
     <string name="model_pack_own">Este archivo no está en el catálogo de la app, así que el modelo se instaló como propio. Sus archivos se comprobaron con model.json.</string>
+    <string name="hint_add">Añadir una pista de contraseña</string>
+    <string name="hint_warning">Se muestra en la pantalla de desbloqueo. Nunca escribas la contraseña en sí.</string>
 </resources>

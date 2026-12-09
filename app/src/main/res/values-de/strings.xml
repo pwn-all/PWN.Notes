@@ -574,4 +574,6 @@
     <string name="model_pack_failed">Modell nicht installiert</string>
     <string name="model_pack_bad">Die Datei enthält kein Modell, oder seine Dateien stimmen nicht mit der Beschreibung in model.json überein.</string>
     <string name="model_pack_own">Diese Datei ist nicht im Katalog der App, das Modell wurde als eigenes installiert. Seine Dateien wurden mit model.json abgeglichen.</string>
+    <string name="hint_add">Passworthinweis hinzufügen</string>
+    <string name="hint_warning">Wird beim Entsperren angezeigt. Schreiben Sie nie das Passwort selbst hinein.</string>
 </resources>

@@ -597,4 +597,6 @@
     <string name="model_pack_failed">Model not installed</string>
     <string name="model_pack_bad">There is no model in this file, or its files don’t match the description in model.json.</string>
     <string name="model_pack_own">This file is not in the app’s catalog, so the model is installed as your own. Its files were checked against model.json.</string>
+    <string name="hint_add">Add a password hint</string>
+    <string name="hint_warning">Shown on the unlock screen. Never write the password itself.</string>
 </resources>

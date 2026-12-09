@@ -574,4 +574,6 @@
     <string name="model_pack_failed">Модель не встановлено</string>
     <string name="model_pack_bad">У файлі немає моделі, або її файли не збіглися з описом у model.json.</string>
     <string name="model_pack_own">Цього файлу немає в каталозі застосунку — модель встановлено як власну. Її файли звірено з model.json.</string>
+    <string name="hint_add">Додати підказку до пароля</string>
+    <string name="hint_warning">Видно на екрані введення пароля. Не пишіть у ній сам пароль.</string>
 </resources>

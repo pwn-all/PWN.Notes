@@ -574,4 +574,6 @@
     <string name="model_pack_failed">மாதிரி நிறுவப்படவில்லை</string>
     <string name="model_pack_bad">கோப்பில் மாதிரி இல்லை, அல்லது அதன் கோப்புகள் model.json விவரத்துடன் பொருந்தவில்லை.</string>
     <string name="model_pack_own">இந்தக் கோப்பு பயன்பாட்டின் பட்டியலில் இல்லை; மாதிரி உங்களுடையதாக நிறுவப்பட்டது. அதன் கோப்புகள் model.json உடன் சரிபார்க்கப்பட்டன.</string>
+    <string name="hint_add">கடவுச்சொல் குறிப்புரையைச் சேர்</string>
+    <string name="hint_warning">திறக்கும் திரையில் தெரியும். கடவுச்சொல்லையே ஒருபோதும் எழுத வேண்டாம்.</string>
 </resources>

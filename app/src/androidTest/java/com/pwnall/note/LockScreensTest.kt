@@ -92,7 +92,8 @@ class LockScreensTest {
         compose.setContent { NotesTheme { CreateSecureNoteScreen(onBack = {}, onCreate = onCreate) } }
 
     private fun passwords(password: String, confirm: String) {
-        compose.onNodeWithText(text(R.string.password)).performTextReplacement(password)
+        compose.onNodeWithText(text(R.string.new_password)).performTextReplacement(password)
+        // Повтор появляется с первым знаком пароля.
         compose.onNodeWithText(text(R.string.confirm_password)).performTextReplacement(confirm)
     }
 
@@ -103,15 +104,17 @@ class LockScreensTest {
     fun короткий_или_несовпадающий_пароль_не_создаёт_заметку() {
         showCreate()
 
-        passwords("abcdefg", "abcdefg")
+        // Восемь цифр — пароль, а четыре — не ПИН: у заметки ПИНа нет.
+        passwords("1234", "1234")
         create()
-        compose.onNodeWithText(text(R.string.auth_password_too_short)).assertExists()
+        assertTrue(exists(text(R.string.auth_password_too_short)))
         // Ошибка видна и TalkBack: поле помечено, а не только покраснело.
-        compose.onNodeWithText(text(R.string.password)).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        compose.onNodeWithText(text(R.string.new_password)).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
         // Сначала длина: несовпадение короткого пароля ничего бы не объяснило.
         passwords("abc", "xyz")
         create()
-        compose.onNodeWithText(text(R.string.auth_password_too_short)).assertExists()
+        assertTrue(exists(text(R.string.auth_password_too_short)))
+        compose.onNodeWithText(text(R.string.passwords_differ)).assertDoesNotExist()
         passwords("abcdefgh", "abcdefgi")
         create()
         compose.onNodeWithText(text(R.string.passwords_differ)).assertExists()
@@ -127,6 +130,11 @@ class LockScreensTest {
 
         compose.onNodeWithText(text(R.string.note_title_field)).performTextInput("  Личное  ")
         passwords("12 34 56", "12 34 56")
+        // Подсказка спрятана за кнопкой; убранная крестиком — пустая.
+        compose.onNodeWithText(text(R.string.hint_add)).performClick()
+        compose.onNodeWithText(text(R.string.hint_optional)).performTextInput("пёс")
+        compose.onNodeWithContentDescription(text(R.string.delete)).performClick()
+        compose.onNodeWithText(text(R.string.hint_add)).performClick()
         compose.onNodeWithText(text(R.string.hint_optional)).performTextInput("  кот  ")
         create()
 
