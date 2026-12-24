@@ -144,6 +144,32 @@ class DamagedRecordsTest {
         assertTrue(db.history("n").none { it.body.startsWith("[") })
     }
 
+    @Test
+    fun непрочитанные_настройки_запрещают_а_новые_переживают_замок() = runBlocking {
+        val before = vault.prefs.flow.value
+        try {
+            vault.prefs["grid_view"] = "false"
+            vault.prefs["background_reminders"] = null
+            vault.prefs["reminder_title"] = null
+            db.notes().put(Note(id = "n", title = "Clinic", remindAt = System.currentTimeMillis() + 600_000))
+            TestVault.reopen(context)
+            assertEquals("Clinic", Alarms.title(context, vault.token("n"))?.title)
+
+            damage(Records.PREFS_ID)
+
+            assertEquals(null, Alarms.title(context, vault.token("n")))
+            assertEquals(null, Alarms.get(context, vault.token("n")))
+            Prefs(context).gridView = true
+            TestVault.reopen(context)
+            assertTrue(vault.unreadableRecords.isEmpty())
+            val prefs = Prefs(context)
+            assertTrue(prefs.gridView && prefs.hideInRecents)
+            assertFalse(prefs.backgroundReminders || prefs.reminderTitle || prefs.widget)
+        } finally {
+            (vault.prefs.flow.value.keys + before.keys).forEach { vault.prefs[it] = before[it] }
+        }
+    }
+
     /** Стирание, оборванное раньше, чем ушла история, доделывает следующее открытие. */
     @Test
     fun непрочитанная_история_без_заметки_уходит_при_открытии() = runBlocking {

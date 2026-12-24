@@ -511,6 +511,7 @@
     <string name="vault_plain_failed_code">Si la clé est perdue pour de bon, saisissez le code de récupération dans le champ du mot de passe.</string>
     <string name="vault_plain_ended">Les notes ne s’ouvrent plus d’elles-mêmes : un mot de passe a été défini ou l’espace sans mot de passe a été supprimé. Saisissez un mot de passe. Si vous n’en avez pas, touchez « %1$s » en bas.</string>
     <string name="vault_records_damaged">Certains enregistrements sont endommagés et n\'ont pas pu être chargés. Leurs blocs et pièces jointes sont conservés.</string>
+    <string name="vault_settings_damaged">Les paramètres de cet espace n\'ont pas pu être lus. Les rappels n\'arrivent plus que lorsque l\'application est ouverte et sans titre, et le widget reste vide. Vérifiez les paramètres.</string>
     <string name="vault_forgot">Mot de passe oublié ? Recommencer</string>
     <string name="vault_reset_msg">Le mot de passe n\'est enregistré nulle part et ne peut pas être récupéré. La seule issue : effacer le stockage avec toutes les notes de tous les espaces et en créer un nouveau.</string>
     <string name="new_password">Nouveau mot de passe</string>

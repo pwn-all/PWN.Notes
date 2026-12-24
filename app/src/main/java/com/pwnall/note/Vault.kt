@@ -144,7 +144,7 @@ class Vault private constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Настройки этого пространства: запись PREFS, а не общий notes.xml. */
-    val prefs = SpacePrefs(prefsLoaded, Records.PREFS_ID in unreadableRecords)
+    val prefs = SpacePrefs(prefsLoaded)
 
     val persist = Persist(db, space, scope, prefs, unread)
 
@@ -804,6 +804,7 @@ class Vault private constructor(
                     bytes.fill(0)
                 }
             }
+            if (Records.PREFS_ID in unreadable) prefs = SpacePrefs.STRICT
             db.clearDirty()
             // Стирание заметки оборвалось раньше, чем ушла её непрочитанная история: самой заметки нет, беречь нечего.
             val orphans = unreadable.filter { record -> Records.historyOf(record)?.let { space.entry(Records.note(it)) == null } == true }
@@ -841,11 +842,7 @@ class Vault private constructor(
  * уходит в хранилище вместе с заметками ([Persist.flush]): его сбой виден и повторяется, как у них. Настройка, изменённая в одном
  * пространстве, из другого не видна — иначе она была бы необъяснимым изменением (RFC 8.6).
  */
-class SpacePrefs internal constructor(
-    initial: Map<String, String>,
-    /** Запись настроек не прочлась при открытии: правки живут до замка, а поверх неё не пишутся. */
-    private val readOnly: Boolean = false,
-) {
+class SpacePrefs internal constructor(initial: Map<String, String>) {
     private val state = MutableStateFlow(initial)
     @Volatile private var dirty = false
 
@@ -864,13 +861,24 @@ class SpacePrefs internal constructor(
 
     /** Несохранённое — для коммита; null — писать нечего. Не записалось — [restore]. */
     internal fun take(): Space.Change? {
-        if (!dirty || readOnly) return null
+        if (!dirty) return null
         dirty = false
         return Space.Change.Put(Records.PREFS_ID, Records.PREFS, json.encodeToString(state.value).toByteArray())
     }
 
     internal fun restore() {
         dirty = true
+    }
+
+    companion object {
+        /**
+         * Настройки, которые не прочлись: что человек запретил, неизвестно, а умолчания первого пространства разрешают.
+         * Поэтому запрещено всё, что выносит заметки за пределы приложения. Первая же правка ложится вместе с этим
+         * поверх повреждённой записи: беречь в ней нечего, а настройка, которая не пережила бы замок, — обман.
+         */
+        internal val STRICT = mapOf(
+            "background_reminders" to "false", "reminder_title" to "false", "widget" to "false", "hide_recents" to "true",
+        )
     }
 }
 
@@ -891,7 +899,7 @@ class Persist(
     private val prefs: SpacePrefs,
     /**
      * Записи, не прочитанные при открытии ([Vault.unreadableRecords]): их не переписываем — в них то, что ещё можно
-     * спасти, — пока человек не стёр их сам. Стёртая отсюда уходит.
+     * спасти, — пока человек не стёр их сам. Настройки — переписываем ([SpacePrefs.STRICT]). Ушедшая уходит и отсюда.
      */
     private val unreadable: MutableSet<String>,
 ) {

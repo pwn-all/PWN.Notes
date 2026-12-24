@@ -511,6 +511,7 @@
     <string name="vault_plain_failed_code">Se la chiave è persa per sempre, digita il codice di recupero nel campo della password.</string>
     <string name="vault_plain_ended">Le note non si aprono più da sole: è stata impostata una password o lo spazio senza password è stato eliminato. Inserisci una password. Se non ne hai, tocca «%1$s» in basso.</string>
     <string name="vault_records_damaged">Alcuni record sono danneggiati e non si sono caricati. I loro blocchi e allegati sono conservati.</string>
+    <string name="vault_settings_damaged">Non è stato possibile leggere le impostazioni di questo spazio. Ora i promemoria arrivano solo con l\'app aperta e senza titoli, e il widget resta vuoto. Controlla le impostazioni.</string>
     <string name="vault_forgot">Password dimenticata? Ricomincia da capo</string>
     <string name="vault_reset_msg">La password non è memorizzata da nessuna parte e non può essere recuperata. L\'unica via è cancellare l\'archivio con tutte le note di tutti gli spazi e crearne uno nuovo.</string>
     <string name="new_password">Nuova password</string>

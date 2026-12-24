@@ -511,6 +511,7 @@
     <string name="vault_plain_failed_code">Is de sleutel voorgoed kwijt, typ dan de herstelcode in het wachtwoordveld.</string>
     <string name="vault_plain_ended">De notities gaan niet meer vanzelf open: er is een wachtwoord ingesteld of de ruimte zonder wachtwoord is verwijderd. Voer een wachtwoord in. Heb je er geen, tik dan onderaan op “%1$s”.</string>
     <string name="vault_records_damaged">Sommige records zijn beschadigd en konden niet worden geladen. Hun opslagblokken en bijlagen zijn bewaard.</string>
+    <string name="vault_settings_damaged">De instellingen van deze ruimte konden niet worden gelezen. Herinneringen komen nu alleen als de app open is en zonder titel, en de widget blijft leeg. Controleer de instellingen.</string>
     <string name="vault_forgot">Wachtwoord vergeten? Opnieuw beginnen</string>
     <string name="vault_reset_msg">Het wachtwoord wordt nergens bewaard en kan niet worden hersteld. De enige uitweg is de opslag met alle notities van alle ruimtes wissen en een nieuwe aanmaken.</string>
     <string name="new_password">Nieuw wachtwoord</string>

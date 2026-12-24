@@ -511,6 +511,7 @@
     <string name="vault_plain_failed_code">Jeśli klucz przepadł na dobre, wpisz kod odzyskiwania w polu hasła.</string>
     <string name="vault_plain_ended">Notatki nie otwierają się już same: ustawiono hasło albo usunięto przestrzeń bez hasła. Wpisz hasło. Jeśli go nie masz, dotknij „%1$s” na dole.</string>
     <string name="vault_records_damaged">Niektóre rekordy są uszkodzone i nie zostały wczytane. Ich bloki i załączniki zachowano.</string>
+    <string name="vault_settings_damaged">Nie udało się odczytać ustawień tej przestrzeni. Przypomnienia pojawiają się teraz tylko przy otwartej aplikacji i bez tytułów, a widżet pozostaje pusty. Sprawdź ustawienia.</string>
     <string name="vault_forgot">Nie pamiętasz hasła? Zacznij od nowa</string>
     <string name="vault_reset_msg">Hasło nie jest nigdzie zapisane, więc nie da się go odzyskać. Jedyne wyjście to skasować magazyn ze wszystkimi notatkami wszystkich przestrzeni i utworzyć nowy.</string>
     <string name="new_password">Nowe hasło</string>

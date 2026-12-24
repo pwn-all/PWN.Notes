@@ -511,6 +511,7 @@
     <string name="vault_plain_failed_code">Jika kunci hilang untuk selamanya, ketik kode pemulihan di kolom kata sandi.</string>
     <string name="vault_plain_ended">Catatan tidak lagi terbuka sendiri: kata sandi sudah dibuat atau ruang tanpa kata sandi sudah dihapus. Masukkan kata sandi. Jika kamu tidak punya, ketuk “%1$s” di bawah.</string>
     <string name="vault_records_damaged">Beberapa rekaman rusak dan tidak bisa dimuat. Blok dan lampirannya tetap disimpan.</string>
+    <string name="vault_settings_damaged">Setelan ruang ini tidak bisa dibaca. Pengingat kini hanya muncul saat aplikasi terbuka dan tanpa judul, dan widget tetap kosong. Periksa setelannya.</string>
     <string name="vault_forgot">Lupa kata sandi? Mulai dari awal</string>
     <string name="vault_reset_msg">Kata sandi tidak disimpan di mana pun, jadi tidak bisa dipulihkan. Satu-satunya cara adalah menghapus penyimpanan beserta semua catatan dari semua ruang dan membuat yang baru.</string>
     <string name="new_password">Kata sandi baru</string>

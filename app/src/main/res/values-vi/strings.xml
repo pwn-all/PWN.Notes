@@ -511,6 +511,7 @@
     <string name="vault_plain_failed_code">Nếu khóa đã mất hẳn, hãy nhập mã khôi phục vào ô mật khẩu.</string>
     <string name="vault_plain_ended">Ghi chú không còn tự mở: đã đặt mật khẩu hoặc đã xóa không gian không có mật khẩu. Hãy nhập mật khẩu. Nếu không có, hãy chạm vào “%1$s” bên dưới.</string>
     <string name="vault_records_damaged">Một số bản ghi bị hỏng và không tải được. Các khối và tệp đính kèm của chúng vẫn được giữ.</string>
+    <string name="vault_settings_damaged">Không đọc được cài đặt của không gian này. Lời nhắc giờ chỉ hiện khi ứng dụng đang mở và không có tiêu đề, còn tiện ích để trống. Hãy kiểm tra lại cài đặt.</string>
     <string name="vault_forgot">Quên mật khẩu? Bắt đầu lại</string>
     <string name="vault_reset_msg">Mật khẩu không được lưu ở đâu nên không thể khôi phục. Cách duy nhất là xóa kho lưu trữ cùng mọi ghi chú của mọi không gian và tạo kho mới.</string>
     <string name="new_password">Mật khẩu mới</string>

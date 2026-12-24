@@ -511,6 +511,7 @@
     <string name="vault_plain_failed_code">키가 영영 사라졌다면 비밀번호 칸에 복구 코드를 입력하세요.</string>
     <string name="vault_plain_ended">메모가 더 이상 자동으로 열리지 않습니다. 비밀번호가 설정되었거나 비밀번호 없는 공간이 삭제되었습니다. 비밀번호를 입력하세요. 비밀번호가 없으면 아래에서 ‘%1$s’을 누르세요.</string>
     <string name="vault_records_damaged">일부 기록이 손상되어 불러오지 못했습니다. 해당 블록과 첨부 파일은 보존되었습니다.</string>
+    <string name="vault_settings_damaged">이 공간의 설정을 읽지 못했습니다. 이제 알림은 앱이 열려 있을 때만 제목 없이 표시되고 위젯은 비어 있습니다. 설정을 확인하세요.</string>
     <string name="vault_forgot">비밀번호를 잊으셨나요? 처음부터 시작</string>
     <string name="vault_reset_msg">비밀번호는 어디에도 저장되지 않으므로 복구할 수 없습니다. 유일한 방법은 모든 공간의 모든 메모와 함께 저장소를 지우고 새로 만드는 것입니다.</string>
     <string name="new_password">새 비밀번호</string>

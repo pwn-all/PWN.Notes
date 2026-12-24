@@ -1,5 +1,6 @@
 package com.pwnall.note
 
+import com.pwnall.note.vault.Space
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -54,9 +55,11 @@ class SpacePrefsTest {
         assertEquals(listOf(null, "false", "true"), listOf(null, false, true).map { lockAfter(plain = true, old = it) })
     }
 
-    @Test fun `поверх непрочитанной записи настройки не ложатся`() {
-        val prefs = SpacePrefs(emptyMap(), readOnly = true)
-        prefs["app_lock"] = "true"
-        assertNull(prefs.take())
+    @Test fun `непрочитанные настройки запрещают, а первая правка ложится вместе с запретами`() {
+        val prefs = SpacePrefs(SpacePrefs.STRICT)
+        assertNull("сами по себе поверх записи не ложатся", prefs.take())
+        prefs["reminder_title"] = "true"
+        val written = json.decodeFromString<Map<String, String>>((prefs.take() as Space.Change.Put).source.readBytes().decodeToString())
+        assertEquals(mapOf("background_reminders" to "false", "reminder_title" to "true", "widget" to "false", "hide_recents" to "true"), written)
     }
 }

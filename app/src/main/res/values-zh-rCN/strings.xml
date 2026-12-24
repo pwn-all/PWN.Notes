@@ -511,6 +511,7 @@
     <string name="vault_plain_failed_code">如果密钥已永久丢失，请在密码框中输入恢复码。</string>
     <string name="vault_plain_ended">笔记不再自动打开：已设置密码，或没有密码的空间已被删除。请输入密码。如果没有密码，请点按下方的“%1$s”。</string>
     <string name="vault_records_damaged">部分记录已损坏，无法加载。其存储块和附件已保留。</string>
+    <string name="vault_settings_damaged">无法读取此空间的设置。提醒现在仅在应用打开时出现且不显示标题，小组件保持空白。请检查设置。</string>
     <string name="vault_forgot">忘记密码？重新开始</string>
     <string name="vault_reset_msg">密码不会保存在任何地方，因此无法恢复。唯一的办法是清除存储（包括所有空间的所有笔记）并重新创建。</string>
     <string name="new_password">新密码</string>

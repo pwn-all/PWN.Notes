@@ -511,6 +511,7 @@
     <string name="vault_plain_failed_code">鍵が完全に失われた場合は、パスワード欄に復元コードを入力してください。</string>
     <string name="vault_plain_ended">メモは自動では開かなくなりました。パスワードが設定されたか、パスワードのないスペースが削除されています。パスワードを入力してください。パスワードがない場合は、下の「%1$s」をタップしてください。</string>
     <string name="vault_records_damaged">一部のレコードが破損して読み込めませんでした。そのブロックと添付ファイルは保持されています。</string>
+    <string name="vault_settings_damaged">このスペースの設定を読み込めませんでした。リマインダーはアプリを開いている間だけ、タイトルなしで表示され、ウィジェットは空のままです。設定を確認してください。</string>
     <string name="vault_forgot">パスワードを忘れた？ 最初からやり直す</string>
     <string name="vault_reset_msg">パスワードはどこにも保存されないため、復元できません。唯一の方法は、すべてのスペースのすべてのメモごと保存領域を消去し、新しく作り直すことです。</string>
     <string name="new_password">新しいパスワード</string>

@@ -511,6 +511,7 @@
     <string name="vault_plain_failed_code">Anahtar tamamen kaybolduysa kurtarma kodunu parola alanına yazın.</string>
     <string name="vault_plain_ended">Notlar artık kendiliğinden açılmıyor: bir parola belirlendi ya da parolasız alan silindi. Bir parola girin. Parolanız yoksa aşağıdaki “%1$s” seçeneğine dokunun.</string>
     <string name="vault_records_damaged">Bazı kayıtlar hasarlı ve yüklenemedi. Depo blokları ve ekleri korundu.</string>
+    <string name="vault_settings_damaged">Bu alanın ayarları okunamadı. Hatırlatıcılar artık yalnızca uygulama açıkken ve başlıksız gelir, widget boş kalır. Lütfen ayarları kontrol edin.</string>
     <string name="vault_forgot">Parolayı mı unuttunuz? Baştan başla</string>
     <string name="vault_reset_msg">Parola hiçbir yere kaydedilmez, bu yüzden kurtarılamaz. Tek yol, tüm alanların tüm notlarıyla birlikte depoyu silip yenisini oluşturmaktır.</string>
     <string name="new_password">Yeni parola</string>

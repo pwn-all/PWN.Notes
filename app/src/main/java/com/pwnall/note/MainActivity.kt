@@ -254,6 +254,11 @@ class MainActivity : FragmentActivity() {
                                 if (open.damaged) {
                                     Text(stringResource(R.string.vault_records_damaged), color = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.fillMaxWidth().padding(12.dp).liveStatus())
+                                    // Первая же правка чинит запись настроек, а сказать о них надо до конца сеанса.
+                                    if (remember { Records.PREFS_ID in open.unreadableRecords }) {
+                                        Text(stringResource(R.string.vault_settings_damaged), color = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.fillMaxWidth().padding(12.dp).liveStatus())
+                                    }
                                 }
                                 if (saveFailure != null) {
                                     // Сбой записи всплывает посреди работы — TalkBack скажет о нём, не дожидаясь, пока полосу найдут.

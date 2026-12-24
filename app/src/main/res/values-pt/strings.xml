@@ -511,6 +511,7 @@
     <string name="vault_plain_failed_code">Se a chave se perdeu de vez, digite o código de recuperação no campo de senha.</string>
     <string name="vault_plain_ended">As notas não abrem mais sozinhas: uma senha foi definida ou o espaço sem senha foi excluído. Digite uma senha. Se você não tem nenhuma, toque em “%1$s” abaixo.</string>
     <string name="vault_records_damaged">Alguns registos estão danificados e não puderam ser carregados. Os seus blocos e anexos foram mantidos.</string>
+    <string name="vault_settings_damaged">Não foi possível ler as configurações deste espaço. Agora os lembretes só chegam com o aplicativo aberto e sem títulos, e o widget fica vazio. Verifique as configurações.</string>
     <string name="vault_forgot">Esqueceu a senha? Começar de novo</string>
     <string name="vault_reset_msg">A senha não fica guardada em lado nenhum, por isso não pode ser recuperada. A única saída é apagar o armazenamento com todas as notas de todos os espaços e criar um novo.</string>
     <string name="new_password">Nova senha</string>
