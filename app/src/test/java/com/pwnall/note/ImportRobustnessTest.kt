@@ -89,6 +89,20 @@ class ImportRobustnessTest {
         )
     }
 
+    /** Obsidian, Joplin, Notesnook: пример ссылки в коде — это текст, даже если такой файл или такая метка есть. */
+    @Test
+    fun `ссылки внутри кода остаются кодом`() {
+        val line = "`![x](a.png)`, `![[a.png]]`, `arr[i]` и [`код`][i]"
+        val blocks = markdownToBlocks("$line\n\n![x](a.png)\n\n[i]: https://i.ru") { "imp-1.png".takeIf { _ -> it == "a.png" } }
+        assertEquals(
+            "<tt>![x](a.png)</tt>, <tt>![[a.png]]</tt>, <tt>arr[i]</tt> и <a href=\"https://i.ru\"><tt>код</tt></a>",
+            blocks.first().html,
+        )
+        assertEquals(listOf("", "imp-1.png"), blocks.map { it.file })
+        // Метка с кодом внутри по-прежнему находит свой адрес.
+        assertEquals("<a href=\"https://k.ru\"><tt>k</tt></a>", markdownToBlocks("[`k`]\n\n[`k`]: https://k.ru").single().html)
+    }
+
     @Test
     fun `зачёркивание Bear двумя тильдами остаётся зачёркиванием`() {
         assertEquals("<s>strike</s>", markdownToBlocks(bearToMarkdown("~~strike~~").first).single().html)

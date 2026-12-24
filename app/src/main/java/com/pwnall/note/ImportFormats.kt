@@ -850,25 +850,31 @@ fun parseTextBundleInfo(text: String): Triple<Long, Long, Boolean> {
 
 /**
  * Разметка Bear («Polar Bear») в наш Markdown. Отличий от CommonMark немного, но они есть:
- * одиночная тильда — подчёркивание, а не зачёркивание, и тег может быть из нескольких слов.
+ * одиночная тильда — подчёркивание, а не зачёркивание, и тег может быть из нескольких слов. Код остаётся как есть:
+ * `cp ~/a ~/b` — это пути.
  */
 fun bearToMarkdown(text: String): Pair<String, List<Loss>> {
-    val lost = mutableListOf<Loss>()
-    var out = text
-    // Подчёркивание Bear теперь не теряется: в нашей разметке оно пишется тем же тегом,
-    // что и в любом Markdown, — а одиночная тильда у нас занята нижним индексом.
-    // Двойная — зачёркивание, как у всех: её половина подчёркиванием не становится.
-    out = out.replace(Regex("(?<!~)~([^~\n]+)~(?!~)"), "<u>$1</u>")
-    if (Regex("""!\[[^\[\]]*]\([^)\[]*\)<!-- \{""").containsMatchIn(out)) {
-        lost += Loss(R.string.import_lost_sizes)
-        out = out.replace(Regex("""<!-- \{[^{}]*\} -->"""), "")
+    val sizes = Regex("""!\[[^\[\]]*]\([^)\[]*\)<!-- \{""")
+    var resized = false
+    val out = text.split('\n').outsideCode { line, _ ->
+        // Подчёркивание Bear теперь не теряется: в нашей разметке оно пишется тем же тегом,
+        // что и в любом Markdown, — а одиночная тильда у нас занята нижним индексом.
+        // Двойная — зачёркивание, как у всех: её половина подчёркиванием не становится.
+        val lined = line.replace(Regex("(?<!~)~([^~\n]+)~(?!~)"), "<u>$1</u>")
+        if (!sizes.containsMatchIn(lined)) return@outsideCode lined
+        resized = true
+        lined.replace(Regex("""<!-- \{[^{}]*\} -->"""), "")
     }
-    return out to lost
+    return out.joinToString("\n") to listOfNotNull(Loss(R.string.import_lost_sizes).takeIf { resized })
 }
 
-/** Теги Bear из текста — все они станут метками заметки. */
-fun bearTags(text: String): String =
-    Regex("(?:^|\\s)#([\\p{L}\\p{N}_/]+)#?").findAll(text).map { it.groupValues[1] }.toList().toTagField()
+/** Теги Bear из текста — все они станут метками заметки. `#include` в коде — не тег. */
+fun bearTags(text: String): String = buildList {
+    text.split('\n').outsideCode { line, _ ->
+        Regex("(?:^|\\s)#([\\p{L}\\p{N}_/]+)#?").findAll(line).forEach { add(it.groupValues[1]) }
+        line
+    }
+}.toTagField()
 
 // ---------------------------------------------------------------- Notion
 

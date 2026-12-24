@@ -435,6 +435,20 @@ type_: 1"""
         assertTrue(lost.isEmpty())
     }
 
+    /** Тильда и решётка в коде — путь и `#include`, а не разметка. Правка вокруг кода при этом работает. */
+    @Test
+    fun `bear - код остаётся как был и меток не даёт`() {
+        val code = listOf(
+            "```", "cp ~/a ~/b", "#include <stdio.h>", "![](a.png)<!-- {\"width\":3} -->", "```",
+            "`cp ~/a ~/b` и ``x ` ~y~ #z``", "\\`~не код~ #метка",
+        )
+        val (out, lost) = bearToMarkdown((code + "~под `~чертой~` тоже~").joinToString("\n"))
+        assertEquals(code.dropLast(1) + "\\`<u>не код</u> #метка" + "<u>под `~чертой~` тоже</u>", out.split('\n'))
+        assertEquals(emptyList<Loss>(), lost)
+        assertEquals("метка", bearTags(code.joinToString("\n")))
+        assertEquals("![](a.png)" to listOf(Loss(R.string.import_lost_sizes)), bearToMarkdown("![](a.png)<!-- {\"width\":3} -->"))
+    }
+
     @Test
     fun `bear - все теги становятся метками`() {
         assertEquals("проект/дом, другое", bearTags("Заметка #проект/дом# и #другое"))

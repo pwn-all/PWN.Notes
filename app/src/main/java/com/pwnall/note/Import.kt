@@ -730,14 +730,15 @@ private val OWN_MARKS = Regex("[$MARK_OPEN$MARK_CLOSE${ESCAPE_BASE.toChar()}-${(
 private val ESCAPED_OR_TICKS = Regex("""\\([\\`*_{}\[\]()#+\-.!<>~^=|"'&])|`+""")
 
 /**
- * Строка, где снятый чертой знак записан через [escaped], а код в обратных кавычках — через [code]. Ограда кода
- * бывает и двойной, тогда внутри допустима одиночная: закрывает её ближайший ряд той же длины. Всё одним проходом:
- * чья метка раньше, того и правило — черта внутри кода это просто черта, а снятая чертой кавычка кода не открывает.
+ * Строка, где снятый чертой знак записан через [escaped], а код в обратных кавычках — через [code] (ограда и то, что в
+ * ней). Ограда кода бывает и двойной, тогда внутри допустима одиночная: закрывает её ближайший ряд той же длины. Всё
+ * одним проходом: чья метка раньше, того и правило — черта внутри кода это просто черта, а снятая чертой кавычка кода
+ * не открывает.
  *
  * Строку код не переходит. Ряды кавычек расписаны по длине заранее: искать закрывающий заново от каждого
  * открывшего — квадрат.
  */
-private fun String.replaceEscapedOrCode(escaped: (Char) -> String, code: (String) -> String): String {
+private fun String.replaceEscapedOrCode(escaped: (Char) -> String, code: (String, String) -> String): String {
     val runs = Regex("`+").findAll(this).groupBy({ it.value.length }, { it.range.first }).mapValues { ArrayDeque(it.value) }
     val out = StringBuilder()
     var at = 0
@@ -758,11 +759,32 @@ private fun String.replaceEscapedOrCode(escaped: (Char) -> String, code: (String
         if (close == null || close > lineEnd) {
             out.append(found.value)
         } else {
-            out.append(code(substring(at, close)))
+            out.append(code(found.value, substring(at, close)))
             at = close + found.value.length
         }
     }
     return out.append(this, at, length).toString()
+}
+
+/**
+ * Правка чужой разметки до разбора — только там, где она разметка. [change] не получает ни блоков кода, ни кода внутри
+ * строки: тот заменён меткой, и правка переступает через него; каким он был, вернёт второй её аргумент.
+ */
+internal fun List<String>.outsideCode(change: (String, original: (String) -> String) -> String): List<String> {
+    val code = codeLines(this)
+    return mapIndexed { at, line ->
+        if (code[at]) return@mapIndexed line
+        if ('`' !in line) return@mapIndexed change(line) { it }
+        val kept = mutableListOf<String>()
+        fun keep(text: String): String {
+            kept += text
+            return "$MARK_OPEN${kept.size - 1}$MARK_CLOSE"
+        }
+        fun original(text: String) = MARKED.replace(text) { kept[it.groupValues[1].toInt()] }
+        val masked = OWN_MARKS.replace(line) { keep(it.value) }
+            .replaceEscapedOrCode(escaped = { "\\$it" }, code = { fence, inner -> keep(fence + original(inner) + fence) })
+        original(change(masked, ::original))
+    }
 }
 
 /**
@@ -803,7 +825,7 @@ internal fun inlineToHtml(line: String): String {
             // Код вынимается до всего остального: внутри кавычек разметки нет, там текст как есть.
             // Возвращается он тегом `tt`: и Html, и просмотр разметки знают его как моноширинный.
             // Пробел с обеих сторон — часть ограды: он отделяет её от кавычки на краю самого кода.
-            code = { code ->
+            code = { _, code ->
                 val padded = code.startsWith(' ') && code.endsWith(' ') && code.isNotBlank()
                 keep("<tt>" + restored(escapeHtmlText(if (padded) code.substring(1, code.length - 1) else code)) + "</tt>")
             },
@@ -966,24 +988,15 @@ private val WIKI_EMBED = Regex("""!\[\[([^\[\]|#]+)(?:[|#][^\[\]]*)?]]""")
 /** Ссылка на вложение, которую поставил [linkAttachments]: дальше по ней строка находит свой файл. */
 private val OWN_LINK = Regex("""!?\[([^\[\]]*)]\(media/(imp-[0-9a-z.-]+)\)""")
 
-/** Адреса файлов архива — на наши имена. Строки кода и таблиц не трогаются: вложению там встать некуда. */
-private fun linkAttachments(lines: List<String>, attachment: (String) -> String?): List<String> {
-    var fence = ""
-    return lines.map { line ->
-        val inCode = fence.isNotEmpty()
-        fence = when {
-            !inCode -> FENCE.find(line.trimEnd())?.groupValues?.get(1).orEmpty()
-            closesFence(line, fence) -> ""
-            else -> fence
-        }
-        if (inCode || line.trimStart().startsWith("|")) return@map line
-        line.replace(WIKI_EMBED) { link ->
-            val name = link.groupValues[1].trim()
-            attachment(name)?.let { "![${name.substringAfterLast('/')}](media/$it)" } ?: link.value
-        }.replace(FILE_LINK) { link ->
-            val (picture, label, spaced, plain) = link.destructured
-            attachment(spaced.ifEmpty { plain })?.let { "$picture[$label](media/$it)" } ?: link.value
-        }
+/** Адреса файлов архива — на наши имена. Код и строки таблиц не трогаются: вложению там встать некуда. */
+private fun linkAttachments(lines: List<String>, attachment: (String) -> String?) = lines.outsideCode { line, original ->
+    if (line.trimStart().startsWith("|")) return@outsideCode line
+    line.replace(WIKI_EMBED) { link ->
+        val name = original(link.groupValues[1]).trim()
+        attachment(name)?.let { "![${name.substringAfterLast('/')}](media/$it)" } ?: link.value
+    }.replace(FILE_LINK) { link ->
+        val (picture, label, spaced, plain) = link.destructured
+        attachment(original(spaced.ifEmpty { plain }))?.let { "$picture[$label](media/$it)" } ?: link.value
     }
 }
 
@@ -1005,6 +1018,20 @@ private val FENCE = Regex("""^\s*+(`{3,}+)\s*+([^\s`{,:]*+)[^`]*+$""")
 /** Закрывает ограду [fence] такая же или длиннее: короткая внутри кода — сам код. */
 private fun closesFence(line: String, fence: String): Boolean =
     line.trim().let { it.length >= fence.length && it.all { ch -> ch == '`' } }
+
+/** Какие из строк — блок кода, вместе с оградами. */
+private fun codeLines(lines: List<String>): BooleanArray {
+    var fence = ""
+    return BooleanArray(lines.size) { at ->
+        val inCode = fence.isNotEmpty()
+        fence = when {
+            !inCode -> FENCE.find(lines[at].trimEnd())?.groupValues?.get(1).orEmpty()
+            closesFence(lines[at], fence) -> ""
+            else -> fence
+        }
+        inCode || fence.isNotEmpty()
+    }
+}
 
 /**
  * Знаки, которых ячейка таблицы сама по себе не вмещает: черта — граница ячейки, перевод строки — конец
@@ -1058,24 +1085,14 @@ internal fun linkDefinition(line: String): Pair<String, String>? =
  * Определение, на которое никто не сослался, — обычный текст: `[Анна]: привет` пишут и в переписке.
  *
  * Подмена идёт только по известной метке, поэтому ни `[[Заголовок]]`, ни галочка `- [ ]`,
- * ни сноска `[^1]` под неё случайно не попадают. Строки внутри ограды кода не трогаются вовсе.
+ * ни сноска `[^1]` под неё случайно не попадают. Код не трогается вовсе ([outsideCode]).
  */
 private fun resolveReferenceLinks(lines: List<String>): List<String> {
     /** Метка — номер строки с её определением и адрес. */
     val addresses = HashMap<String, Pair<Int, String>>()
-    /** Строки, где ссылок не ищут: код и сами определения. */
-    val untouched = BooleanArray(lines.size)
-    var fence = ""
+    val code = codeLines(lines)
     lines.forEachIndexed { at, line ->
-        val inCode = fence.isNotEmpty()
-        fence = when {
-            !inCode -> FENCE.find(line.trimEnd())?.groupValues?.get(1).orEmpty()
-            closesFence(line, fence) -> ""
-            else -> fence
-        }
-        val definition = if (inCode) null else linkDefinition(line)
-        definition?.let { (label, address) -> addresses[label.lowercase()] = at to address }
-        untouched[at] = inCode || definition != null
+        if (!code[at]) linkDefinition(line)?.let { (label, address) -> addresses[label.lowercase()] = at to address }
     }
     if (addresses.isEmpty()) return lines
     val used = HashSet<Int>()
@@ -1083,14 +1100,15 @@ private fun resolveReferenceLinks(lines: List<String>): List<String> {
         used += at
         address
     }
-    val resolved = lines.mapIndexed { at, line ->
-        if (untouched[at]) return@mapIndexed line
+    val resolved = lines.outsideCode { line, original ->
+        // В самом определении ссылок не ищут.
+        if (linkDefinition(original(line)) != null) return@outsideCode line
         line.replace(Regex("""(!?)\[([^\[\]]+)]\[([^\[\]]*)]""")) { link ->
             val label = link.groupValues[2]
-            val address = address(link.groupValues[3].ifBlank { label }) ?: return@replace link.value
+            val address = address(original(link.groupValues[3].ifBlank { label })) ?: return@replace link.value
             "${link.groupValues[1]}[$label]($address)"
         }.replace(Regex("""(?<![\[\]])\[([^\[\]]+)](?![(\[\]])""")) { link ->
-            val address = address(link.groupValues[1]) ?: return@replace link.value
+            val address = address(original(link.groupValues[1])) ?: return@replace link.value
             "[${link.groupValues[1]}]($address)"
         }
     }
