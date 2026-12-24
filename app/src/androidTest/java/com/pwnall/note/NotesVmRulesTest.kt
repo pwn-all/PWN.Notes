@@ -145,6 +145,37 @@ class NotesVmRulesTest {
         assertTrue(db.notes().byId(emptied.id)!!.deletedAt > 0)
     }
 
+    /** Два окна с одной заметкой: последнее сохранение побеждает, но текст другого окна остаётся в истории. */
+    @Test
+    fun текст_другого_окна_остаётся_версией() = runBlocking {
+        fun text(value: String) = listOf(Block(html = value)).encode()
+        suspend fun history() = db.revisions().byNote("n").map { it.body }.toSet()
+        val opened = Note(id = "n", body = text("было"), updatedAt = 1_000)
+        db.notes().put(opened)
+
+        assertTrue(vm.put(opened.copy(body = text("первое окно"), updatedAt = 2_000), revision = true, over = 1_000))
+        assertTrue(vm.put(opened.copy(body = text("второе окно"), updatedAt = 3_000), revision = true, over = 1_000))
+        // Первое окно уже сохраняло и версии не просит; о записи второго оно не знает.
+        assertTrue(vm.put(opened.copy(body = text("первое окно!"), updatedAt = 4_000), revision = false, over = 2_000))
+        assertEquals(setOf(text("было"), text("первое окно"), text("второе окно")), history())
+
+        // Дальше пишет одно окно: автосохранение историю не заполняет.
+        vm.save(opened.copy(body = text("первое окно!!"), updatedAt = 5_000), revision = false, over = 4_000).join()
+        assertEquals(3, history().size)
+        vm.save(opened.copy(body = text("второе окно!"), updatedAt = 6_000), revision = false, over = 3_000).join()
+        assertTrue(text("первое окно!!") in history())
+    }
+
+    @Test
+    fun пустышка_в_которую_писало_другое_окно_уходит_в_корзину() = runBlocking {
+        val blank = Note(body = listOf(Block()).encode(), updatedAt = 1_000)
+        db.notes().put(blank.copy(title = "другое окно", updatedAt = 2_000))
+        vm.discard(blank, over = 1_000).join()
+        val trashed = db.notes().byId(blank.id)!!
+        assertEquals("другое окно", trashed.title)
+        assertTrue(trashed.deletedAt > 0)
+    }
+
     @Test
     fun виджет_не_показывает_архив_и_шаблоны() = runBlocking {
         val shown = Note(title = "обычная")

@@ -318,11 +318,15 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
      * историю; автосохранение этого не делает, иначе двадцать мест истории заполнялись бы
      * паузами в наборе и вытесняли настоящие версии.
      *
+     * [over] — дата строки, поверх которой собрана запись: последней, что прочитал или записал редактор. В базе уже
+     * другая — заметку тем временем сохранило другое окно, и его текст откладывается версией при любом [revision]:
+     * иначе он пропал бы и из заметки, и из истории.
+     *
      * false — запись устарела и не легла: защиту заметки с тех пор сменили (другое окно, «Поделиться»
      * из галереи). Записанная, она сняла бы защиту или вернула прежний пароль. Защиту меняют только
      * [rekey], [seal] и [upgradeSalt] — мимо этой проверки.
      */
-    suspend fun put(note: Note, revision: Boolean = true): Boolean = inVm { write(note, revision) }
+    suspend fun put(note: Note, revision: Boolean = true, over: Long? = null): Boolean = inVm { write(note, revision, over) }
 
     /**
      * Время напоминания для записи поверх [old]. Сработавшее напоминание снимается отметкой прямо в базе ([Db.fired]),
@@ -336,7 +340,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
      * Тело [put] — для [save] и записей, которые уже идут внутри вьюмодели. Чтение прежней строки, версия и новая
      * строка — одной транзакцией: между ними не вклинятся ни другое сохранение, ни смена защиты.
      */
-    private suspend fun write(incoming: Note, revision: Boolean = true): Boolean {
+    private suspend fun write(incoming: Note, revision: Boolean = true, over: Long? = null): Boolean {
         var old: Note? = null
         var note = incoming
         var trimmed = emptyList<String>()
@@ -357,7 +361,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
             if (note.sameAs(stored)) return@withTransaction true
             val changed = stored == null || stored.body != note.body || stored.title != note.title
             // Версию пишем только на настоящее изменение: иначе история забьётся открываниями.
-            if (revision && stored != null && changed) {
+            if (stored != null && changed && stored.keptBy(revision, over)) {
                 db.revisions().put(
                     Revision(noteId = note.id, title = stored.title, body = stored.body, at = stored.updatedAt, media = stored.media)
                 )
@@ -598,33 +602,33 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         return ParcelFileDescriptor.AutoCloseInputStream(fd)
     }
 
-    fun save(note: Note, revision: Boolean = true): Job {
+    fun save(note: Note, revision: Boolean = true, over: Long? = null): Job {
         heldWrites?.let {
-            it += note to revision
+            it += { write(note, revision, over) }
             return Job().apply { complete() }
         }
         return hold {
-            write(note, revision)
+            write(note, revision, over)
             session.persist.flush()
         } ?: Job().apply { complete() }
     }
 
     /** Сохранения, начатые изнутри [held]: пишутся под его входом в ворота. Только главный поток. */
-    private var heldWrites: MutableList<Pair<Note, Boolean>>? = null
+    private var heldWrites: MutableList<suspend () -> Unit>? = null
 
     /**
      * Изнутри [hold]: [block] — вставка записи звука в заметку — сохраняет её через [save], и эта запись идёт под уже
      * открытым входом. Новый вход ворота, закрытые замком другого окна, не дали бы: звук лёг бы, а заметка — нет.
      */
     suspend fun held(block: () -> Unit) {
-        val writes = mutableListOf<Pair<Note, Boolean>>()
+        val writes = mutableListOf<suspend () -> Unit>()
         heldWrites = writes
         try {
             block()
         } finally {
             heldWrites = null
         }
-        writes.forEach { (note, revision) -> write(note, revision) }
+        writes.forEach { it() }
         if (writes.isNotEmpty()) session.persist.flush()
     }
 
@@ -1023,9 +1027,13 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Пустышка от случайного «+»: ничего, кроме неё самой, нет — стираем без следа. Есть что вернуть — в корзину. */
-    fun discard(note: Note) = viewModelScope.launch {
-        val bare = db.history(note.id).isEmpty() && listOfNotNull(note, db.note(note.id)).all {
+    /**
+     * Пустышка от случайного «+»: ничего, кроме неё самой, нет — стираем без следа. Есть что вернуть — в корзину; и
+     * когда в неё успело написать другое окно ([over] — как у [put]).
+     */
+    fun discard(note: Note, over: Long? = null) = viewModelScope.launch {
+        val stored = db.note(note.id)
+        val bare = stored?.keptBy(false, over) != true && db.history(note.id).isEmpty() && listOfNotNull(note, stored).all {
             it.media.isBlank() && it.tag.isBlank() && it.prevId.isBlank() && it.nextId.isBlank() &&
                 it.remindAt == 0L && it.placeRadius <= 0f
         }

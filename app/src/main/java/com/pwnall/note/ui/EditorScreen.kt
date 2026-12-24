@@ -405,6 +405,7 @@ fun EditorScreen(
             return@LaunchedEffect
         }
         note = stored
+        files.over(stored)
         title = stored.title
         val loadedBlocks = decodeBlocks(raw).ifEmpty { listOf(Block()) }
         blocks.addAll(loadedBlocks)
@@ -493,7 +494,7 @@ fun EditorScreen(
         if (stored != null && raw != null && at != null && stored.salt != note?.salt) {
             note = note?.copy(salt = stored.salt)
             val rebased = buildNote()
-            if (rebased != null && vm.put(rebased, revision = checkpoint)) {
+            if (rebased != null && vm.put(rebased, checkpoint, files.over(rebased))) {
                 note = rebased
                 savedSnapshot = snapshot()
                 checkpoint = false
@@ -508,6 +509,7 @@ fun EditorScreen(
             return false
         }
         note = stored
+        files.over(stored)
         title = stored.title
         blocks.clear()
         blocks.addAll(decodeBlocks(raw).ifEmpty { listOf(Block()) })
@@ -526,7 +528,7 @@ fun EditorScreen(
         if (taken == savedSnapshot) return true
         val updated = buildNote() ?: return true
         note = updated
-        if (!vm.put(updated, revision = checkpoint)) return reload()
+        if (!vm.put(updated, checkpoint, files.over(updated))) return reload()
         checkpoint = false
         savedSnapshot = taken
         unsaved = false
@@ -545,7 +547,7 @@ fun EditorScreen(
         if (!loaded || converting || deleted || snapshot() == savedSnapshot) return
         val built = buildNote() ?: return
         savedSnapshot = snapshot()
-        vm.save(built, revision = checkpoint)
+        vm.save(built, checkpoint, files.over(built))
         checkpoint = false
     }
 
@@ -608,7 +610,7 @@ fun EditorScreen(
                 deleted = true
                 // Нынешнее состояние, а не последнее сохранённое: снимок фона, выбранный только что,
                 // иначе не попал бы в `media` и ушёл бы с уборкой, пока заметка лежит в корзине.
-                vm.discard(buildNote() ?: current)
+                vm.discard(buildNote() ?: current, files.over(current))
             } else if (!persist()) {
                 return@launch
             } else if (!vm.flushSaves()) {
@@ -1108,6 +1110,7 @@ fun EditorScreen(
             }
             files.keyNow = fresh
             note = updated
+            files.over(updated)
             blocks.clear()
             blocks.addAll(moved)
             // В разметке текст — производное от блоков: без пересборки первая же правка вернула
@@ -3989,6 +3992,12 @@ private class EditorFiles(key: SecretKey?) {
 
     /** Уйти просили, а последняя запись до диска не дошла: сначала вопрос. */
     var leaveUnsaved by mutableStateOf(false)
+
+    /** Дата строки, которую этот редактор прочитал или записал последней. */
+    private var seenAt = 0L
+
+    /** Теперь последняя — [next]; возвращает дату прежней: поверх неё и собрана запись ([NotesVm.put]). */
+    fun over(next: Note): Long = seenAt.also { seenAt = next.updatedAt }
 
     /** Предупреждение о чужом движке речи: что сказать и что сделать после «Продолжить». */
     var speech by mutableStateOf<Pair<Int, () -> Unit>?>(null)

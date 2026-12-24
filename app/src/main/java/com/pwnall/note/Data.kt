@@ -448,6 +448,12 @@ fun putAttachmentStreamed(context: Context, name: String, source: java.io.InputS
 fun Note.sameAs(old: Note?): Boolean = old != null && old == copy(updatedAt = old.updatedAt)
 
 /**
+ * Откладывать ли эту, лежащую, версией, когда поверх ложится новый текст: просят ([revision]) или запись собрана поверх
+ * другой строки ([over] — дата той), то есть эту сохранило другое окно и тот редактор её не видел.
+ */
+internal fun Note.keptBy(revision: Boolean, over: Long?): Boolean = revision || (over != null && over != updatedAt)
+
+/**
  * Признаки, которые меняют список и корзина, а не редактор, — из лежащей строки [stored]: у редактора они такие,
  * какими были при открытии, и его сохранение вернуло бы заметку из корзины или из архива.
  */
