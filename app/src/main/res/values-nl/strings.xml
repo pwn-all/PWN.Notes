@@ -501,6 +501,7 @@
     <string name="vault_create_failed">De opslag kon niet worden aangemaakt. Controleer de vrije ruimte</string>
     <string name="vault_save_failed">Sommige wijzigingen konden niet worden opgeslagen. Na opnieuw openen kunnen de laatste bewerkingen ontbreken.</string>
     <string name="vault_reserve_full">De telefoon heeft geen ruimte meer voor de opslag. Maak wat ruimte vrij en probeer het opnieuw.</string>
+    <string name="sealed_file_limit">Maximale grootte: op deze telefoon kan een bestand in een beveiligde notitie of de geschiedenis ervan hooguit %1$s zijn.</string>
     <string name="vault_plain_failed">De notities gingen niet vanzelf open: Android gaf de sleutel niet vrij. Opnieuw proberen of de telefoon herstarten helpt meestal. Reset de opslag niet — dat wist alle notities.</string>
     <string name="setup_recovery_title">Herstelcode</string>
     <string name="setup_recovery_desc">De notities openen vanzelf, zonder wachtwoord. Als Android ooit zijn sleutel kwijtraakt, opent alleen deze code ze nog. Schrijf hem precies over en bewaar hem los van de telefoon; je vindt hem later ook in Instellingen.</string>

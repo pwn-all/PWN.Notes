@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.util.Base64
+import javax.crypto.SecretKey
 
 /**
  * Договор [Crypto] на краях: хэш ПИНа не меняется от выпуска к выпуску, а битые соль и шифротекст
@@ -72,5 +73,18 @@ class CryptoContractTest {
             assertNull("байт $i", Crypto.decrypt(key, tampered))
         }
         assertEquals("текст", Crypto.decrypt(key, blob)?.decodeToString())
+    }
+
+    /** Ответ «чужой ключ» оставил бы файл под прежним паролем: после его смены открыть было бы нечем. */
+    @Test
+    fun `нехватка памяти при расшифровке — не чужой ключ`() {
+        val starved = object : SecretKey {
+            override fun getAlgorithm() = "AES"
+            override fun getFormat() = "RAW"
+            override fun getEncoded() = throw OutOfMemoryError()
+        }
+        val blob = Crypto.encrypt(Crypto.deriveKey("pw", salt, 1000), "текст".toByteArray())
+
+        assertThrows(OutOfMemoryError::class.java) { Crypto.decrypt(starved, blob) }
     }
 }

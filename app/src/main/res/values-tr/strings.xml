@@ -501,6 +501,7 @@
     <string name="vault_create_failed">Depo oluşturulamadı. Boş alanı kontrol edin</string>
     <string name="vault_save_failed">Bazı değişiklikler kaydedilemedi. Yeniden açıldığında son düzenlemeler eksik olabilir.</string>
     <string name="vault_reserve_full">Telefonda depo için yer kalmadı. Biraz yer açıp tekrar deneyin.</string>
+    <string name="sealed_file_limit">Boyut sınırı: Bu telefonda korumalı nottaki veya geçmişindeki bir dosya en fazla %1$s olabilir.</string>
     <string name="vault_plain_failed">Notlar kendiliğinden açılmadı: Android anahtarı vermedi. Genellikle yeniden denemek veya telefonu yeniden başlatmak işe yarar. Depoyu sıfırlamayın — bu tüm notları siler.</string>
     <string name="setup_recovery_title">Kurtarma kodu</string>
     <string name="setup_recovery_desc">Notlar parola olmadan kendiliğinden açılacak. Android anahtarını bir gün kaybederse onları yalnızca bu kod açabilir. Kodu tam olarak yazın ve telefondan ayrı saklayın; kodu daha sonra Ayarlar bölümünde de görebilirsiniz.</string>

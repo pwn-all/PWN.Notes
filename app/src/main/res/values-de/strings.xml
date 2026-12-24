@@ -501,6 +501,7 @@
     <string name="vault_create_failed">Der Speicher konnte nicht angelegt werden. Prüfe den freien Platz</string>
     <string name="vault_save_failed">Einige Änderungen konnten nicht gespeichert werden. Nach dem erneuten Öffnen fehlen vielleicht die letzten Bearbeitungen.</string>
     <string name="vault_reserve_full">Auf dem Telefon fehlt Platz für den Speicher. Gib etwas Platz frei und versuch es noch einmal.</string>
+    <string name="sealed_file_limit">Größenlimit: Auf diesem Telefon darf eine Datei in einer geschützten Notiz oder ihrem Verlauf höchstens %1$s groß sein.</string>
     <string name="vault_plain_failed">Die Notizen haben sich nicht von selbst geöffnet: Android hat den Schlüssel nicht herausgegeben. Meist hilft ein erneuter Versuch oder ein Neustart des Telefons. Setze den Speicher nicht zurück — dabei werden alle Notizen gelöscht.</string>
     <string name="setup_recovery_title">Wiederherstellungscode</string>
     <string name="setup_recovery_desc">Die Notizen öffnen sich ohne Passwort von selbst. Falls Android seinen Schlüssel jemals verliert, öffnet sie nur noch dieser Code. Schreiben Sie ihn genau ab und bewahren Sie ihn getrennt vom Telefon auf; Sie finden ihn später auch in den Einstellungen.</string>

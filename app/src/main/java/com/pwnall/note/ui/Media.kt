@@ -93,6 +93,7 @@ import com.pwnall.note.UnpackBudget
 import com.pwnall.note.asDuration
 import com.pwnall.note.asListDate
 import com.pwnall.note.asSize
+import com.pwnall.note.ArchiveTooBig
 import com.pwnall.note.BytesSource
 import com.pwnall.note.EphemeralFile
 import com.pwnall.note.LockedException
@@ -113,6 +114,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
@@ -142,23 +144,50 @@ internal val savedHere: ConcurrentHashMap<String, Long> = ConcurrentHashMap()
  * отдельным файлом нет: байты лежат блоками контейнера под ключом пространства.
  */
 fun saveMedia(context: Context, bytes: ByteArray, extension: String, key: SecretKey?): String {
-    val stored = if (key != null) Crypto.encrypt(key, bytes) else bytes
+    val stored = if (key != null) sealing { Crypto.encrypt(key, bytes) } else bytes
     return saveMediaStream(context, ByteArrayInputStream(stored), stored.size.toLong(), extension, null, key != null)
 }
 
 /**
- * То же потоком: [length] байт из [source] блоками по 4 КиБ, без копии в памяти. С ключом — шифруется
- * на лету; [sealed] — байты уже под ключом заметки, только имя получает `.enc`.
+ * То же потоком: [length] байт из [source] блоками по 4 КиБ, без копии в памяти. С ключом — целиком в памяти и не
+ * больше [sealedLimit]; [sealed] — байты уже под ключом заметки, только имя получает `.enc`.
  */
 @Suppress("UNUSED_PARAMETER")
 fun saveMediaStream(context: Context, source: InputStream, length: Long, extension: String, key: SecretKey?, sealed: Boolean = false): String {
+    if (key != null) return saveMedia(context, sealing(length) { source.exactly(length) }, extension, key)
     val vault = Vault.current ?: throw LockedException()
-    val name = UUID.randomUUID().toString() + "." + mediaExtension(extension) + if (key != null || sealed) ".enc" else ""
-    if (key != null) vault.putAttachment(name, length + Crypto.OVERHEAD, Crypto.encrypting(key, source))
-    else vault.putAttachment(name, length, source)
+    val name = UUID.randomUUID().toString() + "." + mediaExtension(extension) + if (sealed) ".enc" else ""
+    vault.putAttachment(name, length, source)
     savedHere[name] = System.currentTimeMillis()
     return name
 }
+
+/**
+ * Наибольшее вложение, которое на этом телефоне берёт защищённая заметка. AES-GCM на Android держит файл в памяти
+ * целиком, рядом — его шифротекст, а до Android 14 ещё и буфер вдвое больше файла: всё вместе — две трети кучи.
+ */
+internal fun sealedLimit(heap: Long = Runtime.getRuntime().maxMemory(), sdk: Int = Build.VERSION.SDK_INT): Long =
+    heap / if (sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) 3 else 6
+
+/** Вложению не хватает памяти, чтобы лежать под ключом заметки. Предел человеку называет [saveFailed]. */
+internal class TooBigToSeal : IOException("too big to seal")
+
+/**
+ * Работа с вложением целиком в памяти: не хватило её или [length] больше [limit] — [TooBigToSeal]. Без [length] — для
+ * уже защищённого: прежние выпуски брали и больше предела, и такое пробуем открыть и переложить как есть.
+ */
+internal inline fun <T> sealing(length: Long = 0, limit: Long = sealedLimit(), work: () -> T): T {
+    if (length > limit) throw TooBigToSeal()
+    return try {
+        work()
+    } catch (_: OutOfMemoryError) {
+        throw TooBigToSeal()
+    }
+}
+
+/** Ровно [length] байт одним массивом: `readBytes` растит буфер вдвое и держит до трёх копий. */
+private fun InputStream.exactly(length: Long): ByteArray =
+    ByteArray(length.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()).also { DataInputStream(this).readFully(it) }
 
 /**
  * [saveMedia] для вложений из редактора: не легло — null, и человеку сказано почему. Кончился резерв
@@ -178,33 +207,49 @@ internal fun saveMediaOrToast(context: Context, bytes: ByteArray, extension: Str
     saveFailed(context, e)
 }
 
-/** Почему вложение не легло — тостом на главном потоке: запись идёт из IO. Всегда null. */
-internal fun saveFailed(context: Context, error: Exception): String? {
-    val message = if (error is Space.NoSpaceException) R.string.vault_reserve_full else R.string.export_failed
+/** Почему вложение не легло или не открылось — тостом на главном потоке: работа идёт из IO. Всегда null. */
+internal fun saveFailed(context: Context, error: Throwable): String? {
+    val message = when (error) {
+        is Space.NoSpaceException -> context.getString(R.string.vault_reserve_full)
+        is TooBigToSeal -> context.getString(R.string.sealed_file_limit, sealedLimit().asSize(context))
+        else -> context.getString(R.string.export_failed)
+    }
     ContextCompat.getMainExecutor(context).execute { Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
     return null
 }
 
 @Suppress("UNUSED_PARAMETER")
-fun readMedia(context: Context, name: String, key: SecretKey?): ByteArray? {
+fun readMedia(context: Context, name: String, key: SecretKey?): ByteArray? = try {
+    mediaBytes(name, key)
+} catch (_: OutOfMemoryError) {
+    null
+}
+
+/** [readMedia], но нехватка памяти — [OutOfMemoryError], а не «вложения нет». */
+internal fun mediaBytes(name: String, key: SecretKey?): ByteArray? {
     val vault = Vault.current ?: return null
     // Имя приходит из тела заметки, а заметка могла приехать из чужой выгрузки: как имя записи оно
     // безобидно, но и искать по нему что-то, кроме вложения, незачем.
     if (!validMediaName(name)) return null
-    val raw = readable { vault.openAttachment(name)?.use { it.readBytes() } } ?: return null
+    val raw = readable { vault.openAttachment(name)?.use { it.exactly(it.length) } } ?: return null
     return if (name.endsWith(".enc")) key?.let { Crypto.decrypt(it, raw) } else raw
 }
 
 /**
  * Вложение для дескриптора ([ProxyFd]): открытое читается прямо из блоков контейнера, защищённое —
- * из расшифрованных байтов в памяти (GCM не читается с середины). Null — нет вложения, ключа или
- * запись уже не прочесть.
+ * из расшифрованных байтов в памяти (GCM не читается с середины). Null — нет вложения, ключа, запись уже не
+ * прочесть или в памяти ей не поместиться (заметка приехала с телефона побольше): о последнем человеку сказано.
  */
 fun mediaSource(context: Context, name: String, key: SecretKey?): RandomSource? {
     val vault = Vault.current ?: return null
     if (!validMediaName(name)) return null
     if (!name.endsWith(".enc")) return readable { vault.openAttachment(name) }?.let { RecordSource(it) }
-    return readMedia(context, name, key)?.let { BytesSource(it) }
+    return try {
+        mediaBytes(name, key)?.let { BytesSource(it) }
+    } catch (_: OutOfMemoryError) {
+        saveFailed(context, TooBigToSeal())
+        null
+    }
 }
 
 /**
@@ -296,14 +341,16 @@ suspend fun importImage(context: Context, uri: Uri, key: SecretKey?): Block? = w
 
 /**
  * Любой файл вложением: потоком через зашифрованный временный файл — длина заранее неизвестна, а большой
- * файл в память не поместился бы. null — не легло, и человеку сказано почему.
+ * файл в память не поместился бы. В защищённую заметку больше [sealedLimit] не берём и до конца не читаем.
+ * null — не легло, и человеку сказано почему.
  */
 internal suspend fun importFile(context: Context, uri: Uri, key: SecretKey?): Block? = withContext(Dispatchers.IO) {
     try {
         val name = fileLabel(context, uri)
         EphemeralFile(context).use { buffer ->
             picked(context, uri).use { from ->
-                buffer.outputStream().use { UnpackBudget().counted(from).copyTo(it) }
+                val budget = if (key != null) UnpackBudget(sealedLimit()) else UnpackBudget()
+                buffer.outputStream().use { budget.counted(from).copyTo(it) }
             }
             Block(
                 type = BlockType.FILE,
@@ -314,7 +361,7 @@ internal suspend fun importFile(context: Context, uri: Uri, key: SecretKey?): Bl
             )
         }
     } catch (e: Exception) {
-        saveFailed(context, e)
+        saveFailed(context, if (key != null && e is ArchiveTooBig) TooBigToSeal() else e)
         null
     }
 }
@@ -966,6 +1013,9 @@ private fun Waveform(
 
 // ---------------------------------------------------------------- recorder
 
+/** Запас до предела: столько звука ещё дойдёт, пока запись останавливается (48 кбит/с). */
+private const val RECORD_TAIL = 64L * 1024
+
 /**
  * Inline recording bar. The mic permission is checked by the caller before this is shown.
  * Запись идёт в [EphemeralFile] через pipe: открытого звука на диске нет ни секунды.
@@ -1115,7 +1165,10 @@ fun AudioRecorderBar(vm: NotesVm, key: SecretKey?, onDone: (Block) -> Unit, onCa
         val startedAt = SystemClock.elapsedRealtime()
         while (true) {
             delay(100)
-            if (broken.get() != null) {
+            // Дальше предела защищённая заметка запись не примет — сохраняем, пока помещается, и говорим почему.
+            val full = currentKey != null && target.size > sealedLimit() - RECORD_TAIL
+            if (full) saveFailed(context, TooBigToSeal())
+            if (full || broken.get() != null) {
                 finish()
                 break
             }

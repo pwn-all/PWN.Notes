@@ -501,6 +501,7 @@
     <string name="vault_create_failed">Impossibile creare l\'archivio. Controlla lo spazio libero</string>
     <string name="vault_save_failed">Alcune modifiche non sono state salvate. Alla riapertura potrebbero mancare le ultime modifiche.</string>
     <string name="vault_reserve_full">Il telefono non ha più spazio per l\'archivio. Libera un po\' di spazio e riprova.</string>
+    <string name="sealed_file_limit">Limite di dimensione: su questo telefono un file in una nota protetta o nella sua cronologia può arrivare a %1$s.</string>
     <string name="vault_plain_failed">Le note non si sono aperte da sole: Android non ha consegnato la chiave. Di solito basta riprovare o riavviare il telefono. Non reimpostare l\'archivio — cancellerebbe tutte le note.</string>
     <string name="setup_recovery_title">Codice di recupero</string>
     <string name="setup_recovery_desc">Le note si apriranno da sole, senza password. Se un giorno Android perdesse la sua chiave, solo questo codice potrà aprirle. Ricopialo esattamente e conservalo lontano dal telefono; puoi rivederlo anche più tardi nelle Impostazioni.</string>

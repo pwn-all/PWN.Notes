@@ -17,13 +17,9 @@ import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayInputStream
-import java.io.InputStream
-import java.io.SequenceInputStream
 import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.Cipher
-import javax.crypto.CipherInputStream
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
@@ -128,20 +124,15 @@ object Crypto {
         return out
     }
 
-    /** То же потоком, в том же виде `iv|шифротекст|тег`: вложение любого размера, без копии в памяти. */
-    fun encrypting(key: SecretKey, plain: InputStream): InputStream {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        require(cipher.iv.size == IV_BYTES) { "IV ${cipher.iv.size} байт" }
-        return SequenceInputStream(ByteArrayInputStream(cipher.iv), CipherInputStream(plain, cipher))
-    }
-
-    /** Null when the key is wrong or the data was tampered with. [from] — начало `iv|…` в [blob]: без копии хвоста. */
+    /**
+     * Null when the key is wrong or the data was tampered with. [from] — начало `iv|…` в [blob]: без копии хвоста.
+     * Нехватка памяти — не «чужой ключ», а исключение: смена защиты бросила бы такой файл под прежним ключом.
+     */
     fun decrypt(key: SecretKey, blob: ByteArray, from: Int = 0): ByteArray? = runCatching {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, blob, from, IV_BYTES))
         cipher.doFinal(blob, from + IV_BYTES, blob.size - from - IV_BYTES)
-    }.getOrNull()
+    }.getOrElse { if (it is OutOfMemoryError) throw it else null }
 }
 
 /**

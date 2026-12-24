@@ -501,6 +501,7 @@
     <string name="vault_create_failed">Impossible de créer le stockage. Vérifiez l\'espace libre</string>
     <string name="vault_save_failed">Certaines modifications n\'ont pas pu être enregistrées. Après réouverture, les dernières modifications peuvent manquer.</string>
     <string name="vault_reserve_full">Le téléphone n\'a plus de place pour le stockage. Libérez de l\'espace et réessayez.</string>
+    <string name="sealed_file_limit">Taille limite : sur ce téléphone, un fichier d\'une note protégée ou de son historique peut faire jusqu\'à %1$s.</string>
     <string name="vault_plain_failed">Les notes ne se sont pas ouvertes d\'elles-mêmes : Android n\'a pas fourni la clé. Réessayer ou redémarrer le téléphone suffit en général. Ne réinitialisez pas le stockage — cela efface toutes les notes.</string>
     <string name="setup_recovery_title">Code de récupération</string>
     <string name="setup_recovery_desc">Les notes s\'ouvriront toutes seules, sans mot de passe. Si Android perd un jour sa clé, seul ce code pourra les ouvrir. Recopiez-le exactement et gardez-le loin du téléphone ; il reste consultable plus tard dans les Réglages.</string>

@@ -501,6 +501,7 @@
     <string name="vault_create_failed">Não foi possível criar o armazenamento. Verifique o espaço livre</string>
     <string name="vault_save_failed">Algumas alterações não puderam ser guardadas. Ao reabrir, as últimas edições podem faltar.</string>
     <string name="vault_reserve_full">O telefone ficou sem espaço para o armazenamento. Libere algum espaço e tente novamente.</string>
+    <string name="sealed_file_limit">Limite de tamanho: neste telefone, um arquivo em uma nota protegida ou no histórico dela pode ter até %1$s.</string>
     <string name="vault_plain_failed">As notas não abriram sozinhas: o Android não entregou a chave. Normalmente ajuda tentar de novo ou reiniciar o telefone. Não redefina o armazenamento — isso apaga todas as notas.</string>
     <string name="setup_recovery_title">Código de recuperação</string>
     <string name="setup_recovery_desc">As notas vão abrir sozinhas, sem senha. Se o Android algum dia perder a chave dele, só este código poderá abri-las. Copie-o exatamente e guarde-o longe do telefone; ele também fica nas Configurações.</string>

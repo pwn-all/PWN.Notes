@@ -15,14 +15,16 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
+import com.pwnall.note.ui.mediaBytes
 import com.pwnall.note.ui.ocrReadable
 import com.pwnall.note.ui.readAttachment
-import com.pwnall.note.ui.readMedia
 import com.pwnall.note.ui.reencoded
 import com.pwnall.note.ui.saveFailed
 import com.pwnall.note.ui.saveMedia
 import com.pwnall.note.ui.saveMediaStream
 import com.pwnall.note.ui.savedHere
+import com.pwnall.note.ui.sealedLimit
+import com.pwnall.note.ui.sealing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +49,6 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
 import java.io.InputStream
 import javax.crypto.SecretKey
 import kotlin.coroutines.ContinuationInterceptor
@@ -536,7 +537,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                 )
             } }
             // Из присланного дошло не всё: молчать нельзя — человек стёр бы исходник.
-            lost?.let { saveFailed(app, it as? Exception ?: IOException(it)) }
+            lost?.let { saveFailed(app, it) }
             val body = blocks.ifEmpty { listOf(Block()) }
             val note = Note(
                 title = subject.take(120),
@@ -836,8 +837,10 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         val names = current.orEmpty().map { it.file } + stored?.bgPhoto.orEmpty() +
             history.flatMap { (revision, old) -> filesOf(revision, old) }
         // `.enc` уже под этим ключом: перешифровывать большие файлы при каждом открытии незачем.
+        // Файл больше предела закрыть нечем, и остальные из-за него открытыми не остаются.
+        val open = names.filterNot { it.endsWith(".enc") || (session.attachmentLength(it) ?: 0) > sealedLimit() }
         val moved = mutableMapOf<String, String>()
-        moveOrUndo(names.filterNot { it.endsWith(".enc") }, key, key, moved)
+        moveOrUndo(open, key, key, moved)
         val rewritten = history.mapNotNull { (revision, old) -> rewrite(revision, old, key, key, moved) }
         val note = if (stored == null || current == null || moved.isEmpty()) null else {
             val list = current.renamed(moved)
@@ -925,14 +928,15 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
 
     /**
      * Файл под ключом [to] (null — открытым): новое имя, или null, если перекладывать нечего (он
-     * уже такой), не из чего (файла нет) или нечем (он под чужим ключом).
+     * уже такой), не из чего (файла нет) или нечем (он под чужим ключом). Больше памяти телефона — [TooBigToSeal].
      */
     private fun moveFile(name: String, from: SecretKey?, to: SecretKey?): String? {
         val sealed = name.endsWith(".enc")
         if (if (to == null) !sealed else sealed && from == to) return null
-        val app = getApplication<Application>()
-        val bytes = readMedia(app, name, from) ?: return null
-        return saveMedia(app, bytes, name.removeSuffix(".enc").substringAfterLast('.', "bin"), to)
+        // Не поместился в память — отказ, а не «перекладывать не из чего»: файл остался бы под ключом, которого у
+        // заметки уже нет, или открытым в защищённой.
+        val bytes = sealing(if (sealed) 0 else session.attachmentLength(name) ?: 0) { mediaBytes(name, from) } ?: return null
+        return saveMedia(getApplication(), bytes, name.removeSuffix(".enc").substringAfterLast('.', "bin"), to)
     }
 
     /**

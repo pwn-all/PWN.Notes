@@ -501,6 +501,7 @@
     <string name="vault_create_failed">Penyimpanan tidak bisa dibuat. Periksa ruang kosong</string>
     <string name="vault_save_failed">Beberapa perubahan tidak bisa disimpan. Setelah dibuka lagi, suntingan terakhir mungkin hilang.</string>
     <string name="vault_reserve_full">Ponsel kehabisan ruang untuk penyimpanan. Kosongkan sebagian ruang lalu coba lagi.</string>
+    <string name="sealed_file_limit">Batas ukuran: di ponsel ini, berkas dalam catatan terlindungi atau riwayatnya maksimal %1$s.</string>
     <string name="vault_plain_failed">Catatan tidak terbuka sendiri: Android tidak memberikan kuncinya. Biasanya mencoba lagi atau memulai ulang ponsel sudah membantu. Jangan setel ulang penyimpanan — itu akan menghapus semua catatan.</string>
     <string name="setup_recovery_title">Kode pemulihan</string>
     <string name="setup_recovery_desc">Catatan akan terbuka sendiri tanpa kata sandi. Jika Android suatu saat kehilangan kuncinya, hanya kode ini yang bisa membukanya. Salin dengan tepat dan simpan terpisah dari ponsel; kode ini juga bisa dilihat nanti di Setelan.</string>

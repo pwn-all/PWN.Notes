@@ -501,6 +501,7 @@
     <string name="vault_create_failed">無法建立儲存空間。請檢查可用空間</string>
     <string name="vault_save_failed">部分變更無法儲存。重新開啟後，最近的編輯可能遺失。</string>
     <string name="vault_reserve_full">手機可用空間不足，無法容納儲存空間。請釋放一些空間後再試一次。</string>
+    <string name="sealed_file_limit">大小限制：在此手機上，加密筆記及其紀錄中的單一檔案最大為 %1$s。</string>
     <string name="vault_plain_failed">筆記沒有自動開啟：Android 沒有交出金鑰。通常重試或重新啟動手機即可解決。請勿重設儲存空間——這會清除所有筆記。</string>
     <string name="setup_recovery_title">復原碼</string>
     <string name="setup_recovery_desc">筆記會自動開啟，不需要密碼。如果 Android 哪天遺失了它的金鑰，只有這組復原碼能開啟它們。請準確抄下，並與手機分開保存；之後也能在設定中查看。</string>

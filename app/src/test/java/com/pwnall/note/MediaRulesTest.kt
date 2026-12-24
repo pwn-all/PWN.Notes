@@ -1,6 +1,10 @@
 package com.pwnall.note
 
+import com.pwnall.note.ui.TooBigToSeal
+import com.pwnall.note.ui.sealedLimit
+import com.pwnall.note.ui.sealing
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /** Правила, по которым вложения переименовываются, считаются занятыми и стираются. */
@@ -94,5 +98,19 @@ class MediaRulesTest {
         assertEquals(setOf("a b.jpg", "c.m4a.enc", "d\"e.bin"), filesInJson(json.length, chunk = 7, read = read))
         assertEquals(setOf("a b.jpg", "c.m4a.enc", "d\"e.bin"), filesInJson(json.length, read = read))
         assertEquals(emptySet<String>(), filesInJson(0, read = read))
+    }
+
+    /** Файл защищённой заметки шифруется в памяти целиком. Больше предела — отказ с причиной, а не падение. */
+    @Test
+    fun `вложение, которому не хватит памяти, под ключ заметки не берётся`() {
+        val mb = 1024L * 1024
+        assertEquals(64 * mb, sealedLimit(192 * mb, sdk = 34))
+        // До Android 14 шифр держит ещё и буфер вдвое больше файла.
+        assertEquals(32 * mb, sealedLimit(192 * mb, sdk = 33))
+
+        assertEquals("готово", sealing(64 * mb, limit = 64 * mb) { "готово" })
+        assertThrows(TooBigToSeal::class.java) { sealing(64 * mb + 1, limit = 64 * mb) { error("за предел не читаем") } }
+        // И в пределах куча бывает занята другим.
+        assertThrows(TooBigToSeal::class.java) { sealing(1, limit = 64 * mb) { throw OutOfMemoryError() } }
     }
 }

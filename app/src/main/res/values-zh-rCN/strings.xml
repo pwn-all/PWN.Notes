@@ -501,6 +501,7 @@
     <string name="vault_create_failed">无法创建存储。请检查可用空间</string>
     <string name="vault_save_failed">部分更改未能保存。重新打开后，最近的编辑可能丢失。</string>
     <string name="vault_reserve_full">手机空间不足，无法容纳存储。请释放一些空间后重试。</string>
+    <string name="sealed_file_limit">大小限制：在此手机上，加密笔记及其历史中的单个文件最大为 %1$s。</string>
     <string name="vault_plain_failed">笔记没有自动打开：Android 没有交出密钥。通常重试或重启手机即可解决。请勿重置存储——这会清除所有笔记。</string>
     <string name="setup_recovery_title">恢复码</string>
     <string name="setup_recovery_desc">笔记会自动打开，无需密码。如果 Android 有朝一日丢失了它的密钥，只有这个恢复码能打开它们。请准确抄下，并与手机分开保存；之后也可以在设置中查看。</string>

@@ -1196,13 +1196,18 @@ suspend fun exportNoteZip(
         else zip.write(noteToMarkdown(note, blocks.map { it.copy(file = outsideName(it.file)) }).toByteArray())
         zip.closeEntry()
         blocks.map { it.file }.filter { it.isNotBlank() }.distinct().forEach { name ->
-            val bytes = com.pwnall.note.ui.readMedia(context, name, key)
-            if (bytes == null) {
+            // Открытое — потоком: оно бывает больше памяти. Прочтётся ли — до начала записи: начатую не отменить.
+            val source = when {
+                name.endsWith(".enc") -> com.pwnall.note.ui.readMedia(context, name, key)?.inputStream()
+                validMediaName(name) && Vault.current?.attachmentReads(name) == true -> Vault.current?.openAttachment(name)
+                else -> null
+            }
+            if (source == null) {
                 missed += name
                 return@forEach
             }
             zip.putNextEntry(ZipEntry("media/" + outsideName(name)))
-            zip.write(bytes)
+            source.use { it.copyTo(zip) }
             zip.closeEntry()
         }
     }

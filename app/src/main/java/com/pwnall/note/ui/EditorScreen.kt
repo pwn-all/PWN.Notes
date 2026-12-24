@@ -1029,14 +1029,15 @@ fun EditorScreen(
      * могут, если защиту меняли, пока файл догружался: тогда файл переводится ([NotesVm.adopt]), иначе
      * в защищённой заметке остался бы открытый файл, а в сменившей пароль — нечитаемый. Не вышло
      * (кончилось место) — открытый файл остаётся как есть, его догонит [NotesVm.seal]. Файл же под прежним
-     * ключом новым не откроет уже ничто: null, и человеку сказано, что вложение не легло.
+     * ключом новым не откроет уже ничто, а больше предела ([sealedLimit]) не закрыть: null, и человеку сказано
+     * почему.
      */
     suspend fun settle(block: Block, savedWith: SecretKey?): Block? =
         if (block.file.isBlank() || savedWith == files.keyNow) block
         else runCatching { withContext(NonCancellable) { vm.adopt(listOf(block), savedWith, files.keyNow) }.single() }
             .getOrElse {
-                Toast.makeText(context, R.string.export_failed, Toast.LENGTH_LONG).show()
-                block.takeIf { savedWith == null }
+                saveFailed(context, it)
+                if (savedWith == null && it !is TooBigToSeal) block else null
             }
 
     /** [savedWith] — ключ, под которым сохранён файл блока; по умолчанию — нынешний. */
@@ -1109,11 +1110,11 @@ fun EditorScreen(
                 // заметка цела под прежним ключом. Это не сбой — «не удалось сохранить» было бы неправдой,
                 // а экран всё равно уходит.
                 if (it is CancellationException) throw it
-                // Не хватило места: заметка осталась какой была, под прежним ключом. Доехавшие
+                // Не хватило места или памяти: заметка осталась какой была, под прежним ключом. Доехавшие
                 // вложения — тоже под ним, их можно вставлять как есть.
                 converting = false
                 files.late.toList().also { files.late.clear() }.forEach { (block, savedWith) -> insertMedia(block, savedWith) }
-                Toast.makeText(context, R.string.export_failed, Toast.LENGTH_LONG).show()
+                saveFailed(context, it)
                 return@launch
             }
             files.keyNow = fresh

@@ -501,6 +501,7 @@
     <string name="vault_create_failed">Nie udało się utworzyć magazynu. Sprawdź wolne miejsce</string>
     <string name="vault_save_failed">Części zmian nie udało się zapisać. Po ponownym otwarciu ostatnich poprawek może brakować.</string>
     <string name="vault_reserve_full">W telefonie brakuje miejsca na magazyn. Zwolnij trochę miejsca i spróbuj ponownie.</string>
+    <string name="sealed_file_limit">Limit rozmiaru: na tym telefonie plik w chronionej notatce lub jej historii może mieć najwyżej %1$s.</string>
     <string name="vault_plain_failed">Notatki nie otworzyły się same: Android nie wydał klucza. Zwykle pomaga ponowna próba lub ponowne uruchomienie telefonu. Nie resetuj magazynu — to skasuje wszystkie notatki.</string>
     <string name="setup_recovery_title">Kod odzyskiwania</string>
     <string name="setup_recovery_desc">Notatki będą otwierać się same, bez hasła. Jeśli Android kiedyś utraci swój klucz, otworzy je tylko ten kod. Przepisz go dokładnie i przechowuj z dala od telefonu; zobaczysz go też później w Ustawieniach.</string>

@@ -2,12 +2,18 @@ package com.pwnall.note
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.pwnall.note.ui.TooBigToSeal
+import com.pwnall.note.ui.importFile
+import com.pwnall.note.ui.mediaSource
 import com.pwnall.note.ui.readMedia
 import com.pwnall.note.ui.saveMedia
+import com.pwnall.note.ui.saveMediaStream
 import com.pwnall.note.ui.savedHere
+import com.pwnall.note.ui.sealedLimit
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import org.junit.Assert.assertArrayEquals
@@ -22,6 +28,9 @@ import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FilterInputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import javax.crypto.SecretKey
@@ -750,6 +759,80 @@ class MediaLifecycleTest {
         assertTrue(live.exists())
         assertFalse(shot.exists())
         assertFalse(opened.exists())
+    }
+
+    // ------------------------------------------------------------------ большие вложения
+
+    /** Открытое вложение из [length] нулей: хранилище пишет его потоком. */
+    private fun big(length: Long): String {
+        val zeros = object : InputStream() {
+            override fun read() = 0
+            override fun read(b: ByteArray, off: Int, len: Int) = len.also { b.fill(0, off, off + len) }
+        }
+        return saveMediaStream(context, zeros, length, "bin", null)
+    }
+
+    /** Наибольшее вложение, которое берёт защищённая заметка, проходит всю её жизнь: иначе предел обманывал бы. */
+    @Test
+    fun вложение_в_самый_предел_закрывается_меняет_пароль_и_открывается_обратно() = runBlocking {
+        val length = sealedLimit()
+        save("n", null, Block(type = BlockType.FILE, file = big(length)))
+
+        val first = protect("n")
+        val second = protect("n", first)
+        mediaSource(context, open(note("n").body, second).single().file, second)!!.use { assertEquals(length, it.size) }
+        unprotect("n", second)
+
+        val back = open(note("n").body, null).single().file
+        assertFalse(back.endsWith(".enc"))
+        assertEquals(length, vault.attachmentLength(back))
+    }
+
+    /** Раньше приложение падало от нехватки памяти. Теперь защиту не ставят, а заметка и файл целы. */
+    @Test
+    fun защита_заметки_с_вложением_больше_предела_не_ставится_и_ничего_не_портит() = runBlocking {
+        val huge = big(sealedLimit() + 1)
+        val small = file(photo)
+        save("n", null, Block(type = BlockType.FILE, file = huge), image(small))
+
+        assertTrue(runCatching { protect("n") }.exceptionOrNull() is TooBigToSeal)
+
+        assertFalse(note("n").encrypted)
+        assertEquals(setOf(huge, small), names().toSet())
+        // И в архив открытое вложение ложится потоком, какого бы размера ни было.
+        val sink = object : OutputStream() {
+            override fun write(b: Int) = Unit
+            override fun write(b: ByteArray, off: Int, len: Int) = Unit
+        }
+        assertEquals(0, exportNoteZip(context, sink, note("n"), key = null, pdf = false))
+    }
+
+    /** Большой открытый файл в защищённой заметке прежнего выпуска не мешает закрыть остальные. */
+    @Test
+    fun файл_больше_предела_не_оставляет_открытыми_остальные() = runBlocking {
+        val key = Crypto.noteKey("пароль", newSalt())
+        val huge = big(sealedLimit() + 1)
+        save("s", key, image(file(photo)), Block(type = BlockType.FILE, file = huge))
+
+        vm.seal("s", key)
+
+        val (small, left) = open(note("s").body, key).map { it.file }
+        assertArrayEquals(photo, readMedia(context, small, key))
+        assertTrue("$small не .enc", small.endsWith(".enc"))
+        assertEquals(huge, left)
+    }
+
+    @Test
+    fun файл_больше_предела_в_защищённую_заметку_не_ложится() = runBlocking {
+        val source = File(context.cacheDir, "big.bin")
+        try {
+            RandomAccessFile(source, "rw").use { it.setLength(sealedLimit() + 1) }
+
+            assertNull(importFile(context, Uri.fromFile(source), Crypto.noteKey("пароль", newSalt())))
+            assertEquals(emptyList<String>(), names())
+        } finally {
+            source.delete()
+        }
     }
 
     // ------------------------------------------------------------------ копии и синхронизация
