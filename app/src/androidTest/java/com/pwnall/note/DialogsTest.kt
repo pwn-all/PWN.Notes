@@ -205,6 +205,62 @@ class DialogsTest {
         compose.runOnIdle { assertEquals(1, dismissed) }
     }
 
+    /** Системный выбор файла, за который отвечает тест: [request] — последний запрос. */
+    private class Results : ActivityResultRegistryOwner {
+        private var request = 0
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                request = requestCode
+            }
+        }
+
+        fun answer(file: File) {
+            activityResultRegistry.dispatchResult(request, Activity.RESULT_OK, Intent().setData(Uri.fromFile(file)))
+        }
+    }
+
+    /** Окно с итогом зовётся по тому, что делали: неудача ввоза под словом «Экспорт» звучит как потеря копии. */
+    @Test
+    fun итог_восстановления_и_ввоза_не_зовётся_экспортом() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        TestVault.ensure(context)
+        val vm = NotesVm(context.applicationContext as Application)
+        val broken = File.createTempFile("copy", ".json", context.cacheDir).apply { writeText("{}") }
+        val results = Results()
+        val window = compose.runOnUiThread { FragmentActivity() }
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides results) {
+                NotesTheme { SettingsScreen(vm, window, {}, {}, {}) }
+            }
+        }
+        fun press(id: Int) {
+            compose.onNodeWithText(text(id)).performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+        }
+        // Строка настроек под окном зовётся так же, как и само окно.
+        fun titled(id: Int) {
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(text(id)).fetchSemanticsNodes().size == 2 }
+            compose.onAllNodesWithText(text(R.string.export)).assertCountEquals(0)
+        }
+        try {
+            press(R.string.import_export)
+            press(R.string.restore_backup)
+            press(R.string.choose_file)
+            compose.runOnUiThread { results.answer(broken) }
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(broken.name).fetchSemanticsNodes().isNotEmpty() }
+            press(R.string.restore)
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.restore_failed)).fetchSemanticsNodes().isNotEmpty() }
+            titled(R.string.restore_backup)
+            press(R.string.done)
+
+            press(R.string.import_notes)
+            compose.runOnUiThread { results.answer(broken) }
+            titled(R.string.import_notes)
+        } finally {
+            broken.delete()
+        }
+    }
+
     /** Система уничтожила окно за системным выбором файла: ответ приходит, а пароль копии пропал вместе с вьюмоделью. */
     @Test
     fun обещанная_зашифрованной_копия_без_пароля_не_пишется() {
@@ -212,14 +268,7 @@ class DialogsTest {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
         val vm = NotesVm(app)
         val target = File.createTempFile("copy", ".notes", app.cacheDir)
-        var request = 0
-        val results = object : ActivityResultRegistryOwner {
-            override val activityResultRegistry = object : ActivityResultRegistry() {
-                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
-                    request = requestCode
-                }
-            }
-        }
+        val results = Results()
         val window = compose.runOnUiThread { FragmentActivity() }
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
@@ -239,9 +288,7 @@ class DialogsTest {
             compose.runOnIdle { vm.exportPassword = null }
             restoration.emulateSavedInstanceStateRestore()
 
-            compose.runOnUiThread {
-                results.activityResultRegistry.dispatchResult(request, Activity.RESULT_OK, Intent().setData(Uri.fromFile(target)))
-            }
+            compose.runOnUiThread { results.answer(target) }
             compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.export_failed)).fetchSemanticsNodes().isNotEmpty() }
             assertEquals("копия легла без пароля", 0L, target.length())
         } finally {

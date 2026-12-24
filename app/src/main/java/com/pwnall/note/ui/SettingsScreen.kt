@@ -130,7 +130,8 @@ fun SettingsScreen(
     var exportDialog by remember { mutableStateOf(false) }
     var formatDialog by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    // Итог выгрузки, восстановления или ввоза: заголовок окна — чей он — и текст.
+    var message by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var restoreDialog by remember { mutableStateOf(false) }
     var engineDialog by remember { mutableStateOf(false) }
     var langDialog by remember { mutableStateOf(false) }
@@ -365,7 +366,7 @@ fun SettingsScreen(
             }
             val added = restored.getOrNull()
             exporting = false
-            message = when {
+            message = R.string.restore_backup to when {
                 // Предел распаковки — не «копия не читается»: человеку говорится настоящая причина.
                 restored.exceptionOrNull() is com.pwnall.note.ArchiveTooBig ->
                     resources.getString(R.string.archive_too_big)
@@ -388,7 +389,7 @@ fun SettingsScreen(
             val report = runCatching { importFiles(context, uris) }
                 .getOrElse { com.pwnall.note.ImportReport(failed = uris.size) }
             exporting = false
-            message = importSummary(resources, report)
+            message = R.string.import_notes to importSummary(resources, report)
         }
     }
     // Имена файлов считаются один раз: пересчитывать дату на каждую перерисовку незачем.
@@ -412,7 +413,7 @@ fun SettingsScreen(
                 writeDocument(context, uri) { exportMarkdown(it, list, resources.getString(R.string.untitled), attachment) { names -> missing = names } }
             }.getOrNull()
             exporting = false
-            message = exported(count, missing, list)
+            message = R.string.export to exported(count, missing, list)
         }
     }
     val savePdf = rememberLauncherForActivityResult(
@@ -427,7 +428,7 @@ fun SettingsScreen(
                 writeDocument(context, uri) { out -> exportPdf(context, out, list) { missing = it } }
             }.getOrNull()
             exporting = false
-            message = exported(count, missing, list)
+            message = R.string.export to exported(count, missing, list)
         }
     }
     // Пароль — во вьюмодели: окно, пересозданное, пока открыт системный выбор файла, иначе забыло бы его. Окно,
@@ -456,7 +457,7 @@ fun SettingsScreen(
                 content to manifest
             }
             exporting = false
-            message = result.fold(
+            message = R.string.export to result.fold(
                 onSuccess = { (content, manifest) ->
                     listOfNotNull(
                         resources.getString(R.string.export_done, manifest.notes) +
@@ -1193,11 +1194,11 @@ fun SettingsScreen(
         )
     }
 
-    message?.let { text ->
+    message?.let { (title, text) ->
         NoticeDialog(
-            title = stringResource(R.string.export),
+            title = stringResource(title),
             message = text,
-            icon = R.drawable.ic_export,
+            icon = if (title == R.string.export) R.drawable.ic_export else R.drawable.ic_archive,
             label = stringResource(R.string.done),
             onDismiss = { message = null },
         )
