@@ -8,6 +8,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.system.Os
 import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pwnall.note.vault.Container
@@ -111,7 +114,7 @@ class MigrationTest {
             clear()
             putBoolean("onboarded", true)
             putInt("data_version", 1)
-            // Не умолчание: без этого ключа замок пространства включён, и «переехал» не отличить от «потерялся».
+            // Замок 3.x выключен: обычный режим его таким и берёт, а под паролем хранилище запирается всё равно.
             putBoolean("app_lock", false)
             putString("duress_pin", "v2:x:y")
             putString("bio_e", "iv:ct")
@@ -154,6 +157,7 @@ class MigrationTest {
         assertEquals("hidden", runBlocking { space.db.note("h") }!!.title)
         val prefs = Prefs(context)
         assertFalse(prefs.pinLock)
+        assertFalse("прежний выбор обычного режима", prefs.appLock)
         val code = PlainSecret.open(prefs.plainSecret!!)!!
         runBlocking {
             Vault.lock()
@@ -198,7 +202,7 @@ class MigrationTest {
         assertFalse("ничьё открытое — только в самое секретное", first.hasAttachment("orphan.bin"))
         assertFalse(first.hasAttachment("hidden.jpg"))
         assertFalse(first.hasAttachment("secret.enc"))
-        assertFalse("замок переехал как был", Prefs(context).appLock)
+        assertTrue("под паролем хранилище запирается при уходе", Prefs(context).appLock)
         assertEquals(2, Prefs(context).toolRows)
         assertFalse(dbFile.exists())
         assertFalse(mediaDir.exists())
@@ -227,6 +231,28 @@ class MigrationTest {
         assertTrue("ничьё открытое — здесь: на него может ссылаться версия с неизвестными вложениями", second.hasAttachment("orphan.bin"))
         assertFalse(second.hasAttachment("open.jpg"))
         assertEquals(1, Prefs(context).toolRows)
+    }
+
+    @Test fun vault_with_a_password_locks_even_if_3x_never_set_the_lock() = runBlocking {
+        sp.edit(commit = true) { remove("app_lock") }
+        migrate()
+        (Migration.state.value as? Migration.State.Failed)?.let { throw AssertionError("перенос не удался", it.cause) }
+        assertTrue(Prefs(context).appLock)
+    }
+
+    @Test fun leaving_during_the_migration_closes_the_vault() = runBlocking {
+        val left = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { left.lifecycle.currentState = Lifecycle.State.CREATED }
+        Migration.start(
+            context, "main-space-pw".toCharArray(), null, encryptedToSecond = false, blocks = 2048, window = left.lifecycle,
+        )
+        withTimeout(120_000) { while (Migration.state.value is Migration.State.Running) delay(100) }
+        (Migration.state.value as? Migration.State.Failed)?.let { throw AssertionError("перенос не удался", it.cause) }
+        assertFalse("перенос доделан", Vault.needsMigration(context))
+        assertNull("хранилище осталось открытым в фоне", Vault.current)
+        assertNotNull(Vault.unlock(context, "main-space-pw".toCharArray()))
     }
 
     @Test fun photo_kept_only_by_an_old_version_stays_with_its_note() = runBlocking {

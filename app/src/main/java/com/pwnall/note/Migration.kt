@@ -429,12 +429,12 @@ object Migration {
         "onboarded", "data_version", "set_aside_kept", "quick_access", "attempts_vault", "attempts_note", "plain_secret", "pin_lock",
     )
 
-    /** Настройки из notes.xml — в запись PREFS первого пространства; замок переезжает как был. */
+    /** Настройки из notes.xml — в запись PREFS первого пространства. */
     private fun legacyPrefs(sp: android.content.SharedPreferences, bgPhoto: String?): Map<String, String> {
         val out = LinkedHashMap<String, String>()
         fun copy(from: String, to: String = from) { sp.all[from]?.let { out[to] = if (it is Set<*>) it.joinToString(",") else it.toString() } }
         listOf("tool_rows", "recognizer", "stt_model", "grammar_model", "dictation_language", "hide_recents", "speech_warned", "device_warning_seen", "grid_view").forEach { copy(it) }
-        out["app_lock"] = sp.getBoolean("app_lock", false).toString()
+        lockAfter(plain = sp.contains("plain_secret"), old = sp.all["app_lock"] as? Boolean)?.let { out["app_lock"] = it }
         // Фон списка 3.x ([Prefs.listBackground]): снимок, если он был и перенёсся, иначе цвет (в 3.x — без альфы).
         if (sp.getBoolean("bg_on", false)) {
             if (bgPhoto != null) out[LIST_BG_PHOTO] = bgPhoto
@@ -755,6 +755,13 @@ internal object LegacyPlaceKey {
         throw failure ?: return null
     }
 }
+
+/**
+ * Замок при уходе после переноса. Под паролем включён, каким бы ни был в 3.x: там режима с паролем на всё хранилище
+ * не было, а человек только что выбрал пароль при каждом открытии. В обычном режиме — прежний выбор; null — не
+ * выбирал, и решает умолчание ([Prefs.appLock]).
+ */
+internal fun lockAfter(plain: Boolean, old: Boolean?): String? = if (plain) old?.toString() else "true"
 
 /**
  * Папки пространства [target]: те, где лежат его заметки, с предками — иначе обычное пространство показало бы папку

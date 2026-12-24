@@ -19,6 +19,11 @@ class SpacePrefsTest {
         assertEquals("true", prefs["app_lock"])
     }
 
+    @Test fun `после переноса под пароль замок включён, а обычный режим держит прежний выбор`() {
+        assertEquals(listOf("true", "true", "true"), listOf(null, false, true).map { lockAfter(plain = false, old = it) })
+        assertEquals(listOf(null, "false", "true"), listOf(null, false, true).map { lockAfter(plain = true, old = it) })
+    }
+
     @Test fun `поверх непрочитанной записи настройки не ложатся`() {
         val prefs = SpacePrefs(emptyMap(), readOnly = true)
         prefs["app_lock"] = "true"

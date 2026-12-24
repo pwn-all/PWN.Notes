@@ -20,7 +20,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 
 ### Privacy
 - The vault locks if you leave the app while it is still opening or while a password is being set. The mode without a
-  password ends completely with the first password, and the lock turns on.
+  password ends completely with the first password, and the lock turns on. It is also on after an upgrade from 3.x to
+  the mode with a password.
 - New PINs need 8 digits, as the texts always said. Shorter ones keep working.
 - "Lock when leaving" and a second space ask for a password first if there is none.
 - The reminder card shows the time and title, never the text of the note.
