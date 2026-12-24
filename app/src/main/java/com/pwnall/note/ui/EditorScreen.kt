@@ -251,14 +251,6 @@ fun EditorScreen(
     val rootView = LocalView.current
     val scope = rememberCoroutineScope()
 
-    /**
-     * Ключ заметки, каким он стал прямо сейчас. Сам `key` — параметр, а не состояние снимка:
-     * автосохранение, десятисекундный дожим и наблюдатель ON_PAUSE живут дольше одной
-     * композиции и захватили бы то значение, что было при их запуске. После постановки
-     * защиты они дописывали бы заметку старым ключом — то есть открытым текстом.
-     */
-    val liveKey by rememberUpdatedState(key)
-
     var note by remember { mutableStateOf<Note?>(null) }
     val blocks = remember { mutableStateListOf<Block>() }
     var title by remember { mutableStateOf("") }
@@ -330,6 +322,7 @@ fun EditorScreen(
     // Пока заметка перешифровывается, автосохранение молчит: ключ уже не тот, что был.
     var converting by remember { mutableStateOf(false) }
     val files = remember { EditorFiles(key) }
+    LaunchedEffect(key) { files.keyNow = key }
     fun held(): Set<String> {
         // Посреди смены защиты нынешние файлы держит сама перекладка — иначе она не смогла бы
         // стереть старые имена. Редактор держит только то, что доехало за это время.
@@ -464,7 +457,7 @@ fun EditorScreen(
             stored
         }
         val body = list.encode()
-        val at = liveKey
+        val at = files.keyNow
         return current.copy(
             title = title,
             body = if (at != null) Crypto.encrypt(at, body.toByteArray()).b64() else body,
@@ -486,7 +479,7 @@ fun EditorScreen(
      */
     suspend fun reload(): Boolean {
         val stored = vm.byId(noteId)
-        val at = liveKey
+        val at = files.keyNow
         val raw = stored?.takeIf { it.encrypted == (at != null) }?.let {
             if (at == null) it.body
             else runCatching { Crypto.decrypt(at, it.body.unb64()) }.getOrNull()?.decodeToString()
@@ -785,7 +778,7 @@ fun EditorScreen(
             var missed = 0
             val ok = runCatching {
                 writeDocument(context, uri) { out ->
-                    exportPdf(context, out, listOf(target.opened(blocks.toList())), liveKey) { missed = it.size }
+                    exportPdf(context, out, listOf(target.opened(blocks.toList())), files.keyNow) { missed = it.size }
                 }
             }.getOrNull()
             exportOutcome = when {
@@ -802,7 +795,7 @@ fun EditorScreen(
             persist()
             val target = vm.byId(noteId) ?: return@launch
             val missed = runCatching {
-                writeDocument(context, uri) { exportNoteZip(context, it, target.opened(blocks.toList()), liveKey, pdf) }
+                writeDocument(context, uri) { exportNoteZip(context, it, target.opened(blocks.toList()), files.keyNow, pdf) }
             }.getOrNull()
             exportOutcome = when {
                 missed == null -> ExportOutcome.Failed
@@ -1152,20 +1145,22 @@ fun EditorScreen(
 
     /** Расшифровка записи, о которой уже предупредили ([transcribe]): в очередь и к движку. */
     fun transcribeQueued(block: Block) {
-        if (block.file in transcriptionQueue) return
-        transcriptionQueue += block.file
+        if (block.id in transcriptionQueue) return
+        transcriptionQueue += block.id
         scope.launch {
             try {
                 transcriptionMutex.withLock {
+                    // Пока ждали очереди, заметке могли сменить защиту: и файл, и ключ — нынешние, не те, что при нажатии.
+                    snapshotFlow { converting }.first { !it }
                     val current = blocks.firstOrNull { it.id == block.id && it.type == BlockType.AUDIO }
                         ?: return@withLock
-                    failedTranscriptions.remove(block.file)
+                    failedTranscriptions.remove(block.id)
 
                     // Запись уходит движку дескриптором прямо из хранилища (расшифрованная — из памяти):
                     // открытой копии на диске нет.
-                    val source = withContext(Dispatchers.IO) { mediaSource(context, current.file, key) }
+                    val source = withContext(Dispatchers.IO) { mediaSource(context, current.file, files.keyNow) }
                     if (source == null) {
-                        failedTranscriptions += block.file
+                        failedTranscriptions += block.id
                         return@withLock
                     }
                     val result = try {
@@ -1185,19 +1180,19 @@ fun EditorScreen(
                                 )
                             }
                         }
-                        is AudioTranscription.Failed -> failedTranscriptions += block.file
+                        is AudioTranscription.Failed -> failedTranscriptions += block.id
                         AudioTranscription.NoEngine -> fileEngineNeeded = true
                     }
                 }
             } finally {
-                transcriptionQueue.remove(block.file)
+                transcriptionQueue.remove(block.id)
             }
         }
     }
 
 
     // Текст на вложениях — одним объектом: каждый `remember` здесь раздувает метод (см. [EditorFiles]).
-    val ocr = remember { EditorOcr(context, vm.prefs, blocks, scope, { snapshotFlow { converting }.first { !it } }) { liveKey } }
+    val ocr = remember { EditorOcr(context, vm.prefs, blocks, scope, { snapshotFlow { converting }.first { !it } }) { files.keyNow } }
     LaunchedEffect(ocr) { ocr.follow(vm.session.readTexts) }
 
 
@@ -1347,7 +1342,7 @@ fun EditorScreen(
             fileEngineNeeded = true
             return
         }
-        if (block.file.isBlank() || block.file in transcriptionQueue) return
+        if (block.file.isBlank() || block.id in transcriptionQueue) return
         // Расшифрованная запись защищённой заметки уходит отдельному приложению распознавания: как и перед
         // диктовкой, сначала предупреждаем. Своя модель слушает на телефоне — ей можно без вопроса.
         files.speechGate(
@@ -1938,8 +1933,8 @@ fun EditorScreen(
                                         BlockType.AUDIO -> AudioBlockView(
                                             block = block,
                                             key = key,
-                                            transcribing = block.file in transcriptionQueue,
-                                            transcriptionFailed = block.file in failedTranscriptions,
+                                            transcribing = block.id in transcriptionQueue,
+                                            transcriptionFailed = block.id in failedTranscriptions,
                                             onTranscribe = { transcribe(block) },
                                             onDelete = { deleteBlock = block },
                                         )
@@ -1981,8 +1976,8 @@ fun EditorScreen(
                             BlockType.AUDIO -> AudioBlockView(
                                 block = block,
                                 key = key,
-                                transcribing = block.file in transcriptionQueue,
-                                transcriptionFailed = block.file in failedTranscriptions,
+                                transcribing = block.id in transcriptionQueue,
+                                transcriptionFailed = block.id in failedTranscriptions,
                                 onTranscribe = { transcribe(block) },
                                 onDelete = { deleteBlock = block },
                             )
@@ -3946,8 +3941,14 @@ private class EditorOcr(
                     needed = true
                     return@launch
                 }
-                val text = withContext(Dispatchers.Default) {
-                    mutex.withLock { runCatching { ocrAttachment(context, prefs, block, key()) { isActive } }.getOrNull() }
+                val (read, text) = mutex.withLock {
+                    // Пока ждали очереди, заметке могли сменить защиту: файл читаем нынешний и нынешним ключом.
+                    settled()
+                    val current = blocks.firstOrNull { it.id == block.id } ?: return@launch
+                    val keyNow = key()
+                    current to withContext(Dispatchers.Default) {
+                        runCatching { ocrAttachment(context, prefs, current, keyNow) { isActive } }.getOrNull()
+                    }
                 }
                 settled()
                 val now = blocks.indexOfFirst { it.id == block.id }
@@ -3955,7 +3956,7 @@ private class EditorOcr(
                     text.isNullOrBlank() -> failed += block.id
                     // Рисунок за это время могли переделать: на новом другой текст. По штрихам, а не по имени файла:
                     // то меняет и смена ключа.
-                    now >= 0 && blocks[now].sketch == block.sketch -> blocks[now] = blocks[now].copy(transcript = text)
+                    now >= 0 && blocks[now].sketch == read.sketch -> blocks[now] = blocks[now].copy(transcript = text)
                 }
             } finally {
                 queue.remove(block.id)
@@ -4053,7 +4054,10 @@ private class EditorFiles(key: SecretKey?) {
         }
     }
 
-    /** Ключ заметки сейчас: параметр экрана догоняет смену защиты только с перерисовкой. */
+    /**
+     * Ключ заметки сейчас. Параметр экрана догоняет смену защиты только с перерисовкой, а в фоне её нет вовсе: сохранение,
+     * расшифровка и чтение текста, взявшие ключ оттуда, писали бы и читали заметку прежним — то есть и открытым текстом.
+     */
     var keyNow by mutableStateOf(key)
 
     /** Снимок камеры, пока его не пережали в заметку: потом он стирается. */
