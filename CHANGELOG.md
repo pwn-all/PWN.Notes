@@ -14,7 +14,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   partly broken is imported as far as it can be read, and the report names what is missing.
 - A backup, Markdown export or sync with an unreadable attachment goes through and names it. Restore, import and sync
   replace an attachment whose data is lost, also when the note itself is the same on both phones.
-- Restoring a backup says how many of its notes were skipped because their record on this phone is damaged.
+- Restoring a backup says how many of its notes were skipped because their record on this phone is damaged. Making one
+  also counts the version history of such a note as not in the backup.
 - If the version history of a note is damaged, new versions are stored beside it. They were lost at the next lock.
 - An imported text file that starts with a line of dashes keeps everything up to the next one. It was taken for the
   properties of an Obsidian note.

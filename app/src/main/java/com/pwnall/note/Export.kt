@@ -56,7 +56,10 @@ class BackupContent(
     val folders: List<Folder> = emptyList(),
     val prefs: Map<String, String> = emptyMap(),
     val attachments: List<String> = notes.flatMap { it.media.split(' ') }.filter { it.isNotBlank() }.distinct(),
-    /** Записей, не прочитавшихся при открытии ([Vault.unreadableRecords]): в копию им попасть неоткуда. */
+    /**
+     * Записей, которых в копии нет: не прочитавшиеся при открытии ([Vault.unreadableRecords]) и целая история заметок,
+     * чья запись среди них, — без своей заметки она в копию не едет.
+     */
     val damaged: Int = 0,
 )
 
@@ -101,6 +104,7 @@ suspend fun backupOf(vault: Vault): BackupContent = withContext(Dispatchers.IO) 
     mediaLock.withLock {
         db.withTransaction {
             val ids = db.notes().allIds()
+            val unread = vault.unreadableRecords
             BackupContent(
                 notes = ids.mapNotNull { db.note(it) },
                 revisions = ids.flatMap { db.history(it) },
@@ -108,7 +112,9 @@ suspend fun backupOf(vault: Vault): BackupContent = withContext(Dispatchers.IO) 
                 prefs = vault.prefs.flow.value,
                 // Кроме ничьих: среди них бывают снимки стёртых заметок и открытые копии закрытых паролем.
                 attachments = vault.attachmentNames().let { all -> all - strays(vault, all).toSet() },
-                damaged = vault.unreadableRecords.size,
+                damaged = unread.size + vault.space.entries().count { record ->
+                    record.id !in unread && Records.historyOf(record.id)?.let { Records.note(it) in unread } == true
+                },
             )
         }
     }

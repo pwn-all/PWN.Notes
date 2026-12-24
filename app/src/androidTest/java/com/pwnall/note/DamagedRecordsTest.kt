@@ -118,6 +118,21 @@ class DamagedRecordsTest {
         assertEquals(setOf(hers), left())
     }
 
+    /** Запись заметки не прочлась, а история цела: в копию без заметки она не попадает, и число об этом говорит. */
+    @Test
+    fun копия_считает_и_целую_историю_повреждённой_заметки() = runBlocking {
+        save("n", text = "было")
+        save("n", text = "стало")
+        save("other")
+        damage(Records.note("n"))
+
+        val content = backupOf(vault)
+
+        assertEquals(listOf("other"), content.notes.map { it.id })
+        assertTrue(content.revisions.none { it.noteId == "n" })
+        assertEquals(2, content.damaged)
+    }
+
     /** Заметка из шаблона делит с ним снимок: пока её имя видно в уцелевшей части, снимок не стирается. */
     @Test
     fun общий_снимок_остаётся_если_он_назван_в_уцелевшей_части() = runBlocking {
