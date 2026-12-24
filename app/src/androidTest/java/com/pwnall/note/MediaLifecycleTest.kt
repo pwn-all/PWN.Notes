@@ -884,6 +884,18 @@ class MediaLifecycleTest {
         assertEquals(emptyList<String>(), kept)
     }
 
+    /** Выгрузка поверх прежнего файла длиннее новой: хвоста от него не остаётся. */
+    @Test
+    fun выгрузка_поверх_длинного_файла_не_оставляет_его_хвоста() = runBlocking {
+        val file = java.io.File(context.cacheDir, "export.md").apply { writeText("прежняя выгрузка ".repeat(100)) }
+        try {
+            writeDocument(context, android.net.Uri.fromFile(file)) { it.write("новая".toByteArray()) }
+            assertEquals("новая", file.readText())
+        } finally {
+            file.delete()
+        }
+    }
+
     /** Вложение числится, а блоки потеряны (RFC 7.3): целая копия его возвращает, есть здесь его заметка или нет. */
     @Test
     fun потерянное_вложение_возвращается_из_копии() = runBlocking {

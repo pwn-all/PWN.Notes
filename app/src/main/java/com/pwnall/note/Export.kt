@@ -1174,7 +1174,8 @@ internal suspend fun <T> writeDocument(context: Context, uri: Uri, write: suspen
     var torn = false
     try {
         return withContext(Dispatchers.IO) {
-            val out = context.contentResolver.openOutputStream(uri) ?: throw IOException("no output stream")
+            // «wt», а не «w»: с Android 10 «w» прежний файл не обрезает, и после короткой выгрузки остался бы его хвост.
+            val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("no output stream")
             torn = true
             out.use { write(it) }.also { torn = false }
         }
