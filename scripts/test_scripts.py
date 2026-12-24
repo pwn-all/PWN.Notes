@@ -3,6 +3,7 @@
 import contextlib
 import importlib.util
 import io
+import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
@@ -27,6 +28,30 @@ class Versions(unittest.TestCase):
         releases = [{"tag_name": tag, "prerelease": pre} for tag, pre in tags]
         self.assertEqual("2.0.10", load("check-versions").newest_release(releases))
         self.assertIsNone(load("check-versions").newest_release(releases[:2]))
+
+    def test_the_vault_is_checked_too(self):
+        script = load("check-versions")
+        catalogs = {
+            "gradle/libs.versions.toml": '[versions]\na = "2"\n[libraries]\na = { module = "x:a", version.ref = "a" }\n',
+            "vault/gradle/libs.versions.toml": '[versions]\nb = "1"\n[plugins]\nb = { id = "x.b", version.ref = "b" }\n',
+        }
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for path, text in catalogs.items():
+            file = Path(folder.name, path)
+            (file.parent / "wrapper").mkdir(parents=True)
+            file.write_text(text)
+            (file.parent / "wrapper/gradle-wrapper.properties").write_text("distributionUrl=gradle-9.0-bin.zip")
+        out = io.StringIO()
+        with (
+            contextlib.chdir(folder.name),
+            contextlib.redirect_stdout(out),
+            mock.patch.object(script, "latest", lambda *_: "2"),
+            mock.patch.object(script, "fetch_json", lambda _: {"version": "9.0"}),
+        ):
+            self.assertEqual(1, script.main())
+        self.assertIn("x:a 2\n", out.getvalue())
+        self.assertIn("x.b:x.b.gradle.plugin 1 -> 2", out.getvalue())
 
     def latest(self, *repos):
         """Ответы репозиториев по порядку: список версий, None — такой библиотеки там нет, исключение — не ответил."""

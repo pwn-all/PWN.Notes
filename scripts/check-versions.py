@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Сверяет, что проект собирается на последнем: библиотеки из gradle/libs.versions.toml —
-с Maven Central, Google Maven и Gradle Plugin Portal.
+"""Сверяет, что проект собирается на последнем: библиотеки из gradle/libs.versions.toml приложения
+и хранилища (vault) — с Maven Central, Google Maven и Gradle Plugin Portal.
 
 Запуск: python3 scripts/check-versions.py [--allow-prerelease]
 Код возврата 1, если хоть что-то отстало — этого достаточно для гейта в CI.
@@ -20,6 +20,9 @@ REPOS = (
     "https://repo1.maven.org/maven2",
     "https://plugins.gradle.org/m2",
 )
+
+# Каталог и обёртка Gradle есть и у приложения, и у хранилища: оно собирается и само по себе.
+ROOTS = ("gradle", "vault/gradle")
 
 PRERELEASE = re.compile(r"-(alpha|beta|rc|dev|eap|M|SNAPSHOT)", re.IGNORECASE)
 
@@ -99,11 +102,13 @@ def fetch_json(url):
 
 def main():
     allow_pre = "--allow-prerelease" in sys.argv
-    versions, coords = parse_catalog("gradle/libs.versions.toml")
+    coords = []
+    for root in ROOTS:
+        versions, found = parse_catalog(f"{root}/libs.versions.toml")
+        coords += [(group, artifact, versions.get(ref), f"{ref} в {root}") for _, group, artifact, ref in found]
     stale, unknown, ahead = [], [], []
     seen = {}
-    for name, group, artifact, ref in coords:
-        current = versions.get(ref)
+    for group, artifact, current, ref in coords:
         if current is None:
             continue
         newest = seen.get((group, artifact)) or latest(group, artifact, allow_pre)
@@ -119,18 +124,19 @@ def main():
             ahead.append((f"{group}:{artifact}", current, newest))
         else:
             print(f"  ok       {group}:{artifact} {current}")
-    wrapper = Path("gradle/wrapper/gradle-wrapper.properties").read_text(encoding="utf-8")
-    installed = re.search(r"gradle-([\d.]+)-(?:bin|all)\.zip", wrapper)
     try:
         newest_gradle = fetch_json("https://services.gradle.org/versions/current")["version"]
     except Exception:
         newest_gradle = None
-    if not installed or not newest_gradle:
-        unknown.append("Gradle Wrapper")
-    elif key(newest_gradle) > key(installed[1]):
-        stale.append(("Gradle Wrapper", installed[1], newest_gradle, "distributionUrl"))
-    else:
-        print(f"  ok       Gradle Wrapper {installed[1]}")
+    for root in ROOTS:
+        wrapper = Path(f"{root}/wrapper/gradle-wrapper.properties").read_text(encoding="utf-8")
+        installed = re.search(r"gradle-([\d.]+)-(?:bin|all)\.zip", wrapper)
+        if not installed or not newest_gradle:
+            unknown.append("Gradle Wrapper")
+        elif key(newest_gradle) > key(installed[1]):
+            stale.append(("Gradle Wrapper", installed[1], newest_gradle, f"distributionUrl в {root}"))
+        else:
+            print(f"  ok       Gradle Wrapper {installed[1]}")
     for module, current, newest, ref in stale:
         print(f"  ОТСТАЛА  {module} {current} -> {newest}   (ключ {ref})")
     for module in unknown:
