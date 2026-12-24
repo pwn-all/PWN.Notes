@@ -150,7 +150,7 @@ class LinearParsingTest {
             "[a](", "[a](b", "[a]: b\n", "[a]: b \"", "[a]", "[a][", "[^", "[^a", "[^a]: b\n", "[[", "![", "![[", "![[a|", "!\\",
             "<b>", "</b>", "<b> ", " </b>", "<sub>", "<sub> ", "<tt>", "<a href=\"", "<a href=\"b\">", "<a href=\"https://b\">", "<a href=\"https://b\"><p>", "<a href='", "<span style=\"", "<span style=\"color:red\">",
             "<table>", "<table><tr><td>", "<pre>", "<li>", "<en-media ", "<en-todo ", "<!-- {", "![a](b)<!-- {", "&", "&lt;", "&lt;http:", "<http:", "&#", "&#1;",
-            "https://", "graph ", "graph TD\n", "graph TD\na-->", "tags:", "tags: [", "tags:\n", "---\ntags:\n", "---\ntags: [", "mean:", "model_name:",
+            "https://", "graph ", "graph TD\n", "graph TD\na-->", "tags:", "tags: [", "tags: a, ", "tags: a #", " # ", "tags:\n", "---\ntags:\n", "---\ntags: [", "mean:", "model_name:",
             "a: ", "\"", "\"file\":\"", "'", "/*", "//", "\\frac{", "{", "a\r", "\uE000", "\uE020",
         )
 

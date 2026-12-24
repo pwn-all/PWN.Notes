@@ -433,8 +433,17 @@ internal fun isKeepTwin(path: String, entries: Map<String, ByteArray>): Boolean 
 /** Метка порядка байтов в начале файла: сама она не текст, а первую строку без неё не узнать. */
 private const val BOM = "\uFEFF"
 
-/** Строка YAML-шапки: `ключ: значение`, пункт списка, продолжение с отступом, примечание или пустая. */
-private val YAML_LINE = Regex("""^(?:[\s#-]|[^:]++:(?:\s|$)|$)""")
+/** Строка YAML-шапки: `ключ: значение`, пункт списка, продолжение с отступом, конец списка, примечание или пустая. */
+private val YAML_LINE = Regex("""^(?:[\s#\]}-]|[^:]++:(?:\s|$)|$)""")
+
+/** Ключ меток. Значение — в той же строке через запятую, `[списком]` в одну или несколько строк или пунктами ниже. */
+private val YAML_TAGS = Regex("""(?mi)^tags?:[^\S\n]*+""")
+
+/** Примечание в конце строки. `#слово` — не оно: так в шапке пишут и сами метки. */
+private val YAML_NOTE = Regex("""(?m)(?:^|[^\S\n])#(?:[^\S\n].*)?$""")
+
+/** Значения, которые метками не бывают: пустое и начало многострочного текста. */
+private val YAML_NOTHING = setOf("null", "~", "{}", "|", "|-", ">", ">-")
 
 /**
  * YAML-шапка Obsidian между строками `---` и текст после неё. С черты начинаются и обычные файлы — строкой из многих
@@ -446,7 +455,7 @@ private fun splitFrontMatter(source: String): Pair<String, String> {
     if (lines[0].trimEnd() != "---") return "" to text
     val end = (1 until lines.size).firstOrNull { lines[it].trimEnd().let { line -> line == "---" || line == "..." } } ?: return "" to text
     val head = lines.subList(1, end)
-    val yaml = head.all { YAML_LINE.containsMatchIn(it) } && head.any { it.isNotBlank() && it[0] !in " \t#-" }
+    val yaml = head.all { YAML_LINE.containsMatchIn(it) } && head.any { it.isNotBlank() && it[0] !in " \t#-]}" }
     if (!yaml) return "" to text
     return head.joinToString("\n") to lines.subList(end + 1, lines.size).joinToString("\n").trimStart('\n')
 }
@@ -455,19 +464,16 @@ private fun splitFrontMatter(source: String): Pair<String, String> {
 internal fun stripFrontMatter(source: String): String = splitFrontMatter(source).second
 
 internal fun frontMatterTag(source: String): String {
-    val head = splitFrontMatter(source).first
-    // За последней «]» искать нечего: без неё каждый `tags: [` шёл бы до конца текста.
-    val inline = Regex("""(?m)^tags:\s*\[([^]]*)""").find(head.substringBeforeLast(']', ""))?.groupValues?.get(1)
-    if (inline != null) return inline.split(',').map { it.trim().trim('"', '\'') }.toTagField()
-    // Список пунктами: `tags:` и дальше строки с дефисом. Берём все, а не только первую.
-    val key = Regex("""(?m)^tags:[^\S\n]*\n""").find(head) ?: return ""
-    return head.substring(key.range.last + 1).lineSequence()
-        .filter { it.isNotBlank() }
-        .takeWhile { it.trimStart().startsWith("-") }
-        .mapNotNull { Regex("""^\s*-\s*+(.+)$""").find(it)?.groupValues?.get(1) }
-        .map { it.trim().trim('"', '\'') }
-        .toList()
-        .toTagField()
+    val head = splitFrontMatter(source).first.replace(YAML_NOTE, "")
+    val key = YAML_TAGS.find(head) ?: return ""
+    val value = head.substring(key.range.last + 1)
+    val items = when {
+        value.trimStart().startsWith("[") -> value.substringAfter('[').substringBefore(']', "").split(',')
+        value.startsWith("\n") -> value.lineSequence().filter { it.isNotBlank() }.map { it.trimStart() }
+            .takeWhile { it.startsWith("-") }.map { it.drop(1) }.toList()
+        else -> value.lineSequence().first().split(",", " #")
+    }
+    return items.map { it.trim().trim('"', '\'').removePrefix("#") }.filter { it !in YAML_NOTHING }.toTagField()
 }
 
 /** Свои пометки macOS в архиве — `__MACOSX/` и `._имя` рядом с файлом: в них нет ничего из заметок. */

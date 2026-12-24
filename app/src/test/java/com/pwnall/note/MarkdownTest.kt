@@ -252,6 +252,33 @@ class MarkdownTest {
         assertEquals("работа, дом", frontMatterTag(text))
     }
 
+    /** Все записи меток, которые принимает Obsidian: непонятая терялась молча, а то и вся шапка ложилась в текст. */
+    @Test
+    fun `метки шапки читаются в любой записи`() {
+        mapOf(
+            "tags: работа" to "работа",
+            "tags: работа, дом" to "работа, дом",
+            "tags: \"работа\", 'дом'" to "работа, дом",
+            "tags: \"работа, дом\"" to "работа, дом",
+            "tags: #работа #дом" to "работа, дом",
+            "tags: \"#работа\", #дом" to "работа, дом",
+            "tags: работа, дом # обе нужны" to "работа, дом",
+            "Tag: работа\r" to "работа",
+            "tags: [\n  работа,\n  \"дом\",\n]" to "работа, дом",
+            "tags: [\n  работа, # первая\n  дом\n]\naliases: [другое]" to "работа, дом",
+            "tags:\n  [работа, дом]" to "работа, дом",
+            "свойства: {\n  a: 1\n}\ntags:\n- \"#работа\"\n- 'дом' # вторая\n\nдата: 1" to "работа, дом",
+            "tags:\naliases: другое" to "", "tags: []" to "", "tags: null" to "", "tags: ~" to "", "tags:" to "",
+            "tags: |\n  текст" to "", "теги: tags: работа" to "", "название: x" to "",
+        ).forEach { (head, tags) ->
+            val source = "---\n$head\n---\nтекст"
+            assertEquals(head, tags, frontMatterTag(source))
+            assertEquals(head, "текст", stripFrontMatter(source))
+        }
+        // Конец списка без единого ключа — ещё не шапка.
+        assertEquals("---\n]\n---\nтекст", stripFrontMatter("---\n]\n---\nтекст"))
+    }
+
     @Test
     fun `кириллица из Html-toHtml не остаётся сущностями`() {
         // Так android.text.Html.toHtml пишет любой не-ASCII: превью и экспорт должны это разобрать.

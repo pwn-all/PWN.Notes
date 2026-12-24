@@ -18,7 +18,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   properties of an Obsidian note.
 - Several values of a Notion property arrive as separate tags, not as one word.
 - A web page in an archive arrives without its style sheets and scripts in the text.
-- A single Markdown file from Obsidian brings its title and tags, as it does in a zip.
+- A single Markdown file from Obsidian brings its title and tags, as it does in a zip. Tags are read in every form:
+  in one line, in brackets over several lines or as a list.
 - Code blocks marked `python3` or `js {1,2}` stay code in Markdown, and the text after them stays text.
 - Links to websites, mail and phone numbers survive an import from Evernote and Notion; the report names other links.
 - A Google Keep import brings each note once, not a second time from its web page, and leaves the Keep trash out. The
