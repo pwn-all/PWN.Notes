@@ -89,7 +89,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 ### Fixes
 - A link of a note to itself no longer opens the note on top of itself. "Back" had to be pressed twice, and could stop
   working if the protection was changed in a second window.
-- The preview shows a Mermaid chart as code if it cannot draw all of it. It left out arrows, nodes and groups.
+- The preview shows a Mermaid chart as code if it cannot draw all of it. It left out arrows, nodes and groups, drew
+  plain lines as arrows and cut brackets off a text like `f(x)`.
 - Text the attachment search reads from a picture stays when you go on typing in the open note. The next letter removed
   it, and the search no longer found the picture.
 - The list of licenses in the settings names everything the app contains or offers, with the authors and texts the MIT

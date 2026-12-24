@@ -73,10 +73,25 @@ class DiagramTest {
         listOf(
             "A -- да --> B", "A --x B", "A <--> B", "A & B --> C", "A[[Счёт]] --> B", "A:::big --> B", "A --> B; B --> C",
             "A -->", "A --> A", "--> B", "Начало --> Конец",
+            "A --- B", "A === B", "A -.- B", "A ---|да| B", "A[(База)] --> B", "A([Этап]) --> B", "A{{Шаг}} --> B",
             "subgraph один\n A --> B\n end", "subgraph\n A --> B\n end",
         ).forEach { lines ->
             assertNull(lines, parseDiagram("graph TD\n C --> D\n $lines"))
         }
+    }
+
+    @Test
+    fun `с подписи снимаются только рамка и кавычки`() {
+        val diagram = parseDiagram(
+            """
+            graph TD
+                A["f(x)"] -->|"[да]"| B((x + [y]))
+                B ==> C{x (y)?}
+                C --> D[ ""в кавычках"" ]
+            """.trimIndent()
+        )!!
+        assertEquals(listOf("f(x)", "x + [y]", "x (y)?", "\"в кавычках\""), diagram.nodes.map { it.label })
+        assertEquals(listOf("[да]", "", ""), diagram.edges.map { it.label })
     }
 
     @Test

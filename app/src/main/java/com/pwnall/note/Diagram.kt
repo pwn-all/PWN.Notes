@@ -46,8 +46,14 @@ private val HEADER =
 /** Узел: имя и необязательная подпись в скобках, форма которых задаёт вид рамки. */
 private val NODE = Regex("""^([A-Za-z0-9_]+)\s*(\(\([^)]*\)\)|\[[^\]]*]|\([^)]*\)|\{[^}]*\})?""")
 
-/** Связь: стрелка любого из принятых у mermaid начертаний и подпись к ней. */
-private val LINK = Regex("""^\s*(-\.-+>|-\.-+|-{2,}>|-{3,}|={2,}>|={2,})\s*(?:\|([^|]*)\|\s*)?""")
+/** Связь: стрелка и подпись к ней. Линий без острия (`---`, `===`, `-.-`) здесь нет: стрелкой они бы соврали. */
+private val LINK = Regex("""^\s*(-\.-+>|-{2,}>|={2,}>)\s*(?:\|([^|]*)\|\s*)?""")
+
+/** С этих знаков в рамке начинается другая фигура: `[(база)]`, `([этап])`, `[/ввод/]`. Подпись с ними берут в кавычки. */
+private const val FRAMES = "([{/\\"
+
+/** Подпись без пробелов по краям и одной пары кавычек. */
+private fun labelText(text: String): String = text.trim().removeSurrounding("\"")
 
 private const val DIAGRAM_MAX_CHARS = 20_000
 
@@ -92,7 +98,10 @@ fun parseDiagram(text: String): Diagram? {
             val id = node.groupValues[1]
             val at = index(id)
             node.groupValues[2].takeIf { it.isNotBlank() }?.let { decoration ->
-                labels[id] = decoration.trim('(', ')', '[', ']', '{', '}', '"', ' ')
+                val frame = if (decoration.startsWith("((")) 2 else 1
+                val inner = decoration.substring(frame, decoration.length - frame)
+                if (inner.trim().firstOrNull()?.let { it in FRAMES } == true) return null
+                labels[id] = labelText(inner)
                 shapes[id] = when (decoration.first()) {
                     '{' -> NodeShape.DIAMOND
                     '(' -> NodeShape.ROUND
@@ -102,7 +111,7 @@ fun parseDiagram(text: String): Diagram? {
             link?.let {
                 // Стрелку узла на самого себя нарисовать нечем.
                 if (at == previous) return null
-                edges += DiagramEdge(previous, at, it.groupValues[2].trim(), dashed = it.groupValues[1].startsWith("-."))
+                edges += DiagramEdge(previous, at, labelText(it.groupValues[2]), dashed = it.groupValues[1].startsWith("-."))
             }
             previous = at
             rest = rest.removeRange(node.range).trimStart()
