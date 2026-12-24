@@ -124,6 +124,8 @@ import javax.crypto.SecretKey
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 // ---------------------------------------------------------------- storage
 
@@ -223,30 +225,67 @@ private inline fun <T> readable(read: () -> T?): T? = try {
 @Suppress("UNUSED_PARAMETER")
 fun mediaExists(context: Context, name: String): Boolean = Vault.current?.hasAttachment(name) == true
 
-/** Картинка из байтов, ужатая до [maxSide] и уже повёрнутая по EXIF. */
-internal fun decodeSampled(bytes: ByteArray, maxSide: Int): Bitmap? {
+/** Столько точек остаётся у снимка заметки: 16 МБ в памяти, и текст на длинном скриншоте ещё читается. */
+internal const val PHOTO_PIXELS = 2048 * 2048
+
+/** Как разобрать картинку: читать каждую [sample]-ю точку, а прочитанное ужать до [width]×[height]. */
+internal data class Fit(val sample: Int, val width: Int, val height: Int)
+
+/**
+ * Картинка [width]×[height], ужатая ровно до пределов: [maxPixels] точек, [maxWidth] в ширину, [maxSide] по большей
+ * стороне. Меньшая остаётся как есть. Главный предел — на точки: по одной большей стороне длинный скриншот стал бы
+ * полоской. Читается она с запасом меньше чем вдвое по стороне, а не влезает и это в [room] точек — реже: прочитанное
+ * лежит в памяти рядом с итогом.
+ */
+internal fun fit(
+    width: Int,
+    height: Int,
+    maxPixels: Int,
+    maxWidth: Int = Int.MAX_VALUE,
+    maxSide: Int = Int.MAX_VALUE,
+    room: Long = Runtime.getRuntime().maxMemory() / 16,
+): Fit {
+    val pixels = width.toLong() * height
+    val scale = minOf(1.0, maxWidth / width.toDouble(), maxSide / max(width, height).toDouble(), sqrt(maxPixels / pixels.toDouble()))
+    val w = (width * scale).roundToInt().coerceAtLeast(1)
+    val h = (height * scale).roundToInt().coerceAtLeast(1)
+    var sample = 1
+    while (width / (sample * 2) >= w && height / (sample * 2) >= h || pixels / sample / sample > room) sample *= 2
+    return Fit(sample, min(w, max(1, width / sample)), min(h, max(1, height / sample)))
+}
+
+/** Картинка из байтов, ужатая до пределов ([fit]) и уже повёрнутая по EXIF. */
+internal fun decodeFitted(bytes: ByteArray, maxPixels: Int, maxWidth: Int = Int.MAX_VALUE, maxSide: Int = Int.MAX_VALUE): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0) return null
-    var sample = 1
-    while (max(bounds.outWidth, bounds.outHeight) / sample > maxSide) sample *= 2
-    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
-        inSampleSize = sample
-    }) ?: return null
     val degrees = runCatching {
         when (ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> 0f
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270
+            else -> 0
         }
-    }.getOrDefault(0f)
-    if (degrees == 0f) return bitmap
-    val rotate = Matrix().apply { postRotate(degrees) }
-    val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, rotate, true)
-    // Неповёрнутый снимок больше не нужен: держать в памяти два кадра по десятку мегабайт незачем.
-    bitmap.recycle()
-    return rotated
+    }.getOrDefault(0)
+    // Пределы — для картинки, какой её увидят: у лежащей на боку стороны меняются местами.
+    val aside = degrees % 180 != 0
+    val fit = with(bounds) {
+        fit(if (aside) outHeight else outWidth, if (aside) outWidth else outHeight, maxPixels, maxWidth, maxSide)
+    }
+    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+        inSampleSize = fit.sample
+    }) ?: return null
+    val upright = Matrix().apply {
+        postRotate(degrees.toFloat())
+        postScale(
+            min(1f, fit.width / (if (aside) bitmap.height else bitmap.width).toFloat()),
+            min(1f, fit.height / (if (aside) bitmap.width else bitmap.height).toFloat()),
+        )
+    }
+    val fitted = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, upright, true)
+    // Прочитанный снимок больше не нужен: держать в памяти два кадра по десятку мегабайт незачем.
+    if (fitted !== bitmap) bitmap.recycle()
+    return fitted
 }
 
 suspend fun importImage(context: Context, uri: Uri, key: SecretKey?): Block? = withContext(Dispatchers.IO) {
@@ -295,15 +334,19 @@ suspend fun importImage(context: Context, shot: EphemeralFile, key: SecretKey?):
 }
 
 /**
- * Снимок заново в JPEG, до 2048 px по большей стороне: заметке хватает, а метаданные (и место съёмки) не переходят.
+ * Снимок заново в JPEG, до [PHOTO_PIXELS] точек: заметке хватает, а метаданные (и место съёмки) не переходят.
  * null — это не картинка.
  */
-internal fun reencodedJpeg(raw: ByteArray): ByteArray? = decodeSampled(raw, 2048)?.let { bitmap ->
-    ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+internal fun reencodedJpeg(raw: ByteArray): ByteArray? {
+    val bitmap = decodeFitted(raw, PHOTO_PIXELS) ?: return null
+    val out = ByteArrayOutputStream()
+    val written = bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
+    bitmap.recycle()
+    // Сторон длиннее 65500 точек JPEG не вмещает: пустой файл вместо снимка не нужен.
+    return if (written) out.toByteArray() else null
 }
 
 private fun importImage(context: Context, raw: ByteArray, key: SecretKey?): Block? {
-    // shortcut: re-encode to max 2048px JPEG — keeps note attachments a sane size, drops nothing visible.
     val jpeg = reencodedJpeg(raw) ?: run {
         saveFailed(context, IOException("not an image"))
         return null
@@ -319,7 +362,19 @@ private fun importImage(context: Context, raw: ByteArray, key: SecretKey?): Bloc
 // ---------------------------------------------------------------- image block
 
 /** Ниже этого не опускаемся, каким бы узким ни оказалось окно: это уже мыло, а не фотография. */
-private const val MIN_IMAGE_SIDE = 720
+private const val MIN_IMAGE_WIDTH = 720
+
+/**
+ * Точек на одну картинку на экране: шестнадцатая часть кучи. Все картинки заметки лежат в памяти сразу, а больше 100 МБ
+ * одной система не рисует вовсе.
+ */
+private fun shownPixels(): Int = min(Runtime.getRuntime().maxMemory() / 64, 4L * PHOTO_PIXELS).toInt()
+
+/** До Android 9 картинка со стороной длиннее текстуры не рисуется, а у слабых телефонов текстура — 4096. */
+private val SHOWN_SIDE = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) 4096 else Int.MAX_VALUE
+
+/** Картинки заметки разбираются по две: прочитанное бывает вчетверо больше показанного, и у всех сразу не поместилось бы. */
+private val ImageThreads = Dispatchers.IO.limitedParallelism(2)
 
 @Composable
 fun ImageBlockView(
@@ -334,15 +389,13 @@ fun ImageBlockView(
     val context = LocalContext.current
     var bitmap by remember(block.file) { mutableStateOf<ImageBitmap?>(null) }
     var menu by remember { mutableStateOf(false) }
-    // Картинка рисуется во всю ширину и не крупнее, поэтому и разбирать её крупнее окна незачем.
-    // Свои снимки приложение и так ужимает до 2048 точек, а вот пришедшие из чужого архива —
-    // нет: фотография на 4000 точек занимала бы двенадцать мегабайт вместо четырёх, и все они
-    // держались бы одновременно — заметка складывается целиком, а не по мере прокрутки.
-    val maxSide = LocalWindowInfo.current.containerSize.width.coerceAtLeast(MIN_IMAGE_SIDE)
+    // Картинка рисуется во всю ширину и не крупнее, поэтому и разбирать её шире окна незачем: все они
+    // держатся в памяти одновременно — заметка складывается целиком, а не по мере прокрутки.
+    val maxWidth = LocalWindowInfo.current.containerSize.width.coerceAtLeast(MIN_IMAGE_WIDTH)
 
-    LaunchedEffect(block.file, maxSide) {
-        bitmap = withContext(Dispatchers.IO) {
-            readMedia(context, block.file, key)?.let { decodeSampled(it, maxSide)?.asImageBitmap() }
+    LaunchedEffect(block.file, maxWidth) {
+        bitmap = withContext(ImageThreads) {
+            readMedia(context, block.file, key)?.let { decodeFitted(it, shownPixels(), maxWidth, SHOWN_SIDE)?.asImageBitmap() }
         }
     }
 
@@ -405,7 +458,7 @@ fun ocrReadable(block: Block): Boolean = when (block.type) {
 
 fun ocrPdf(block: Block): Boolean = block.html.ifBlank { block.file }.substringAfterLast('.', "").lowercase() == "pdf"
 
-/** Сторона снимка или страницы PDF для чтения: столько же, до скольки ужимаются снимки заметок. */
+/** Большая сторона страницы PDF для чтения; снимок читается таким, до какого ужимаются снимки заметок ([PHOTO_PIXELS]). */
 private const val OCR_SIDE = 2048
 
 /** shortcut: читаются первые страницы PDF — минуты работы процессора и память на большее; нужно — читать в фоне. */
@@ -449,7 +502,7 @@ internal fun readAttachment(context: Context, ocr: OcrEngine, block: Block, key:
             }.filter { it.isNotBlank() }.joinToString("\n\n")
         }
     } else {
-        val bitmap = readMedia(context, block.file, key)?.let { decodeSampled(it, OCR_SIDE) } ?: return null
+        val bitmap = readMedia(context, block.file, key)?.let { decodeFitted(it, PHOTO_PIXELS) } ?: return null
         try {
             ocr.read(bitmap, alive)
         } finally {

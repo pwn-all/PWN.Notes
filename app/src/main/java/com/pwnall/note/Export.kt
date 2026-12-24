@@ -754,7 +754,7 @@ private suspend fun printToCache(context: Context, html: String, out: EphemeralF
     }
 
 /** Ширина картинки в странице. Больше незачем: поле A4 всё равно уже. */
-private const val PDF_IMAGE_SIDE = 1400
+private const val PDF_IMAGE_WIDTH = 1400
 
 /**
  * Сколько знаков страницы можно занять картинками. Страница — одна строка, и знак её на пике стоит шести байт: четыре в
@@ -1009,7 +1009,7 @@ private fun outsideName(file: String): String = file.removeSuffix(".enc")
 private fun imageData(context: Context, name: String, key: javax.crypto.SecretKey?): String? {
     if (name.isBlank()) return null
     val bytes = runCatching { com.pwnall.note.ui.readMedia(context, name, key) }.getOrNull() ?: return null
-    val bitmap = com.pwnall.note.ui.decodeSampled(bytes, PDF_IMAGE_SIDE) ?: return null
+    val bitmap = com.pwnall.note.ui.decodeFitted(bytes, com.pwnall.note.ui.PHOTO_PIXELS / 2, PDF_IMAGE_WIDTH) ?: return null
     // Рисунок лежит в PNG и бывает с прозрачным фоном: в JPEG прозрачность стала бы чёрным.
     val png = outsideName(name).substringAfterLast('.', "").lowercase() == "png"
     val encoded = java.io.ByteArrayOutputStream()

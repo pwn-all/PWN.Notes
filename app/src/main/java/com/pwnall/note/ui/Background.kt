@@ -139,7 +139,7 @@ private fun NoteBackground(note: Note, key: SecretKey?) {
     val context = LocalContext.current
     val image by produceState<ImageBitmap?>(null, note.bgPhoto, key) {
         value = if (note.bgPhoto.isBlank()) null else withContext(Dispatchers.IO) {
-            readMedia(context, note.bgPhoto, key)?.let { decodeSampled(it, 2048) }?.asImageBitmap()
+            readMedia(context, note.bgPhoto, key)?.let { decodeFitted(it, PHOTO_PIXELS) }?.asImageBitmap()
         }
     }
     // Числа фона приезжают и из копии или синхронизации, где ползунков нет: радиус 3e38 в пикселях —
