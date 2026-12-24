@@ -205,11 +205,11 @@ object Place {
         if (queue == null) {
             // Очередь не прочесть — телефон заперт, а ключ только для разблокированного, — не значит «записи нет»:
             // карточка по подписи или без названия, геозона остаётся.
-            Remind.show(context, token, title, null)
+            Remind.show(context, token, title)
             return
         }
         if (queue.any { it.token == token }) {
-            Remind.show(context, token, title, null)
+            Remind.show(context, token, title)
             return
         }
         // Геозона пережила то, ради чего заводилась, или пространство ей напоминать при закрытом приложении

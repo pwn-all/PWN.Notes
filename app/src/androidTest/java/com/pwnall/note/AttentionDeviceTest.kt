@@ -57,7 +57,7 @@ class AttentionDeviceTest {
         val at = System.currentTimeMillis() + 600_000
         try {
             db.notes().put(Note(id = id, title = "Call", remindAt = at))
-            Remind.fire(context, token)
+            Remind.fire(context, token, now = at)
             assertEquals(0L, db.note(id)!!.remindAt)
             // Флажок — на время, на которое стояло напоминание: по нему порядок наверху списка.
             assertEquals(Alert(id, at, place = false), db.alerts().of(id))
@@ -132,6 +132,24 @@ class AttentionDeviceTest {
         assertEquals(Alert(id, moved, place = false), db.alerts().of(id))
     }
 
+    /** Будильник уже летел, а напоминание переставили: заметку он не показывает и новое время не снимает. */
+    @Test fun late_alarm_does_not_consume_a_rescheduled_reminder() = runBlocking {
+        val session = Vault.current!!
+        val id = newId("late")
+        val token = session.token(id)
+        val tomorrow = System.currentTimeMillis() + 86_400_000
+        try {
+            db.notes().put(Note(id = id, title = "Moved", remindAt = tomorrow))
+            assertTrue(Alarms.put(context, Alarms.Entry(token, at = tomorrow)))
+            Remind.fire(context, token)
+            assertEquals(tomorrow, db.note(id)!!.remindAt)
+            assertNull(db.alerts().of(id))
+            assertEquals(tomorrow, Alarms.get(context, token)?.at)
+        } finally {
+            cleanUp(listOf(id), tokensOf(session, id))
+        }
+    }
+
     @Test fun entering_a_place_raises_its_note_and_keeps_the_reminder() = runBlocking {
         val session = Vault.current!!
         val shop = newId("shop")
@@ -195,7 +213,7 @@ class AttentionDeviceTest {
             // дожидаемся, чтобы снятие не обогнало показ. Без композиции snapshotFlow узнаёт о записи в стопку только
             // из уведомления о применении снимка — в приложении его посылает сам Compose.
             val card = session.token(seen)
-            Remind.show(context, card, null, null)
+            Remind.show(context, card, null)
             eventually { shown(card) }
             // Увиденной заметка становится, только пока окно на экране: в свёрнутом приложении флажок ждёт.
             vm.stack.value = listOf(Screen.Notes, Screen.Editor(seen, null))
@@ -244,8 +262,8 @@ class AttentionDeviceTest {
             // Карточка токена, которого не знает ни одна заметка пространства, и карточка заметки из корзины.
             val strayCard = session.placeToken(absent)
             val trashCard = session.token(trashed)
-            Remind.show(context, strayCard, null, null)
-            Remind.show(context, trashCard, null, null)
+            Remind.show(context, strayCard, null)
+            Remind.show(context, trashCard, null)
             assumeTrue("уведомления здесь не показываются", eventually { shown(strayCard) && shown(trashCard) })
             Remind.noticed(context, Vault.current!!)
             assertEquals(listOf(Alert(kept, 1_000, place = false)), db.alerts().all().first())
@@ -255,7 +273,7 @@ class AttentionDeviceTest {
             val placeCard = session.placeToken(place)
             val timeCard = session.token(time)
             val keptCard = session.placeToken(kept)
-            listOf(placeCard, timeCard, keptCard).forEach { Remind.show(context, it, null, null) }
+            listOf(placeCard, timeCard, keptCard).forEach { Remind.show(context, it, null) }
             assertTrue(eventually { shown(placeCard) && shown(timeCard) && shown(keptCard) })
             Remind.noticed(context, Vault.current!!)
             assertEquals(true, db.alerts().of(place)?.place)

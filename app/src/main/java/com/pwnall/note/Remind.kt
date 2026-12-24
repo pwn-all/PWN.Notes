@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Напоминания о заметке. Всё локально: будильник заводит система, уведомление показываем сами,
@@ -71,6 +73,9 @@ object Remind {
     const val ACTION = "com.pwnall.note.REMINDER"
 
     private val shown = MutableStateFlow(0)
+
+    /** [sync] — по одному: два переключателя подряд, и отставший вернул бы заголовки, которые второй убрал. */
+    private val syncing = Mutex()
 
     /**
      * Сколько окон приложения сейчас на экране ([MainActivity] onResume/onPause). Человек уже здесь: вход в зону не
@@ -219,7 +224,7 @@ object Remind {
      * подписях вечно. Записи заметок, чья запись не прочлась ([Vault.unreadableRecords]), пересобрать не из чего:
      * они остаются, пока пространство это разрешает, и уходят, когда перестало.
      */
-    suspend fun sync(context: Context, vault: Vault) {
+    suspend fun sync(context: Context, vault: Vault) = syncing.withLock {
         val now = System.currentTimeMillis()
         val dao = vault.db.notes()
         val reminders = dao.reminderRows()
@@ -335,9 +340,10 @@ object Remind {
 
     internal suspend fun fireDue(context: Context, vault: Vault) {
         if (vault.backgroundReminders) return
-        val dao = vault.db.notes()
-        dao.dueReminders(System.currentTimeMillis()).forEach { id ->
-            val note = vault.db.note(id) ?: return@forEach
+        val now = System.currentTimeMillis()
+        vault.db.notes().dueReminders(now).forEach { id ->
+            // Прочитанное заново: за время обхода напоминание могли переставить.
+            val note = vault.db.note(id)?.takeIf { it.remindAt in 1..now } ?: return@forEach
             showNote(context, note)
             vault.db.fired(note.id, note.remindAt)
         }
@@ -388,12 +394,17 @@ object Remind {
         }
     }
 
-    internal suspend fun fire(context: Context, token: String) {
+    /**
+     * Уже отправленный будильник опаздывает: напоминание успели переставить на завтра, а рассылка несёт только
+     * токен. Поэтому срабатывает лишь то, чему к [now] пора: переставленное ждёт своего будильника.
+     */
+    internal suspend fun fire(context: Context, token: String, now: Long = System.currentTimeMillis()) {
         val vault = Vault.current
         val noteId = vault?.noteIdOf(token)
         if (vault != null && noteId != null) {
             val note = vault.db.note(noteId)
             if (note != null && note.deletedAt == 0L && note.remindAt > 0) {
+                if (note.remindAt > now) return
                 showNote(context, note)
                 // Только отметка и флажок: переписать всю строку значило бы затереть то, что редактор сохранил за
                 // этот миг. Через ворота записи: приёмник не клиент сеанса, и замок иначе о нём не знал бы. Не
@@ -406,16 +417,18 @@ object Remind {
         // Очередь не прочесть — телефон заперт, а ключ только для разблокированного, — не значит «записи нет».
         // Будильник одноразовый, другого не будет: карточка по подписи или без названия, а очередь и система —
         // как были; отметку «показано» поставит [sync] при открытии пространства.
-        val title = label(context, Alarms.title(context, token))
+        val titled = Alarms.title(context, token)
+        val title = label(context, titled)
         val queue = Alarms.load(context)
         if (queue == null) {
-            show(context, token, title, null)
+            if (titled == null || titled.at <= now) show(context, token, title)
             return
         }
         // Записи нет, а будильник жив: снятие снимает их вместе, так что очередь сбрасывали (ключ пропал), а заметка —
         // в закрытом пространстве. Нейтральная карточка вместо тишины: ни пространства, ни заметки она не называет.
-        val known = queue.any { it.token == token }
-        show(context, token, if (known) title else null, null)
+        val known = queue.firstOrNull { it.token == token }
+        if (known != null && known.at > now) return
+        show(context, token, if (known != null) title else null)
         Alarms.remove(context, token)
     }
 
@@ -427,7 +440,7 @@ object Remind {
         val vault = Vault.current ?: return
         val title = titleFor(context, vault, note)?.let { label(context, if (place) 0 else note.remindAt, it) }
         val token = if (place) vault.placeToken(note.id) else vault.token(note.id)
-        show(context, token, title, if (note.encrypted) null else note.preview.take(120))
+        show(context, token, title)
     }
 
     /** Подпись записи очереди: null — без заголовка, и карточка нейтральная. */
@@ -444,7 +457,7 @@ object Remind {
     }
 
     /** [title] null — нейтральное «Напоминание»: ни в шторке, ни на экране блокировки заголовка нет. */
-    fun show(context: Context, token: String, title: String?, text: String?) {
+    fun show(context: Context, token: String, title: String?) {
         val manager = channel(context) ?: return
         val open = PendingIntent.getActivity(
             context,
@@ -461,7 +474,7 @@ object Remind {
             .setSmallIcon(R.drawable.ic_feather)
             .setAutoCancel(true)
             .setContentIntent(open)
-        // На экране блокировки — только заголовок (или «Напоминание»): настройка обещает время и заголовок, не текст.
+        // Только заголовок (или «Напоминание») и в шторке: настройка обещает время и заголовок, не текст.
         val public = title ?: context.getString(R.string.reminder_neutral)
         shown.setContentTitle(public)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -471,7 +484,6 @@ object Remind {
                     .setContentTitle(public)
                     .build()
             )
-        if (title != null && !text.isNullOrBlank()) shown.setContentText(text)
         runCatching { manager.notify(token.hashCode(), shown.build()) }
     }
 

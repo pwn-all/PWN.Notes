@@ -97,7 +97,9 @@ import com.pwnall.note.strongBiometricsAvailable
 import com.pwnall.note.vault.Container
 import com.pwnall.note.vault.Slots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -544,11 +546,10 @@ fun SpacesSection(vm: NotesVm, activity: FragmentActivity) {
     }
 
     // Работа сеанса: замок дожидается её, прежде чем снять геозоны пространства (Remind.suspend), —
-    // иначе её хвост завёл бы их заново, уже для закрытого пространства.
-    fun resync() = scope.launch {
-        withContext(Dispatchers.IO) {
-            runCatching { Remind.sync(context, session) }.onFailure { if (it is CancellationException) throw it }
-        }
+    // иначе её хвост завёл бы их заново, уже для закрытого пространства. Начатая доходит до конца: человек запретил
+    // заголовки и ушёл с экрана или запер телефон — прежние не должны остаться лежать вне хранилища.
+    fun resync() = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        withContext(NonCancellable + Dispatchers.IO) { runCatching { Remind.sync(context, session) } }
     }.also { session.attach(it) }
 
     Spacer(Modifier.height(8.dp))

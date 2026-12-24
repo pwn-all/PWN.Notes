@@ -566,26 +566,26 @@ class VaultDeviceTest {
         val time = session.token("gone")
         val place = session.placeToken("gone")
         // Геозона при закрытом хранилище заметки не знает и показывает карточку под токеном места.
-        Remind.show(context, place, null, null)
+        Remind.show(context, place, null)
         assumeTrue("уведомления здесь не показываются", eventually { shown(place) })
         Place.cancel(context, "gone")
         assertTrue(eventually { !shown(place) })
         // Стёртая насовсем — обе карточки, и по времени, и по месту.
-        Remind.show(context, time, null, null)
-        Remind.show(context, place, null, null)
+        Remind.show(context, time, null)
+        Remind.show(context, place, null)
         assertTrue(eventually { shown(time) && shown(place) })
         Remind.cancelNotes(context, listOf("gone"))
         assertTrue(eventually { !shown(time) && !shown(place) })
         // Защищённая: прежние карточки называют её в шторке — уходят обе.
-        Remind.show(context, time, "Title", null)
-        Remind.show(context, place, "Title", null)
+        Remind.show(context, time, "Title")
+        Remind.show(context, place, "Title")
         assertTrue(eventually { shown(time) && shown(place) })
         Remind.dismiss(context, "gone")
         assertTrue(eventually { !shown(time) && !shown(place) })
         // Стираемое пространство уносит карточки всех своих заметок — и той, чьё напоминание уже снялось.
         db.notes().put(Note(id = "gone"))
-        Remind.show(context, time, "Title", null)
-        Remind.show(context, place, null, null)
+        Remind.show(context, time, "Title")
+        Remind.show(context, place, null)
         assertTrue(eventually { shown(time) && shown(place) })
         Remind.forget(context, session)
         assertTrue(eventually { !shown(time) && !shown(place) })
@@ -609,7 +609,7 @@ class VaultDeviceTest {
         breakQueueKey()
         try {
             assertNull(Alarms.load(context))
-            Remind.fire(context, time)
+            Remind.fire(context, time, now = at)
             Place.entered(context, place)
             // Очередь как была: будильник своё отработал, запись дождётся открытия пространства. Подпись — тоже.
             assertArrayEquals(sealed, file.readBytes())
@@ -656,7 +656,7 @@ class VaultDeviceTest {
             assertTrue(Alarms.save(context, listOf(Alarms.Entry(time, at = at), Alarms.Entry(place, lat = 1.0, lon = 2.0, radius = 10f))))
             assertTrue(Alarms.putTitle(context, time, at, "Meet lawyer"))
             assertTrue(Alarms.putTitle(context, place, 0, "Clinic"))
-            Remind.show(context, time, Remind.label(context, at, "Meet lawyer"), null)
+            Remind.show(context, time, Remind.label(context, at, "Meet lawyer"))
             val carded = eventually { shown(time) }
             assertFalse(alarmed(time))
             assertFalse(watched(place))
@@ -684,7 +684,7 @@ class VaultDeviceTest {
         val titled = session.prefs["reminder_title"]
         session.prefs["reminder_title"] = null
         val at = System.currentTimeMillis() + 600_000
-        val note = Note(id = "card", title = "Shop", remindAt = at, placeLat = 1.0, placeLon = 2.0, placeRadius = 150f)
+        val note = Note(id = "card", title = "Shop", preview = "milk", remindAt = at, placeLat = 1.0, placeLon = 2.0, placeRadius = 150f)
         val time = session.token(note.id)
         val place = session.placeToken(note.id)
         try {
@@ -697,6 +697,8 @@ class VaultDeviceTest {
             Remind.showNote(context, note)
             assertTrue(eventually { shown(time) })
             assertEquals(Remind.label(context, at, "Shop"), titleOf(time))
+            // Настройка обещает время и заголовок — текста заметки в карточке нет.
+            assertNull(notifications.activeNotifications.first { it.id == time.hashCode() }.notification.extras.getCharSequence(Notification.EXTRA_TEXT))
             // Снятое место гасит свою карточку, а не карточку времени.
             Place.cancel(context, note.id)
             assertTrue(eventually { !shown(place) })
@@ -940,7 +942,7 @@ class VaultDeviceTest {
         val session = Vault.current!!
         val token = session.token("missed")
         // Показываются ли здесь уведомления вообще: пробная карточка под тем же токеном — и прочь.
-        Remind.show(context, token, null, null)
+        Remind.show(context, token, null)
         assumeTrue("уведомления здесь не показываются", eventually { shown(token) })
         notifications.cancel(token.hashCode())
         assertTrue(eventually { !shown(token) })
