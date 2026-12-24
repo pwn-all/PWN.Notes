@@ -9,12 +9,14 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.Editable
+import android.text.InputFilter
 import android.text.InputType
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
+import android.text.style.CharacterStyle
 import android.text.style.ForegroundColorSpan
 import android.text.style.ImageSpan
 import android.text.style.StrikethroughSpan
@@ -133,11 +135,22 @@ fun CharSequence.toStoredHtml(): String {
 
 fun String.toSpanned(): Spanned {
     if (isEmpty()) return SpannableString("")
-    val parsed = HtmlCompat.fromHtml(this, HtmlCompat.FROM_HTML_MODE_COMPACT)
+    // Разбор html выбрасывает табуляцию и пробел в начале строки, а поставил их человек: табуляция едет через
+    // разбор другим знаком, пробел возвращается на место.
+    val parsed = HtmlCompat.fromHtml(replace("&#9;", TAB_STAND_IN), HtmlCompat.FROM_HTML_MODE_COMPACT)
     var end = parsed.length
     while (end > 0 && parsed[end - 1] == '\n') end--
-    return SpannableStringBuilder(parsed, 0, end)
+    val out = SpannableStringBuilder(parsed, 0, end)
+    for (i in out.indices) if (out[i] == TAB_STAND_IN[0]) out.replace(i, i + 1, "\t")
+    if (LEADING_SPACE.containsMatchIn(this) && !out.startsWith(" ")) out.insert(0, " ")
+    return out
 }
+
+/** Знак из области частного использования: в тексте заметки его не бывает. */
+private const val TAB_STAND_IN = "\uE009"
+
+/** Пробел раньше первой буквы, в том числе внутри пометки. После переноса строки это уже не начало. */
+private val LEADING_SPACE = Regex("^(?:<(?!br)[^>]+>)* ")
 
 fun String.htmlToPlain(): String = toSpanned().toString()
 
@@ -316,12 +329,20 @@ class RichEditText(context: Context) : EditText(context) {
         background = null
         setPadding(0, 0, 0, 0)
         imeOptions = EditorInfo.IME_ACTION_NEXT
+        // Однострочному полю Android сам ставит предел в 5000 знаков и обрезает по нему текст — если своего нет.
+        filters = arrayOf(InputFilter.LengthFilter(Int.MAX_VALUE))
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         setHorizontallyScrolling(false)
         maxLines = Integer.MAX_VALUE
-        setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_NEXT) {
-                splitAt(selectionStart, 0)
+        setOnEditorActionListener { _, actionId, event ->
+            // Настоящая клавиша Enter приходит сюда же, на прежних Android — без действия; в прозе она сама
+            // ставит перевод строки.
+            val key = actionId == EditorInfo.IME_NULL && event?.keyCode == KeyEvent.KEYCODE_ENTER && !multiline
+            if (actionId == EditorInfo.IME_ACTION_NEXT || key) {
+                // Клавишу отпустили — второй раз не режем.
+                if (event == null || event.action == KeyEvent.ACTION_DOWN) {
+                    if (multiline) text?.replace(selectionFrom(), selectionTo(), "\n") else splitAt(selectionFrom(), 0)
+                }
                 true
             } else {
                 false
@@ -352,6 +373,12 @@ class RichEditText(context: Context) : EditText(context) {
                     return
                 }
                 if (insertCount > 0) paintTyped(insertStart, insertCount)
+                // Вставка из Windows: строки в ней кончаются на \r\n, и \r остался бы в сохранённом знаком «&#13;».
+                muted = true
+                for (i in (insertStart + insertCount).coerceAtMost(s.length) - 1 downTo insertStart) {
+                    if (s[i] == '\r') s.replace(i, i + 1, if (s.getOrNull(i + 1) == '\n') "" else "\n")
+                }
+                muted = false
                 insertCount = 0
                 typing = false
                 // В одиночной строке перевод строки означает «раздели блок» — так приезжает
@@ -387,7 +414,7 @@ class RichEditText(context: Context) : EditText(context) {
             // Система зовёт это сразу после создания меню и снова, когда отпускают ручку
             // выделения: кружок есть, только пока всё выделенное подсвечено.
             override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
-                val marks = stylesIn(selectionStart, selectionEnd)
+                val marks = stylesIn(selectionFrom(), selectionTo())
                 val swatch = menu.findItem(MENU_HIGHLIGHT_COLOR) ?: return false
                 swatch.isVisible = marks and HIGHLIGHT != 0L
                 swatch.title = colorDot(highlightRgb(marks))
@@ -402,7 +429,7 @@ class RichEditText(context: Context) : EditText(context) {
                     // Меню не закрываем: окно выбора само спрячет его, сохранив выделенное, —
                     // новый цвет ляжет на него же, а меню вернётся уже с новым кружком.
                     MENU_HIGHLIGHT_COLOR -> {
-                        onHighlightColor?.invoke(highlightRgb(stylesIn(selectionStart, selectionEnd)))
+                        onHighlightColor?.invoke(highlightRgb(stylesIn(selectionFrom(), selectionTo())))
                         true
                     }
                     MENU_HEAD -> { onHeading?.invoke(); mode.finish(); true }
@@ -465,7 +492,10 @@ class RichEditText(context: Context) : EditText(context) {
         // до этого, иначе клавиатура получит старое UNSPECIFIED и покажет «Готово».
         // setImeOptions сам соединение не обновляет — повторный фокус лишь скрывал ошибку.
         imeOptions = if (on) EditorInfo.IME_ACTION_UNSPECIFIED else EditorInfo.IME_ACTION_NEXT
+        // Смена типа переставляет текст заново: это не набор, и резать по переводам строк или отдавать нечего.
+        muted = true
         inputType = if (on) base or InputType.TYPE_TEXT_FLAG_MULTI_LINE else base
+        muted = false
         // setInputType без флага многострочности делает поле однострочным: текст перестаёт
         // переноситься и уезжает вбок. Возвращаем перенос — строка списка и заголовок должны
         // разворачиваться на сколько нужно, просто Enter у них означает другое.
@@ -494,12 +524,27 @@ class RichEditText(context: Context) : EditText(context) {
         while (true) {
             val cut = indexOfNewline(editable, from)
             val end = if (cut < 0) editable.length else cut
-            out += SpannableStringBuilder(editable, from, end).toStoredHtml()
+            out += htmlOf(editable, from, end)
             if (cut < 0) break
             from = cut + 1
         }
         return out
     }
+
+    /** Кусок поля как html — без подчёркивания слова, которое клавиатура ещё набирает: это не пометка человека. */
+    private fun htmlOf(source: Editable, from: Int, to: Int): String {
+        val part = SpannableStringBuilder(source, from, to)
+        part.getSpans(0, part.length, Any::class.java).filter { part.composing(it) }.forEach(part::removeSpan)
+        return part.toStoredHtml()
+    }
+
+    /** Подсветка набираемого слова: её ставит и снимает клавиатура. */
+    private fun Spanned.composing(span: Any): Boolean = getSpanFlags(span) and Spanned.SPAN_COMPOSING != 0
+
+    /** Края выделения: тянули его и справа налево. Без выделения — оба на курсоре. */
+    private fun selectionFrom(): Int = minOf(selectionStart, selectionEnd).coerceAtLeast(0)
+
+    private fun selectionTo(): Int = maxOf(selectionStart, selectionEnd).coerceAtLeast(0)
 
     /** Номер абзаца, в котором стоит смещение [offset]. */
     fun paragraphAt(offset: Int): Int {
@@ -581,20 +626,10 @@ class RichEditText(context: Context) : EditText(context) {
         }
     }
 
+    /** Снимает пометку, только когда она стоит на всём выделенном, иначе ставит там, где её нет. Прочие не трогает. */
     fun toggleStyle(style: Long) {
-        val start = selectionStart.coerceAtLeast(0)
-        val end = selectionEnd.coerceAtLeast(0)
-        if (end > start) {
-            val next = toggleMark(stylesIn(start, end), style)
-            muted = true
-            applyExact(next, start, end)
-            muted = false
-            styles = next
-            emit()
-        } else {
-            styles = toggleMark(styles, style)
-        }
-        onStyleState?.invoke(styles)
+        val partly = runs(selectionFrom(), selectionTo()).any { it.marks and style == 0L }
+        restyle { if (partly && it and style != 0L) it else toggleMark(it, style) }
     }
 
     /** Перекрашивает выделенное. Прочие пометки под ним — жирный, курсив — остаются как были. */
@@ -608,18 +643,11 @@ class RichEditText(context: Context) : EditText(context) {
      * и [change] меняет в них только своё. Без выделения правится то, чем будут печатать.
      */
     private fun restyle(change: (Long) -> Long) {
-        val start = selectionStart.coerceAtLeast(0)
-        val end = selectionEnd.coerceAtLeast(0)
+        val start = selectionFrom()
+        val end = selectionTo()
         if (end > start) {
             muted = true
-            var from = start
-            while (from < end) {
-                val marks = stylesIn(from, from + 1)
-                var to = from + 1
-                while (to < end && stylesIn(to, to + 1) == marks) to++
-                applyExact(change(marks), from, to)
-                from = to
-            }
+            runs(start, end).forEach { applyExact(change(it.marks), it.from, it.to) }
             muted = false
             styles = stylesIn(start, end)
             emit()
@@ -627,6 +655,22 @@ class RichEditText(context: Context) : EditText(context) {
             styles = change(styles)
         }
         onStyleState?.invoke(styles)
+    }
+
+    /** Куски `[start, end)` с одинаковыми пометками. */
+    private fun runs(start: Int, end: Int): List<Painted> {
+        val editable = text ?: return emptyList()
+        val out = mutableListOf<Painted>()
+        var from = start
+        while (from < end) {
+            val marks = stylesIn(from, from + 1)
+            var to = from
+            do to = editable.nextSpanTransition(to, end, CharacterStyle::class.java)
+            while (to < end && stylesIn(to, to + 1) == marks)
+            out += Painted(from, to, marks)
+            from = to
+        }
+        return out
     }
 
     /**
@@ -721,7 +765,7 @@ class RichEditText(context: Context) : EditText(context) {
         // Текст, поставленный снаружи, тоже двигает курсор — но это не человек, и тулбару
         // с экраном об этом знать незачем: иначе кнопки начнут править чужую строку.
         if (muted || !hasFocus()) return
-        if (!typing) styles = stylesIn(selStart, selEnd)
+        if (!typing) styles = stylesIn(selectionFrom(), selectionTo())
         onStyleState?.invoke(styles)
         onCaretParagraph?.invoke(paragraphAt(selStart))
     }
@@ -746,24 +790,31 @@ class RichEditText(context: Context) : EditText(context) {
         val base = super.onCreateInputConnection(outAttrs) ?: return null
         if (noLearning) outAttrs.imeOptions = outAttrs.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         return object : InputConnectionWrapper(base, true) {
-            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                if (beforeLength > 0 && selectionStart == 0 && selectionEnd == 0) {
-                    onBackspaceAtStart?.invoke()
-                    return true
-                }
-                return super.deleteSurroundingText(beforeLength, afterLength)
-            }
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
+                beforeLength > 0 && backspaceAtStart() || super.deleteSurroundingText(beforeLength, afterLength)
+
+            // Клавиатуры шлют и так: счёт идёт знаками, а не половинками эмодзи.
+            override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean =
+                beforeLength > 0 && backspaceAtStart() || super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
 
             override fun sendKeyEvent(event: KeyEvent): Boolean {
-                if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DEL &&
-                    selectionStart == 0 && selectionEnd == 0
-                ) {
-                    onBackspaceAtStart?.invoke()
+                if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DEL && backspaceAtStart()) {
                     return true
                 }
                 return super.sendKeyEvent(event)
             }
         }
+    }
+
+    /** Настоящая клавиатура идёт мимо [onCreateInputConnection]. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        keyCode == KeyEvent.KEYCODE_DEL && backspaceAtStart() || super.onKeyDown(keyCode, event)
+
+    /** Стирать в начале поля нечего: склеить строку с предыдущей — дело экрана. false — курсор не там. */
+    private fun backspaceAtStart(): Boolean {
+        if (selectionStart != 0 || selectionEnd != 0) return false
+        onBackspaceAtStart?.invoke()
+        return true
     }
 
     private fun splitAt(cut: Int, skip: Int) {
@@ -778,7 +829,7 @@ class RichEditText(context: Context) : EditText(context) {
         while (true) {
             val newline = indexOfNewline(tail, start)
             val end = if (newline < 0) tail.length else newline
-            pieces += SpannableStringBuilder(tail, start, end).toStoredHtml()
+            pieces += htmlOf(tail, start, end)
             if (newline < 0) break
             start = newline + 1
         }
@@ -798,7 +849,7 @@ class RichEditText(context: Context) : EditText(context) {
         var ink: Int? = null
         // Один проход по всем пометкам: чужие (подсказки клавиатуры, выделение) дают ноль.
         for (span in editable.getSpans(from, to, Any::class.java)) {
-            if (editable.getSpanStart(span) > from || editable.getSpanEnd(span) < to) continue
+            if (editable.getSpanStart(span) > from || editable.getSpanEnd(span) < to || editable.composing(span)) continue
             result = when (span) {
                 is StyleSpan -> result or span.style.toLong()
                 is UnderlineSpan -> result or UNDERLINE
@@ -820,7 +871,7 @@ class RichEditText(context: Context) : EditText(context) {
         for (style in intArrayOf(Typeface.BOLD, Typeface.ITALIC)) {
             dropStyle(editable, style, start, end)
             if (target and style.toLong() != 0L) {
-                editable.setSpan(StyleSpan(style), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                editable.join(StyleSpan(style), start, end) { it.style == style }
             }
         }
         setMark(editable, target and UNDERLINE != 0L, UnderlineSpan::class.java, start, end) { UnderlineSpan() }
@@ -858,13 +909,37 @@ class RichEditText(context: Context) : EditText(context) {
         make: (T?) -> Any,
     ) {
         for (span in editable.getSpans(start, end, type)) {
+            if (editable.composing(span)) continue
             val from = editable.getSpanStart(span)
             val to = editable.getSpanEnd(span)
             editable.removeSpan(span)
             if (from < start) editable.setSpan(make(span), from, start, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             if (to > end) editable.setSpan(make(span), end, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        if (on) editable.setSpan(make(null), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (on) editable.join(make(null), start, end) { sameMark(it, make(null)) }
+    }
+
+    /**
+     * Ставит [span], сливая его с такими же вплотную слева и справа: клавиатура отдаёт слово за словом, и у
+     * каждого был бы свой тег.
+     */
+    private fun <T : Any> Editable.join(span: T, start: Int, end: Int, same: (T) -> Boolean) {
+        var from = start
+        var to = end
+        for (other in getSpans((start - 1).coerceAtLeast(0), (end + 1).coerceAtMost(length), span.javaClass)) {
+            if (composing(other) || !same(other)) continue
+            from = minOf(from, getSpanStart(other))
+            to = maxOf(to, getSpanEnd(other))
+            removeSpan(other)
+        }
+        setSpan(span, from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    /** Одного ли цвета две цветные пометки; у подчёркивания и зачёркивания цвета нет. */
+    private fun sameMark(a: Any, b: Any): Boolean = when (a) {
+        is BackgroundColorSpan -> a.backgroundColor == (b as? BackgroundColorSpan)?.backgroundColor
+        is ForegroundColorSpan -> a.foregroundColor == (b as? ForegroundColorSpan)?.foregroundColor
+        else -> true
     }
 
     private fun dropStyle(editable: Editable, style: Int, start: Int, end: Int) {

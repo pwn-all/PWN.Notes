@@ -18,6 +18,7 @@ import com.pwnall.note.ui.typedRuns
 import com.pwnall.note.ui.numberOf
 import com.pwnall.note.ui.remindTimeOf
 import com.pwnall.note.ui.runMembers
+import com.pwnall.note.ui.splitBlock
 import com.pwnall.note.ui.Backspace
 import com.pwnall.note.ui.applyParagraphs
 import com.pwnall.note.ui.backspaceAtStart
@@ -372,5 +373,28 @@ class EditorLogicTest {
     fun `имя файла экспорта зависит от шифрования`() {
         assertEquals("zametki-2026-08-15.zip", exportFileName("2026-08-15", encrypted = false))
         assertEquals("zametki-2026-08-15.notes", exportFileName("2026-08-15", encrypted = true))
+    }
+
+    @Test fun `Enter перед первым знаком оставляет вид и отметку при тексте`() {
+        fun facts(block: Block, vararg pieces: String) = splitBlock(block, pieces.toList()).map { Triple(it.type, it.html, it.done) }
+        assertEquals(
+            listOf(Triple(BlockType.CHECK, "", false), Triple(BlockType.CHECK, "Buy", true)),
+            facts(Block(type = BlockType.CHECK, done = true), "Buy"),
+        )
+        assertEquals(
+            listOf(Triple(BlockType.TEXT, "", false), Triple(BlockType.HEAD, "Title", false)),
+            facts(Block(type = BlockType.HEAD), "Title"),
+        )
+        // Посреди строки и в конце — как прежде: ниже новая строка, у заголовка — текст.
+        assertEquals(
+            listOf(Triple(BlockType.CHECK, "Bu", true), Triple(BlockType.CHECK, "y", false)),
+            facts(Block(type = BlockType.CHECK, html = "Bu", done = true), "y"),
+        )
+        assertEquals(
+            listOf(Triple(BlockType.HEAD, "Title", false), Triple(BlockType.TEXT, "", false)),
+            facts(Block(type = BlockType.HEAD, html = "Title"), ""),
+        )
+        assertEquals(listOf(Triple(BlockType.BULLET, "", false), Triple(BlockType.BULLET, "", false)), facts(Block(type = BlockType.BULLET), ""))
+        assertEquals(Align.CENTER, splitBlock(Block(type = BlockType.HEAD, html = "a", align = Align.CENTER), listOf("b"))[1].align)
     }
 }

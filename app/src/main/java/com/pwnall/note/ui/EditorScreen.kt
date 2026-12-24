@@ -1998,17 +1998,10 @@ fun EditorScreen(
                                     onSplit = { pieces ->
                                         val at = blocks.indexOfFirst { it.id == block.id }
                                         if (at >= 0 && pieces.isNotEmpty()) {
-                                            val type = when (block.type) {
-                                                BlockType.HEAD -> BlockType.TEXT
-                                                else -> block.type
-                                            }
-                                            // Вставка из нескольких строк даёт несколько строк, а
-                                            // выравнивание наследуется: новая продолжает прежнюю.
-                                            val created = pieces.map {
-                                                Block(type = type, html = it, align = block.align)
-                                            }
-                                            blocks.addAll(at + 1, created)
-                                            focusRequest = created.first().id to 0
+                                            val split = splitBlock(blocks[at], pieces)
+                                            blocks[at] = split.first()
+                                            blocks.addAll(at + 1, split.drop(1))
+                                            focusRequest = split[1].id to 0
                                         }
                                     },
                                     onBackspace = {
@@ -3452,6 +3445,19 @@ internal fun backspaceAtStart(blocks: List<Block>, index: Int): Backspace {
         html = previous.html + block.html,
         caret = previous.html.htmlToPlainText().length,
     )
+}
+
+/**
+ * Строка [block], у которой Enter отрезал [pieces]: что осталось и что встало под ней. Выравнивание наследуется, а
+ * вид — у всех, кроме заголовка: за ним идёт текст. Резали перед первым знаком — вниз ушла вся строка, и вид с
+ * отметкой уходят за текстом, а наверху остаётся пустая.
+ */
+internal fun splitBlock(block: Block, pieces: List<String>): List<Block> {
+    val next = if (block.type == BlockType.HEAD) BlockType.TEXT else block.type
+    val whole = block.html.isEmpty() && pieces.first().isNotEmpty()
+    val below = pieces.map { Block(type = next, html = it, align = block.align) }
+    if (!whole) return listOf(block) + below
+    return listOf(block.copy(type = next, done = false), below.first().copy(type = block.type, done = block.done)) + below.drop(1)
 }
 
 internal fun numberOf(blocks: List<Block>, index: Int): Int {

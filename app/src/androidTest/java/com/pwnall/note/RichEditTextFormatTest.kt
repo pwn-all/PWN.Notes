@@ -49,7 +49,6 @@ import com.pwnall.note.ui.toStoredHtml
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -283,7 +282,6 @@ class RichEditTextFormatTest {
     }
 
     @Test
-    @Ignore("Баг: кнопка на смешанном выделении снимает пометки, покрывающие его не целиком — RichEditText.kt:529 (stylesIn + applyExact)")
     fun кнопка_на_смешанном_выделении_не_стирает_частичные_пометки() {
         assertEquals(
             listOf(
@@ -300,7 +298,6 @@ class RichEditTextFormatTest {
     }
 
     @Test
-    @Ignore("Баг: выделение справа налево (start > end) считается курсором — RichEditText.kt:526-528, 552-554")
     fun выделение_справа_налево_оформляется_как_обычное() {
         assertEquals(
             listOf("<b>abc</b>", redHighlight("abc")),
@@ -354,7 +351,6 @@ class RichEditTextFormatTest {
     }
 
     @Test
-    @Ignore("Баг: stylesIn(start > end) даёт 0, кружок цвета прячется — RichEditText.kt:331, 735")
     fun кружок_цвета_виден_и_над_выделением_справа_налево() {
         val visible = onMain {
             selectionMenu(field(highlightHtml("abc")).apply { setSelection(3, 0) }, FakeMode(mutableListOf()))
@@ -438,14 +434,12 @@ class RichEditTextFormatTest {
     }
 
     @Test
-    @Ignore("Баг: пробел в начале строки пропадает при чтении html — RichEditText.kt:132")
     fun пробел_в_начале_строки_переживает_сохранение() {
         // Иначе ещё и поле короче, чем считает htmlToPlainText, — курсор склейки (Backspace.Merge) съезжает.
         assertEquals(" a", " a".toStoredHtml().toSpanned().toString())
     }
 
     @Test
-    @Ignore("Баг: табуляция пропадает при чтении html, &#9; выбрасывается разбором — RichEditText.kt:132")
     fun табуляция_переживает_сохранение() {
         val stored = "a\tb".toStoredHtml()
 

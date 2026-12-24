@@ -27,7 +27,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -133,7 +132,6 @@ class RichEditTextInputTest {
         assertEquals(listOf("абзацы [ax]", "разрез [y, zb]"), f.events)
     }
 
-    @Ignore("Баг: строка режется только по \\n, и от \\r\\n в ней остаётся «&#13;» — RichEditText.kt:301")
     @Test
     fun вставка_с_переводами_строк_windows_не_оставляет_возврата_каретки() = onMain {
         val f = field("")
@@ -148,7 +146,6 @@ class RichEditTextInputTest {
         assertEquals(listOf("абзацы [a, b]"), f.events)
     }
 
-    @Ignore("Баг: IME_ACTION_NEXT режет и многострочную прозу, хвост уходит через onSplit — RichEditText.kt:264")
     @Test
     fun действие_далее_в_прозе_не_уносит_абзацы_из_поля() = onMain {
         val f = field("p0", "p1", "p2", multiline = true, caret = 4)
@@ -158,7 +155,6 @@ class RichEditTextInputTest {
         assertEquals("p0p1p2", f.view.text.toString().replace("\n", ""))
     }
 
-    @Ignore("Баг: аппаратный Enter зовёт слушатель действия и на нажатие, и на отпускание — строка режется дважды — RichEditText.kt:264")
     @Test
     fun клавиша_enter_режет_строку_один_раз() = onMain {
         val f = field("milkbread", caret = 4)
@@ -204,7 +200,6 @@ class RichEditTextInputTest {
         assertEquals(listOf("абзацы [ab]"), prose.events)
     }
 
-    @Ignore("Баг: deleteSurroundingTextInCodePoints не перехвачен, склейки нет — RichEditText.kt:688")
     @Test
     fun backspace_по_кодовым_точкам_в_начале_строки_тоже_уходит_редактору() = onMain {
         val f = field("ab")
@@ -212,7 +207,6 @@ class RichEditTextInputTest {
         assertEquals(listOf("склейка"), f.events)
     }
 
-    @Ignore("Баг: аппаратный Backspace идёт мимо InputConnection, onBackspaceAtStart не зовётся — RichEditText.kt:685")
     @Test
     fun клавиша_backspace_в_начале_строки_уходит_редактору() = onMain {
         val f = field("milk")
@@ -247,7 +241,6 @@ class RichEditTextInputTest {
         assertEquals(listOf(Int.MAX_VALUE, Int.MAX_VALUE), listOf(proseLines, view.maxLines))
     }
 
-    @Ignore("Баг: однострочный inputType пересобирает текст через setText, TextWatcher режет его по \\n и зовёт onSplit — RichEditText.kt:409")
     @Test
     fun проза_ставшая_строкой_не_режет_себя_сама() = onMain {
         val f = field("a", "b", multiline = true)
@@ -257,7 +250,6 @@ class RichEditTextInputTest {
         assertEquals(emptyList<String>(), f.events)
     }
 
-    @Ignore("Баг: однострочное поле получает системный LengthFilter на 5000 знаков и режет строку — RichEditText.kt:260, 409")
     @Test
     fun длинная_строка_списка_не_обрезается() = onMain {
         val loaded = field("a".repeat(6000))
@@ -278,13 +270,11 @@ class RichEditTextInputTest {
         return f.view.paragraphs()
     }
 
-    @Ignore("Баг: каждая правка ставит свой StyleSpan, соседние не склеиваются — RichEditText.kt:762")
     @Test
     fun жирный_набранный_по_словам_остаётся_одним_тегом() = onMain {
         assertEquals(listOf("<b>hi there</b>"), typedWordByWord(BOLD, "hi", " ", "there"))
     }
 
-    @Ignore("Баг: каждая правка ставит свой фон выделения, соседние не склеиваются — RichEditText.kt:778")
     @Test
     fun выделение_набранное_по_словам_остаётся_одним_куском() = onMain {
         assertEquals(listOf(highlightHtml("a b")), typedWordByWord(HIGHLIGHT, "a", " ", "b"))
@@ -319,7 +309,6 @@ class RichEditTextInputTest {
 
     // ------------------------------------------------------------------ составное слово
 
-    @Ignore("Баг: подчёркивание составного слова (SPAN_COMPOSING) уходит в сохранённый html — RichEditText.kt:438, 743")
     @Test
     fun подчёркивание_составного_слова_не_попадает_в_сохранённое() = onMain {
         // Клавиатура помечает слово под курсором как составное, не меняя текста, — отданное
@@ -338,7 +327,6 @@ class RichEditTextInputTest {
         assertEquals(edits.map { stored(false, it) }, edits.map { stored(true, it) })
     }
 
-    @Ignore("Баг: stylesIn считает подчёркивание составного слова пометкой — RichEditText.kt:743")
     @Test
     fun курсор_в_составном_слове_не_включает_подчёркивание() = onMain {
         val f = field("hello world")
@@ -418,7 +406,6 @@ class RichEditTextInputTest {
 
     private fun List<Block>.lines() = map { it.type to it.html }
 
-    @Ignore("Баг: хвост уходит в новую строку с done=false, отметка остаётся у пустой — EditorScreen.kt:1849")
     @Test
     fun enter_в_начале_отмеченного_пункта_оставляет_его_отмеченным() {
         val id = openNote(Block(type = BlockType.CHECK, html = "Buy", done = true))
@@ -428,7 +415,6 @@ class RichEditTextInputTest {
         assertEquals(saved.toString(), listOf("Buy"), saved.filter { it.third }.map { it.second })
     }
 
-    @Ignore("Баг: хвост заголовка уходит в строку TEXT, пустой заголовок остаётся — EditorScreen.kt:1843")
     @Test
     fun enter_в_начале_заголовка_оставляет_его_заголовком() {
         val id = openNote(Block(type = BlockType.HEAD, html = "Title"))
@@ -462,7 +448,6 @@ class RichEditTextInputTest {
         )
     }
 
-    @Ignore("Баг: setMultiline(false) режет поле, и прежний onSplit вставляет второй абзац ещё раз — RichEditText.kt:409, 875")
     @Test
     fun первый_абзац_прозы_ставший_пунктом_не_повторяет_следующий() {
         val id = openNote(Block(html = "first"), Block(html = "second"))
