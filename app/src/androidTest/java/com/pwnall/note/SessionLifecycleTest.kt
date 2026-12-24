@@ -288,6 +288,32 @@ class SessionLifecycleTest {
         }
     }
 
+    /** Экран входа появляется раньше, чем пространство стёрто: просить к нему отпечаток он в это время не должен. */
+    @Test fun удаление_снимает_флаг_быстрого_входа_раньше_экрана_входа() = runBlocking {
+        val prefs = Prefs(context)
+        val seen = mutableListOf<Boolean>()
+        // Без диспетчера: читает флаг в тот самый миг, когда сеанс снят с публикации.
+        val screen = launch(Dispatchers.Unconfined) { Vault.flow.collect { if (it == null) seen += prefs.quickAccess } }
+        try {
+            // Область не стереть — файл закрыт под сеансом: пространство цело, и отпечаток его ещё открывает.
+            prefs.quickAccess = true
+            Vault.current!!.container.close()
+            assertTrue(runCatching { Vault.deleteSpace(context) }.isFailure)
+            assertTrue(Vault.deleteFailed.value)
+            assertTrue(prefs.quickAccess)
+
+            TestVault.ensure(context)
+            Vault.deleteSpace(context)
+            assertFalse(prefs.quickAccess)
+            assertEquals(listOf(false, false), seen)
+        } finally {
+            screen.cancel()
+            prefs.quickAccess = false
+            if (Vault.current == null) Vault.file(context).delete()
+            TestVault.ensure(context)
+        }
+    }
+
     @Test fun быстрый_вход_без_ключа_снимает_флаг_и_не_открывает_сеанс() {
         // С биометрией ключ заводится с первого запуска, и запрос ждал бы пальца.
         assumeFalse(strongBiometricsAvailable(context))

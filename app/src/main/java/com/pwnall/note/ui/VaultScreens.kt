@@ -341,7 +341,7 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
         }
     }
 
-    LaunchedEffect(Unit) { if (quick) quickUnlock() }
+    LaunchedEffect(Unit) { if (quick && !deleteFailed) quickUnlock() }
 
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()

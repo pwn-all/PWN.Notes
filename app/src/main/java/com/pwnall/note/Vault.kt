@@ -550,6 +550,9 @@ class Vault private constructor(
             runCatching { Remind.forget(context, session) }
             // До снятия с публикации: экран входа появляется сразу за ним.
             if (session.level == 0) plainEnded = Prefs(context).plainSecret != null
+            // И флаг: иначе экран тут же попросил бы отпечаток к пространству, которое стирается.
+            val quick = Prefs(context).quickAccess
+            Prefs(context).quickAccess = false
             state.value = null
             // Быстрый вход тоже открывает пространство — снимаем раньше ячейки. Привязан ли он к этому, без отпечатка
             // не узнать: снимаем в любом случае, в оставшемся включат заново. Не снялся — пространство не трогаем.
@@ -557,13 +560,14 @@ class Vault private constructor(
             session.close(destroy = unbound.isSuccess)
             try {
                 unbound.getOrThrow()
-                Prefs(context).quickAccess = false
                 // Ячейку destroy стирает первой, но его сбой close глотает: повторяем, и ошибка видна.
                 Container.open(file(context))?.use { Slots.erase(it, session.slot) }
             } catch (e: Throwable) {
                 // Сеанса уже нет, на экране — вход, как после удачного удаления: сказать о сбое может только он.
                 undeleted.value = true
                 plainEnded = false
+                // Отпечаток ещё открывает пространство, но сам экран входа его не просит: сначала — сообщение о сбое.
+                if (quick && unbound.isFailure) Prefs(context).quickAccess = true
                 throw e
             }
             if (session.level == 0) endPlain(context)
