@@ -51,8 +51,8 @@ jobs:
             (cd vault && ./gradlew -q dependencies --configuration runtimeClasspath); } | python3 -I scripts/runtime-lockfile.py > "$RUNNER_TEMP/gradle.lockfile"
       - name: osv-scanner
         env:
-          VERSION: 2.7.1
-          SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+          VERSION: 2.8.1
+          SHA256: 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
         run: |
           curl -sSLo osv-scanner "https://github.com/google/osv-scanner/releases/download/v${VERSION}/osv-scanner_linux_amd64"
           echo "${SHA256}  osv-scanner" | sha256sum -c -
