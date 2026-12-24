@@ -609,4 +609,7 @@
     <string name="dictate_outside_q">Bir kısayol veya başka bir uygulama dikteyi başlatmak istedi. Mikrofon açılsın mı?</string>
     <string name="remind_place_q_open">Bu yere döndüğünüzde not karşınıza çıkar, ama yalnızca bu alan açıkken: uygulama kapalıyken hatırlatıcılar ayarlarda kapalı. Koordinatlar bu telefonda kalır.</string>
     <string name="mode_markdown_colour_lost">Markdown\'da özel renk yok: metin ve vurgu renkleri kaybolur.</string>
+    <string name="export_missing">Okunamadı ve yedekte yok: %1$s</string>
+    <string name="export_damaged">Yedekte olmayan hasarlı kayıtlar: %1$d</string>
+    <string name="restore_kept">Aynı adda ama içeriği farklı bir dosya burada zaten vardı ve korundu. Geri alınan not yanlış dosyayı gösterebilir: %1$s</string>
 </resources>

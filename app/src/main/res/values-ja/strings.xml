@@ -609,4 +609,7 @@
     <string name="dictate_outside_q">ショートカットまたは別のアプリが音声入力の開始を求めています。マイクをオンにしますか？</string>
     <string name="remind_place_q_open">この場所に戻るとメモが表示されますが、このスペースを開いている間だけです。アプリを閉じているときのリマインダーは設定でオフになっています。座標はこの端末に残ります。</string>
     <string name="mode_markdown_colour_lost">Markdown に独自の色はありません。文字とハイライトの色は失われます。</string>
+    <string name="export_missing">読み取れず、バックアップに含まれていません: %1$s</string>
+    <string name="export_damaged">バックアップに含まれていない破損レコード: %1$d</string>
+    <string name="restore_kept">同じ名前で内容の違うファイルがすでにあり、そのまま残しました。復元したメモに別のファイルが表示されることがあります: %1$s</string>
 </resources>

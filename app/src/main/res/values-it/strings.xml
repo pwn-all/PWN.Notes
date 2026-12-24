@@ -609,4 +609,7 @@
     <string name="dictate_outside_q">Una scorciatoia o un\'altra app ha chiesto di avviare la dettatura. Accendere il microfono?</string>
     <string name="remind_place_q_open">La nota comparirà quando tornerai in questo luogo, ma solo mentre questo spazio è aperto: i promemoria ad app chiusa sono disattivati nelle impostazioni. Le coordinate restano su questo telefono.</string>
     <string name="mode_markdown_colour_lost">Markdown non ha colori personalizzati: quelli del testo e dell\'evidenziazione andranno persi.</string>
+    <string name="export_missing">Non leggibile e assente dal backup: %1$s</string>
+    <string name="export_damaged">Record danneggiati assenti dal backup: %1$d</string>
+    <string name="restore_kept">Qui c\'era già un file con lo stesso nome ma contenuto diverso, ed è rimasto. Una nota ripristinata può mostrare quello sbagliato: %1$s</string>
 </resources>

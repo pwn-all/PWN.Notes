@@ -609,4 +609,7 @@
     <string name="dictate_outside_q">Một lối tắt hoặc ứng dụng khác yêu cầu bắt đầu đọc chính tả. Bật micrô?</string>
     <string name="remind_place_q_open">Ghi chú sẽ hiện lên khi bạn quay lại nơi này, nhưng chỉ khi không gian này đang mở: nhắc nhở khi ứng dụng đóng đã tắt trong cài đặt. Toạ độ vẫn nằm trên điện thoại này.</string>
     <string name="mode_markdown_colour_lost">Markdown không có màu tuỳ chọn: màu chữ và màu tô sáng sẽ mất.</string>
+    <string name="export_missing">Không đọc được và không có trong bản sao lưu: %1$s</string>
+    <string name="export_damaged">Bản ghi hỏng không có trong bản sao lưu: %1$d</string>
+    <string name="restore_kept">Ở đây đã có tệp cùng tên nhưng khác nội dung và tệp đó được giữ lại. Ghi chú khôi phục có thể hiện nhầm tệp: %1$s</string>
 </resources>

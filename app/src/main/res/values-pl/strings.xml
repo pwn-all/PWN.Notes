@@ -609,4 +609,7 @@
     <string name="dictate_outside_q">Skrót lub inna aplikacja prosi o rozpoczęcie dyktowania. Włączyć mikrofon?</string>
     <string name="remind_place_q_open">Notatka pojawi się, gdy wrócisz w to miejsce, ale tylko wtedy, gdy ta przestrzeń jest otwarta: przypomnienia przy zamkniętej aplikacji są wyłączone w ustawieniach. Współrzędne zostają na tym telefonie.</string>
     <string name="mode_markdown_colour_lost">Markdown nie ma własnych kolorów: kolory tekstu i wyróżnienia zostaną utracone.</string>
+    <string name="export_missing">Nie dało się odczytać i nie ma w kopii: %1$s</string>
+    <string name="export_damaged">Uszkodzone rekordy, których nie ma w kopii: %1$d</string>
+    <string name="restore_kept">Plik o tej samej nazwie, ale innej treści, już tu był i został zachowany. Przywrócona notatka może pokazać niewłaściwy: %1$s</string>
 </resources>

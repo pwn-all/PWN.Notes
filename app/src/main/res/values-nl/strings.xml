@@ -609,4 +609,7 @@
     <string name="dictate_outside_q">Een snelkoppeling of een andere app vroeg om het dicteren te starten. Microfoon aanzetten?</string>
     <string name="remind_place_q_open">De notitie verschijnt wanneer je hier terugkomt, maar alleen zolang deze ruimte open is: herinneringen met gesloten app staan uit in de instellingen. De coördinaten blijven op deze telefoon.</string>
     <string name="mode_markdown_colour_lost">Markdown kent geen eigen kleuren: de kleuren van tekst en markering gaan verloren.</string>
+    <string name="export_missing">Niet leesbaar en niet in de back-up: %1$s</string>
+    <string name="export_damaged">Beschadigde records die niet in de back-up zitten: %1$d</string>
+    <string name="restore_kept">Er stond hier al een bestand met dezelfde naam maar andere inhoud; dat is behouden. Een herstelde notitie kan het verkeerde tonen: %1$s</string>
 </resources>

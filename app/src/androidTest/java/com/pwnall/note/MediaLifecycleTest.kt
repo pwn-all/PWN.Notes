@@ -860,6 +860,31 @@ class MediaLifecycleTest {
     }
 
     /**
+     * Под именем вложения из копии здесь уже лежит другой файл: он остаётся, но восстановленная заметка покажет не то,
+     * что было в копии, — и об этом сказано. Тот же файл под тем же именем — не расхождение.
+     */
+    @Test
+    fun другой_файл_под_тем_же_именем_остаётся_и_назван() = runBlocking {
+        val same = file(photo)
+        val clash = file(other)
+        suspend fun copyWith(vararg files: Pair<String, ByteArray>, id: String) = ByteArrayOutputStream().also { out ->
+            exportNotes(out, listOf(Note(id = id, media = files.joinToString(" ") { it.first })), password = null) { name ->
+                files.toMap()[name]?.inputStream()
+            }
+        }.toByteArray().inputStream()
+        val kept = mutableListOf<String>()
+
+        assertEquals(1, importBackup(context, copyWith(same to photo, clash to photo, id = "restored"), null) { kept += it })
+
+        assertEquals(listOf(clash), kept)
+        assertArrayEquals(other, vault.openAttachment(clash)!!.use { it.readBytes() })
+        // Заметка уже есть — её вложения не из копии, и говорить не о чем.
+        kept.clear()
+        assertEquals(0, importBackup(context, copyWith(clash to photo, id = "restored"), null) { kept += it })
+        assertEquals(emptyList<String>(), kept)
+    }
+
+    /**
      * Уборка после восстановления стирает только записанное им самим: вложение, которое тем временем положило
      * другое окно (в заметку ещё не попало), остаётся, а ненужное из копии — уходит.
      */

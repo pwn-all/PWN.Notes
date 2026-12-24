@@ -609,4 +609,7 @@
     <string name="dictate_outside_q">किसी शॉर्टकट या दूसरे ऐप ने बोलकर लिखना शुरू करने को कहा है। माइक्रोफ़ोन चालू करें?</string>
     <string name="remind_place_q_open">जब आप इस जगह लौटेंगे तो नोट सामने आएगा, पर तभी जब यह स्पेस खुला हो: ऐप बंद होने पर रिमाइंडर सेटिंग में बंद हैं। निर्देशांक इसी फ़ोन पर रहते हैं।</string>
     <string name="mode_markdown_colour_lost">Markdown में अपने रंग नहीं होते: टेक्स्ट और हाइलाइट के रंग खो जाएँगे।</string>
+    <string name="export_missing">पढ़ा नहीं जा सका और बैकअप में नहीं है: %1$s</string>
+    <string name="export_damaged">बैकअप में शामिल न हुए क्षतिग्रस्त रिकॉर्ड: %1$d</string>
+    <string name="restore_kept">इसी नाम की, पर अलग सामग्री वाली फ़ाइल यहाँ पहले से थी और वही रखी गई। वापस लाया गया नोट ग़लत फ़ाइल दिखा सकता है: %1$s</string>
 </resources>

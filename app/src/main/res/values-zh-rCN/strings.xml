@@ -609,4 +609,7 @@
     <string name="dictate_outside_q">快捷方式或其他应用请求开始语音输入。要打开麦克风吗？</string>
     <string name="remind_place_q_open">当你回到这个地点时，笔记会弹出，但仅限此空间打开时：应用关闭时的提醒已在设置中关闭。坐标始终留在这部手机上。</string>
     <string name="mode_markdown_colour_lost">Markdown 没有自定义颜色：文字颜色和高亮颜色都会丢失。</string>
+    <string name="export_missing">无法读取，未包含在备份中：%1$s</string>
+    <string name="export_damaged">未包含在备份中的损坏记录：%1$d</string>
+    <string name="restore_kept">这里已有同名但内容不同的文件，已保留原文件。恢复的笔记可能显示错误的文件：%1$s</string>
 </resources>

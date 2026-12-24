@@ -609,4 +609,7 @@
     <string name="dictate_outside_q">Eine Verknüpfung oder eine andere App möchte das Diktat starten. Mikrofon einschalten?</string>
     <string name="remind_place_q_open">Die Notiz erscheint, wenn du an diesen Ort zurückkommst, aber nur, solange dieser Bereich geöffnet ist: Erinnerungen bei geschlossener App sind in den Einstellungen ausgeschaltet. Die Koordinaten bleiben auf diesem Telefon.</string>
     <string name="mode_markdown_colour_lost">Markdown kennt keine eigenen Farben: Text- und Markierungsfarben gehen verloren.</string>
+    <string name="export_missing">Nicht lesbar und nicht in der Sicherung: %1$s</string>
+    <string name="export_damaged">Beschädigte Einträge, die in der Sicherung fehlen: %1$d</string>
+    <string name="restore_kept">Eine Datei mit gleichem Namen, aber anderem Inhalt war schon da und wurde behalten. Eine wiederhergestellte Notiz zeigt vielleicht die falsche: %1$s</string>
 </resources>

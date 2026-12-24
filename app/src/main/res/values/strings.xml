@@ -632,4 +632,7 @@
     <string name="dictate_outside_q">A shortcut or another app asked to start dictation. Turn on the microphone?</string>
     <string name="remind_place_q_open">The note will pop up when you come back to this place, but only while this space is open: reminders with the app closed are turned off in the settings. The coordinates stay on this phone.</string>
     <string name="mode_markdown_colour_lost">Markdown has no custom colours: the colours of text and highlights will be lost.</string>
+    <string name="export_missing">Could not be read and is not in the backup: %1$s</string>
+    <string name="export_damaged">Damaged records that are not in the backup: %1$d</string>
+    <string name="restore_kept">A file with the same name but other content was already here and was kept. A restored note may show the wrong one: %1$s</string>
 </resources>

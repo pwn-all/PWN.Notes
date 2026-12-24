@@ -609,4 +609,7 @@
     <string name="dictate_outside_q">طلب اختصار أو تطبيق آخر بدء الإملاء. هل تريد تشغيل الميكروفون؟</string>
     <string name="remind_place_q_open">ستظهر الملاحظة عندما تعود إلى هذا المكان، لكن فقط ما دامت هذه المساحة مفتوحة: التذكيرات والتطبيق مغلق متوقفة في الإعدادات. تبقى الإحداثيات على هذا الهاتف.</string>
     <string name="mode_markdown_colour_lost">لا يدعم Markdown الألوان المخصصة: ستُفقد ألوان النص والتمييز.</string>
+    <string name="export_missing">تعذّرت قراءته وليس في النسخة الاحتياطية: %1$s</string>
+    <string name="export_damaged">سجلات تالفة غير موجودة في النسخة الاحتياطية: %1$d</string>
+    <string name="restore_kept">كان هنا ملف بالاسم نفسه ومحتوى مختلف، وأُبقي عليه. قد تعرض الملاحظة المستعادة الملف الخطأ: %1$s</string>
 </resources>

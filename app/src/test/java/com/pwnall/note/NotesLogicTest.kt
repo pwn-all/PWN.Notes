@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import com.pwnall.note.ui.formatCoordinates
+import com.pwnall.note.vault.Space
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -253,10 +254,40 @@ class ExportTest {
         starts.forEach { assertFalse("обрыв на $it принят за целую копию", complete(whole.copyOf(it))) }
     }
 
+    /** Остальное копии нужнее, чем отказ: вложения без блоков в ней нет вовсе — ни обрывка, ни строки в описи, — но оно названо. */
     @Test
-    fun `export of an unreadable attachment fails instead of a silent partial copy`() {
-        val result = runCatching { runBlocking { exportNotes(ByteArrayOutputStream(), notes, password = null) { null } } }
+    fun `export without an unreadable attachment names it`() = runBlocking {
+        val torn = {
+            object : java.io.InputStream() {
+                private var left = 100_000
+                override fun read(): Int = if (left-- > 0) 7 else throw Space.LostRecordException("a:a.jpg")
+            }
+        }
+        for (source in listOf<(String) -> java.io.InputStream?>({ null }, { torn() })) {
+            val out = ByteArrayOutputStream()
+            val manifest = exportNotes(out, notes, password = null, attachment = source)
+            assertEquals(listOf("a.jpg"), manifest.missing)
+            assertTrue(manifest.files.isEmpty())
+            val entries = unzip(out.toByteArray())
+            assertFalse("media/a.jpg" in entries)
+            assertFalse("в самой описи пропавшего нет: формат копии прежний", "missing" in entries.getValue("manifest.json").decodeToString())
+            assertTrue(verifyBackup(out.toByteArray().inputStream(), null, manifest))
+        }
+    }
+
+    /** Замок посреди выгрузки — не «вложения пропали»: копия срывается, а не выходит пустой и «удачной». */
+    @Test
+    fun `export fails when the storage closes meanwhile`() {
+        val result = runCatching { runBlocking { exportNotes(ByteArrayOutputStream(), notes, password = null) { error("пространство закрыто") } } }
         assertTrue(result.isFailure)
+    }
+
+    /** Ссылка есть, а вложения нет — такая копия с описью сходится, поэтому говорить о нём надо отдельно. */
+    @Test
+    fun `вложения, на которые лишь ссылаются, названы, а имена с пробелами не рвутся`() {
+        val media = listOf("a.jpg Скан 12.03 стр 1 b.jpg", "", "Скан 12.03 стр 1 Скан 12.03 стр 1 a.jpg")
+        assertEquals(listOf("b.jpg"), missingNames(media, listOf("a.jpg", "Скан 12.03 стр 1")))
+        assertEquals(emptyList<String>(), missingNames(media, listOf("a.jpg", "Скан 12.03 стр 1", "b.jpg")))
     }
 }
 

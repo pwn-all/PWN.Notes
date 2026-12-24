@@ -609,4 +609,7 @@
     <string name="dictate_outside_q">捷徑或其他應用程式要求開始語音輸入。要開啟麥克風嗎？</string>
     <string name="remind_place_q_open">當你回到這個地點時，筆記會跳出來，但僅限此空間開啟時：應用程式關閉時的提醒已在設定中關閉。座標始終留在這支手機上。</string>
     <string name="mode_markdown_colour_lost">Markdown 沒有自訂顏色：文字顏色與螢光標示顏色都會遺失。</string>
+    <string name="export_missing">無法讀取，未包含在備份中：%1$s</string>
+    <string name="export_damaged">未包含在備份中的損壞記錄：%1$d</string>
+    <string name="restore_kept">這裡已有同名但內容不同的檔案，已保留原檔案。還原的筆記可能顯示錯誤的檔案：%1$s</string>
 </resources>

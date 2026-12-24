@@ -347,12 +347,13 @@ fun SettingsScreen(
     fun restore(uri: Uri, password: String?) {
         exporting = true
         scope.launch {
+            var kept = emptyList<String>()
             val restored = runCatching {
                 // Поток открывается и закрывается тоже на диске, а не только читается:
                 // держать это на главном потоке незачем.
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use {
-                        importBackup(context, it, password)
+                        importBackup(context, it, password) { names -> kept = names }
                     }
                 }
             }
@@ -363,7 +364,8 @@ fun SettingsScreen(
                 restored.exceptionOrNull() is com.pwnall.note.ArchiveTooBig ->
                     resources.getString(R.string.archive_too_big)
                 added == null -> resources.getString(R.string.restore_failed)
-                else -> resources.getString(R.string.restore_done, added)
+                else -> resources.getString(R.string.restore_done, added) +
+                    if (kept.isEmpty()) "" else "\n\n" + resources.getString(R.string.restore_kept, listed(kept))
             }
         }
     }
@@ -426,21 +428,30 @@ fun SettingsScreen(
         val password = vm.exportPassword
         scope.launch {
             val result = runCatching {
-                val content = backupOf(Vault.current ?: throw com.pwnall.note.LockedException())
-                val manifest = writeDocument(context, uri) { exportNotes(it, content, password, attachment) }
+                val session = Vault.current ?: throw com.pwnall.note.LockedException()
+                val content = backupOf(session)
+                // Вложения — из этого же сеанса: запертый посреди выгрузки отвечает ошибкой, а не «вложения нет».
+                val manifest = writeDocument(context, uri) { exportNotes(it, content, password, session::openAttachment) }
                 // «Выгружено» — только если записанное читается заново и сходится с описью до байта.
                 val verified = withContext(Dispatchers.IO) {
                     (context.contentResolver.openInputStream(uri)?.use { verifyBackup(it, password, manifest) } == true)
                         .also { if (!it) dropDocument(context, uri) }
                 }
                 check(verified) { "копия не сошлась" }
-                manifest
+                content to manifest
             }
             exporting = false
             message = result.fold(
-                onSuccess = {
-                    resources.getString(R.string.export_done, it.notes) +
-                        if (password != null) " " + resources.getString(R.string.export_encrypted_note) else ""
+                onSuccess = { (content, manifest) ->
+                    listOfNotNull(
+                        resources.getString(R.string.export_done, manifest.notes) +
+                            if (password != null) " " + resources.getString(R.string.export_encrypted_note) else "",
+                        manifest.missing.takeIf { it.isNotEmpty() }?.let { names ->
+                            // Имя файла случайное и человеку ничего не говорит: рядом — заметка, из которой он.
+                            resources.getString(R.string.export_missing, listed(names.map { name -> named(name, content.notes) }))
+                        },
+                        content.damaged.takeIf { it > 0 }?.let { resources.getString(R.string.export_damaged, it) },
+                    ).joinToString("\n\n")
                 },
                 onFailure = { resources.getString(R.string.export_failed) },
             )
@@ -1228,6 +1239,16 @@ private fun AppLockSwitch(vm: NotesVm) {
     )
     if (protect) ChangePasswordDialog(onProtected = { vm.appLock = true; plain = false }) { protect = false }
 }
+
+/** Имена через запятую; длинный список обрывается: окно не для сотни строк. */
+private fun listed(names: List<String>): String =
+    names.take(LISTED).joinToString(", ") + if (names.size > LISTED) " … (${names.size})" else ""
+
+private const val LISTED = 10
+
+/** Имя вложения с заголовком заметки, где оно лежит, — если такая есть и заголовок у неё есть. */
+private fun named(file: String, notes: List<Note>): String =
+    notes.firstOrNull { file in it.media }?.title?.takeIf { it.isNotBlank() }?.let { "$it ($file)" } ?: file
 
 /** Разовое предупреждение над настройками безопасности: закрыли — больше не показывается. */
 @Composable

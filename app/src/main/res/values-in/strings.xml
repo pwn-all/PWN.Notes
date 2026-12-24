@@ -609,4 +609,7 @@
     <string name="dictate_outside_q">Pintasan atau aplikasi lain meminta memulai dikte. Nyalakan mikrofon?</string>
     <string name="remind_place_q_open">Catatan akan muncul saat kamu kembali ke tempat ini, tetapi hanya selama ruang ini terbuka: pengingat saat aplikasi ditutup dimatikan di pengaturan. Koordinat tetap di ponsel ini.</string>
     <string name="mode_markdown_colour_lost">Markdown tidak punya warna khusus: warna teks dan sorotan akan hilang.</string>
+    <string name="export_missing">Tidak terbaca dan tidak ada di cadangan: %1$s</string>
+    <string name="export_damaged">Rekaman rusak yang tidak ada di cadangan: %1$d</string>
+    <string name="restore_kept">Berkas dengan nama sama tetapi isi berbeda sudah ada di sini dan dipertahankan. Catatan yang dipulihkan mungkin menampilkan berkas yang salah: %1$s</string>
 </resources>

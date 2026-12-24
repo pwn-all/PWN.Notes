@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.room.withTransaction
+import com.pwnall.note.vault.Space
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -55,6 +56,8 @@ class BackupContent(
     val folders: List<Folder> = emptyList(),
     val prefs: Map<String, String> = emptyMap(),
     val attachments: List<String> = notes.flatMap { it.media.split(' ') }.filter { it.isNotBlank() }.distinct(),
+    /** Записей, не прочитавшихся при открытии ([Vault.unreadableRecords]): в копию им попасть неоткуда. */
+    val damaged: Int = 0,
 )
 
 /**
@@ -79,6 +82,8 @@ class BackupManifest(
     val revisions: Int = 0,
     val folders: Int = 0,
     val files: List<BackupFile> = emptyList(),
+    /** Вложения, которых в копии нет: не прочлись или на них лишь ссылаются. Для человека, в саму опись не пишется. */
+    @kotlinx.serialization.Transient val missing: List<String> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable
@@ -101,6 +106,7 @@ suspend fun backupOf(vault: Vault): BackupContent = withContext(Dispatchers.IO) 
                 prefs = vault.prefs.flow.value,
                 // Все вложения пространства, а не разбор имён из заметок: в старых именах бывают пробелы.
                 attachments = vault.attachmentNames(),
+                damaged = vault.unreadableRecords.size,
             )
         }
     }
@@ -120,7 +126,8 @@ suspend fun exportNotes(
  *
  * Защищённые заметки выгружаются как есть — их тело и вложения уже зашифрованы своими паролями. [password]
  * добавляет второй слой поверх всего архива. Последний кусок дописывается явно и до возврата: ошибка записи —
- * исключение, а не «выгружено». Вложение, которое не прочлось, — тоже исключение: неполная копия не копия.
+ * исключение, а не «выгружено». Вложение, которого нет или блоки которого потеряны, копию не отменяет — остальное
+ * тем нужнее, — но называется в [BackupManifest.missing].
  */
 suspend fun exportNotes(
     target: OutputStream,
@@ -140,23 +147,49 @@ suspend fun exportNotes(
     entry("revisions.json", json.encodeToString(content.revisions).toByteArray())
     entry("folders.json", json.encodeToString(content.folders).toByteArray())
     entry("prefs.json", json.encodeToString(content.prefs).toByteArray())
+    val missing = missingNames(
+        content.notes.map { "${it.media} ${it.bgPhoto}" } + content.revisions.mapNotNull { it.media } + listOfNotNull(content.prefs[LIST_BG_PHOTO]),
+        content.attachments,
+    ).toMutableList()
     val files = content.attachments.distinct().mapNotNull { name ->
-        // Имя из заметки, а заметка могла приехать чужая: путь в нём испортил бы архив.
-        if (!validMediaName(name)) return@mapNotNull null
-        val source = attachment(name) ?: throw java.io.IOException("вложение $name не читается")
+        // Имя из заметки, а заметка могла приехать чужая: путь в нём испортил бы архив. Читается ли вложение, надо
+        // знать до начала записи zip: начатую не отменить, и в копии остался бы обрывок под именем целого.
+        val source = if (validMediaName(name) && readable(name, attachment)) attachment(name) else null
+        if (source == null) {
+            missing += name
+            return@mapNotNull null
+        }
         zip.putNextEntry(ZipEntry("media/$name"))
         val digest = java.security.MessageDigest.getInstance("SHA-256")
         val size = source.use { java.security.DigestInputStream(it, digest).copyTo(zip) }
         zip.closeEntry()
         BackupFile(name, size, digest.digest().toHex())
     }
-    val manifest = BackupManifest(notes = content.notes.size, revisions = content.revisions.size, folders = content.folders.size, files = files)
+    val manifest = BackupManifest(
+        notes = content.notes.size, revisions = content.revisions.size, folders = content.folders.size, files = files, missing = missing,
+    )
     entry("manifest.json", json.encodeToString(manifest).toByteArray())
     zip.finish()
     buffered.flush()
     sealing?.finish()
     target.flush()
     manifest
+}
+
+/** Вложение есть и читается до конца. Потерянные блоки — «нет»; прочее (замок посреди выгрузки) — ошибка всей выгрузки. */
+private fun readable(name: String, attachment: (String) -> InputStream?): Boolean = try {
+    attachment(name)?.use { it.copyTo(NOWHERE) } != null
+} catch (_: Space.LostRecordException) {
+    false
+}
+
+/**
+ * На какие вложения ссылаются [media] (строки вида [Note.media]), а среди [present] их нет. Имена прежних выпусков
+ * бывают с пробелами и в такой строке рвутся на куски ([unreferenced]) — их вынимаем целиком.
+ */
+internal fun missingNames(media: List<String>, present: List<String>): List<String> {
+    val spaced = present.filter { ' ' in it }.map { Regex("(?<= )${Regex.escape(it)}(?= )") }
+    return media.flatMap { row -> namesOf(spaced.fold(" $row ") { rest, name -> name.replace(rest, "") }) }.distinct() - present.toSet()
 }
 
 /**
@@ -274,6 +307,9 @@ private fun openBackup(source: InputStream, password: String?): InputStream? {
  * а опись не сошлась — у вложений по длине и SHA-256: вложения до этого лежат в хранилище ничьими и при сбое
  * убираются. Заметки, история и папки — одной транзакцией. Пространство сменилось посреди (замок, другой пароль) — отказ, в чужое не пишется ничего.
  *
+ * Вложение с тем же именем, но другим содержимым остаётся прежним; если на него ссылается добавленная заметка, имена
+ * получает [onKept]: она покажет не то, что было в копии.
+ *
  * Возвращает, сколько заметок добавилось, или null, если архив не читается (обычно — пароль) или это не копия.
  * Архив больше предела распаковки — [ArchiveTooBig]: это не пароль, и человеку говорится иначе.
  */
@@ -281,10 +317,12 @@ suspend fun importBackup(
     context: Context,
     source: InputStream,
     password: String?,
+    onKept: (List<String>) -> Unit = {},
 ): Int? = withContext(Dispatchers.IO) {
     val vault = Vault.current ?: throw LockedException()
     // Уборка — только по записанному здесь: вложения, появившиеся тем временем (другое окно, ввоз), не её.
     val written = HashSet<String>()
+    var kept = emptyList<String>()
     val restored = runCatching {
         val plain = ZipTail(openBackup(source.buffered(), password) ?: return@runCatching null)
         fun sameSpace() = check(Vault.current === vault) { "пространство сменилось" }
@@ -294,6 +332,7 @@ suspend fun importBackup(
         var prefs: Map<String, String> = emptyMap()
         var manifest: BackupManifest? = null
         val received = HashMap<String, BackupFile>()
+        val here = HashSet<String>()
         // Копия бывает чужой — и бомбой: всё, что читается в память (описи), или пропускается, считается.
         // Вложения — нет: они пишутся на диск потоком и при сорванном восстановлении убираются, а с пределом
         // копия большого пространства, сделанная самим приложением, не вернулась бы. Уже лежащие — тоже нет.
@@ -315,8 +354,9 @@ suspend fun importBackup(
                     val name = entry.name.removePrefix("media/")
                     if (validMediaName(name)) {
                         val hashing = Hashing(zip)
-                        // Вложение с тем же именем уже лежит на месте: имена случайные, совпадение — тот же файл.
+                        // Вложение с тем же именем уже лежит на месте: его не трогаем, а тот ли это файл — сверяется ниже.
                         val size = if (vault.hasAttachment(name)) {
+                            here += name
                             hashing.copyTo(NOWHERE)
                         } else {
                             sameSpace()
@@ -356,13 +396,17 @@ suspend fun importBackup(
             revisions.filter { it.noteId in ids }.forEach { db.revisions().put(it.copy(id = 0)) }
             folders.forEach { if (validRecordId(it.id) && db.folders().byId(it.id) == null) db.folders().put(it) }
             db.relink(fresh)
-            fresh.size
+            fresh
         }
+        // Сверка — только нужного добавленным заметкам: у пропущенных вложения свои, и расходиться им можно.
+        val addedIds = added.mapTo(HashSet()) { it.id }
+        val used = (added.map { "${it.media} ${it.bgPhoto}" } + revisions.filter { it.noteId in addedIds }.mapNotNull { it.media }).joinToString(" ", " ", " ")
+        kept = here.filter { " $it " in used && !received.getValue(it).matches(stored(vault, it)) }.sorted()
         restorable(prefs, vault.prefs.flow.value).forEach { (key, value) -> vault.prefs[key] = value }
         // Напоминания новых заметок — сразу, как при открытии пространства. Сбой здесь — не «копия не читается»:
         // заметки уже на месте.
         if (Vault.current === vault) runCatching { Remind.sync(context, vault) }
-        added
+        added.size
     }
     // Вложения пропущенных заметок (их id уже есть) и оборванного чтения легли в хранилище зря. Среди
     // них бывает и открытая копия вложения, которое с тех пор закрыли защитой, — стираем сразу. Только в своём
@@ -371,8 +415,17 @@ suspend fun importBackup(
     Widget.refresh(context)
     checkpoint(context)
     (restored.exceptionOrNull() as? ArchiveTooBig)?.let { throw it }
+    if (kept.isNotEmpty()) onKept(kept)
     restored.getOrNull()
 }
+
+/** Размер и хэш лежащего вложения. null — не прочлось: значит, и не то, что в копии. Заметки уже на месте, сбой здесь не срывает ничего. */
+private fun stored(vault: Vault, name: String): BackupFile? = runCatching {
+    vault.openAttachment(name)?.use { source ->
+        val hashing = Hashing(source)
+        BackupFile(name, hashing.copyTo(NOWHERE), hashing.hex())
+    }
+}.getOrNull()
 
 private fun readFully(input: InputStream, into: ByteArray) {
     var at = 0

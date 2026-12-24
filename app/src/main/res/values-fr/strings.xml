@@ -609,4 +609,7 @@
     <string name="dictate_outside_q">Un raccourci ou une autre application demande à lancer la dictée. Activer le micro ?</string>
     <string name="remind_place_q_open">La note apparaîtra quand vous reviendrez ici, mais seulement tant que cet espace est ouvert : les rappels application fermée sont désactivés dans les réglages. Les coordonnées restent sur ce téléphone.</string>
     <string name="mode_markdown_colour_lost">Markdown n\'a pas de couleurs personnalisées : celles du texte et du surlignage seront perdues.</string>
+    <string name="export_missing">Illisible et absent de la sauvegarde : %1$s</string>
+    <string name="export_damaged">Enregistrements endommagés absents de la sauvegarde : %1$d</string>
+    <string name="restore_kept">Un fichier de même nom mais de contenu différent existait déjà ici et a été gardé. Une note restaurée peut afficher le mauvais : %1$s</string>
 </resources>
