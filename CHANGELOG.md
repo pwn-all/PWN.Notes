@@ -73,7 +73,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   password ends completely with the first password, and the lock turns on. It is also on after an upgrade from 3.x to
   the mode with a password.
 - New PINs need 8 digits, as the texts always said. Shorter ones keep working.
-- "Lock when leaving" and a second space ask for a password first if there is none.
+- "Lock when leaving" and a second space ask for a password first if there is none. Without a password the app no longer
+  closes the notes when you leave it, also if the switch was turned on in an older version.
 - If a space could not be deleted because of a storage error, the lock screen says so, also in the mode without a
   password. It looked deleted before.
 - Deleting a note, clearing its history or setting its password removes the old attachments and versions also when a

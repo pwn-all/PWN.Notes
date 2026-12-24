@@ -21,6 +21,7 @@ import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -139,6 +140,20 @@ class PlainModeSecurityTest {
         compose.onNodeWithText(text(R.string.app_lock)).performClick()
         setPassword()
         compose.waitUntil(30_000) { Prefs(context).plainSecret == null && Prefs(context).appLock }
+    }
+
+    /** Включённый замок приезжает и с копией: запирать всё равно нечем, а уход оборвал бы работу и бросил бы набранное. */
+    @Test fun записанный_замок_без_пароля_не_запирает_при_уходе() {
+        runBlocking { Vault.unlock(context, requireNotNull(PlainSecret.open(sealed()))) }
+        Prefs(context).appLock = true
+        assertFalse(Prefs(context).appLock)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(30_000) { compose.onAllNodes(hasContentDescription(text(R.string.new_note))).fetchSemanticsNodes().isNotEmpty() }
+        val session = Vault.current
+        scenario!!.moveToState(Lifecycle.State.CREATED)
+        // Замок шёл бы своей корутиной: ждём дольше, чем он длится.
+        Thread.sleep(3_000)
+        assertSame("хранилище без пароля заперлось при уходе", session, Vault.current)
     }
 
     /** Второе пространство из обычного режима не открыть — сначала пароль первому, потом окно второго. */
