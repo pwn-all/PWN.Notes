@@ -1,5 +1,41 @@
 # Changelog
 
+## 4.0.5 — 2026-12-24
+
+Your notes, passwords, PINs, fingerprints and backups keep working. A phone with 4.0.4 can still sync with this version.
+
+### Notes are not lost
+- Two windows on one note no longer overwrite each other's text without a trace: text a window has not seen goes to
+  the version history. This also holds for leaving a blank note, deleting, restoring and changing the protection.
+- The app asks before you leave a note whose last changes could not be stored, for example on a full disk.
+- Markdown mode, imports and exports no longer drop marks, line breaks or attachments at the edges. An archive that is
+  partly broken is imported as far as it can be read, and the report names what is missing.
+- A backup, Markdown export or sync with an unreadable attachment goes through and names it. Restore, import and sync
+  replace an attachment whose data is lost, also when the note itself is the same on both phones.
+- An interrupted upgrade from 3.x, vault creation or model replacement leaves the old data in place. A storage set
+  aside by an interrupted upgrade is reported, and you choose whether to keep or delete it.
+
+### Privacy
+- The vault locks if you leave the app while it is still opening or while a password is being set. The mode without a
+  password ends completely with the first password, and the lock turns on.
+- New PINs need 8 digits, as the texts always said. Shorter ones keep working.
+- "Lock when leaving" and a second space ask for a password first if there is none.
+- The reminder card shows the time and title, never the text of the note.
+- Restoring a backup brings back looks and habits only, not the lock or the choice of recogniser. The place of a
+  protected note's reminder stays out of backups and sync.
+- An encrypted export whose password was lost fails instead of writing an open file.
+- Dictation started from outside the app needs one tap before the microphone turns on.
+
+### Fixes
+- Crafted or very long text no longer freezes the preview or an import.
+- Text on a note's own background is readable in both themes, including tables, links, footnotes and similar notes.
+- A template can stop being one, or be deleted, on the templates screen.
+- The PDF of a protected note has its pictures. An export over an existing file no longer leaves the end of the old one.
+- Archived notes and templates stay off the widget. A new note is created in the open folder.
+- Players, cameras, recognisers and models are released when nobody uses them.
+- Libraries updated: Activity 1.13.1, ZXing 3.6.0, sherpa-onnx 2.0.4. The build tools use Bouncy Castle 1.87
+  (GHSA-cggx-vw4r-j93f; the app already did).
+
 ## 4.0.4 — 2026-12-09
 
 - Audio recording in a note works again (broken since 4.0). Android does not let the media server write to the
