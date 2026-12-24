@@ -69,7 +69,11 @@ class ImportRobustnessTest {
     @Test
     fun `определения ссылок внутри ограды кода остаются кодом`() {
         assertEquals(
-            listOf(listOf(BlockType.CODE to "[a]: http://x\nsee [a]"), listOf(BlockType.CODE to "[section]\nkey=1")),
+            listOf(
+                listOf(BlockType.CODE to "[a]: http://x\nsee [a]"),
+                // Метка в коде — не ссылка: определение под оградой никому не нужно и остаётся текстом.
+                listOf(BlockType.CODE to "[section]\nkey=1", BlockType.TEXT to "[section]: http://evil"),
+            ),
             listOf("```\n[a]: http://x\nsee [a]\n```", "```\n[section]\nkey=1\n```\n\n[section]: http://evil")
                 .map { md -> markdownToBlocks(md).map { it.type to it.html } },
         )

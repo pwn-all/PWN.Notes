@@ -14,6 +14,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   photo used to lose it. A second "back" leaves at once, for a file that never arrives.
 - A recording, picture or file that arrives while you look at the preview of a note stays in it when you go on typing in
   Markdown. The next letter used to remove it.
+- A line like `[Anna]: hello` stays in the note in Markdown and imports. It was taken for the address of a link, even if
+  no link used it.
 - Markdown mode, imports and exports no longer drop marks, line breaks or attachments at the edges. An archive that is
   partly broken is imported as far as it can be read, and the report names what is missing.
 - A backup, Markdown export or sync with an unreadable attachment goes through and names it. Restore, import and sync

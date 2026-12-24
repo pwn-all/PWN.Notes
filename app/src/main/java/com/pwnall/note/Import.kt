@@ -1047,43 +1047,54 @@ private val SETEXT = Regex("""^ {0,3}(=+|-+)\s*$""")
 /** Определение ссылки внизу файла: `[метка]: адрес "подпись"`. */
 private val LINK_DEF = Regex("""^ {0,3}\[([^\[\]]+)]:\s*<?(\S+?)>?(?:\s+["'(].*|\s*)$""")
 
+/** Определение ссылки: метка и адрес. `[^1]: …` — это сноска, а не ссылка: её показывает просмотр разметки. */
+internal fun linkDefinition(line: String): Pair<String, String>? =
+    LINK_DEF.find(line)?.destructured?.let { (label, address) -> label.trim() to address }?.takeUnless { it.first.startsWith("^") }
+
 /**
  * Ссылки через метку: `[текст][метка]`, `[метка][]` и просто `[метка]`, а адрес — отдельной
- * строкой внизу. Определения из текста убираются, а ссылки переписываются в обычный вид
- * `[текст](адрес)` — дальше их разбирает [inlineToHtml], и второго вида ссылки ему знать не надо.
+ * строкой внизу. Ссылки переписываются в обычный вид `[текст](адрес)` — дальше их разбирает
+ * [inlineToHtml], и второго вида ссылки ему знать не надо, — а их определения из текста убираются.
+ * Определение, на которое никто не сослался, — обычный текст: `[Анна]: привет` пишут и в переписке.
  *
  * Подмена идёт только по известной метке, поэтому ни `[[Заголовок]]`, ни галочка `- [ ]`,
  * ни сноска `[^1]` под неё случайно не попадают. Строки внутри ограды кода не трогаются вовсе.
  */
 private fun resolveReferenceLinks(lines: List<String>): List<String> {
-    val addresses = HashMap<String, String>()
+    /** Метка — номер строки с её определением и адрес. */
+    val addresses = HashMap<String, Pair<Int, String>>()
+    /** Строки, где ссылок не ищут: код и сами определения. */
+    val untouched = BooleanArray(lines.size)
     var fence = ""
-    val kept = lines.mapNotNull { line ->
+    lines.forEachIndexed { at, line ->
         val inCode = fence.isNotEmpty()
         fence = when {
             !inCode -> FENCE.find(line.trimEnd())?.groupValues?.get(1).orEmpty()
             closesFence(line, fence) -> ""
             else -> fence
         }
-        val definition = if (inCode) null else LINK_DEF.find(line)
-        // `[^1]: …` — это сноска, а не ссылка: её показывает просмотр разметки.
-        val mark = definition?.groupValues?.get(1)?.trim()?.takeUnless { it.startsWith("^") }
-        if (mark != null) addresses[mark.lowercase()] = definition.groupValues[2]
-        if (mark == null) line to inCode else null
+        val definition = if (inCode) null else linkDefinition(line)
+        definition?.let { (label, address) -> addresses[label.lowercase()] = at to address }
+        untouched[at] = inCode || definition != null
     }
     if (addresses.isEmpty()) return lines
-    return kept.map { (line, inCode) ->
-        if (inCode) return@map line
+    val used = HashSet<Int>()
+    fun address(label: String) = addresses[label.trim().lowercase()]?.let { (at, address) ->
+        used += at
+        address
+    }
+    val resolved = lines.mapIndexed { at, line ->
+        if (untouched[at]) return@mapIndexed line
         line.replace(Regex("""(!?)\[([^\[\]]+)]\[([^\[\]]*)]""")) { link ->
             val label = link.groupValues[2]
-            val address = addresses[link.groupValues[3].ifBlank { label }.trim().lowercase()]
-                ?: return@replace link.value
+            val address = address(link.groupValues[3].ifBlank { label }) ?: return@replace link.value
             "${link.groupValues[1]}[$label]($address)"
         }.replace(Regex("""(?<![\[\]])\[([^\[\]]+)](?![(\[\]])""")) { link ->
-            val address = addresses[link.groupValues[1].trim().lowercase()] ?: return@replace link.value
+            val address = address(link.groupValues[1]) ?: return@replace link.value
             "[${link.groupValues[1]}]($address)"
         }
     }
+    return resolved.filterIndexed { at, _ -> at !in used }
 }
 
 /** Имя языка из ограды Markdown в наш ключ. Незнакомое — пустая строка, подсветки не будет. */
