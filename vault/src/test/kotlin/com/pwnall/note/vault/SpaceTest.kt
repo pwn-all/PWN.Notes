@@ -944,6 +944,25 @@ class SpaceTest {
         }
     }
 
+    @Test fun `новое пространство поверх единственного живого заводится сколько угодно раз`() {
+        container().use { c ->
+            var top = payload()
+            Space.create(c, top).close()
+            repeat(Container.SLOTS + 2) { n ->
+                val below = LowerRef(top.slot, top.rootArea, top.kMap.copyOf())
+                val next = SlotPayload(
+                    slot = (n + 1) % 2, SlotPayload.levelAbove(listOf(top)), (n + 1) % 2, 2, 0,
+                    VaultCrypto.random(16), VaultCrypto.random(32), VaultCrypto.random(32), listOf(below),
+                )
+                Space.create(c, next).close()
+                assertEquals(next.level, SlotPayload.decode(next.encode())!!.level)
+                Space.open(c, top)!!.destroy()
+                top = next
+            }
+            assertEquals(Container.SLOTS - 1, top.level)
+        }
+    }
+
     @Test fun `скраб при открытии начинает со случайного куска и обходит круг не больше раза`() {
         container().use { c ->
             val p = payload()

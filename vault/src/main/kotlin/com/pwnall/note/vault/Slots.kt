@@ -48,6 +48,12 @@ class SlotPayload(
         const val PLAIN_BYTES = Container.SLOT_BYTES - VaultCrypto.NONCE - VaultCrypto.TAG
         private const val VERSION = 1
 
+        /**
+         * Уровень нового пространства над открытыми [below]. Не выше последнего: ядро различает только нулевой и
+         * остальные, а цепочка «завёл новое, стёр прежнее» дошла бы до отказа при единственном живом пространстве.
+         */
+        fun levelAbove(below: List<SlotPayload>): Int = (below.maxOf { it.level } + 1).coerceAtMost(Container.SLOTS - 1)
+
         fun decode(bytes: ByteArray): SlotPayload? = try {
             val buffer = ByteBuffer.wrap(bytes)
             if (buffer.get().toInt() != VERSION) return null

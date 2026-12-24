@@ -394,7 +394,7 @@ class Vault private constructor(
                 val freeAreas = (0 until Container.ROOT_AREAS).filter { it !in busyAreas }
                 val payload = SlotPayload(
                     slot = slot,
-                    level = all.maxOf { it.level } + 1,
+                    level = SlotPayload.levelAbove(all),
                     rootArea = freeAreas[VaultCrypto.randomInt(freeAreas.size)],
                     replicas = 2,
                     seq = 0,
