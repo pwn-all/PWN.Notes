@@ -69,7 +69,7 @@ internal fun grammarRole(file: String): String? {
     }
 }
 
-private val COPY_NUMBER = Regex("\\s*\\(\\d+\\)")
+private val COPY_NUMBER = Regex("(?<!\\s)\\s*\\(\\d+\\)")
 
 /** Сжатый вариант файла: из пары fp32/int8 берём int8 — вчетверо меньше и быстрее. */
 private fun quantized(name: String): Boolean = QUANTIZED.any { it in name.lowercase() }
@@ -682,7 +682,7 @@ internal fun keepTail(original: String, corrected: String): String {
     }
 }
 
-private val TAIL = Regex("[.!?…。！？]+$")
+private val TAIL = Regex("(?<![.!?…。！？])[.!?…。！？]+$")
 
 /**
  * Правка, которую показывать не стоит, хоть модель её и сделала:

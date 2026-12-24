@@ -253,7 +253,10 @@ private suspend fun importJex(intake: Intake, bytes: ByteArray, name: String): I
     }
     // Ссылки Joplin на вложения — вида `:/32-hex`.
     val notes = entries.filterKeys { it.endsWith(".md") && !it.contains("resources/") }
-        .values.mapNotNull { data -> parseJoplinItem(data.decodeToString()) { ref -> names[ref.removePrefix(":/")] } }
+        .values.mapNotNull { data ->
+            currentCoroutineContext().ensureActive()
+            parseJoplinItem(data.decodeToString()) { ref -> names[ref.removePrefix(":/")] }
+        }
     return writeAll(intake, notes) + unclaimed(names, notes) + broken
 }
 
@@ -353,6 +356,8 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0):
 
     val notes = mutableListOf<ImportedNote>()
     entries.forEach { (path, data) ->
+        // Замок ждёт ввоза: остановленный не разбирает архив до конца.
+        currentCoroutineContext().ensureActive()
         val lower = path.lowercase()
         val attachment = { ref: String -> attachmentFor(stored, path, ref) }
         val folder = path.substringBeforeLast('/', "").substringAfterLast('/')
@@ -424,13 +429,17 @@ internal fun frontMatterTag(source: String): String {
     if (!text.startsWith("---")) return ""
     val end = text.indexOf("\n---", 3)
     val head = if (end < 0) text else text.substring(0, end)
-    val inline = Regex("""(?m)^tags:\s*\[([^]]*)]""").find(head)?.groupValues?.get(1)
+    // За последней «]» искать нечего: без неё каждый `tags: [` шёл бы до конца текста.
+    val inline = Regex("""(?m)^tags:\s*\[([^]]*)""").find(head.substringBeforeLast(']', ""))?.groupValues?.get(1)
     if (inline != null) return inline.split(',').map { it.trim().trim('"', '\'') }.toTagField()
     // Список пунктами: `tags:` и дальше строки с дефисом. Берём все, а не только первую.
-    val list = Regex("""(?m)^tags:\s*\n((?:\s*-\s*.+\n?)+)""").find(head)?.groupValues?.get(1)
-    return list.orEmpty().lines()
-        .mapNotNull { Regex("""^\s*-\s*(.+)$""").find(it)?.groupValues?.get(1) }
+    val key = Regex("""(?m)^tags:[^\S\n]*\n""").find(head) ?: return ""
+    return head.substring(key.range.last + 1).lineSequence()
+        .filter { it.isNotBlank() }
+        .takeWhile { it.trimStart().startsWith("-") }
+        .mapNotNull { Regex("""^\s*-\s*+(.+)$""").find(it)?.groupValues?.get(1) }
         .map { it.trim().trim('"', '\'') }
+        .toList()
         .toTagField()
 }
 
@@ -591,16 +600,53 @@ private val MARKED = Regex("$MARK_OPEN(\\d+)$MARK_CLOSE")
  */
 private val OWN_MARKS = Regex("[$MARK_OPEN$MARK_CLOSE${ESCAPE_BASE.toChar()}-${(ESCAPE_BASE + 127).toChar()}]")
 
-/**
- * Обратная черта перед знаком разметки — `\*звёздочка\*` остаётся звёздочками — или код в обратных кавычках:
- * ограда бывает и двойной, тогда внутри допустима одиночная. Ищутся одним проходом: чья метка раньше, того и
- * правило — черта внутри кода это просто черта, а снятая чертой кавычка кода не открывает.
- */
-private val ESCAPED_OR_CODE =
-    Regex("""\\([\\`*_{}\[\]()#+\-.!<>~^=|"'&])|(?<!(?<!\\)`)(`+)(?!`)(.+?)(?<!`)\2(?!`)""")
+/** Обратная черта перед знаком разметки — `\*звёздочка\*` остаётся звёздочками — или ряд обратных кавычек. */
+private val ESCAPED_OR_TICKS = Regex("""\\([\\`*_{}\[\]()#+\-.!<>~^=|"'&])|`+""")
 
-/** Голая ссылка в угловых скобках: `<https://…>`. Скобки к этому моменту уже экранированы. */
-private val AUTO_LINK = Regex("""&lt;((?:https?|mailto):[^\s<>]+)&gt;""", RegexOption.IGNORE_CASE)
+/**
+ * Строка, где снятый чертой знак записан через [escaped], а код в обратных кавычках — через [code]. Ограда кода
+ * бывает и двойной, тогда внутри допустима одиночная: закрывает её ближайший ряд той же длины. Всё одним проходом:
+ * чья метка раньше, того и правило — черта внутри кода это просто черта, а снятая чертой кавычка кода не открывает.
+ *
+ * Строку код не переходит. Ряды кавычек расписаны по длине заранее: искать закрывающий заново от каждого
+ * открывшего — квадрат.
+ */
+private fun String.replaceEscapedOrCode(escaped: (Char) -> String, code: (String) -> String): String {
+    val runs = Regex("`+").findAll(this).groupBy({ it.value.length }, { it.range.first }).mapValues { ArrayDeque(it.value) }
+    val out = StringBuilder()
+    var at = 0
+    var lineEnd = -1
+    while (true) {
+        val found = ESCAPED_OR_TICKS.find(this, at) ?: break
+        out.append(this, at, found.range.first)
+        at = found.range.last + 1
+        val sign = found.groupValues[1]
+        if (sign.isNotEmpty()) {
+            out.append(escaped(sign[0]))
+            continue
+        }
+        val closing = runs[found.value.length]
+        while (closing != null && closing.isNotEmpty() && closing.first() < at) closing.removeFirst()
+        val close = closing?.firstOrNull()
+        if (lineEnd < at) lineEnd = indexOf('\n', at).let { if (it < 0) length else it }
+        if (close == null || close > lineEnd) {
+            out.append(found.value)
+        } else {
+            out.append(code(substring(at, close)))
+            at = close + found.value.length
+        }
+    }
+    return out.append(this, at, length).toString()
+}
+
+/**
+ * Голая ссылка в угловых скобках: `<https://…>`. Скобки к этому моменту уже экранированы, и адрес кончается на
+ * первой же из них: на тысячах `<http:` без закрывающей поиск иначе шёл бы до конца строки от каждой.
+ */
+private val AUTO_LINK = Regex(
+    """&lt;((?:https?|mailto):(?!&gt;)[^\s<>&]*(?:&(?![lg]t;)[^\s<>&]*){0,200})&gt;""",
+    RegexOption.IGNORE_CASE,
+)
 
 /** Возвращает снятый обратной чертой знак — снова как текст, а не как разметку. */
 private fun restoreEscapes(text: String): String {
@@ -626,15 +672,16 @@ internal fun inlineToHtml(line: String): String {
     // Знаки меток из текста уезжают первыми. Знаки, снятые обратной чертой, — следом, а возвращаются
     // последними — до экранирования, иначе черта осталась бы висеть перед `&lt;`.
     val withoutCode = escapeHtmlText(
-        ESCAPED_OR_CODE.replace(OWN_MARKS.replace(line) { keep(it.value) }) { found ->
-            val (sign, _, code) = found.destructured
-            if (sign.isNotEmpty()) return@replace (ESCAPE_BASE + sign[0].code).toChar().toString()
+        OWN_MARKS.replace(line) { keep(it.value) }.replaceEscapedOrCode(
+            escaped = { sign -> (ESCAPE_BASE + sign.code).toChar().toString() },
             // Код вынимается до всего остального: внутри кавычек разметки нет, там текст как есть.
             // Возвращается он тегом `tt`: и Html, и просмотр разметки знают его как моноширинный.
             // Пробел с обеих сторон — часть ограды: он отделяет её от кавычки на краю самого кода.
-            val padded = code.startsWith(' ') && code.endsWith(' ') && code.isNotBlank()
-            keep("<tt>" + restored(escapeHtmlText(if (padded) code.substring(1, code.length - 1) else code)) + "</tt>")
-        }
+            code = { code ->
+                val padded = code.startsWith(' ') && code.endsWith(' ') && code.isNotBlank()
+                keep("<tt>" + restored(escapeHtmlText(if (padded) code.substring(1, code.length - 1) else code)) + "</tt>")
+            },
+        )
     )
     // Буква — это \p{L}, а не \w: у \w в Java по умолчанию только латиница, и подчёркивание
     // внутри кириллического слова превращалось в курсив.
@@ -745,9 +792,9 @@ internal fun markdownToBlocks(text: String, attachment: ((String) -> String?)? =
         blank = 0
         // Метки ищутся в строке вместе с хвостовыми пробелами: у пустого пункта после метки больше ничего и нет.
         val checked = Regex("""^\s*[-*]\s+\[([ xX])]\s+(.*)$""").find(raw)
-        val head = Regex("""^(#{1,6})\s+(.*)$""").find(raw)
-        val bullet = Regex("""^\s*[-*+]\s+(.*)$""").find(raw)
-        val number = Regex("""^\s*\d+[.)]\s+(.*)$""").find(raw)
+        val head = Regex("""^(#{1,6})\s++(.*)$""").find(raw)
+        val bullet = Regex("""^\s*[-*+]\s++(.*)$""").find(raw)
+        val number = Regex("""^\s*\d+[.)]\s++(.*)$""").find(raw)
         val quote = Regex("""^\s*>\s?(.*)$""").find(line)
         // Заголовок чертой снизу: `=` — первый уровень, `-` — второй. Смотрим вперёд, потому
         // что метки у самой строки нет: заголовком её делает следующая строка.
@@ -785,10 +832,10 @@ internal fun markdownToBlocks(text: String, attachment: ((String) -> String?)? =
 
 /** Ссылка на файл: `[подпись](путь)`, `[подпись](<путь с пробелами>)`, `[подпись](путь "название")`; у картинки впереди `!`. */
 private val FILE_LINK =
-    Regex("""(!?)\[([^\[\]]*)]\((?:<([^<>]*)>|([^()\s\[]+(?:\([^()\s\[]*\)[^()\s\[]*)*))(?:\s+"[^"]*")?\)""")
+    Regex("""(!?)\[([^\[\]]*)]\((?:<([^<>]*)>|([^()\s\[]+(?:\([^()\s\[]*\)[^()\s\[]*){0,50}))(?:\s+"[^"]*")?\)""")
 
 /** Вложение по-обсидиановски: `![[имя]]`, `![[имя|ширина]]`. */
-private val WIKI_EMBED = Regex("""!\[\[([^\[\]|#]+)[^\[\]]*]]""")
+private val WIKI_EMBED = Regex("""!\[\[([^\[\]|#]+)(?:[|#][^\[\]]*)?]]""")
 
 /** Ссылка на вложение, которую поставил [linkAttachments]: дальше по ней строка находит свой файл. */
 private val OWN_LINK = Regex("""!?\[([^\[\]]*)]\(media/(imp-[0-9a-z.-]+)\)""")
@@ -823,8 +870,8 @@ private fun withAttachments(block: Block): List<Block> {
         listOfNotNull(block.copy(html = rest).takeIf { rest.htmlToPlainText().isNotBlank() })
 }
 
-/** Начало блока кода: сама ограда — от трёх обратных кавычек — и язык. */
-private val FENCE = Regex("""^\s*(`{3,})\s*([\p{L}#+]*)\s*$""")
+/** Начало блока кода: сама ограда — от трёх обратных кавычек — и язык. Пробелы на конце сняты заранее. */
+private val FENCE = Regex("""^\s*(`{3,})\s*([\p{L}#+]*)$""")
 
 /** Закрывает ограду [fence] такая же или длиннее: короткая внутри кода — сам код. */
 private fun closesFence(line: String, fence: String): Boolean =
@@ -835,7 +882,7 @@ private fun closesFence(line: String, fence: String): Boolean =
  * таблицы. В файле черта стоит с обратной чертой, перевод — тегом `<br>`, а набранный буквами `<br>` —
  * тоже с обратной чертой. Обратные черты перед ними удваиваются.
  */
-private val CELL_MARK = Regex("""(\\*)(\||<br\s*/?>|\r\n?|\n)""", RegexOption.IGNORE_CASE)
+private val CELL_MARK = Regex("""(?<!\\)(\\*)(\||<br\s*/?>|\r\n?|\n)""", RegexOption.IGNORE_CASE)
 
 /** Ячейка для строки таблицы — обратное к [tableCells]. */
 internal fun cellToMarkdown(cell: String): String = CELL_MARK.replace(cell) { mark ->
@@ -869,7 +916,7 @@ private val RULE = Regex("""^\s*([-*_])\1{2,}\s*$""")
 private val SETEXT = Regex("""^ {0,3}(=+|-+)\s*$""")
 
 /** Определение ссылки внизу файла: `[метка]: адрес "подпись"`. */
-private val LINK_DEF = Regex("""^ {0,3}\[([^\[\]]+)]:\s*<?(\S+?)>?(?:\s+["'(].*)?\s*$""")
+private val LINK_DEF = Regex("""^ {0,3}\[([^\[\]]+)]:\s*<?(\S+?)>?(?:\s+["'(].*|\s*)$""")
 
 /**
  * Ссылки через метку: `[текст][метка]`, `[метка][]` и просто `[метка]`, а адрес — отдельной

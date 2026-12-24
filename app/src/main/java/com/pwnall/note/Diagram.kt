@@ -40,7 +40,8 @@ data class Diagram(
     val widest: Int,
 )
 
-private val HEADER = Regex("""^\s*(?:graph|flowchart)\s+(TB|TD|BT|LR|RL)?\s*;?\s*$""", RegexOption.IGNORE_CASE)
+private val HEADER =
+    Regex("""^\s*(?:graph|flowchart)\s+(?:(TB|TD|BT|LR|RL)\s*)?(?:;\s*)?$""", RegexOption.IGNORE_CASE)
 
 /** Узел: имя и необязательная подпись в скобках, форма которых задаёт вид рамки. */
 private val NODE = Regex("""^([A-Za-z0-9_]+)\s*(\(\([^)]*\)\)|\[[^\]]*]|\([^)]*\)|\{[^}]*\})?""")

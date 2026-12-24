@@ -1,0 +1,183 @@
+package com.pwnall.note
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.lang.management.ManagementFactory
+
+/**
+ * Чужой текст разбирается за время, растущее вместе с длиной, а не с её квадратом: иначе строка в сотню килобайт
+ * вешает просмотр, а ввоз с нею держит хранилище открытым. Первый тест берёт все регулярки из исходников, второй —
+ * сами разборы: квадрат бывает и в цикле вокруг простой регулярки.
+ */
+class LinearParsingTest {
+
+    @Test
+    fun `ни одна регулярка не перечитывает длинный текст заново`() {
+        val patterns = sourcePatterns()
+        assertTrue("исходники не найдены из ${File("").absolutePath}", patterns.size > 100)
+        val slow = patterns.mapNotNull { (where, pattern) ->
+            val regex = Regex(pattern, RegexOption.IGNORE_CASE)
+            attacks(pattern).firstOrNull { text ->
+                val counted = Counted(text)
+                try {
+                    regex.findAll(counted).count()
+                    false
+                } catch (_: TooManySteps) {
+                    true
+                }
+            }?.let { "$where $pattern\n    на «${it.take(24).replace("\n", "\\n").replace("\t", "\\t")}…${it.takeLast(3)}»" }
+        }
+        assertEquals("", slow.joinToString("\n"))
+    }
+
+    /**
+     * Каждый круг повтора группы лежит в стеке разбора, а на Android он конечен: сотни тысяч кругов — исключение.
+     * Повтор одного знака или набора стека не занимает, ленивый — тоже.
+     */
+    @Test
+    fun `повтор группы в регулярке ограничен числом`() {
+        val endless = Regex("""(?<!\\)\)(?:[*+](?!\?)|\{\d+,})""")
+        assertEquals(emptyList<String>(), sourcePatterns().filter { endless.containsMatchIn(it.second) }.map { it.toString() })
+    }
+
+    @Test(timeout = 180_000)
+    fun `разбор чужого текста не уходит в квадрат`() {
+        val cpu = ManagementFactory.getThreadMXBean()
+        val slow = PARSERS.mapNotNull { (name, parse) ->
+            OPENERS.asSequence()
+                .flatMap { sequenceOf(it.repeat(LONG / it.length), it + " ".repeat(LONG), it + "a ".repeat(LONG / 2)) }
+                .firstNotNullOfOrNull { text ->
+                    // Время процессора, а не часов: соседняя сборка тест не роняет.
+                    fun measure(): Long {
+                        val started = cpu.currentThreadCpuTime
+                        try {
+                            parse("$text!")
+                        } catch (_: StackOverflowError) {
+                            return Long.MAX_VALUE
+                        }
+                        return (cpu.currentThreadCpuTime - started) / 1_000_000
+                    }
+                    // Второй замер — из-за разогрева JVM: он достаётся первому же разбору.
+                    val ms = if (measure() > LIMIT_MS) measure() else 0
+                    "$name на «${text.take(16)}…»: $ms мс".takeIf { ms > LIMIT_MS }
+                }
+        }
+        assertEquals("", slow.joinToString("\n"))
+    }
+
+    /** Все регулярки исходников: где стоит и сама запись; подставленное в неё — просто знаком. */
+    private fun sourcePatterns(): List<Pair<String, String>> {
+        val call = Regex("""\b(?:Regex|tagRegex)\(\s*(?=")""")
+        val inserted = Regex("""\$\{[^}]*}|\$[A-Za-z_]\w*""")
+        // Рабочий каталог юнит-тестов — модуль `app`.
+        return File("src/main/java").walkTopDown().filter { it.extension == "kt" }.flatMap { file ->
+            val source = file.readText()
+            call.findAll(source).map { found ->
+                val pattern = StringBuilder()
+                var at = found.range.last + 1
+                while (true) {
+                    val raw = source.startsWith(RAW, at)
+                    val literal = (if (raw) RAW_LITERAL else LITERAL).matchAt(source, at)!!
+                    val text = inserted.replace(literal.groupValues[1], "9")
+                    pattern.append(if (raw) text else ESCAPE.replace(text) { unescaped(it.groupValues[1]) })
+                    at = PLUS.matchAt(source, literal.range.last + 1)?.let { it.range.last + 1 } ?: break
+                }
+                "${file.name}:${source.take(found.range.first).count { it == '\n' } + 1}" to pattern.toString()
+            }
+        }.toList()
+    }
+
+    private fun unescaped(escape: String): String = when (escape[0]) {
+        'n' -> "\n"
+        't' -> "\t"
+        'r' -> "\r"
+        'u' -> escape.drop(1).toInt(16).toChar().toString()
+        else -> escape
+    }
+
+    /** Длинные ряды знаков, которые в записи [pattern] встречаются, — и сами по себе, и за началом чужой разметки. */
+    private fun attacks(pattern: String): Sequence<String> {
+        val signs = (pattern.filterNot { it.isLetterOrDigit() } + " \t\n\\a1").toSet()
+        return sequence {
+            (listOf("") + OPENERS).forEach { opener ->
+                signs.forEach { sign ->
+                    yield(opener + "$sign".repeat(SHORT))
+                    yield((opener + sign).repeat(SHORT / (opener.length + 1)))
+                }
+            }
+        }
+            // Теги ищутся только до последней «>» (tagHead в ImportFormats.kt).
+            .map { if ("[^>]*>" in pattern) it.substring(0, it.lastIndexOf('>') + 1) else it + END }
+    }
+
+    private object TooManySteps : RuntimeException() {
+        private fun readResolve(): Any = TooManySteps
+    }
+
+    /** Текст, который считает, сколько раз из него прочли: у счёта, в отличие от часов, нет плохих дней. */
+    private class Counted(private val text: String) : CharSequence {
+        private var steps = 0
+        override val length get() = text.length
+        override fun get(index: Int): Char {
+            if (++steps > STEPS_PER_CHAR * (text.length + 1)) throw TooManySteps
+            return text[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int) = text.substring(startIndex, endIndex)
+        override fun toString() = text
+    }
+
+    private companion object {
+        const val SHORT = 2_000
+        const val LONG = 40_000
+        const val STEPS_PER_CHAR = 60
+        const val LIMIT_MS = 500
+
+        /** Конец, до которого не дотягивается ни `.`, ни `$`, ни один набор знаков. */
+        const val END = "\u2028\u0001"
+
+        const val RAW = "\"\"\""
+        val RAW_LITERAL = Regex("\"\"\"([\\s\\S]*?\"*)\"\"\"(?!\")")
+        val LITERAL = Regex("\"((?:[^\"\\\\]|\\\\.)*)\"")
+        val ESCAPE = Regex("""\\(u[0-9A-Fa-f]{4}|.)""")
+        val PLUS = Regex("""\s*\+\s*(?://[^\n]*\s*)*(?=")""")
+
+        /** Начала разметки, за которыми разбор ищет конец. Новая разметка — новая строка здесь. */
+        val OPENERS = listOf(
+            " ", "\n", "\\", "[", "(", "<", "a", ".", "1.", "- ", "- a\n", "#", "|", "| a |\n", "> ", "`", "``\\", "```", "```\n",
+            "*a", "**a", "***a", "_a", "__a", " __a", "~a", "~~a", "==a", "^a", "\$a", "\$\$", "\$\$a", "\$\$\n",
+            "[a](", "[a](b", "[a]: b\n", "[a]: b \"", "[a]", "[a][", "[^", "[^a", "[^a]: b\n", "[[", "![", "![[", "![[a|", "!\\",
+            "<b>", "</b>", "<b> ", " </b>", "<sub>", "<sub> ", "<tt>", "<a href=\"", "<a href=\"b\">", "<span style=\"", "<span style=\"color:red\">",
+            "<table>", "<table><tr><td>", "<pre>", "<li>", "<en-media ", "<en-todo ", "<!-- {", "![a](b)<!-- {", "&", "&lt;", "&lt;http:", "<http:", "&#", "&#1;",
+            "https://", "graph ", "graph TD\n", "graph TD\na-->", "tags:", "tags: [", "tags:\n", "---\ntags:\n", "---\ntags: [", "mean:", "model_name:",
+            "a: ", "\"", "\"file\":\"", "'", "/*", "//", "\\frac{", "{", "a\r", "\uE000", "\uE020",
+        )
+
+        val PARSERS: List<Pair<String, (String) -> Unit>> = listOf(
+            "Markdown" to { text -> markdownToBlocks(text) { "imp-1.png" } },
+            "правка Markdown" to { markdownToNoteBlocks(it, emptyList()) },
+            "шапка файла" to { frontMatterTag("---\n$it") },
+            "HTML" to { text -> htmlToBlocks(text) { "imp-1.png" } },
+            "Notion" to { text -> parseNotionPage(text, text.take(200)) { null } },
+            "Joplin" to { parseJoplinItem("a\n\n$it\n\nid: 1\ntype_: 1") },
+            "Bear" to { bearToMarkdown(it) },
+            "метки Bear" to { bearTags(it) },
+            "HTML блока в Markdown" to { inlineToMarkdown(it) },
+            "ячейка таблицы" to { cellToMarkdown(it) },
+            "печать" to { printableHtml(it) },
+            "просмотр" to { preparePreview(it.split('\n').map { line -> Block(html = escapeHtmlText(line)) }) },
+            "формула" to { formulaText(it) },
+            "схема" to { parseDiagram(it.take(20_000)) },
+            "код" to { text -> LANGS.forEach { highlight(text, it.key) } },
+            "ссылка под пальцем" to { linkAt(it, 1) },
+            "связи" to { wikiTargets(listOf(Block(html = it))) },
+            "имена файлов" to { filesIn(it) },
+            "предложения" to { sentences(it) },
+            "конец предложения" to { keepTail(it, "a.") },
+            "роль модели" to { grammarRole(it) },
+            "похожие" to { tokenize(it) },
+            "описание модели" to { ocrDetParams(it); ocrModelName(it); ocrDictionary("character_dict:\n$it") },
+        )
+    }
+}

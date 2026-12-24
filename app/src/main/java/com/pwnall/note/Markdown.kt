@@ -76,9 +76,12 @@ private val CODE_CLOSE = Regex("</tt>")
 private val MARK_TAG = tagRegex("""<(/?)(b|strong|i|em|s|strike|del|mark|sup|sub|u|tt)>""")
 private val TAG_ALIAS = mapOf("strong" to "b", "em" to "i", "strike" to "s", "del" to "s")
 
-/** Пробелы, попавшие под пометку с краю: `<b>слово </b>`. Метка Markdown обязана прилегать к тексту. */
-private val SPACE_AFTER_OPEN = Regex("""((?:<(?:b|i|s|mark|sup|sub)>)+)(\s+)""")
-private val SPACE_BEFORE_CLOSE = Regex("""(\s+)((?:</(?:b|i|s|mark|sup|sub)>)+)""")
+/**
+ * Пробелы, попавшие под пометку с краю: `<b>слово </b>`. Метка Markdown обязана прилегать к тексту. Подряд
+ * пометок не больше, чем их видов: одинаковые друг в друга не вложены.
+ */
+private val SPACE_AFTER_OPEN = Regex("""((?:<(?:b|i|s|mark|sup|sub)>){1,6})(\s+)""")
+private val SPACE_BEFORE_CLOSE = Regex("""(?<!\s)(\s+)((?:</(?:b|i|s|mark|sup|sub)>){1,6})""")
 
 /** Пустая пометка и стык двух одинаковых: `<b></b>` дал бы `****`, а `<b>а</b><b>б</b>` — `**а****б**`. */
 private val TAG_SEAM = Regex("""<(b|i|s|mark|sup|sub|u|tt)></\1>|</(b|i|s|mark|sup|sub|u|tt)><\2>""")
@@ -87,7 +90,7 @@ private val TAG_SEAM = Regex("""<(b|i|s|mark|sup|sub|u|tt)></\1>|</(b|i|s|mark|s
 private val FRAGILE_TAG = Regex("</?(?:i|sup|sub)>")
 
 /** Верхний и нижний индекс с пробелом внутри: у его метки пробелов не бывает, и каждое слово едет в своей паре. */
-private val SPACED_INDEX = Regex("""<(sup|sub)>([^<]*\s[^<]*)</\1>""")
+private val SPACED_INDEX = Regex("""<(sup|sub)>([^<\s]*\s[^<]*)</\1>""")
 
 /** Тег целиком или текст между тегами. */
 private val HTML_PIECE = Regex("""<[^<>]*>|[^<]+""")
@@ -513,7 +516,7 @@ data class PreviewBody(
 )
 
 /** Определение сноски: строка вида `[^метка]: текст`. */
-private val FOOTNOTE_DEF = Regex("""^\[\^([^\]\s]+)]:\s*(.*)$""")
+private val FOOTNOTE_DEF = Regex("""^\[\^([^\[\]\s]+)]:\s*(.*)$""")
 
 /** Выключная формула, целиком уместившаяся в одну строку. */
 private val DISPLAY_LINE = Regex("""^\$\$(.+)\$\$$""")

@@ -642,7 +642,7 @@ fun bearToMarkdown(text: String): Pair<String, List<String>> {
     out = out.replace(Regex("(?<!~)~([^~\n]+)~(?!~)"), "<u>$1</u>")
     if (Regex("""!\[[^\[\]]*]\([^)\[]*\)<!-- \{""").containsMatchIn(out)) {
         lost += "заданный размер картинок"
-        out = out.replace(Regex("""<!-- \{[^}]*\} -->"""), "")
+        out = out.replace(Regex("""<!-- \{[^{}]*\} -->"""), "")
     }
     return out to lost
 }

@@ -253,7 +253,7 @@ private fun parenthesised(body: String, level: MathLevel, out: MutableList<MathP
 private val INLINE = Regex(
     """(?<!\\)\$\$(.+?)\$\$""" +                       // выключная формула
         """|(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)""" +  // строчная формула
-        """|\[\^([^\]\s]+)]"""                            // ссылка на сноску
+        """|\[\^([^\[\]\s]+)]"""                          // ссылка на сноску
 )
 
 fun inlineMarks(text: String): List<InlineMark> = INLINE.findAll(text).map { match ->

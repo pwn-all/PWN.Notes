@@ -150,7 +150,7 @@ fun String.toSpanned(): Spanned {
 private const val TAB_STAND_IN = "\uE009"
 
 /** Пробел раньше первой буквы, в том числе внутри пометки. После переноса строки это уже не начало. */
-private val LEADING_SPACE = Regex("^(?:<(?!br)[^>]+>)* ")
+private val LEADING_SPACE = Regex("^(?:<(?!br)[^>]+>){0,64} ")
 
 fun String.htmlToPlain(): String = toSpanned().toString()
 

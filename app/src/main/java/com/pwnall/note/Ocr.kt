@@ -76,7 +76,7 @@ internal data class DetParams(
 )
 
 internal fun ocrDetParams(yml: String?): DetParams {
-    fun number(key: String) = yml?.let { Regex("""(?m)^\s*$key:\s*([0-9.]+)\s*$""").find(it) }
+    fun number(key: String) = yml?.let { Regex("""(?m)^[ \t]*$key:\s*([0-9.]+)[ \t]*$""").find(it) }
         ?.groupValues?.get(1)?.toFloatOrNull()
     // Файл приносит человек: число мимо разумного — значение по умолчанию, а не пустой результат.
     val base = DetParams()
@@ -89,7 +89,7 @@ internal fun ocrDetParams(yml: String?): DetParams {
 }
 
 /** `model_name` из `inference.yml`. */
-internal fun ocrModelName(yml: String): String? = Regex("""(?m)^\s*model_name:\s*(\S+)""").find(yml)?.groupValues?.get(1)
+internal fun ocrModelName(yml: String): String? = Regex("""(?m)^[ \t]*model_name:\s*(\S+)""").find(yml)?.groupValues?.get(1)
 
 /**
  * Словарь чтения: список `character_dict` из `inference.yml`, по знаку в строке. Кавычки — одинарные YAML, как
@@ -113,7 +113,7 @@ internal fun ocrDictionary(yml: String): List<String> = yml.lineSequence()
     }
     .toList()
 
-private val ENTRY = Regex("""\s*- (.*)""")
+private val ENTRY = Regex("""^\s*- (.*)""")
 
 /**
  * Номера лучших знаков по шагам — в текст (CTC): ноль — пропуск, повтор подряд — один знак. Классов на два больше
