@@ -187,8 +187,8 @@ class ImportFormatsTest {
             "<div><en-todo checked=\"true\"/>а</div><div><en-todo checked=\"false\"/>б</div>в",
             "<ul><li><div><en-todo checked=\"true\"/>а</div></li><li><en-todo/>б</li></ul>в",
             """<ul style="--en-todo:true;"><li style="--en-checked:true;"><div>а</div></li><li style="--en-checked:false;"><div>б</div></li></ul>в""",
-            """<ul class="to_do_list"><li><div class="checkbox checkbox-on"></div><span class="to-do-children-checked">а</span></li></ul>""" +
-                """<ul class="to_do_list"><li><div class="checkbox checkbox-off"></div><span>б</span><div class="indented"></div></li></ul>в""",
+            """<ul class="to-do-list"><li><div class="checkbox checkbox-on"></div><span class="to-do-children-checked">а</span></li></ul>""" +
+                """<ul class="to-do-list"><li><div class="checkbox checkbox-off"></div><span>б</span><div class="indented"></div></li></ul>в""",
         ).forEach { assertEquals(it, expected, lines(htmlToBlocks(it).first)) }
     }
 
@@ -862,6 +862,45 @@ type_: 1"""
         assertEquals("дом, срочно", note.tag)
         assertEquals("Метки: дом, срочно", text(note).first())
         assertEquals(listOf(listOf("дом, срочно")), note.blocks.last().rows)
+    }
+
+    /** Страница ровно в том виде, в каком её выгружает Notion: классы, вложенность и тройная запись формул — оттуда. */
+    @Test
+    fun `notion - дела, формулы, сворачиваемые заголовки, описание и файлы свойств`() {
+        fun katex(tex: String, mathMl: String) = """<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML">""" +
+            """<semantics><mrow>$mathMl</mrow><annotation encoding="application/x-tex">$tex</annotation></semantics></math></span>""" +
+            """<span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;"></span><span class="mord">$mathMl</span></span></span></span>"""
+        val page = """<html><head><title>Физика</title><style>.checkbox { width: 1em }</style></head><body><article id="1" class="page sans">
+            <header><img class="page-cover-image" src="https://images.example.org/a.jpg"/><h1 class="page-title">Физика</h1>
+            <p class="page-description">Конспект <strong>лекций</strong></p><table class="properties"><tbody>
+            <tr class="property-row property-row-checkbox"><th><span class="icon property-icon"></span>Сдано</th><td><div class="checkbox checkbox-on"></div></td></tr>
+            <tr class="property-row property-row-file"><th>Файл</th><td><span style="margin-right:6px"><a href="Page/%D0%B0.pdf">а.pdf</a></span></td></tr>
+            <tr class="property-row property-row-file"><th>Снимок</th><td><span><a href="Page/b.png"><img src="Page/b.png" style="width:20px" class="user-icon"/></a></span></td></tr>
+            </tbody></table></header><div class="page-body">""" +
+            """<ul id="2" class="to-do-list"><li><div class="checkbox checkbox-on"></div><span class="to-do-children-checked">раз<div class="indented"></div></span></li></ul>""" +
+            """<ul id="3" class="to-do-list"><li><div class="checkbox checkbox-off"></div><span class="to-do-children-unchecked">два<div class="indented"></div></span></li></ul>""" +
+            """<details open=""><summary style="font-weight:600;font-size:1.5em;line-height:1.3;margin:0">Волны</summary><div class="indented"><p id="4" class="">Период <span class="notion-text-equation-token" contenteditable="false">""" +
+            katex("T &lt; \\frac{1}\n{f}\\ ", "<mi>T</mi>") + "<span>\uFEFF</span></span> мал</p></div></details>" +
+            """<ul id="5" class="toggle"><li><details open=""><summary>Строка</summary></details></li></ul>""" +
+            """<figure id="6" class="equation"><style>@import url('katex.min.css')</style><div class="equation-container"><span class="katex-display">""" +
+            katex("\\begin{cases}\na &amp; b\n\\end{cases}", "<mi>a</mi>") + "</span></div></figure>" +
+            """<figure class="block-color-default callout" style="display:flex"><div style="font-size:1.5em"><img class="icon" src="https://www.notion.so/icons/info_green.svg"/></div><div style="width:100%"><p id="7">Выноска</p></div></figure>""" +
+            """<figure id="8" class="link-to-page"><a href="https://e.org/1">Первая</a></figure><figure id="9" class="link-to-page"><a href="https://e.org/2">Вторая</a></figure>""" +
+            """<table class="simple-table"><tbody><tr><td><a href="Page/%D0%B2.csv">в.csv</a></td><td><img src="Page/b2.png"/></td></tr></tbody></table></div></article></body></html>"""
+        val files = listOf("Page/а.pdf", "Page/b.png", "Page/b2.png", "Page/в.csv").associateWith { "imp-" + it.substringAfterLast('/') }
+        val note = parseNotionPage(page, "Физика.html") { attachmentFor(files, "Физика.html", it) }
+        assertEquals(
+            listOf(
+                "TEXT Конспект <b>лекций</b>", "TEXT Сдано: ☑", "TEXT Файл: а.pdf", "FILE а.pdf", "TEXT Снимок: ", "IMAGE ", "TEXT ",
+                "CHECK+ раз", "CHECK два", "HEAD2 Волны", "TEXT Период \$T &lt; \\frac{1} {f}\$ мал", "BULLET Строка",
+                "CODE \\begin{cases}\na &amp; b\n\\end{cases}", "TEXT Выноска",
+                "TEXT <a href=\"https://e.org/1\">Первая</a>", "TEXT <a href=\"https://e.org/2\">Вторая</a>",
+                "TABLE ", "FILE в.csv", "IMAGE ",
+            ),
+            lines(note.blocks),
+        )
+        assertEquals(MATH_LANG, note.blocks.single { it.type == BlockType.CODE }.lang)
+        assertEquals(emptyList<Loss>(), note.lost)
     }
 
     @Test

@@ -517,12 +517,28 @@ internal fun htmlToBlocks(
         if (file == null) links += target
         else if (placed.add(file)) blocks += attachmentBlock(file, label(target).ifBlank { unquoted(target).substringAfterLast('/') })
     }
+    fun media(ref: String) {
+        val file = attachmentName(ref)
+        if (file == null) {
+            // Картинка прямо в адресе (`data:image/png;base64,…`) имени не имеет: называется её вид.
+            val name = if (ref.startsWith("data:")) ref.substringBefore(',') else ref.substringAfterLast('/')
+            lost += Loss(R.string.import_lost_attachment, name.take(LINK_NAMED))
+        } else {
+            placed += file
+            blocks += attachmentBlock(file, label(ref))
+        }
+    }
+    // Картинке и файлу в ячейке таблицы места нет: они встают в конец заметки.
+    val inCells = mutableListOf<() -> Unit>()
     var rest = html.replace(Regex("[$MARK_TABLE-$MARK_NEWLINE]")) { "&#${it.value[0].code};" }
 
     // Таблицы вынимаем целиком: внутри них блочная разметка означает совсем другое.
     rest = rest.replaceTagPairs(tagRegex("<table[^>]*>"), tagRegex("</table>")) { m ->
         val rows = m.inner.tagPairs(tagRegex("<tr[^>]*>"), tagRegex("</tr>")).map { row ->
-            row.inner.tagPairs(CELL_OPEN, CELL_CLOSE).map { cell -> plainLines(cell.inner) { links += it } }.toList()
+            row.inner.tagPairs(CELL_OPEN, CELL_CLOSE).map { cell ->
+                mediaRefs(cell.inner).forEach { inCells += { media(it) } }
+                plainLines(cell.inner) { inCells += { link(it) } }
+            }.toList()
         }.filter { it.isNotEmpty() }.toList()
         val caption = m.inner.tagPairs(tagRegex("<caption[^>]*>"), tagRegex("</caption>")).joinToString("") { ownBlock(it.inner) }
         // Ячейка — текст, и `<br>` в нём ещё будет: в JSON он едет как \u003c, иначе нарезка по
@@ -554,7 +570,7 @@ internal fun htmlToBlocks(
             } else {
                 lists += when {
                     // Списки дел: Evernote помечает их стилем, Notion — классом.
-                    "--en-todo:true" in tag || "to_do_list" in tag -> BlockType.CHECK
+                    "--en-todo:true" in tag || "to-do-list" in tag -> BlockType.CHECK
                     name == "ol" -> BlockType.NUMBER
                     else -> BlockType.BULLET
                 }
@@ -566,6 +582,8 @@ internal fun htmlToBlocks(
             }
             "div" -> if ("checkbox-on" in tag) done = true
             "blockquote" -> quoted = !closing
+            // Сворачиваемый заголовок Notion от обычной сворачиваемой строки отличает только размер букв.
+            "summary" -> heading = if (closing) 0 else TOGGLE_SIZES.indexOfFirst { it in tag } + 1
             else -> if (name.length == 2 && name[0] == 'h' && name[1].isDigit()) heading = if (closing) 0 else name[1].digitToInt()
         }
     }
@@ -603,26 +621,15 @@ internal fun htmlToBlocks(
             return@forEach
         }
 
-        // Картинка или вложение Evernote: `<en-media hash="...">` и обычный `<img src>`. Атрибут ищется
-        // только внутри своего тега — до следующей «<»: иначе от каждого `<img` поиск шёл бы до конца.
-        val refs = MEDIA_TAG.findAll(chunkRaw).map { it.groupValues[1].ifEmpty { it.groupValues[2].decodeEntities() } }.toList()
-        if (refs.isNotEmpty()) {
-            refs.forEach { ref ->
-                val file = attachmentName(ref)
-                if (file == null) {
-                    // Картинка прямо в адресе (`data:image/png;base64,…`) имени не имеет: называется её вид.
-                    val name = if (ref.startsWith("data:")) ref.substringBefore(',') else ref.substringAfterLast('/')
-                    lost += Loss(R.string.import_lost_attachment, name.take(LINK_NAMED))
-                } else {
-                    placed += file
-                    blocks += attachmentBlock(file, label(ref))
-                }
-            }
-        }
+        mediaRefs(chunkRaw).forEach(::media)
         addLine(chunkRaw)
     }
+    inCells.forEach { it() }
     return blocks to lost + lostLinks(links)
 }
+
+/** Размеры букв у сворачиваемых заголовков Notion: первого, второго и третьего уровня. */
+private val TOGGLE_SIZES = listOf("font-size:1.875em", "font-size:1.5em", "font-size:1.25em")
 
 /** Отметка прямо в тексте: задача Evernote, флажок HTML и флажок в таблице Notion. */
 private val TICK_BOX = tagRegex("""<(?:en-todo|input\b(?=[^<>]*type="?checkbox)|div class="checkbox)\b[^<>]*>""")
@@ -634,8 +641,14 @@ private val CHECKED = tagRegex("""\schecked\b(?!\s*=\s*"?false)""")
 /** Язык блока кода в его теге или в `<code>` внутри. */
 private val CODE_LANG = tagRegex("""<[^<>]*?[\s"]language-([^"\s<>]+)""")
 
-/** Картинка (`src`) или вложение Evernote (`hash`). */
+/**
+ * Картинка (`src`) или вложение Evernote (`hash`). Атрибут ищется только внутри своего тега — до следующей «<»: иначе от
+ * каждого `<img` поиск шёл бы до конца.
+ */
 private val MEDIA_TAG = Regex("""<en-media[^<>]*hash="([0-9a-f]+)"|<img[^<>]*src="([^"]+)"""", RegexOption.IGNORE_CASE)
+
+private fun mediaRefs(html: String): List<String> =
+    MEDIA_TAG.findAll(html).map { it.groupValues[1].ifEmpty { it.groupValues[2].decodeEntities() } }.toList()
 
 // ---------------------------------------------------------------- Evernote ENEX
 
@@ -1234,6 +1247,28 @@ private val UNSEEN = listOf("head", "title", "style", "script").map { tagRegex("
 private fun seenHtml(html: String): String =
     UNSEEN.fold(html) { rest, (open, close) -> rest.replaceTagPairs(open, close) { "" } }
 
+/** Формула страницы Notion и её исходник. */
+private val TEX_OPEN = tagRegex("""<annotation encoding="application/x-tex"[^>]*>""")
+private val TEX_CLOSE = tagRegex("</annotation>")
+
+/** Значок страницы, выноски или закладки: украшение, а не картинка заметки. */
+private val NOTION_ICON = tagRegex("""<img\s(?=[^<>]*class="icon)[^<>]*>""")
+
+/**
+ * Формула лежит в странице трижды: знаками MathML, исходником TeX и вёрсткой KaTeX. Остаётся исходник: выключная —
+ * блоком формулы, строчная — в знаках `$`, как их пишут у нас.
+ */
+private fun texOnly(html: String): String =
+    html.replaceElements("span", { "class=\"katex" in it }) { tag, inner ->
+        // Черта в конце — пробел `\ `, от которого обрезка оставила половину: закрывающий `$` она бы экранировала.
+        val tex = inner.tagPairs(TEX_OPEN, TEX_CLOSE).firstOrNull()?.inner?.trim()?.trimEnd('\\', ' ')
+        when {
+            tex == null -> inner
+            "katex-display" in tag -> "<pre class=\"language-math\">$tex</pre>"
+            else -> "$" + tex.replace(Regex("\\s+"), " ") + "$"
+        }
+    }
+
 /**
  * Страница Notion из HTML-выгрузки. Именно HTML, а не Markdown: Markdown-выгрузка Notion
  * беднее — в ней нет таблицы свойств, и по этой же причине её отвергает импортёр Obsidian.
@@ -1242,7 +1277,9 @@ private fun seenHtml(html: String): String =
  */
 fun parseNotionPage(source: String, fallbackTitle: String, attachmentName: (String) -> String?): ImportedNote {
     // Значения списка — в свойстве и в ячейке таблицы — стоят вплотную, каждое в своём теге: без запятой они слились бы.
-    val html = source.replace(tagRegex("""</span>(?=<span class="selected-value)"""), "</span>, ")
+    // За каждой формулой Notion ставит невидимый U+FEFF.
+    val html = texOnly(source.replace("\uFEFF", "").replace(NOTION_ICON, ""))
+        .replace(tagRegex("""</span>(?=<span class="selected-value)"""), "</span>, ")
     val title = html.tagPairs(tagRegex("<title>"), tagRegex("</title>"))
         .firstOrNull()?.inner?.let { plainLines(it) }
         ?.ifBlank { null } ?: stripNotionId(fallbackTitle).substringBeforeLast('.')
@@ -1254,17 +1291,29 @@ fun parseNotionPage(source: String, fallbackTitle: String, attachmentName: (Stri
         tagRegex("</tr>"),
     ).toList()
     val blocks = mutableListOf<Block>()
+    html.tagPairs(tagRegex("""<p class="page-description"[^>]*>"""), tagRegex("</p>")).firstOrNull()?.let { about ->
+        val (text, gone) = htmlToBlocks(about.inner, attachmentName = attachmentName)
+        blocks += text
+        lost += gone
+    }
     var tag = ""
     properties.forEach { row ->
         val kind = row.open.groupValues[1]
-        val cells = row.inner.tagPairs(CELL_OPEN, CELL_CLOSE).map { cell -> plainLines(cell.inner) { links += it } }.toList()
-        if (cells.size < 2 || cells[1].isBlank()) return@forEach
+        val files = mutableListOf<Block>()
+        // Файл, лежащий в свойстве, — ссылка на него в выгрузке.
+        fun link(target: String) {
+            val file = attachmentName(target)
+            if (file == null) links += target else files += attachmentBlock(file, unquoted(target).substringAfterLast('/'))
+        }
+        val cells = row.inner.tagPairs(CELL_OPEN, CELL_CLOSE).map { cell -> plainLines(cell.inner, ::link) }.toList()
+        if (cells.size < 2 || cells[1].isBlank() && files.isEmpty()) return@forEach
         when (kind) {
             "select", "multi_select", "status" -> if (tag.isBlank()) tag = cells[1].toTagList().toTagField()
             "formula", "rollup" -> lost += Loss(R.string.import_lost_formula, cells[0])
             "relation" -> lost += Loss(R.string.import_lost_relation, cells[0])
         }
         blocks += Block(html = escapeHtmlText("${cells[0]}: ${cells[1]}"))
+        blocks += files
     }
     if (properties.isNotEmpty()) blocks += Block()
 
