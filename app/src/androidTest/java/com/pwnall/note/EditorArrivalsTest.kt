@@ -217,7 +217,7 @@ class EditorArrivalsTest {
         }
     }
 
-    /** Заметка со ссылкой на саму себя открыта поверх себя же: экран тот же, и с него уходят дважды. */
+    /** Одна заметка дважды подряд в стопке экранов: экран у них один, и с него уходят дважды. */
     @Test fun из_заметки_открытой_поверх_себя_уходят_дважды() {
         stacked = 2
         open(Block(html = "[[сюда же]]"))
@@ -225,6 +225,26 @@ class EditorArrivalsTest {
         compose.runOnUiThread { back.onBackPressed() }
         compose.waitUntil(15_000) { stacked == 1 }
         compose.waitForIdle()
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitUntil(15_000) { closed }
+    }
+
+    /**
+     * То же, но первый уход кончился иначе: защиту сменили в другом окне, запись не легла, и экран закрылся сам. Второе
+     * «назад» обязано работать.
+     */
+    @Test fun назад_работает_и_после_ухода_без_записи() {
+        stacked = 2
+        open(Block(html = "текст"))
+        val title = hasSetTextAction() and hasContentDescription(text(R.string.note_title_field))
+        compose.waitUntil(15_000) { compose.onAllNodes(title).fetchSemanticsNodes().isNotEmpty() }
+        runBlocking { db.notes().put(stored().copy(encrypted = true, salt = "1:соль", body = "шифр")) }
+        compose.onNode(title).performTextInput("набрано здесь")
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitUntil(15_000) { stacked == 1 }
+        compose.waitForIdle()
+        assertEquals("запись вернула прежнюю защиту", "шифр", stored().body)
+
         compose.runOnUiThread { back.onBackPressed() }
         compose.waitUntil(15_000) { closed }
     }

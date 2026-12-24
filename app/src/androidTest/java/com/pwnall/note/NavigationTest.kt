@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -11,11 +12,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -312,6 +315,22 @@ class NavigationTest {
         back()
         await(list)
         assertNever("пустой чек-лист остался в списке") { live().isNotEmpty() }
+    }
+
+    /** Сосед заметки — она сама: открывать нечего, и уходят из неё одним «назад», а не двумя. */
+    @Test
+    fun ссылка_заметки_на_саму_себя_не_кладёт_её_в_стопку_дважды() {
+        seed(note("a", "Кольцо").copy(nextId = "a"))
+        launch(reminder("a"))
+        compose.waitUntil(15_000) { has(editor) && has(titleIs("Кольцо")) }
+        compose.onNodeWithContentDescription(text(R.string.more)).performClick()
+        val next = hasContentDescription(text(R.string.open_note)) and hasClickAction() and isEnabled()
+        await(next)
+        compose.onNode(next).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(15_000) { !has(next) }
+
+        back()
+        await(card("Кольцо"))
     }
 
     /** Отложенное переносом хранилище: оставили — больше не спрашиваем, а стирается оно только по просьбе. */

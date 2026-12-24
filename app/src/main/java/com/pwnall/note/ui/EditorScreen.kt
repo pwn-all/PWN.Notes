@@ -617,13 +617,11 @@ fun EditorScreen(
             } else if (!vm.flushSaves()) {
                 // Диск правку не принял: она только в памяти, и молча уйти — всё равно что обещать, что она записана.
                 files.leaveUnsaved = true
-                files.exiting = false
                 return@launch
             }
-            // Ссылка заметки на саму себя кладёт её в стопку дважды, а экран у них один: с него уходят и во второй раз.
-            files.exiting = false
             onBack()
-        }
+            // Снимается, чем бы уход ни кончился: экран бывает на месте и после него — заметка лежит в стопке дважды подряд.
+        }.invokeOnCompletion { files.exiting = false }
     }
 
     /**

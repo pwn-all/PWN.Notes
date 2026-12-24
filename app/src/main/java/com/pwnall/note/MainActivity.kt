@@ -688,7 +688,8 @@ private fun App(
                         ),
                         onSettings = { push(Screen.Settings) },
                         onOpenNote = { id ->
-                            scope.launch {
+                            // Ссылка заметки на саму себя: она уже на экране, а вторая в стопке лишь просила бы уйти дважды.
+                            if (id != screen.noteId) scope.launch {
                                 val target = vm.byId(id) ?: return@launch
                                 push(if (target.encrypted) Screen.Unlock(target.id) else Screen.Editor(target.id, null))
                             }
