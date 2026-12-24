@@ -23,6 +23,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -161,6 +162,12 @@ class Vault private constructor(
      * ещё открыты. Окно, которое замок закрывает со стороны, само узнало бы о нём уже после ворот.
      */
     val editors = CopyOnWriteArraySet<() -> Unit>()
+
+    /**
+     * Текст вложений, только что прочитанный поиском ([NotesVm.fillTranscripts]): имя файла → текст. Редакторам всех окон:
+     * дата заметки от чтения не меняется, и следующее сохранение открытого редактора легло бы поверх без этого текста.
+     */
+    val readTexts = MutableSharedFlow<Map<String, String>>()
 
     /** Напоминания, пока сеанс открыт ([Remind.watch]): [stop] останавливает их до последнего flush. */
     private var watcher: Job? = null

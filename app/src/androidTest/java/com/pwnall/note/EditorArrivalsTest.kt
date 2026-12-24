@@ -87,7 +87,7 @@ class EditorArrivalsTest {
 
     private fun text(id: Int) = context.getString(id)
 
-    private fun open(vararg body: Block) {
+    private fun open(vararg body: Block): NotesVm {
         val vm = NotesVm(ApplicationProvider.getApplicationContext<Application>())
         runBlocking {
             vm.startup.join()
@@ -99,6 +99,7 @@ class EditorArrivalsTest {
                 NotesTheme { if (!closed) EditorScreen(vm, "n", null, onSettings = {}, onRekey = {}) { closed = --stacked == 0 } }
             }
         }
+        return vm
     }
 
     @After fun erase() {
@@ -109,6 +110,10 @@ class EditorArrivalsTest {
         runBlocking { db.clearAllTables() }
         Vault.current!!.run { deleteAttachments(attachmentNames()) }
     }
+
+    private val title get() = hasSetTextAction() and hasContentDescription(text(R.string.note_title_field))
+
+    private fun awaitTitle() = compose.waitUntil(15_000) { compose.onAllNodes(title).fetchSemanticsNodes().isNotEmpty() }
 
     /** Нажатие действием, а не касанием: кнопка бывает за краем ряда инструментов. */
     private fun tap(what: SemanticsMatcher) {
@@ -236,8 +241,7 @@ class EditorArrivalsTest {
     @Test fun назад_работает_и_после_ухода_без_записи() {
         stacked = 2
         open(Block(html = "текст"))
-        val title = hasSetTextAction() and hasContentDescription(text(R.string.note_title_field))
-        compose.waitUntil(15_000) { compose.onAllNodes(title).fetchSemanticsNodes().isNotEmpty() }
+        awaitTitle()
         runBlocking { db.notes().put(stored().copy(encrypted = true, salt = "1:соль", body = "шифр")) }
         compose.onNode(title).performTextInput("набрано здесь")
         compose.runOnUiThread { back.onBackPressed() }
@@ -247,6 +251,23 @@ class EditorArrivalsTest {
 
         compose.runOnUiThread { back.onBackPressed() }
         compose.waitUntil(15_000) { closed }
+    }
+
+    /** Поиск по вложениям читает снимок, пока его заметка открыта рядом со списком: следующая буква прочитанного не стирает. */
+    @Test fun текст_прочитанный_поиском_переживает_правку_открытой_заметки() {
+        val vm = open(Block(html = "текст"), Block(type = BlockType.IMAGE, file = "a.jpg"))
+        awaitTitle()
+        // Редактор берёт прочитанное в своей области, а её двигает этот поток: ждать здесь же нельзя.
+        val reading = thread { runBlocking { vm.fillTranscripts("n", mapOf("a.jpg" to "чек на молоко")) } }
+        compose.waitUntil(15_000) { !reading.isAlive }
+
+        compose.onNode(title).performTextInput("Покупки")
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitUntil(15_000) { closed }
+
+        assertEquals("Покупки", stored().title)
+        assertEquals("чек на молоко", arrived(BlockType.IMAGE)?.transcript)
+        assertEquals("чек на молоко", stored().attached)
     }
 
     @Test fun файл_пришедший_в_просмотре_переживает_правку_разметки() {

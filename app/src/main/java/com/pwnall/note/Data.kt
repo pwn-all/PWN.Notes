@@ -1266,6 +1266,10 @@ fun attachedOf(blocks: List<Block>): String =
         .replace(Regex("\\s+"), " ")
         .trim()
 
+/** Вложение с текстом, прочитанным поиском ([read] — по имени файла: рисунок за это время могли переделать), если своего нет. */
+fun Block.withRead(read: Map<String, String>): Block =
+    read[file]?.takeIf { transcript.isBlank() }?.let { copy(transcript = it) } ?: this
+
 /** Весь текст блоков одной строкой: и для поиска, и для превью. */
 fun plainOf(blocks: List<Block>): String =
     blocks.filter {

@@ -191,6 +191,7 @@ import com.pwnall.note.toTagField
 import com.pwnall.note.toTagList
 import com.pwnall.note.unb64
 import com.pwnall.note.unsavedDraft
+import com.pwnall.note.withRead
 import com.pwnall.note.writeDocument
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
@@ -1197,6 +1198,7 @@ fun EditorScreen(
 
     // Текст на вложениях — одним объектом: каждый `remember` здесь раздувает метод (см. [EditorFiles]).
     val ocr = remember { EditorOcr(context, vm.prefs, blocks, scope, { snapshotFlow { converting }.first { !it } }) { liveKey } }
+    LaunchedEffect(ocr) { ocr.follow(vm.session.readTexts) }
 
 
     /**
@@ -3920,6 +3922,14 @@ private class EditorOcr(
     var needed by mutableStateOf(false)
 
     fun of(block: Block) = Ocr(block.id in queue, block.id in failed) { toggle(block) }
+
+    /**
+     * Прочитанное поиском, пока заметка открыта ([Vault.readTexts]). Именно сюда, а не слиянием при записи: там убранный
+     * значком текст не отличить от ещё не виденного, и он возвращался бы.
+     */
+    suspend fun follow(found: Flow<Map<String, String>>) {
+        found.collect { read -> blocks.indices.forEach { blocks[it] = blocks[it].withRead(read) } }
+    }
 
     private fun toggle(block: Block) {
         val at = blocks.indexOfFirst { it.id == block.id }

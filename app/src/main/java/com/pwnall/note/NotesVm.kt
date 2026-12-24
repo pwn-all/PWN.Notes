@@ -271,13 +271,16 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Прочитанное (по файлу: рисунок за это время могли переделать) — в блоки свежей версии заметки. Чтение — не правка: дата, место в списке и история прежние. */
-    private suspend fun fillTranscripts(id: String, read: Map<String, String>) = db.change(id) { fresh ->
-        if (fresh.encrypted) return@change null
-        val blocks = decodeBlocks(fresh.body)
-        val updated = blocks.map { block -> read[block.file]?.takeIf { block.transcript.isBlank() }?.let { block.copy(transcript = it) } ?: block }
-        val attached = attachedOf(updated)
-        if (updated == blocks && attached == fresh.attached) null else fresh.copy(body = updated.encode(), attached = attached)
+    /** Прочитанное — в блоки свежей версии заметки. Чтение — не правка: дата, место в списке и история прежние. */
+    internal suspend fun fillTranscripts(id: String, read: Map<String, String>) {
+        db.change(id) { fresh ->
+            if (fresh.encrypted) return@change null
+            val blocks = decodeBlocks(fresh.body)
+            val updated = blocks.map { it.withRead(read) }
+            val attached = attachedOf(updated)
+            if (updated == blocks && attached == fresh.attached) null else fresh.copy(body = updated.encode(), attached = attached)
+        }
+        session.readTexts.emit(read)
     }
 
     /** Токен заметки для уведомления и виджета ([Remind.TOKEN]). */

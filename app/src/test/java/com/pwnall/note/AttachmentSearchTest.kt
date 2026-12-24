@@ -4,6 +4,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AttachmentSearchTest {
+
+    @Test
+    fun `прочитанное ложится к своему файлу и не поверх уже прочитанного`() {
+        val blocks = listOf(
+            Block(type = BlockType.IMAGE, file = "a.jpg"),
+            Block(type = BlockType.IMAGE, file = "b.jpg", transcript = "прежний"),
+            Block(html = "текст"),
+        )
+        val read = mapOf("a.jpg" to "чек", "b.jpg" to "новый", "c.jpg" to "чужой")
+        assertEquals(listOf("чек", "прежний", ""), blocks.map { it.withRead(read).transcript })
+    }
     @Test
     fun текст_снимков_и_файлов_собирается_отдельно_от_текста_заметки() {
         val blocks = listOf(
