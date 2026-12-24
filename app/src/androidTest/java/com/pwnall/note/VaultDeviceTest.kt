@@ -1064,6 +1064,10 @@ class VaultDeviceTest {
         assertThrows(WrongPasswordException::class.java) {
             runBlocking { Vault.createSpace(context, "third-space-secret".toCharArray(), listOf("not-a-password-1".toCharArray())) }
         }
+        // Неверный «пароль другого пространства» не выдаёт, открывает ли что-нибудь новый.
+        assertThrows(WrongPasswordException::class.java) {
+            runBlocking { Vault.createSpace(context, TestVault.SECRET.toCharArray(), listOf("not-a-password-1".toCharArray())) }
+        }
         Vault.lock()
         assertNotNull(Vault.unlock(context, second.toCharArray()))
         assertEquals(1, Vault.current!!.level)

@@ -813,11 +813,14 @@ internal fun ChangePasswordDialog(onProtected: () -> Unit, onDismiss: () -> Unit
     val draft = remember { SecretDraft() }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
+    var tries by remember { mutableIntStateOf(0) }
+    // Окно отвечает о паролях, как и экран входа: промахи и паузы у них общие.
+    val wait = rememberWait(prefs, "vault", tries)
 
     fun confirm() {
         draft.error = draft.validate()
         val asked = plain == null || plainLost
-        if (draft.error != null || busy || (asked && current.isEmpty())) return
+        if (draft.error != null || busy || wait > 0 || (asked && current.isEmpty())) return
         busy = true
         val new = draft.secret.toCharArray()
         val pinMode = draft.pinMode
@@ -832,24 +835,24 @@ internal fun ChangePasswordDialog(onProtected: () -> Unit, onDismiss: () -> Unit
                 return@launch
             }
             // Вместе с тем, что идёт за сменой, даже если экран за это время сменился (нажали на напоминание).
-            val result = withContext(NonCancellable) {
-                runCatching {
-                    try {
-                        Vault.changePassword(context, old, new, window)
-                    } catch (e: WrongPasswordException) {
-                        val code = PlainSecret.canonical(old) ?: throw e
-                        try { Vault.changePassword(context, code, new, window) } finally { code.fill('\u0000') }
-                    }
-                }.onSuccess {
-                    if (plain != null) {
-                        prefs.pinLock = pinMode
-                        onProtected()
-                    }
+            val result = countedAction(prefs, named = asked) {
+                try {
+                    Vault.changePassword(context, old, new, window)
+                } catch (e: WrongPasswordException) {
+                    val code = PlainSecret.canonical(old) ?: throw e
+                    try { Vault.changePassword(context, code, new, window) } finally { code.fill('\u0000') }
+                }
+                if (plain != null) {
+                    prefs.pinLock = pinMode
+                    onProtected()
                 }
             }
             old.fill('\u0000')
             new.fill('\u0000')
             busy = false
+            tries++
+            // Пауза уже шла: пароль не проверялся, а сколько ждать, покажет отсчёт.
+            if (result == null) return@launch
             when (result.exceptionOrNull()) {
                 null -> onDismiss()
                 is WrongPasswordException -> {
@@ -889,10 +892,11 @@ internal fun ChangePasswordDialog(onProtected: () -> Unit, onDismiss: () -> Unit
                     Text(stringResource(it), color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp).liveStatus())
                 }
                 SecretFields(draft, onDone = ::confirm)
+                if (wait > 0) WaitText(wait)
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && (plain != null && !plainLost || current.isNotEmpty()) && draft.secret.isNotEmpty(), onClick = ::confirm) {
+            TextButton(enabled = !busy && wait == 0L && (plain != null && !plainLost || current.isNotEmpty()) && draft.secret.isNotEmpty(), onClick = ::confirm) {
                 Text(stringResource(R.string.save))
             }
         },
@@ -925,7 +929,7 @@ private fun CreateSpaceDialog(prefs: Prefs, onDone: () -> Unit, onDismiss: () ->
     var error by remember { mutableStateOf<Int?>(null) }
     var help by remember { mutableStateOf<Int?>(null) }
     var tries by remember { mutableIntStateOf(0) }
-    // Проверка поля — тот же оракул паролей, что и экран входа: промахи считаются вместе с ним.
+    // И проверка поля, и само создание отвечают о паролях, как экран входа: промахи считаются вместе с ним.
     val wait = rememberWait(prefs, "vault", tries)
 
     fun check(other: OtherSpace) {
@@ -946,7 +950,7 @@ private fun CreateSpaceDialog(prefs: Prefs, onDone: () -> Unit, onDismiss: () ->
 
     fun confirm() {
         draft.error = draft.validate()
-        if (draft.error != null || busy || !allEntered) return
+        if (draft.error != null || busy || wait > 0 || !allEntered) return
         if (others.any { it.found == false }) {
             error = R.string.space_add_wrong_other
             return
@@ -956,10 +960,12 @@ private fun CreateSpaceDialog(prefs: Prefs, onDone: () -> Unit, onDismiss: () ->
         // Пробелы по краям — часть пароля: ни вход, ни смена пароля их не срезают.
         val list = others.filter { it.password.isNotEmpty() }.map { it.password.toCharArray() }
         scope.launch {
-            val result = runCatching { Vault.createSpace(context, secret, list) }
+            val result = countedAction(prefs, named = list.isNotEmpty()) { Vault.createSpace(context, secret, list) }
             secret.fill('\u0000')
             list.forEach { it.fill('\u0000') }
             busy = false
+            tries++
+            if (result == null) return@launch
             when (result.exceptionOrNull()) {
                 null -> onDone()
                 is PasswordInUseException -> error = R.string.password_in_use
@@ -1061,7 +1067,7 @@ private fun CreateSpaceDialog(prefs: Prefs, onDone: () -> Unit, onDismiss: () ->
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && allEntered && draft.secret.isNotEmpty() && others.none { it.checking }, onClick = ::confirm) {
+            TextButton(enabled = !busy && wait == 0L && allEntered && draft.secret.isNotEmpty() && others.none { it.checking }, onClick = ::confirm) {
                 val label = stringResource(R.string.create)
                 if (busy) {
                     CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = label }, strokeWidth = 2.dp)

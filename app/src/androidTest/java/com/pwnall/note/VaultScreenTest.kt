@@ -241,6 +241,68 @@ class VaultScreenTest {
         }
     }
 
+    /** Окна смены пароля и нового пространства отвечают о паролях: промахи в них — в общий счёт, а пауза закрывает и их. */
+    @Test fun password_windows_share_the_attempt_counter_of_the_lock_screen() {
+        fun misses() = Prefs(context).attempts("vault")?.substringBefore(':')
+        fun open(row: Int) {
+            compose.onNodeWithText(text(row)).performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.new_password)).fetchSemanticsNodes().isNotEmpty() }
+        }
+        fun type(label: Int, value: String) = compose.onNode(hasText(text(label)) and hasSetTextAction()).performTextInput(value)
+        fun new(value: String) {
+            type(R.string.new_password, value)
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.confirm_password)).fetchSemanticsNodes().isNotEmpty() }
+            type(R.string.confirm_password, value)
+        }
+        fun press(button: Int) = compose.onNodeWithText(text(button)).performSemanticsAction(SemanticsActions.OnClick)
+        fun refused(error: Int) =
+            compose.waitUntil(30_000) { compose.onAllNodesWithText(text(error)).fetchSemanticsNodes().isNotEmpty() }
+        launch()
+        compose.onNodeWithContentDescription(text(R.string.settings)).performClick()
+        spacesSection()
+
+        open(R.string.space_change_password)
+        type(R.string.current_password, "wrong-secret-1")
+        new("whatever-secret-1")
+        press(R.string.save)
+        refused(R.string.wrong_password)
+        assertEquals("1", misses())
+        press(R.string.cancel)
+
+        // Ни одного пароля не названо — «уже открывает пространство» подтвердило бы догадку даром.
+        open(R.string.space_add)
+        new(TestVault.SECRET)
+        press(R.string.other_spaces_all_entered)
+        press(R.string.create)
+        refused(R.string.password_in_use)
+        assertEquals("2", misses())
+
+        // Пятый промах: пауза идёт и в открытых заново окнах, а нажать нечего.
+        press(R.string.cancel)
+        repeat(3) { Attempts.failed(Prefs(context), "vault") }
+        open(R.string.space_add)
+        new("third-space-secret")
+        press(R.string.other_spaces_all_entered)
+        compose.onNodeWithText(text(R.string.create)).assertIsNotEnabled()
+        press(R.string.cancel)
+        open(R.string.space_change_password)
+        type(R.string.current_password, TestVault.SECRET)
+        new("whatever-secret-1")
+        compose.onNodeWithText(text(R.string.save)).assertIsNotEnabled()
+        press(R.string.cancel)
+        assertEquals("5", misses())
+
+        // Пауза кончилась: верный нынешний пароль снимает счёт, хотя новый и занят.
+        Attempts.succeeded(Prefs(context), "vault")
+        Attempts.failed(Prefs(context), "vault")
+        open(R.string.space_change_password)
+        type(R.string.current_password, TestVault.SECRET)
+        new(TestVault.SECRET)
+        press(R.string.save)
+        refused(R.string.password_in_use)
+        assertNull(misses())
+    }
+
     /**
      * «Забыли пароль», когда область быстрого входа не снять: файла нет, а флаг быстрого входа и счёт
      * промахов — и хранилища, и паролей его заметок — сняты: их снимает сам сброс, disableQuick до своей

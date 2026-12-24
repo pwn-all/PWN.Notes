@@ -57,7 +57,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import com.pwnall.note.Attempts
+import com.pwnall.note.PasswordInUseException
 import com.pwnall.note.Prefs
+import com.pwnall.note.WrongPasswordException
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -564,4 +566,36 @@ internal suspend fun counted(prefs: Prefs?, kind: String, check: suspend () -> B
         withContext(Dispatchers.IO) { if (ok) Attempts.succeeded(prefs, kind) else Attempts.failed(prefs, kind) }
         ok
     }
+}
+
+/**
+ * То же для окон, где о пароле хранилища отвечает само действие: новое пространство и смена пароля. [named] —
+ * человек назвал в окне пароль, который действие проверяет раньше нового ([passwordKnown]). null — идёт пауза, и
+ * действия не было.
+ */
+internal suspend fun countedAction(prefs: Prefs, named: Boolean, action: suspend () -> Unit): Result<Unit>? {
+    if (Attempts.waitMs(prefs, "vault") > 0) return null
+    return withContext(NonCancellable) {
+        val result = runCatching { action() }
+        withContext(Dispatchers.IO) {
+            when (passwordKnown(result.exceptionOrNull(), named)) {
+                true -> Attempts.succeeded(prefs, "vault")
+                false -> Attempts.failed(prefs, "vault")
+                null -> Unit
+            }
+        }
+        result
+    }
+}
+
+/**
+ * Что исход действия говорит о человеке: true — назвал верный пароль, false — промах, null — ничего. «Такой пароль
+ * уже открывает пространство» без названного пароля — ответ на догадку и тоже промах: иначе угадывали бы без пауз.
+ */
+internal fun passwordKnown(failure: Throwable?, named: Boolean): Boolean? = when (failure) {
+    null -> true.takeIf { named }
+    is PasswordInUseException -> named
+    // Не назвал — не подошёл секрет, который хранит сам телефон.
+    is WrongPasswordException -> false.takeIf { named }
+    else -> null
 }

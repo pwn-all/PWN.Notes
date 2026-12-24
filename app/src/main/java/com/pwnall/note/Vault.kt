@@ -363,7 +363,7 @@ class Vault private constructor(
          * Новое, более секретное пространство из открытого сеанса (RFC 6.7). [others] — пароли других
          * пространств, чьи блоки новое должно знать, чтобы не портить их. Пароль, открывающий уже
          * существующую ячейку, — [PasswordInUseException]; чужой пароль, не открывающий ничего, —
-         * [WrongPasswordException].
+         * [WrongPasswordException]. Новый проверяется последним: пока [others] неверны, о нём не сказано ничего.
          */
         suspend fun createSpace(context: Context, secret: CharArray, others: List<CharArray>): Unit = exclusive {
             val session = current ?: throw LockedException()
@@ -372,10 +372,6 @@ class Vault private constructor(
             val known = mutableListOf<SlotPayload>()
             val kpw = Slots.deriveKey(container, secret)
             try {
-                Slots.unlock(container, kpw)?.let {
-                    it.second.wipe()
-                    throw PasswordInUseException()
-                }
                 for (other in others) {
                     val otherKpw = Slots.deriveKey(container, other)
                     val found = try { Slots.unlock(container, otherKpw) } finally { otherKpw.fill(0) }
@@ -390,6 +386,10 @@ class Vault private constructor(
                     lower.putIfAbsent(l.slot, LowerRef(l.slot, l.rootArea, l.kMap.copyOf()))
                 }
                 check(lower.size < Container.SLOTS) { "больше пространств не завести" }
+                Slots.unlock(container, kpw)?.let {
+                    it.second.wipe()
+                    throw PasswordInUseException()
+                }
                 val slot = Slots.pickFree(lower.keys) ?: error("нет свободной ячейки")
                 val busyAreas = lower.values.map { it.rootArea }.toSet()
                 val freeAreas = (0 until Container.ROOT_AREAS).filter { it !in busyAreas }
