@@ -49,19 +49,24 @@ The build enforces it too — `./gradlew :app:checkNoNetwork` fails if any depen
 - `[[Links]]` between notes with backlinks and a graph view; folders, favorites, archive, templates, trash and
   version history with a visual diff.
 
-**On-device intelligence** — models run on the phone's CPU, nothing is uploaded
-- **Dictation** in 26 languages with your choice of engine (sherpa-onnx models, or any recogniser you trust).
+**On-device intelligence** — the app's own models run on the phone's CPU and upload nothing
+- **Dictation** in 26 languages with your choice of engine: sherpa-onnx models, or any recogniser you trust. Another
+  app's recogniser gets the audio, and what it does with it is up to that app; in a protected note you are warned
+  first.
 - **Transcription** of voice recordings, searchable.
 - **Text in photos and PDFs** (PaddleOCR) — tap the icon on an attachment, then find it with search.
 - **Spell and grammar check** for Russian, English, French, Vietnamese, Chinese and Korean.
-- **Read aloud** with the system text-to-speech, offline voices first.
+- **Read aloud** with the system text-to-speech: offline voices only, but the engine is a separate app and gets the
+  text.
 
 **Everyday**
 - Reminders by time and by place, a home-screen widget, a Quick Settings tile and launcher shortcuts.
 - Calendar view, filters and full-text search.
 - Import from Evernote, Google Keep, Joplin, Notion, Obsidian, Bear and Standard Notes; export to Markdown, PDF
   or a zip with all files.
-- **Sync between two phones over QR codes** — camera to screen, no network, no server, end-to-end encrypted.
+- **Sync between two phones over QR codes** — camera to screen, no network, no server. Notes and files travel
+  encrypted for the other phone; the list shown first — device name, note ids, dates, content hashes and
+  attachment names — is not encrypted, so nobody else should film the screen.
 - 25 languages with right-to-left layouts, TalkBack on every screen, light and dark themes, two-pane layout on
   tablets and foldables.
 
