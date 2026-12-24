@@ -431,7 +431,7 @@ private val MEDIA_LINK = Regex("""^!?\[[^\]]*]\(media/([^)]+)\)$""")
 private val GEO_LINK = Regex("""^\[[^\]]*]\(geo:([^)]+)\)$""")
 
 /** Адрес точки в ссылке. Всегда через точку: с запятой по языку устройства `geo:` не прочтёт никто. */
-private fun geoKey(block: Block) = "%.5f,%.5f".format(Locale.US, block.latitude, block.longitude)
+internal fun geoKey(block: Block) = "%.5f,%.5f".format(Locale.US, block.latitude, block.longitude)
 
 /**
  * Markdown обратно в блоки — для правки заметки текстом прямо в редакторе.

@@ -1,6 +1,8 @@
 package com.pwnall.note
 
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -8,6 +10,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
@@ -738,9 +741,8 @@ private fun noteToPrintHtml(context: Context, note: Note, out: StringBuilder) {
             }
             BlockType.FILE -> out.append("<p>").append(escapeHtmlText(block.file)).append("</p>")
             BlockType.LOCATION -> {
-                val point = "%.5f,%.5f".format(block.latitude, block.longitude)
-                out.append("<p><a href=\"geo:").append(point).append("\">")
-                    .append("%.5f, %.5f".format(block.latitude, block.longitude)).append("</a></p>")
+                val point = geoKey(block)
+                out.append("<p><a href=\"geo:").append(point).append("\">").append(point.replace(",", ", ")).append("</a></p>")
             }
             BlockType.TEXT ->
                 if (block.html.isBlank()) {
@@ -1087,3 +1089,25 @@ suspend fun exportNoteZip(
 /** Имя файла для выгрузки одной заметки: заголовок плюс нужное расширение. */
 fun noteFileName(note: Note, extension: String): String =
     markdownFileName(note, emptySet()).removeSuffix(".md") + extension
+
+/**
+ * Выгрузка в файл, выбранный человеком. Не дописали — ушли с экрана, заперли, кончилось место, — обрезок стираем: под
+ * именем готовой копии он обманул бы того, кто на неё рассчитывает. Не открылся — не трогаем: писать не начинали.
+ */
+internal suspend fun <T> writeDocument(context: Context, uri: Uri, write: suspend (OutputStream) -> T): T {
+    var torn = false
+    try {
+        return withContext(Dispatchers.IO) {
+            val out = context.contentResolver.openOutputStream(uri) ?: throw IOException("no output stream")
+            torn = true
+            out.use { write(it) }.also { torn = false }
+        }
+    } finally {
+        if (torn) withContext(NonCancellable + Dispatchers.IO) { dropDocument(context, uri) }
+    }
+}
+
+/** Провайдер вправе и отказать: тогда файл остаётся, а о неудаче человеку уже сказано. */
+internal fun dropDocument(context: Context, uri: Uri) {
+    runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+}

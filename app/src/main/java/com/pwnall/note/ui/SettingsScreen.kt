@@ -1,5 +1,7 @@
 package com.pwnall.note.ui
 
+import com.pwnall.note.dropDocument
+import com.pwnall.note.writeDocument
 import androidx.compose.foundation.layout.width
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.key
@@ -202,6 +204,9 @@ fun SettingsScreen(
     /** Что уходит в выгрузку: всё открытое пространство и только оно. */
     fun exportable() = notes
 
+    // Погасший посреди выгрузки экран увёл бы приложение в фон, а замок её оборвал бы.
+    if (exporting) KeepScreenOn()
+
     /** Вложение по имени — из хранилища открытого пространства. */
     val attachment: (String) -> java.io.InputStream? = { name -> Vault.current?.openAttachment(name) }
     // Восстановление и ввоз: оба берут файл через системный выбор, своего доступа к диску нет.
@@ -383,9 +388,7 @@ fun SettingsScreen(
         val list = exportable()
         scope.launch {
             val count = runCatching {
-                context.contentResolver.openOutputStream(uri)?.use {
-                    exportMarkdown(it, list, attachment)
-                }
+                writeDocument(context, uri) { exportMarkdown(it, list, attachment) }
             }.getOrNull()
             exporting = false
             message = if (count == null) {
@@ -403,7 +406,7 @@ fun SettingsScreen(
         val list = exportable()
         scope.launch {
             val count = runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { exportPdf(context, it, list) }
+                writeDocument(context, uri) { exportPdf(context, it, list) }
             }.getOrNull()
             exporting = false
             message = if (count == null) {
@@ -424,14 +427,11 @@ fun SettingsScreen(
         scope.launch {
             val result = runCatching {
                 val content = backupOf(Vault.current ?: throw com.pwnall.note.LockedException())
-                val manifest = withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use {
-                        exportNotes(it, content, password, attachment)
-                    } ?: error("no output stream")
-                }
+                val manifest = writeDocument(context, uri) { exportNotes(it, content, password, attachment) }
                 // «Выгружено» — только если записанное читается заново и сходится с описью до байта.
                 val verified = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { verifyBackup(it, password, manifest) } == true
+                    (context.contentResolver.openInputStream(uri)?.use { verifyBackup(it, password, manifest) } == true)
+                        .also { if (!it) dropDocument(context, uri) }
                 }
                 check(verified) { "копия не сошлась" }
                 manifest

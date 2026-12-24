@@ -1,5 +1,6 @@
 package com.pwnall.note.ui
 
+import kotlinx.coroutines.CancellationException
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -238,7 +239,7 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
      * Опись собрана: разобрать, посчитать, что уходит, и сразу приготовить кадры пакета. Распаковка —
      * не в главном потоке: опись приходит с чужого экрана без ключа, и что в ней, заранее не знать.
      */
-    fun onManifest(frames: ByteArray) = scope.launch {
+    suspend fun prepare(frames: ByteArray) {
         val manifest = withContext(Dispatchers.Default) {
             unpackStream(frames, null, MANIFEST_LIMIT)?.let { raw ->
                 runCatching { json.decodeFromString<SyncManifest>(raw.decodeToString()) }.getOrNull()
@@ -246,12 +247,12 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
         }
         if (manifest != null && manifest.protocol != SYNC_VERSION) {
             step = otherVersion(manifest.protocol)
-            return@launch
+            return
         }
         val key = manifest?.key?.decodePublicKey()
         if (manifest == null || key == null) {
             step = Step.Done(resources.getString(R.string.sync_broken), ok = false)
-            return@launch
+            return
         }
         val vault = Vault.current
         val plan = withContext(Dispatchers.IO) { planSend(mine(), manifest) { name -> vault?.attachmentLength(name) } }
@@ -262,7 +263,7 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
         val estimate = plan.files.sumOf { it.size } + plan.notes.sumOf { it.body.length.toLong() + it.title.length }
         if (plan.notes.isNotEmpty() && (estimate > PACKAGE_LIMIT || !fitsFrames(estimate.coerceAtLeast(1)))) {
             step = tooBig
-            return@launch
+            return
         }
         val blob = withContext(Dispatchers.IO) {
             try {
@@ -277,9 +278,20 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
         // Больше 65 535 кадров номер кадра не вмещает: говорим, что не уйдёт, а не падаем.
         if (blob == null || plan.notes.isNotEmpty() && !fitsFrames(blob)) {
             step = tooBig
-            return@launch
+            return
         }
         step = Step.Ready(plan, if (plan.notes.isEmpty()) null else FrameStream(blob), blob.size)
+    }
+
+    fun onManifest(frames: ByteArray) = scope.launch {
+        try {
+            prepare(frames)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Вложение стёрли или заменили, пока пакет собирался: ничего не ушло, проход надо повторить.
+            step = Step.Done(resources.getString(R.string.sync_broken), ok = false)
+        }
     }
 
     /** Пакет собран: расшифровать, сверить хэши заметок и вложений, показать план миграции. */
@@ -296,8 +308,9 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
     }
 
     fun apply(received: SyncPackage) = scope.launch {
-        val plan = withContext(Dispatchers.Default) { planApply(mine(), received.payload, mode, copyTitle) }
+        // До первой приостановки: второе касание «Применить» записало бы всё ещё раз.
         step = Step.Busy
+        val plan = withContext(Dispatchers.Default) { planApply(mine(), received.payload, mode, copyTitle) }
         // Что приёмка не взяла (строка, которой план не видел, чужое вложение), в отчёте — «Останутся как есть».
         val skipped = HashSet<String>()
         val ok = vm.applySync(plan, received, skipped)
@@ -742,10 +755,13 @@ private fun QrFrames(activity: Activity, frames: FrameStream, label: @Composable
 private fun Scanner(onFrame: (ByteArray) -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
-    val bound = remember { AtomicReference<ProcessCameraProvider?>() }
+    // Отпускаем только своё: провайдер один на процесс, и в другом окне камера могла уже понадобиться.
+    val release = remember { AtomicReference<() -> Unit>() }
     val gone = remember { AtomicBoolean(false) }
     val handler = rememberUpdatedState(onFrame)
     val viewfinder = stringResource(R.string.sync_camera_view)
+    // Приём длится минутами, и к телефону никто не прикасается: погасший экран запер бы хранилище и начал всё сначала.
+    KeepScreenOn()
     AndroidView(
         modifier = Modifier
             .fillMaxWidth()
@@ -758,10 +774,9 @@ private fun Scanner(onFrame: (ByteArray) -> Unit) {
             val future = ProcessCameraProvider.getInstance(context)
             future.addListener({
                 val provider = runCatching { future.get() }.getOrNull() ?: return@addListener
-                bound.set(provider)
                 // Экран могли закрыть, пока камера поднималась: тогда и она, и анализатор
                 // с видоискателем остались бы жить до конца жизни activity.
-                if (gone.get()) return@addListener provider.unbindAll()
+                if (gone.get()) return@addListener
                 val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
                 val analysis = ImageAnalysis.Builder()
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -788,6 +803,7 @@ private fun Scanner(onFrame: (ByteArray) -> Unit) {
                     image.close()
                     if (bytes != null) view.post { handler.value(bytes) }
                 }
+                release.set { provider.unbind(preview, analysis) }
                 runCatching {
                     provider.unbindAll()
                     provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
@@ -799,7 +815,7 @@ private fun Scanner(onFrame: (ByteArray) -> Unit) {
     DisposableEffect(Unit) {
         onDispose {
             gone.set(true)
-            bound.get()?.unbindAll()
+            release.get()?.invoke()
             executor.shutdown()
         }
     }

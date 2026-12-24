@@ -189,6 +189,7 @@ import com.pwnall.note.toTagField
 import com.pwnall.note.toTagList
 import com.pwnall.note.unb64
 import com.pwnall.note.unsavedDraft
+import com.pwnall.note.writeDocument
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.Flow
@@ -767,7 +768,7 @@ fun EditorScreen(
             persist()
             val target = vm.byId(noteId) ?: return@launch
             val skipped = runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { exportNoteMarkdown(it, target.opened(blocks.toList())) }
+                writeDocument(context, uri) { exportNoteMarkdown(it, target.opened(blocks.toList())) }
             }.getOrNull()
             exportOutcome = when {
                 skipped == null -> ExportOutcome.Failed
@@ -785,9 +786,7 @@ fun EditorScreen(
             persist()
             val target = vm.byId(noteId) ?: return@launch
             val ok = runCatching {
-                context.contentResolver.openOutputStream(uri)?.use {
-                    exportPdf(context, it, listOf(target.opened(blocks.toList())))
-                }
+                writeDocument(context, uri) { exportPdf(context, it, listOf(target.opened(blocks.toList()))) }
             }.getOrNull()
             exportOutcome = if (ok == null) ExportOutcome.Failed else ExportOutcome.Ok
         }
@@ -799,9 +798,7 @@ fun EditorScreen(
             persist()
             val target = vm.byId(noteId) ?: return@launch
             val missed = runCatching {
-                context.contentResolver.openOutputStream(uri)?.use {
-                    exportNoteZip(context, it, target.opened(blocks.toList()), liveKey, pdf)
-                }
+                writeDocument(context, uri) { exportNoteZip(context, it, target.opened(blocks.toList()), liveKey, pdf) }
             }.getOrNull()
             exportOutcome = when {
                 missed == null -> ExportOutcome.Failed
@@ -1556,11 +1553,7 @@ fun EditorScreen(
                 ) {
                     if (recording) {
                         // Запись бывает долгой — экран не гасим: погасший уводит приложение в фон и запирает заметку.
-                        val screen = LocalView.current
-                        DisposableEffect(Unit) {
-                            screen.keepScreenOn = true
-                            onDispose { screen.keepScreenOn = false }
-                        }
+                        KeepScreenOn()
                         AudioRecorderBar(
                             vm = vm,
                             key = key,
@@ -1603,11 +1596,7 @@ fun EditorScreen(
                             }
                         }
                         // Диктовка бывает долгой — экран не гасим.
-                        val screen = LocalView.current
-                        DisposableEffect(Unit) {
-                            screen.keepScreenOn = true
-                            onDispose { screen.keepScreenOn = false }
-                        }
+                        KeepScreenOn()
                         // Микрофон не слушает того, кто ушёл из приложения.
                         OnBackground { dictation.stop(); stopping = true }
                         DictationBar(
@@ -3333,6 +3322,16 @@ fun EditorScreen(
 /** Свой метод для куска экрана: лямбда не встраивается в вызывающую функцию (см. окна в [EditorScreen]). */
 @Composable
 private fun Separately(content: @Composable () -> Unit) = content()
+
+/** Пока на экране — он не гаснет. */
+@Composable
+internal fun KeepScreenOn() {
+    val screen = LocalView.current
+    DisposableEffect(Unit) {
+        screen.keepScreenOn = true
+        onDispose { screen.keepScreenOn = false }
+    }
+}
 
 /** Ушли из приложения. Композиция в фоне стоит на месте, поэтому `onDispose` закрытого замком экрана ждать нельзя. */
 @Composable
