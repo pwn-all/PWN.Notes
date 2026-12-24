@@ -827,7 +827,9 @@ private val UNSEEN = listOf("head", "title", "style", "script").map { tagRegex("
  *
  * Заголовок читается из `<title>`, а не из имени файла: Notion режет имена посреди слова.
  */
-fun parseNotionPage(html: String, fallbackTitle: String, attachmentName: (String) -> String?): ImportedNote {
+fun parseNotionPage(source: String, fallbackTitle: String, attachmentName: (String) -> String?): ImportedNote {
+    // Значения списка — в свойстве и в ячейке таблицы — стоят вплотную, каждое в своём теге: без запятой они слились бы.
+    val html = source.replace(tagRegex("""</span>(?=<span class="selected-value)"""), "</span>, ")
     val title = html.tagPairs(tagRegex("<title>"), tagRegex("</title>"))
         .firstOrNull()?.inner?.let { plainLines(it) }
         ?.ifBlank { null } ?: stripNotionId(fallbackTitle).substringBeforeLast('.')

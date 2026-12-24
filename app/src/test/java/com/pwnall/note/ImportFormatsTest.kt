@@ -411,6 +411,18 @@ type_: 1"""
     }
 
     @Test
+    fun `notion - значения списка остаются отдельными метками`() {
+        val values = """<span class="selected-value select-value-color-blue">дом</span><span class="selected-value select-value-color-pink">срочно</span>"""
+        val html = """<title>Дело</title><article><table class="properties"><tbody>
+            <tr class="property-row property-row-multi_select"><th><span class="icon"></span>Метки</th><td>$values</td></tr></tbody></table>
+            <div class="page-body"><table class="collection-content"><tr><td>$values</td></tr></table></div></article>"""
+        val note = parseNotionPage(html, "Дело.html") { null }
+        assertEquals("дом, срочно", note.tag)
+        assertEquals("Метки: дом, срочно", text(note).first())
+        assertEquals(listOf(listOf("дом, срочно")), note.blocks.last().rows)
+    }
+
+    @Test
     fun `notion - без title берётся очищенное имя файла`() {
         val note = parseNotionPage("<html><body><div class=\"page-body\"><p>тело</p></div></body></html>",
             "Запасное имя 1590080aa5a3802488c2e857dea7aa7e.html") { null }

@@ -15,6 +15,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Restoring a backup says how many of its notes were skipped because their record on this phone is damaged.
 - An imported text file that starts with a line of dashes keeps everything up to the next one. It was taken for the
   properties of an Obsidian note.
+- Several values of a Notion property arrive as separate tags, not as one word.
 - A web page in an archive arrives without its style sheets and scripts in the text.
 - A single Markdown file from Obsidian brings its title and tags, as it does in a zip.
 - Code blocks marked `python3` or `js {1,2}` stay code in Markdown, and the text after them stays text.
