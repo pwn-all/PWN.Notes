@@ -65,14 +65,16 @@ class BackupContent(
  * и виджет вне хранилища, движок речи и модели сюда не входят: копия бывает чужой или из пространства с другими
  * правилами, и незаданное здесь — это умолчание, которое человек видит в настройках, а не пустое место.
  */
-private val RESTORED_PREFS = setOf(
-    "tool_rows", "grid_view", "search_attachments", "dictation_language",
-    "list_bg_colour", LIST_BG_PHOTO, "list_bg_opacity", "list_bg_blur",
-)
+private val RESTORED_PREFS = setOf("tool_rows", "grid_view", "search_attachments", "dictation_language")
+
+/** Фон списка ([Prefs.listBackground]) — одна настройка в четырёх ключах: снимок копии поверх здешнего цвета закрыл бы его. */
+private val RESTORED_BACKGROUND = setOf("list_bg_colour", LIST_BG_PHOTO, "list_bg_opacity", "list_bg_blur")
 
 /** Настройки копии, которые лягут в пространство с настройками [current]: только вид и только незаданные. */
-internal fun restorable(prefs: Map<String, String>, current: Map<String, String>): Map<String, String> =
-    prefs.filterKeys { it in RESTORED_PREFS && it !in current }
+internal fun restorable(prefs: Map<String, String>, current: Map<String, String>): Map<String, String> {
+    val background = if (RESTORED_BACKGROUND.any { it in current }) emptySet() else RESTORED_BACKGROUND
+    return prefs.filterKeys { it in RESTORED_PREFS + background && it !in current }
+}
 
 /** Опись копии — последней записью zip: что в ней должно быть, по ней же копия проверяется после записи. */
 @kotlinx.serialization.Serializable

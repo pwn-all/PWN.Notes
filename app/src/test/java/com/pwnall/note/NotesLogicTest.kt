@@ -218,6 +218,14 @@ class ExportTest {
         assertEquals(mapOf("grid_view" to "true"), restorable(copy, mapOf("tool_rows" to "1")))
     }
 
+    /** Снимок показывается поверх цвета: взятый из копии по одному ключу, он сменил бы выбранный здесь фон. */
+    @Test
+    fun `фон списка из копии приходит целиком или не приходит`() {
+        val copy = mapOf("list_bg_photo" to "a.jpg", "list_bg_opacity" to "0.5", "list_bg_blur" to "3.0", "grid_view" to "true")
+        assertEquals(mapOf("grid_view" to "true"), restorable(copy, mapOf("list_bg_colour" to "-1")))
+        assertEquals(copy, restorable(copy, emptyMap()))
+    }
+
     /** Человеку обещано, что место напоминания защищённой заметки в копию не попадёт. */
     @Test
     fun `место напоминания защищённой заметки в копию не едет, а открытой - едет`() = runBlocking {
