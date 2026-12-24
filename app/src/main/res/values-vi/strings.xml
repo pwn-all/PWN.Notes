@@ -502,6 +502,7 @@
     <string name="vault_save_failed">Một số thay đổi không lưu được. Sau khi mở lại, các chỉnh sửa cuối có thể bị thiếu.</string>
     <string name="vault_reserve_full">Điện thoại không còn đủ chỗ cho kho lưu trữ. Hãy giải phóng bớt dung lượng rồi thử lại.</string>
     <string name="sealed_file_limit">Giới hạn kích thước: trên điện thoại này, một tệp trong ghi chú bảo vệ hoặc lịch sử của nó tối đa là %1$s.</string>
+    <string name="sealed_file_open">Không đủ bộ nhớ để mã hóa tệp này bằng mật khẩu ghi chú. Tệp vẫn nằm trong ghi chú mà không có mật khẩu đó.</string>
     <string name="vault_plain_failed">Ghi chú không tự mở được: Android không trao khóa. Thường chỉ cần thử lại hoặc khởi động lại điện thoại. Đừng đặt lại kho lưu trữ — việc đó sẽ xóa mọi ghi chú.</string>
     <string name="setup_recovery_title">Mã khôi phục</string>
     <string name="setup_recovery_desc">Ghi chú sẽ tự mở mà không cần mật khẩu. Nếu một ngày Android làm mất khóa của nó, chỉ mã này mới mở được chúng. Hãy chép lại chính xác và cất xa điện thoại; bạn cũng có thể xem lại trong Cài đặt.</string>

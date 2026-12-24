@@ -235,6 +235,21 @@ class NotesVmRulesTest {
         assertNotNull(db.write(opened.id, Seen(db.notes().byId(opened.id)!!.updatedAt)) { sealed })
     }
 
+    /** Защиту сменили в другом окне: сохранение отвергнуто, и вместо него ложится отдельная заметка с записью звука. */
+    @Test
+    fun отвергнутое_сохранение_уступает_место_запасному() = runBlocking {
+        val (opened, seen) = twoWindows("было", "другое окно")
+        val spare = Note(id = "spare", body = text("звук"))
+        vm.save(opened.typed("легло"), seen = seen, instead = spare).join()
+        assertEquals(text("легло"), db.notes().byId(opened.id)!!.body)
+        assertNull(db.notes().byId("spare"))
+
+        db.notes().put(db.notes().byId(opened.id)!!.copy(encrypted = true, salt = "c29sdA==", body = "шифр"))
+        vm.save(opened.typed("не легло"), seen = seen, instead = spare).join()
+        assertEquals("шифр", db.notes().byId(opened.id)!!.body)
+        assertEquals(text("звук"), db.notes().byId("spare")!!.body)
+    }
+
     @Test
     fun переименование_папки_по_старой_копии_её_не_возвращает() = runBlocking {
         val parent = Folder(id = "p", name = "Родитель")

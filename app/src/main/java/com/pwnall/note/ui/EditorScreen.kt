@@ -197,6 +197,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -542,13 +543,13 @@ fun EditorScreen(
      * Сохранить сразу и мимо области экрана — её уже гасят: уход в фон, переход по ссылке
      * «[[…]]», по цепочке заметок, в настройки. Пишет scope вьюмодели, он переживает экран;
      * без этого отложенное автосохранение отменилось бы вместе с экраном и последние секунды
-     * набора пропали бы.
+     * набора пропали бы. Заметка их не приняла ([NotesVm.put]) — вместо неё ложится [instead].
      */
-    fun flush() {
+    fun flush(instead: Note? = null) {
         if (!loaded || converting || deleted || snapshot() == savedSnapshot) return
         val built = buildNote() ?: return
         savedSnapshot = snapshot()
-        vm.save(built, checkpoint, files.seen)
+        vm.save(built, checkpoint, files.seen, instead)
         checkpoint = false
     }
 
@@ -753,7 +754,7 @@ fun EditorScreen(
     fun leave() {
         when {
             // Уйти посреди смены защиты — значит оборвать её, думая, что заметка уже закрыта.
-            converting -> Unit
+            converting || files.finishing -> Unit
             recording -> askLeave = true
             else -> exit()
         }
@@ -1028,16 +1029,16 @@ fun EditorScreen(
      * Блок, чей файл сохраняли под ключом [savedWith], — под нынешним ключом заметки. Разойтись они
      * могут, если защиту меняли, пока файл догружался: тогда файл переводится ([NotesVm.adopt]), иначе
      * в защищённой заметке остался бы открытый файл, а в сменившей пароль — нечитаемый. Не вышло
-     * (кончилось место) — открытый файл остаётся как есть, его догонит [NotesVm.seal]. Файл же под прежним
-     * ключом новым не откроет уже ничто, а больше предела ([sealedLimit]) не закрыть: null, и человеку сказано
+     * (кончилось место, файл больше предела) — открытый файл остаётся как есть: другого может и не быть, а под ключ
+     * его догонит [NotesVm.seal]. Файл же под прежним ключом новым не откроет уже ничто: null, и человеку сказано
      * почему.
      */
     suspend fun settle(block: Block, savedWith: SecretKey?): Block? =
         if (block.file.isBlank() || savedWith == files.keyNow) block
         else runCatching { withContext(NonCancellable) { vm.adopt(listOf(block), savedWith, files.keyNow) }.single() }
             .getOrElse {
-                saveFailed(context, it)
-                if (savedWith == null && it !is TooBigToSeal) block else null
+                if (savedWith == null && it is TooBigToSeal) keptOpen(context) else saveFailed(context, it)
+                block.takeIf { savedWith == null }
             }
 
     /** [savedWith] — ключ, под которым сохранён файл блока; по умолчанию — нынешний. */
@@ -1066,6 +1067,25 @@ fun EditorScreen(
             val tail = Block()
             blocks.add(at + 1, tail)
             focusRequest = tail.id to 0
+        }
+    }
+
+    /**
+     * [then] — когда всё, что ещё идёт в заметку, в ней легло: запись звука, последние слова диктовки, снимок и рисунок.
+     * Смена ключа и корзина прошли бы мимо них, а второй копии звука нет. Запись не легла (кончилось место) — [then]
+     * не будет: она осталась на своей полосе ([EditorFiles.finishing] снят).
+     */
+    fun afterFinishing(then: () -> Unit) {
+        fun busy() = recording || dictating || files.arriving > 0
+        if (!busy()) {
+            then()
+            return
+        }
+        files.finishing = true
+        scope.launch {
+            snapshotFlow { files.finishing && busy() }.first { !it }
+            if (files.finishing) then()
+            files.finishing = false
         }
     }
 
@@ -1162,6 +1182,8 @@ fun EditorScreen(
                     } finally {
                         withContext(NonCancellable + Dispatchers.IO) { runCatching { source.close() } }
                     }
+                    // Посреди смены ключа блоки вот-вот заменят переложенными: текст пропал бы.
+                    snapshotFlow { converting }.first { !it }
                     when (result) {
                         is AudioTranscription.Done -> {
                             val at = blocks.indexOfFirst { it.id == block.id }
@@ -1184,7 +1206,7 @@ fun EditorScreen(
 
 
     // Текст на вложениях — одним объектом: каждый `remember` здесь раздувает метод (см. [EditorFiles]).
-    val ocr = remember { EditorOcr(context, vm.prefs, blocks, scope) { liveKey } }
+    val ocr = remember { EditorOcr(context, vm.prefs, blocks, scope, { snapshotFlow { converting }.first { !it } }) { liveKey } }
 
 
     // Любой файл вложением: читаем через системный выбор, кладём рядом с остальными вложениями.
@@ -1209,7 +1231,7 @@ fun EditorScreen(
     fun adoptShot(ok: Boolean, shot: EphemeralFile?, uri: Uri?) {
         scope.launch {
             try {
-                if (ok && shot != null) importImage(context, shot, key)?.let { insertMedia(it, key) }
+                if (ok && shot != null) files.arrive { importImage(context, shot, key)?.let { insertMedia(it, key) } }
             } finally {
                 // Снимок камеры — полный оригинал с геометкой. В заметку он уже лёг пережатым, а в
                 // защищённую — ещё и зашифрованным; временный файл был под ключом из памяти и стирается.
@@ -1342,10 +1364,10 @@ fun EditorScreen(
     // Просьбы снаружи — уйти (планшет: выбрали другую заметку) и начать с диктовки (ярлык) — своей функцией: два
     // эффекта прямо здесь раздували бы метод.
     OutsideRequests(
-        loaded, converting, outside, vm.trashed(noteId),
+        loaded, converting || files.finishing, outside, vm.trashed(noteId),
         exit = ::exit,
         onTrashed = {
-            if (!deleted) {
+            if (!deleted) afterFinishing {
                 // Последнее набранное доезжает в корзину вместе с заметкой ([NotesVm.put] отметку не снимает).
                 flush()
                 deleted = true
@@ -1572,13 +1594,20 @@ fun EditorScreen(
                         AudioRecorderBar(
                             vm = vm,
                             key = key,
+                            stop = files.finishing,
                             onDone = {
                                 recording = false
-                                insertMedia(it, key)
-                                // Запись могла закончиться уходом из заметки или из приложения: ждать паузы в
-                                // наборе некому — сохраняем сразу.
-                                flush()
+                                val alone = note?.withOnly(it, key)
+                                // Защиту сменили в другом окне, и экран уже закрыт ([reload]).
+                                if (deleted) alone?.let { copy -> vm.save(copy) }
+                                else {
+                                    insertMedia(it, key)
+                                    // Запись могла закончиться уходом из заметки или из приложения: ждать паузы в
+                                    // наборе некому — сохраняем сразу.
+                                    flush(alone)
+                                }
                             },
+                            onStuck = { files.finishing = false },
                             onCancel = { recording = false },
                         )
                     }
@@ -1614,6 +1643,12 @@ fun EditorScreen(
                         KeepScreenOn()
                         // Микрофон не слушает того, кто ушёл из приложения.
                         OnBackground { dictation.stop(); stopping = true }
+                        LaunchedEffect(files.finishing) {
+                            if (files.finishing) {
+                                dictation.stop()
+                                stopping = true
+                            }
+                        }
                         DictationBar(
                             hearing = dictation.hearing,
                             finishing = stopping,
@@ -2118,7 +2153,7 @@ fun EditorScreen(
         }
         // Пока заметка и её файлы переходят под другой ключ, править её нельзя: правка посреди
         // перекладки легла бы под старый ключ. Большие вложения перешифровываются секунды.
-        if (converting) Box(
+        if (converting || files.finishing) Box(
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
@@ -2664,17 +2699,17 @@ fun EditorScreen(
                     }
                     // Мимо области экрана и под воротами сеанса, как запись с микрофона: лист закрывает и уход из
                     // приложения, а следом за ним — замок.
-                    val job = vm.hold {
+                    val job = vm.hold { files.arrive {
                         // Картинка и штрихи едут вместе: PNG — чтобы вложение открывалось где угодно,
                         // штрихи — чтобы рисунок можно было открыть и дорисовать.
-                        val png = withContext(Dispatchers.IO) { rasterizeSketch(drawn) } ?: return@hold
+                        val png = withContext(Dispatchers.IO) { rasterizeSketch(drawn) } ?: return@arrive
                         val saved = withContext(Dispatchers.IO) { saveMediaOrToast(context, png, "png", key) }
                         val file = saved?.let { settle(Block(file = it), key)?.file }
                         // Не легло (хранилище полно или заперто, тост уже показан) — рисунок не пропадает:
                         // лист открывается снова с теми же штрихами.
                         if (file == null) {
                             reopen()
-                            return@hold
+                            return@arrive
                         }
                         vm.held {
                             val at = blocks.indexOfFirst { it.id == target }
@@ -2693,7 +2728,7 @@ fun EditorScreen(
                             }
                             flush()
                         }
-                    }
+                    } }
                     if (job == null) reopen()
                 },
                 onCancel = { drawing = null; drawingOf = null },
@@ -2795,7 +2830,7 @@ fun EditorScreen(
                         }
                         if (problem == null) {
                             protectDialog = false
-                            rekey(password, hint.trim())
+                            afterFinishing { rekey(password, hint.trim()) }
                         }
                     }) { Text(stringResource(R.string.protect_action)) }
                 },
@@ -2813,7 +2848,7 @@ fun EditorScreen(
                 confirmButton = {
                     TextButton(onClick = {
                         unprotectDialog = false
-                        rekey(null, "")
+                        afterFinishing { rekey(null, "") }
                     }) { Text(stringResource(R.string.unprotect_note)) }
                 },
                 dismissButton = {
@@ -3295,7 +3330,7 @@ fun EditorScreen(
                 onDismiss = { askLeave = false },
             ) {
                 askLeave = false
-                exit()
+                afterFinishing { exit() }
             }
         }
 
@@ -3307,13 +3342,15 @@ fun EditorScreen(
                 onDismiss = { deleteDialog = false },
             ) {
                 deleteDialog = false
-                // Сначала объявляем заметку удалённой, потом удаляем: иначе сохранение при уходе
-                // с экрана вернуло бы её из корзины.
-                deleted = true
-                // В корзину — то, что на экране: правки последних секунд и только что вставленные
-                // вложения, иначе восстановление из корзины вернуло бы заметку без них.
-                current?.let { vm.delete(it, typed = buildNote()) }
-                onBack()
+                afterFinishing {
+                    // Сначала объявляем заметку удалённой, потом удаляем: иначе сохранение при уходе
+                    // с экрана вернуло бы её из корзины.
+                    deleted = true
+                    // В корзину — то, что на экране: правки последних секунд и только что вставленные
+                    // вложения, иначе восстановление из корзины вернуло бы заметку без них.
+                    current?.let { vm.delete(it, typed = buildNote()) }
+                    onBack()
+                }
             }
         }
     }
@@ -3871,6 +3908,8 @@ private class EditorOcr(
     private val prefs: Prefs,
     private val blocks: SnapshotStateList<Block>,
     private val scope: CoroutineScope,
+    /** Ждёт конца смены ключа: посреди неё блоки вот-вот заменят переложенными. */
+    private val settled: suspend () -> Unit,
     private val key: () -> SecretKey?,
 ) {
     /** Вложения, которые читаются сейчас, и те, что не прочлись. */
@@ -3901,11 +3940,13 @@ private class EditorOcr(
                 val text = withContext(Dispatchers.Default) {
                     mutex.withLock { runCatching { ocrAttachment(context, prefs, block, key()) { isActive } }.getOrNull() }
                 }
+                settled()
                 val now = blocks.indexOfFirst { it.id == block.id }
                 when {
                     text.isNullOrBlank() -> failed += block.id
-                    // Рисунок за это время могли переделать: на новом другой текст.
-                    now >= 0 && blocks[now].file == block.file -> blocks[now] = blocks[now].copy(transcript = text)
+                    // Рисунок за это время могли переделать: на новом другой текст. По штрихам, а не по имени файла:
+                    // то меняет и смена ключа.
+                    now >= 0 && blocks[now].sketch == block.sketch -> blocks[now] = blocks[now].copy(transcript = text)
                 }
             } finally {
                 queue.remove(block.id)
@@ -3980,6 +4021,22 @@ private fun OutsideRequests(
 private class EditorFiles(key: SecretKey?) {
     /** Вложения, доехавшие посреди смены защиты, — с ключом, под которым их сохранили. */
     val late = mutableStateListOf<Pair<Block, SecretKey?>>()
+
+    /** Заметка дожидается записи, диктовки и снимков, прежде чем сменить ключ или уйти в корзину: микрофон — стоп. */
+    var finishing by mutableStateOf(false)
+
+    /** Сколько снимков и рисунков сейчас ложится в заметку. */
+    var arriving by mutableIntStateOf(0)
+        private set
+
+    suspend fun arrive(work: suspend () -> Unit) {
+        arriving++
+        try {
+            work()
+        } finally {
+            arriving--
+        }
+    }
 
     /** Ключ заметки сейчас: параметр экрана догоняет смену защиты только с перерисовкой. */
     var keyNow by mutableStateOf(key)
@@ -4102,6 +4159,23 @@ private fun <I> ActivityResultLauncher<I>.launchFor(vm: NotesVm, input: I) {
  */
 private fun offMain(work: () -> Unit) {
     CoroutineScope(Dispatchers.IO).launch { work() }
+}
+
+/**
+ * Запись звука, которую заметка уже не примет — защиту сменили в другом окне, — отдельной заметкой с тем же заголовком
+ * и под прежним ключом: второй копии звука нет.
+ */
+private fun Note.withOnly(block: Block, key: SecretKey?): Note {
+    val body = listOf(block).encode()
+    return Note(
+        title = title,
+        body = if (key != null) Crypto.encrypt(key, body.toByteArray()).b64() else body,
+        encrypted = encrypted,
+        salt = salt,
+        hint = hint,
+        media = block.file,
+        folderId = folderId,
+    )
 }
 
 /** Напоминания по месту нет — и координат тоже: хранить место, за которым не следят, незачем. */

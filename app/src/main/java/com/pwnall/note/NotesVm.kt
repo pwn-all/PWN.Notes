@@ -576,13 +576,15 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         return ParcelFileDescriptor.AutoCloseInputStream(fd)
     }
 
-    fun save(note: Note, revision: Boolean = true, seen: Seen = Seen()): Job {
+    /** [instead] ложится, если [note] устарела и не легла ([put]). */
+    fun save(note: Note, revision: Boolean = true, seen: Seen = Seen(), instead: Note? = null): Job {
+        val write = suspend { if (!write(note, revision, seen) && instead != null) write(instead) }
         heldWrites?.let {
-            it += { write(note, revision, seen) }
+            it += { write() }
             return Job().apply { complete() }
         }
         return hold {
-            write(note, revision, seen)
+            write()
             session.persist.flush()
         } ?: Job().apply { complete() }
     }

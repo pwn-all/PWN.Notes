@@ -218,9 +218,15 @@ internal fun saveFailed(context: Context, error: Throwable): String? {
         is TooBigToSeal -> context.getString(R.string.sealed_file_limit, sealedLimit().asSize(context))
         else -> context.getString(R.string.export_failed)
     }
-    ContextCompat.getMainExecutor(context).execute { Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
+    tell(context, message)
     return null
 }
+
+/** Единственную копию под ключ заметки не закрыть: она остаётся открытой внутри хранилища, и человек об этом знает. */
+internal fun keptOpen(context: Context) = tell(context, context.getString(R.string.sealed_file_open))
+
+private fun tell(context: Context, message: String) =
+    ContextCompat.getMainExecutor(context).execute { Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
 
 @Suppress("UNUSED_PARAMETER")
 fun readMedia(context: Context, name: String, key: SecretKey?): ByteArray? = unlessStarved { mediaBytes(name, key) }
@@ -1042,10 +1048,18 @@ private const val RECORD_TAIL = 64L * 1024
  *
  * Записанное пропадает только по крестику, и тот переспрашивает. Любой другой уход — из заметки, по ссылке,
  * из приложения, замок — останавливает запись и сохраняет её в заметку через [onDone]: он может прийти,
- * когда полосы уже нет.
+ * когда полосы уже нет. [stop] — то же по просьбе редактора. Не легло (кончилось место) — [onStuck]: полоса остаётся,
+ * и «Сохранить» пробует снова.
  */
 @Composable
-fun AudioRecorderBar(vm: NotesVm, key: SecretKey?, onDone: (Block) -> Unit, onCancel: () -> Unit) {
+fun AudioRecorderBar(
+    vm: NotesVm,
+    key: SecretKey?,
+    stop: Boolean = false,
+    onDone: (Block) -> Unit,
+    onStuck: () -> Unit = {},
+    onCancel: () -> Unit,
+) {
     val context = LocalContext.current
     val amps = remember { mutableListOf<Int>() }
     var elapsed by remember { mutableIntStateOf(0) }
@@ -1062,10 +1076,14 @@ fun AudioRecorderBar(vm: NotesVm, key: SecretKey?, onDone: (Block) -> Unit, onCa
     var failed by remember { mutableStateOf(false) }
     // Запись уже сохраняется или выброшена: второй раз её не трогают ни кнопки, ни уход с экрана.
     val settled = remember { AtomicBoolean(false) }
+    // Полосы больше нет: пробовать сохранить ещё раз будет некому.
+    val gone = remember { AtomicBoolean(false) }
+    var stopped by remember { mutableStateOf(false) }
     // Сохраняют эффекты, запомнившие первый finish(), а защиту заметки могли сменить посреди записи: ключ и ответы —
     // нынешние, иначе запись легла бы под старым ключом и потерялась, если редактора уже нет.
     val currentKey by rememberUpdatedState(key)
     val done by rememberUpdatedState(onDone)
+    val stuck by rememberUpdatedState(onStuck)
     val cancel by rememberUpdatedState(onCancel)
     var confirmDiscard by remember { mutableStateOf(false) }
 
@@ -1080,9 +1098,11 @@ fun AudioRecorderBar(vm: NotesVm, key: SecretKey?, onDone: (Block) -> Unit, onCa
      */
     fun finish() {
         if (failed || !settled.compareAndSet(false, true)) return
+        stopped = true
         val duration = elapsed.toLong()
         val captured = if (amps.isEmpty()) emptyList() else amps.toList().resample(WAVE_BARS)
         val job = vm.hold {
+            var lost = false
             val block = try {
                 withContext(Dispatchers.IO) {
                     runCatching { recorder.stop() }
@@ -1091,13 +1111,19 @@ fun AudioRecorderBar(vm: NotesVm, key: SecretKey?, onDone: (Block) -> Unit, onCa
                     broken.get()?.let { saveFailed(context, it) }
                     val size = target.size
                     if (size <= 0) return@withContext null
-                    // Не легло — запись пропала, но приложение не падает и человеку сказано почему, как в
-                    // [saveMediaOrToast].
                     val saved = try {
-                        saveMediaStream(context, target.inputStream(), size, "aac", currentKey)
+                        try {
+                            saveMediaStream(context, target.inputStream(), size, "aac", currentKey)
+                        } catch (_: TooBigToSeal) {
+                            // Второй копии нет: пусть лежит открытой, под ключ её переложит [NotesVm.seal].
+                            saveMediaStream(context, target.inputStream(), size, "aac", null).also { keptOpen(context) }
+                        }
                     } catch (e: Exception) {
+                        // Приложение не падает, и человеку сказано почему, как в [saveMediaOrToast].
                         saveFailed(context, e)
-                    } ?: return@withContext null
+                        lost = true
+                        return@withContext null
+                    }
                     Block(
                         type = BlockType.AUDIO,
                         file = saved,
@@ -1108,9 +1134,16 @@ fun AudioRecorderBar(vm: NotesVm, key: SecretKey?, onDone: (Block) -> Unit, onCa
                     )
                 }
             } finally {
-                release()
+                if (!lost || gone.get()) release()
             }
-            if (block == null) cancel() else vm.held { done(block) }
+            when {
+                block != null -> vm.held { done(block) }
+                lost && !gone.get() -> {
+                    settled.set(false)
+                    stuck()
+                }
+                else -> cancel()
+            }
         }
         // Ворота закрыты — замок уже пишет последнее, сохранять некуда.
         if (job == null) {
@@ -1163,6 +1196,7 @@ fun AudioRecorderBar(vm: NotesVm, key: SecretKey?, onDone: (Block) -> Unit, onCa
         if (!started) failed = true
         onDispose {
             runCatching { sink?.close() }
+            gone.set(true)
             // Ушли из заметки (назад, ссылка, другая заметка на планшете) — запись сохраняется, а не пропадает.
             if (started) finish() else release()
         }
@@ -1177,13 +1211,15 @@ fun AudioRecorderBar(vm: NotesVm, key: SecretKey?, onDone: (Block) -> Unit, onCa
         onDispose { lifecycle.removeObserver(observer) }
     }
 
+    LaunchedEffect(stop) { if (stop) finish() }
+
     LaunchedEffect(failed) {
         if (failed) {
             cancel()
             return@LaunchedEffect
         }
         val startedAt = SystemClock.elapsedRealtime()
-        while (true) {
+        while (!stopped) {
             delay(100)
             // Дальше предела защищённая заметка запись не примет — сохраняем, пока помещается, и говорим почему.
             val full = currentKey != null && target.size > sealedLimit() - RECORD_TAIL

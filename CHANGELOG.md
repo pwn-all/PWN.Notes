@@ -8,6 +8,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Two windows on one note no longer overwrite each other's text without a trace: text a window has not seen goes to
   the version history. This also holds for leaving a blank note, deleting, restoring and changing the protection.
 - The app asks before you leave a note whose last changes could not be stored, for example on a full disk.
+- Protecting or deleting a note while a recording or dictation runs finishes and stores it first. The recording used to
+  be lost. If the storage is full, the recording stays on the screen until it can be saved.
 - Markdown mode, imports and exports no longer drop marks, line breaks or attachments at the edges. An archive that is
   partly broken is imported as far as it can be read, and the report names what is missing.
 - A backup, Markdown export or sync with an unreadable attachment goes through and names it. Restore, import and sync

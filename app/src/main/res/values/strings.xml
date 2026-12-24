@@ -523,6 +523,7 @@
     <string name="vault_save_failed">Some changes could not be saved. The latest edits may be missing after reopening.</string>
     <string name="vault_reserve_full">The phone is out of space for the storage. Free up some space and try again.</string>
     <string name="sealed_file_limit">Size limit: on this phone, a file in a protected note or its history can be up to %1$s.</string>
+    <string name="sealed_file_open">Not enough memory to encrypt this file with the note password. It stays in the note without it.</string>
     <string name="vault_plain_failed">Notes didn\'t open by themselves: Android didn\'t hand over the key. Retrying or restarting the phone usually helps. Don\'t reset the storage — that erases all notes.</string>
     <string name="setup_recovery_title">Recovery code</string>
     <string name="setup_recovery_desc">Notes will open by themselves, without a password. If Android ever loses its key, only this code will open them. Copy it exactly and keep it away from the phone; you can see it again later in Settings.</string>

@@ -502,6 +502,7 @@
     <string name="vault_save_failed">一部の変更を保存できませんでした。再度開いたとき、最後の編集が失われている可能性があります。</string>
     <string name="vault_reserve_full">端末に保存領域のための空きがありません。空き容量を確保して、もう一度お試しください。</string>
     <string name="sealed_file_limit">サイズの上限：この端末では、保護されたメモとその履歴のファイルは1件あたり %1$s までです。</string>
+    <string name="sealed_file_open">メモリが足りないため、このファイルをメモのパスワードで暗号化できません。パスワードなしでメモに残ります。</string>
     <string name="vault_plain_failed">Androidが鍵を渡さなかったため、メモが自動で開きませんでした。たいていは再試行するか、端末を再起動すると直ります。保存領域はリセットしないでください。すべてのメモが消えてしまいます。</string>
     <string name="setup_recovery_title">復元コード</string>
     <string name="setup_recovery_desc">メモはパスワードなしで自動的に開きます。Android がいつか鍵を失った場合、開けるのはこのコードだけです。正確に書き写し、スマートフォンとは別の場所に保管してください。あとで設定からも確認できます。</string>
