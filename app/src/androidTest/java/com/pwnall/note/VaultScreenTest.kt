@@ -26,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pwnall.note.ui.RichEditText
 import com.pwnall.note.ui.SecretDraft
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -172,6 +173,26 @@ class VaultScreenTest {
             compose.onAllNodesWithContentDescription("Last edit before stop", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("Last edit before stop", substring = true).assertIsDisplayed()
+    }
+
+    /** Замок застал вопрос о месте съёмки: присланное ждёт входа в своё пространство, а не пропадает вместе с вопросом. */
+    @Test fun question_about_shared_photos_survives_the_lock() {
+        fun asked() = compose.onAllNodesWithText(text(R.string.shared_location_title)).fetchSemanticsNodes().isNotEmpty()
+        launch()
+        val slot = Vault.current!!.slot
+        val shared = SharedContent("Holiday", "photos", emptyList(), space = slot + 1)
+        scenario!!.onActivity { it.locationAsk.value = shared }
+        compose.waitForIdle()
+        assertFalse("вопрос другого пространства показан в этом", asked())
+
+        scenario!!.onActivity { it.locationAsk.value = shared.copy(space = slot) }
+        compose.waitUntil(15_000) { asked() }
+        runBlocking { Vault.lock() }
+        compose.waitUntil(15_000) { !asked() }
+        unlock()
+        compose.waitUntil(15_000) { asked() }
+        compose.onNodeWithText(text(R.string.shared_location_remove)).performClick()
+        compose.waitUntil(15_000) { runBlocking { Vault.db().notes().all().first() }.any { it.title == "Holiday" } }
     }
 
     /** RFC 11.2: вход паролем A показывает только заметки A, паролем B — только B; настройки одинаковы. */

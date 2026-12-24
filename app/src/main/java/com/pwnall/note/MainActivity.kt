@@ -158,6 +158,9 @@ class MainActivity : FragmentActivity() {
     /** Текст, присланный из другого приложения через системное «Поделиться». Тесты подкладывают сюда оборванное. */
     internal val shared = mutableStateOf<SharedContent?>(null)
 
+    /** Присланное со снимками, где записано место съёмки: ждёт ответа человека. Рядом с [shared]: вопрос переживает замок. */
+    internal val locationAsk = mutableStateOf<SharedContent?>(null)
+
     /** Настройки прочитаны с диска. До этого показывать нечего — см. [Prefs.warm]. */
     private val prefsReady = mutableStateOf(false)
 
@@ -261,7 +264,7 @@ class MainActivity : FragmentActivity() {
                                     guarded = true
                                     onDispose { guarded = false }
                                 }
-                                App(this@MainActivity, viewModel(key = open.id), open.slot, opened, fresh, shared)
+                                App(this@MainActivity, viewModel(key = open.id), open.slot, opened, fresh, shared, locationAsk)
                             }
                             Upgrade.State.Broken -> UpgradeFailed { Upgrade.start(this) }
                             is Upgrade.State.Running -> if (step.migrating) UpgradeProgress(step)
@@ -373,6 +376,7 @@ private fun App(
     opened: MutableState<Opened?>,
     fresh: MutableState<QuickStart?>,
     shared: MutableState<SharedContent?>,
+    locationAsk: MutableState<SharedContent?>,
 ) {
     val scope = rememberCoroutineScope()
     val prefs = vm.prefs
@@ -418,11 +422,10 @@ private fun App(
         )
     }
 
-    // Присланное со снимками, где записано место съёмки: ждёт ответа человека.
-    var locationAsk by remember { mutableStateOf<SharedContent?>(null) }
-    locationAsk?.let { pending ->
+    // Как и оборванная запись ниже, вопрос ждёт входа в своё пространство.
+    locationAsk.value?.takeIf { it.space == space }?.let { pending ->
         fun answer(strip: Boolean) {
-            locationAsk = null
+            locationAsk.value = null
             shared.value = pending.copy(stripLocation = strip)
         }
         // Мимо окна или «Назад» — без ответа: убираем, как безопаснее.
@@ -454,7 +457,7 @@ private fun App(
             if (content.text.isBlank() && content.subject.isBlank() && streams.isEmpty()) return@withContext
             // В снимках записано место съёмки — решает человек; ответ вернёт присланное сюда же, уже с решением.
             if (content.stripLocation == null && vm.sharedHasLocation(streams)) {
-                locationAsk = content.copy(streams = streams, space = space)
+                locationAsk.value = content.copy(streams = streams, space = space)
                 return@withContext
             }
             val note = try {
