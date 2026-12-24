@@ -169,7 +169,6 @@ import com.pwnall.note.markdownTable
 import com.pwnall.note.mdIndent
 import com.pwnall.note.mdLinePrefix
 import com.pwnall.note.mdWrap
-import com.pwnall.note.markdownToNoteBlocks
 import com.pwnall.note.decodeBlocks
 import com.pwnall.note.plainOf
 import com.pwnall.note.encode
@@ -290,8 +289,7 @@ fun EditorScreen(
     // работают одинаково во всех трёх режимах и знать о них не обязаны.
     // shortcut: разбор на каждую букву — заметка это единицы килобайт. Станет тяжело — debounce.
     var mode by remember { mutableStateOf(EditMode.VISUAL) }
-    // Не просто текст, а текст с выделением: тулбар разметки ставит метки вокруг выделенного.
-    var markdown by remember { mutableStateOf(TextFieldValue("")) }
+    val markdown = remember { MarkdownText(blocks) }
     var modeLosses by remember { mutableStateOf(emptyList<Int>()) }
     // Цвет выделенного, с которого начат выбор нового. Пусто — круг цветов закрыт.
     var highlightPick by remember { mutableStateOf<Int?>(null) }
@@ -515,8 +513,6 @@ fun EditorScreen(
         title = stored.title
         blocks.clear()
         blocks.addAll(decodeBlocks(raw).ifEmpty { listOf(Block()) })
-        // Поле разметки держит свой текст: без пересборки первая правка вернула бы прежний.
-        if (mode == EditMode.MARKDOWN) markdown = TextFieldValue(blocksToMarkdown(blocks).trimEnd('\n'))
         savedSnapshot = snapshot()
         return true
     }
@@ -694,7 +690,7 @@ fun EditorScreen(
      */
     fun continueWriting() {
         if (mode == EditMode.MARKDOWN) {
-            markdown = markdown.copy(selection = TextRange(markdown.text.length))
+            markdown.edit(markdown.value.copy(selection = TextRange(markdown.value.text.length)))
             runCatching { markdownFocus.requestFocus() }
             return
         }
@@ -835,58 +831,31 @@ fun EditorScreen(
         ActivityResultContracts.CreateDocument("application/zip")
     ) { saveNoteZip(it, pdf = true) }
 
-    /** Вложения и точки, что были в заметке, пока её правят разметкой: вырезанную строку вставят обратно. */
-    val seenInMarkdown = remember { mutableListOf<Block>() }
-
-    /** Правка разметки: текст сразу разбирается в блоки, вложения при этом остаются прежними. */
-    fun applyMarkdown(value: TextFieldValue) {
-        // Поле разметки сообщает и о движении курсора. Разбирать текст заново на каждый тап
-        // нельзя: у блоков сменились бы идентификаторы, заметка «сохранилась» бы без единой
-        // правки, уехала наверх списка и вытеснила бы настоящие версии из истории.
-        val same = value.text == markdown.text
-        markdown = value
-        if (same) return
-        val attached = blocks.filter { it.type in ATTACHMENT_BLOCKS }
-        seenInMarkdown.removeAll { old -> attached.any { it.id == old.id } }
-        seenInMarkdown += attached
-        val parsed = markdownToNoteBlocks(value.text, seenInMarkdown + blocks).ifEmpty { listOf(Block()) }
-        blocks.clear()
-        blocks.addAll(parsed)
-    }
-
-    /** Текст разметки заново из блоков: курсор встаёт в конец — туда же, куда лёг блок. */
-    fun syncMarkdown() {
-        if (mode != EditMode.MARKDOWN) return
-        val text = blocksToMarkdown(blocks).trimEnd('\n')
-        markdown = TextFieldValue(text, TextRange(text.length))
-    }
-
     /** Правка из тулбара разметки: текст меняется вместе с выделением, курсор не прыгает. */
     fun applyMd(edit: MdEdit) =
-        applyMarkdown(TextFieldValue(edit.text, TextRange(edit.start, edit.end)))
+        markdown.edit(TextFieldValue(edit.text, TextRange(edit.start, edit.end)))
 
     /** Парная метка вокруг выделенного: `**`, `*`, `~~`, `==`, `^`, `~`, `<u>…</u>`. */
     fun mdMark(open: String, close: String = open) {
-        val selection = markdown.selection
-        applyMd(mdWrap(markdown.text, selection.min, selection.max, open, close))
+        val selection = markdown.value.selection
+        applyMd(mdWrap(markdown.value.text, selection.min, selection.max, open, close))
     }
 
     /** Кусок, которому нужна отдельная строка: таблица целиком, а не посреди абзаца. */
     fun mdBlock(piece: String) {
-        val at = markdown.selection.max.coerceIn(0, markdown.text.length)
-        val head = if (at == 0 || markdown.text[at - 1] == '\n') "" else "\n"
-        val tail = if (at == markdown.text.length || markdown.text[at] == '\n') "" else "\n"
+        val text = markdown.value.text
+        val at = markdown.value.selection.max.coerceIn(0, text.length)
+        val head = if (at == 0 || text[at - 1] == '\n') "" else "\n"
+        val tail = if (at == text.length || text[at] == '\n') "" else "\n"
         val cursor = at + head.length + piece.length
-        applyMd(MdEdit(markdown.text.replaceRange(at, at, head + piece + tail), cursor, cursor))
+        applyMd(MdEdit(text.replaceRange(at, at, head + piece + tail), cursor, cursor))
     }
 
     /** Метка целой строки: заголовок, список, галочка, цитата. */
-    fun mdLine(prefix: String) = applyMd(mdLinePrefix(markdown.text, markdown.selection.min, prefix))
+    fun mdLine(prefix: String) = applyMd(mdLinePrefix(markdown.value.text, markdown.value.selection.min, prefix))
 
     fun setMode(next: EditMode) {
-        if (next != EditMode.VISUAL && mode == EditMode.VISUAL) {
-            markdown = TextFieldValue(blocksToMarkdown(blocks).trimEnd('\n'))
-        }
+        if (mode == EditMode.VISUAL) markdown.rebuild()
         // Строки визуального режима сейчас снимутся с экрана: держаться за их EditText нельзя,
         // иначе «жирный» из тулбара уедет в невидимое поле.
         lastFocused = null
@@ -920,22 +889,14 @@ fun EditorScreen(
         if (position >= blocks.size - 1) blocks.add(Block())
     }
 
-    /**
-     * Убрать блок. В разметке заодно пересобирается её текст: без этого строка `media/…`
-     * осталась бы висеть обычным абзацем, уже ни на что не указывая.
-     */
-    fun removeBlock(block: Block) {
-        blocks.remove(block)
-        syncMarkdown()
-    }
-
     /** Дописывает готовый кусок текста туда, где сейчас курсор: и в разметке, и в строке. */
     fun insertPlain(piece: String) {
         if (mode == EditMode.MARKDOWN) {
-            val at = markdown.selection.max.coerceIn(0, markdown.text.length)
-            val separator = if (at > 0 && !markdown.text[at - 1].isWhitespace()) " " else ""
+            val text = markdown.value.text
+            val at = markdown.value.selection.max.coerceIn(0, text.length)
+            val separator = if (at > 0 && !text[at - 1].isWhitespace()) " " else ""
             val cursor = at + separator.length + piece.length
-            applyMd(MdEdit(markdown.text.replaceRange(at, at, separator + piece), cursor, cursor))
+            applyMd(MdEdit(text.replaceRange(at, at, separator + piece), cursor, cursor))
             return
         }
         val at = focusedIndex()
@@ -1052,10 +1013,10 @@ fun EditorScreen(
             return
         }
         // В разметке вложение ложится туда, где стоит курсор, — строкой `media/…` прямо в текст.
-        // Сам блок при этом попадает в список: по нему разбор и узнаёт вложение обратно, со всем,
-        // чего в строке нет, — длительностью записи, расшифровкой, штрихами рисунка.
+        // Сам блок разбор узнаёт обратно со всем, чего в строке нет, — длительностью записи,
+        // расшифровкой, штрихами рисунка.
         if (mode == EditMode.MARKDOWN) {
-            blocks.add(block)
+            markdown.expect(block)
             mdBlock(blocksToMarkdown(listOf(block)).trim())
             return
         }
@@ -1142,9 +1103,6 @@ fun EditorScreen(
             files.seen.at = updated.updatedAt
             blocks.clear()
             blocks.addAll(moved)
-            // В разметке текст — производное от блоков: без пересборки первая же правка вернула
-            // бы старые имена файлов, и вложения превратились бы в строчки текста.
-            syncMarkdown()
             savedSnapshot = snapshot()
             converting = false
             onRekey(fresh)
@@ -1825,11 +1783,11 @@ fun EditorScreen(
                             }
                             ToolIcon(R.drawable.ic_indent, R.string.indent, null) {
                                 if (visual) shiftIndent(deeper = true)
-                                else applyMd(mdIndent(markdown.text, markdown.selection.min, deeper = true))
+                                else applyMd(mdIndent(markdown.value.text, markdown.value.selection.min, deeper = true))
                             }
                             ToolIcon(R.drawable.ic_outdent, R.string.outdent, null) {
                                 if (visual) shiftIndent(deeper = false)
-                                else applyMd(mdIndent(markdown.text, markdown.selection.min, deeper = false))
+                                else applyMd(mdIndent(markdown.value.text, markdown.value.selection.min, deeper = false))
                             }
                         } else {
                             Box(Modifier.weight(1f))
@@ -1906,7 +1864,8 @@ fun EditorScreen(
 
                 when (mode) {
                     EditMode.MARKDOWN -> {
-                        MarkdownEditor(markdown, markdownFocus, faint) { applyMarkdown(it) }
+                        val shown = markdown.value
+                        MarkdownEditor(shown, markdownFocus, faint) { markdown.type(it, shown) }
                         // В разметке вложение — строчка `media/…`, и по ней не видно ни фото,
                         // ни записи. Показываем их списком под текстом, иначе в этом режиме
                         // заметка выглядит так, будто вложений в ней и не было.
@@ -3154,9 +3113,6 @@ fun EditorScreen(
                         title = revision.title
                         blocks.clear()
                         blocks.addAll(restored)
-                        // Иначе первая же правка в разметке вернула бы то, что было до отката:
-                        // поле там держит свой текст.
-                        syncMarkdown()
                         persist()
                     } finally {
                         LiveMedia.release(owner)
@@ -3215,7 +3171,6 @@ fun EditorScreen(
                     val html = if (at < 0) null else applyFix(blocks[at].html, suggestion.fix, suggestion.was)
                     if (html != null) {
                         blocks[at] = blocks[at].copy(html = html)
-                        syncMarkdown()
                     }
                     html != null
                 },
@@ -3318,7 +3273,7 @@ fun EditorScreen(
                     note = current.withoutPlace()
                     offMain { Place.cancel(context, noteId) }
                 }
-                removeBlock(target)
+                blocks.remove(target)
             }
         }
 
@@ -3723,7 +3678,7 @@ private fun ToolText(
 }
 
 /** Что показывать вложением в режиме разметки: всё, чего в тексте не видно. */
-private val ATTACHMENT_BLOCKS =
+internal val ATTACHMENT_BLOCKS =
     setOf(BlockType.IMAGE, BlockType.AUDIO, BlockType.FILE, BlockType.LOCATION)
 
 /** Строка меню заметки: значок, название и при надобности пояснение под ним. */

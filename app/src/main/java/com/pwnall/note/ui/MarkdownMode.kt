@@ -30,10 +30,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +72,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -95,10 +98,12 @@ import com.pwnall.note.MERMAID_LANG
 import com.pwnall.note.MathLevel
 import com.pwnall.note.NodeShape
 import com.pwnall.note.R
+import com.pwnall.note.blocksToMarkdown
 import com.pwnall.note.escapeHtmlText
 import com.pwnall.note.formulaParts
 import com.pwnall.note.htmlToPlainText
 import com.pwnall.note.inlineMarks
+import com.pwnall.note.markdownToNoteBlocks
 import com.pwnall.note.parseDiagram
 import com.pwnall.note.PreviewBody
 import com.pwnall.note.preparePreview
@@ -113,6 +118,75 @@ import javax.crypto.SecretKey
  * разметке, потому что смотреть готовый вид имеет смысл именно оттуда.
  */
 enum class EditMode { VISUAL, MARKDOWN, PREVIEW }
+
+/**
+ * Заметка одним текстом разметки. Правда — в [blocks], а текст — производное от них. Блоки поменялись мимо текста —
+ * запись или снимок легли в просмотре, откат к версии, правка грамматики, другой ключ, — и [value] собирается заново:
+ * отставший текст первой же буквой стёр бы из заметки то, чего в нём нет. Поэтому и собирать его руками никому не надо.
+ * Пока блоки — из набранного, текст остаётся таким, каким его набрали.
+ */
+internal class MarkdownText(private val blocks: SnapshotStateList<Block>) {
+    /** Последняя правка текста и блоки, что из неё вышли. */
+    private var edited by mutableStateOf<Pair<TextFieldValue, List<Block>>?>(null)
+
+    /** Вложения и точки, что были в заметке, пока её правят разметкой: вырезанную строку вставят обратно. */
+    private val seen = mutableListOf<Block>()
+
+    /** Текст, который отдало само поле. */
+    private var typed = ""
+
+    /** Текст с выделением: тулбар ставит метки вокруг выделенного. Собранный заново — с курсором в конце. */
+    val value: TextFieldValue by derivedStateOf {
+        edited?.takeIf { (_, parsed) -> same(parsed) }?.first
+            ?: blocksToMarkdown(blocks).trimEnd('\n').let { TextFieldValue(it, TextRange(it.length)) }
+    }
+
+    /**
+     * Текст блоков [parsed] ещё верен. Пришедшая расшифровка записи — не повод собирать его заново: курсор прыгнул бы
+     * посреди набора, а запись узнаётся в тексте и без неё.
+     */
+    private fun same(parsed: List<Block>): Boolean {
+        if (parsed == blocks.toList()) return true
+        val silent = parsed.filter { it.transcript.isBlank() }.mapTo(HashSet()) { it.id }
+        return blocksToMarkdown(parsed) == blocksToMarkdown(blocks.map { if (it.id in silent) it.copy(transcript = "") else it })
+    }
+
+    /** Собрать заново и то, чего мимо не меняли: так текст открывают после визуального режима. */
+    fun rebuild() {
+        edited = null
+    }
+
+    /** Блок, чья строка сейчас ляжет в текст: по нему разбор и узнаёт её. */
+    fun expect(block: Block) {
+        seen += block
+    }
+
+    /**
+     * Правка из поля, в котором стоял текст [shown]. Текст с тех пор сменили мимо поля (снимок лёг в этом же кадре) —
+     * правка стёрла бы его: её не берём, а поле перечитает текст с ближайшим кадром.
+     */
+    fun type(next: TextFieldValue, shown: TextFieldValue) {
+        if (value.text != shown.text && value.text != typed) return
+        typed = next.text
+        edit(next)
+    }
+
+    /** Правка разметки: текст сразу разбирается в блоки, вложения при этом остаются прежними. */
+    fun edit(next: TextFieldValue) {
+        // Поле разметки сообщает и о движении курсора. Разбирать текст заново на каждый тап
+        // нельзя: у блоков сменились бы идентификаторы, заметка «сохранилась» бы без единой
+        // правки, уехала наверх списка и вытеснила бы настоящие версии из истории.
+        if (next.text != value.text) {
+            val attached = blocks.filter { it.type in ATTACHMENT_BLOCKS }
+            seen.removeAll { old -> attached.any { it.id == old.id } }
+            seen += attached
+            val parsed = markdownToNoteBlocks(next.text, seen + blocks).ifEmpty { listOf(Block()) }
+            blocks.clear()
+            blocks.addAll(parsed)
+        }
+        edited = next to blocks.toList()
+    }
+}
 
 /** Кнопка в углу: значок и название текущего режима, нажатие — другой режим правки. */
 @Composable
