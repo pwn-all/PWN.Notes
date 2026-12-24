@@ -607,4 +607,6 @@
     <string name="unsaved_stay">Quedarme</string>
     <string name="unsaved_leave">Salir de todos modos</string>
     <string name="dictate_outside_q">Un acceso directo u otra app pidió empezar el dictado. ¿Encender el micrófono?</string>
+    <string name="remind_place_q_open">La nota aparecerá cuando vuelvas a este lugar, pero solo mientras este espacio esté abierto: los recordatorios con la app cerrada están desactivados en los ajustes. Las coordenadas se quedan en este teléfono.</string>
+    <string name="mode_markdown_colour_lost">Markdown no tiene colores propios: se perderán los colores del texto y del resaltado.</string>
 </resources>

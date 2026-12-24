@@ -607,4 +607,6 @@
     <string name="unsaved_stay">Залишитися</string>
     <string name="unsaved_leave">Усе одно вийти</string>
     <string name="dictate_outside_q">Почати диктування просить ярлик або інший застосунок. Увімкнути мікрофон?</string>
+    <string name="remind_place_q_open">Нотатка спливе, коли ви повернетеся сюди, — але лише поки цей простір відкрито: нагадування при закритому застосунку вимкнено в налаштуваннях. Координати лишаються на цьому телефоні.</string>
+    <string name="mode_markdown_colour_lost">У Markdown власних кольорів немає: кольори тексту й виділення буде втрачено.</string>
 </resources>

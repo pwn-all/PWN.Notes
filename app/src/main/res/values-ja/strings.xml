@@ -607,4 +607,6 @@
     <string name="unsaved_stay">このまま残る</string>
     <string name="unsaved_leave">それでも離れる</string>
     <string name="dictate_outside_q">ショートカットまたは別のアプリが音声入力の開始を求めています。マイクをオンにしますか？</string>
+    <string name="remind_place_q_open">この場所に戻るとメモが表示されますが、このスペースを開いている間だけです。アプリを閉じているときのリマインダーは設定でオフになっています。座標はこの端末に残ります。</string>
+    <string name="mode_markdown_colour_lost">Markdown に独自の色はありません。文字とハイライトの色は失われます。</string>
 </resources>

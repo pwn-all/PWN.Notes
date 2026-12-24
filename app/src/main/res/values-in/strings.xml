@@ -607,4 +607,6 @@
     <string name="unsaved_stay">Tetap di sini</string>
     <string name="unsaved_leave">Tetap keluar</string>
     <string name="dictate_outside_q">Pintasan atau aplikasi lain meminta memulai dikte. Nyalakan mikrofon?</string>
+    <string name="remind_place_q_open">Catatan akan muncul saat kamu kembali ke tempat ini, tetapi hanya selama ruang ini terbuka: pengingat saat aplikasi ditutup dimatikan di pengaturan. Koordinat tetap di ponsel ini.</string>
+    <string name="mode_markdown_colour_lost">Markdown tidak punya warna khusus: warna teks dan sorotan akan hilang.</string>
 </resources>

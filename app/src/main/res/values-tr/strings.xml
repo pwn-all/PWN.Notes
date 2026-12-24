@@ -607,4 +607,6 @@
     <string name="unsaved_stay">Kal</string>
     <string name="unsaved_leave">Yine de çık</string>
     <string name="dictate_outside_q">Bir kısayol veya başka bir uygulama dikteyi başlatmak istedi. Mikrofon açılsın mı?</string>
+    <string name="remind_place_q_open">Bu yere döndüğünüzde not karşınıza çıkar, ama yalnızca bu alan açıkken: uygulama kapalıyken hatırlatıcılar ayarlarda kapalı. Koordinatlar bu telefonda kalır.</string>
+    <string name="mode_markdown_colour_lost">Markdown\'da özel renk yok: metin ve vurgu renkleri kaybolur.</string>
 </resources>

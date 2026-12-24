@@ -12,6 +12,7 @@ import com.pwnall.note.ui.toggleMark
 import com.pwnall.note.ui.Painted
 import com.pwnall.note.ui.fitTo
 import com.pwnall.note.ui.linkHtml
+import com.pwnall.note.ui.placeQuestion
 import com.pwnall.note.ui.pressureWidth
 import com.pwnall.note.ui.moveBlock
 import com.pwnall.note.ui.typedRuns
@@ -396,5 +397,13 @@ class EditorLogicTest {
         )
         assertEquals(listOf(Triple(BlockType.BULLET, "", false), Triple(BlockType.BULLET, "", false)), facts(Block(type = BlockType.BULLET), ""))
         assertEquals(Align.CENTER, splitBlock(Block(type = BlockType.HEAD, html = "a", align = Align.CENTER), listOf("b"))[1].align)
+    }
+
+    @Test
+    fun `напоминание по месту обещает работу при закрытом приложении, только когда она включена`() {
+        assertEquals(R.string.remind_place_q, placeQuestion(background = true, protected = false))
+        assertEquals(R.string.remind_place_q_protected, placeQuestion(background = true, protected = true))
+        assertEquals(R.string.remind_place_q_open, placeQuestion(background = false, protected = false))
+        assertEquals(R.string.remind_place_q_open, placeQuestion(background = false, protected = true))
     }
 }

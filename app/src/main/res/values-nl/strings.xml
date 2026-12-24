@@ -607,4 +607,6 @@
     <string name="unsaved_stay">Blijven</string>
     <string name="unsaved_leave">Toch verlaten</string>
     <string name="dictate_outside_q">Een snelkoppeling of een andere app vroeg om het dicteren te starten. Microfoon aanzetten?</string>
+    <string name="remind_place_q_open">De notitie verschijnt wanneer je hier terugkomt, maar alleen zolang deze ruimte open is: herinneringen met gesloten app staan uit in de instellingen. De coördinaten blijven op deze telefoon.</string>
+    <string name="mode_markdown_colour_lost">Markdown kent geen eigen kleuren: de kleuren van tekst en markering gaan verloren.</string>
 </resources>

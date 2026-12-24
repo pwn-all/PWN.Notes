@@ -607,4 +607,6 @@
     <string name="unsaved_stay">Bleiben</string>
     <string name="unsaved_leave">Trotzdem verlassen</string>
     <string name="dictate_outside_q">Eine Verknüpfung oder eine andere App möchte das Diktat starten. Mikrofon einschalten?</string>
+    <string name="remind_place_q_open">Die Notiz erscheint, wenn du an diesen Ort zurückkommst, aber nur, solange dieser Bereich geöffnet ist: Erinnerungen bei geschlossener App sind in den Einstellungen ausgeschaltet. Die Koordinaten bleiben auf diesem Telefon.</string>
+    <string name="mode_markdown_colour_lost">Markdown kennt keine eigenen Farben: Text- und Markierungsfarben gehen verloren.</string>
 </resources>

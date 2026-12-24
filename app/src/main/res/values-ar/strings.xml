@@ -607,4 +607,6 @@
     <string name="unsaved_stay">البقاء</string>
     <string name="unsaved_leave">المغادرة على أي حال</string>
     <string name="dictate_outside_q">طلب اختصار أو تطبيق آخر بدء الإملاء. هل تريد تشغيل الميكروفون؟</string>
+    <string name="remind_place_q_open">ستظهر الملاحظة عندما تعود إلى هذا المكان، لكن فقط ما دامت هذه المساحة مفتوحة: التذكيرات والتطبيق مغلق متوقفة في الإعدادات. تبقى الإحداثيات على هذا الهاتف.</string>
+    <string name="mode_markdown_colour_lost">لا يدعم Markdown الألوان المخصصة: ستُفقد ألوان النص والتمييز.</string>
 </resources>

@@ -607,4 +607,6 @@
     <string name="unsaved_stay">Ficar</string>
     <string name="unsaved_leave">Sair mesmo assim</string>
     <string name="dictate_outside_q">Um atalho ou outro app pediu para iniciar o ditado. Ligar o microfone?</string>
+    <string name="remind_place_q_open">A nota vai aparecer quando você voltar a este lugar, mas só enquanto este espaço estiver aberto: os lembretes com o app fechado estão desligados nas configurações. As coordenadas ficam neste telefone.</string>
+    <string name="mode_markdown_colour_lost">O Markdown não tem cores próprias: as cores do texto e do destaque serão perdidas.</string>
 </resources>

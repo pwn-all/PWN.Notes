@@ -607,4 +607,6 @@
     <string name="unsaved_stay">یہیں رہیں</string>
     <string name="unsaved_leave">پھر بھی نکلیں</string>
     <string name="dictate_outside_q">کسی شارٹ کٹ یا دوسری ایپ نے بول کر لکھنا شروع کرنے کو کہا ہے۔ مائیکروفون آن کریں؟</string>
+    <string name="remind_place_q_open">جب آپ اس جگہ واپس آئیں گے تو نوٹ سامنے آئے گا، مگر صرف جب یہ اسپیس کھلا ہو: ایپ بند ہونے پر یاد دہانیاں ترتیبات میں بند ہیں۔ کوآرڈینیٹس اسی فون پر رہتے ہیں۔</string>
+    <string name="mode_markdown_colour_lost">Markdown میں اپنے رنگ نہیں ہوتے: متن اور نمایاں کرنے کے رنگ ختم ہو جائیں گے۔</string>
 </resources>

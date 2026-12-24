@@ -404,4 +404,15 @@ class MarkdownTest {
         // Терять у вложения нечего: выравнивания у него нет и в визуальном режиме.
         assertFalse(markdownLosesAlign(listOf(Block(type = BlockType.IMAGE, file = "a.png", align = Align.END))))
     }
+
+    @Test
+    fun `о потере своих цветов известно до переключения на разметку`() {
+        fun loses(html: String) = markdownLosesColour(listOf(Block(html = html)))
+        assertTrue(loses("раз <span style=\"color:#FF0000;\">два</span>"))
+        assertTrue(loses("<span style=\"background-color:#80DEEA;\"><span style=\"color:#1B1B1B;\">два</span></span>"))
+        assertTrue(loses("<span style=\"background-color:#FFF176;\"><span style=\"color:#FF0000;\">два</span></span>"))
+        // Обычное выделение разметка умеет, а цвет, о котором написано словами, — просто текст.
+        assertFalse(loses("раз " + highlightHtml("два") + " <b>три</b>"))
+        assertFalse(loses("&lt;span style=\"color:#FF0000;\"&gt;"))
+    }
 }

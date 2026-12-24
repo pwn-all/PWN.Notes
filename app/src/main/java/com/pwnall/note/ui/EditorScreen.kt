@@ -163,6 +163,7 @@ import com.pwnall.note.blockLines
 import com.pwnall.note.blocksToMarkdown
 import com.pwnall.note.MdEdit
 import com.pwnall.note.markdownLosesAlign
+import com.pwnall.note.markdownLosesColour
 import com.pwnall.note.markdownTable
 import com.pwnall.note.mdIndent
 import com.pwnall.note.mdLinePrefix
@@ -289,7 +290,7 @@ fun EditorScreen(
     var mode by remember { mutableStateOf(EditMode.VISUAL) }
     // Не просто текст, а текст с выделением: тулбар разметки ставит метки вокруг выделенного.
     var markdown by remember { mutableStateOf(TextFieldValue("")) }
-    var alignWarning by remember { mutableStateOf(false) }
+    var modeLosses by remember { mutableStateOf(emptyList<Int>()) }
     // Цвет выделенного, с которого начат выбор нового. Пусто — круг цветов закрыт.
     var highlightPick by remember { mutableStateOf<Int?>(null) }
 
@@ -885,11 +886,8 @@ fun EditorScreen(
     /** Кнопка в углу: визуально ↔ разметка. Уходя в разметку, говорим, что она не сохранит. */
     fun switchMode() {
         val target = if (mode == EditMode.VISUAL) EditMode.MARKDOWN else EditMode.VISUAL
-        if (target == EditMode.MARKDOWN && markdownLosesAlign(blocks)) {
-            alignWarning = true
-            return
-        }
-        setMode(target)
+        if (target == EditMode.MARKDOWN) modeLosses = markdownLosses(blocks)
+        if (modeLosses.isEmpty()) setMode(target)
     }
 
     /** Глаз наверху: готовый вид и обратно к разметке. */
@@ -2463,19 +2461,19 @@ fun EditorScreen(
         )
     }
 
-    // Разметка не хранит выравнивание: говорим об этом до переключения, а не после.
-    if (alignWarning) {
+    // Разметка не хранит выравнивание и своих цветов: говорим об этом до переключения, а не после.
+    if (modeLosses.isNotEmpty()) {
         AlertDialog(
-            onDismissRequest = { alignWarning = false },
-            text = { Text(stringResource(R.string.mode_markdown_align_lost)) },
+            onDismissRequest = { modeLosses = emptyList() },
+            text = { Text(modeLosses.map { stringResource(it) }.joinToString("\n\n")) },
             confirmButton = {
                 TextButton(onClick = {
-                    alignWarning = false
+                    modeLosses = emptyList()
                     setMode(EditMode.MARKDOWN)
                 }) { Text(stringResource(R.string.mode_markdown)) }
             },
             dismissButton = {
-                TextButton(onClick = { alignWarning = false }) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { modeLosses = emptyList() }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -2932,7 +2930,7 @@ fun EditorScreen(
                 icon = R.drawable.ic_location,
                 title = stringResource(R.string.remind_place),
                 // У защищённой место не лежит открытым: говорим, где оно и чего в уведомлении не будет.
-                message = stringResource(if (key != null) R.string.remind_place_q_protected else R.string.remind_place_q),
+                message = stringResource(placeQuestion(background = vm.prefs.backgroundReminders, protected = key != null)),
                 confirmLabel = stringResource(R.string.remind),
                 onDismiss = { placeConfirm = false },
             ) {
@@ -4100,6 +4098,19 @@ private fun Note.withPlace(spot: Block): Note? =
 /** Напоминание стоит по этой геометке. */
 private fun Note.remindsAt(spot: Block): Boolean =
     placeRadius > 0f && spot.type == BlockType.LOCATION && placeLat == spot.latitude && placeLon == spot.longitude
+
+/** Что обещать, заводя напоминание по месту: без фоновых напоминаний оно живёт, только пока пространство открыто. */
+internal fun placeQuestion(background: Boolean, protected: Boolean): Int = when {
+    !background -> R.string.remind_place_q_open
+    protected -> R.string.remind_place_q_protected
+    else -> R.string.remind_place_q
+}
+
+/** Что из заметки не переживёт разметку — строками для вопроса перед переключением. */
+private fun markdownLosses(blocks: List<Block>): List<Int> = listOfNotNull(
+    R.string.mode_markdown_align_lost.takeIf { markdownLosesAlign(blocks) },
+    R.string.mode_markdown_colour_lost.takeIf { markdownLosesColour(blocks) },
+)
 
 /** Почему напоминание по месту не встало — строка для окна. null — встало, говорить не о чем. */
 private fun PlaceResult.problem(): Int? = when (this) {

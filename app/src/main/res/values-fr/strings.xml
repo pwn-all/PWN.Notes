@@ -607,4 +607,6 @@
     <string name="unsaved_stay">Rester</string>
     <string name="unsaved_leave">Quitter quand même</string>
     <string name="dictate_outside_q">Un raccourci ou une autre application demande à lancer la dictée. Activer le micro ?</string>
+    <string name="remind_place_q_open">La note apparaîtra quand vous reviendrez ici, mais seulement tant que cet espace est ouvert : les rappels application fermée sont désactivés dans les réglages. Les coordonnées restent sur ce téléphone.</string>
+    <string name="mode_markdown_colour_lost">Markdown n\'a pas de couleurs personnalisées : celles du texte et du surlignage seront perdues.</string>
 </resources>

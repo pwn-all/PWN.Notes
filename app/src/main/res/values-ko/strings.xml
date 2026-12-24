@@ -607,4 +607,6 @@
     <string name="unsaved_stay">머무르기</string>
     <string name="unsaved_leave">그래도 나가기</string>
     <string name="dictate_outside_q">바로가기나 다른 앱이 받아쓰기 시작을 요청했습니다. 마이크를 켤까요?</string>
+    <string name="remind_place_q_open">이 장소로 돌아오면 메모가 나타나지만, 이 공간이 열려 있는 동안에만 나타납니다. 앱이 닫혀 있을 때의 알림이 설정에서 꺼져 있습니다. 좌표는 이 휴대전화에 남습니다.</string>
+    <string name="mode_markdown_colour_lost">Markdown에는 사용자 지정 색이 없습니다. 글자색과 강조색이 사라집니다.</string>
 </resources>

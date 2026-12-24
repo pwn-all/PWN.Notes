@@ -607,4 +607,6 @@
     <string name="unsaved_stay">ఉండు</string>
     <string name="unsaved_leave">అయినా వెళ్లు</string>
     <string name="dictate_outside_q">ఒక షార్ట్‌కట్ లేదా మరో యాప్ చెప్పి రాయడం మొదలుపెట్టమని అడిగింది. మైక్రోఫోన్ ఆన్ చేయాలా?</string>
+    <string name="remind_place_q_open">మీరు ఈ ప్రదేశానికి తిరిగి వచ్చినప్పుడు నోట్ కనిపిస్తుంది, కానీ ఈ స్పేస్ తెరిచి ఉన్నప్పుడే: యాప్ మూసి ఉన్నప్పుడు రిమైండర్లు సెట్టింగ్‌లలో ఆఫ్ చేసి ఉన్నాయి. అక్షాంశాలు ఈ ఫోన్‌లోనే ఉంటాయి.</string>
+    <string name="mode_markdown_colour_lost">Markdown లో సొంత రంగులు ఉండవు: టెక్స్ట్, హైలైట్ రంగులు పోతాయి.</string>
 </resources>

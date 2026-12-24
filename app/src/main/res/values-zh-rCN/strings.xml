@@ -607,4 +607,6 @@
     <string name="unsaved_stay">留下</string>
     <string name="unsaved_leave">仍然离开</string>
     <string name="dictate_outside_q">快捷方式或其他应用请求开始语音输入。要打开麦克风吗？</string>
+    <string name="remind_place_q_open">当你回到这个地点时，笔记会弹出，但仅限此空间打开时：应用关闭时的提醒已在设置中关闭。坐标始终留在这部手机上。</string>
+    <string name="mode_markdown_colour_lost">Markdown 没有自定义颜色：文字颜色和高亮颜色都会丢失。</string>
 </resources>

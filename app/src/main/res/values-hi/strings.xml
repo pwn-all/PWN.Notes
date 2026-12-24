@@ -607,4 +607,6 @@
     <string name="unsaved_stay">रुकें</string>
     <string name="unsaved_leave">फिर भी बाहर जाएँ</string>
     <string name="dictate_outside_q">किसी शॉर्टकट या दूसरे ऐप ने बोलकर लिखना शुरू करने को कहा है। माइक्रोफ़ोन चालू करें?</string>
+    <string name="remind_place_q_open">जब आप इस जगह लौटेंगे तो नोट सामने आएगा, पर तभी जब यह स्पेस खुला हो: ऐप बंद होने पर रिमाइंडर सेटिंग में बंद हैं। निर्देशांक इसी फ़ोन पर रहते हैं।</string>
+    <string name="mode_markdown_colour_lost">Markdown में अपने रंग नहीं होते: टेक्स्ट और हाइलाइट के रंग खो जाएँगे।</string>
 </resources>

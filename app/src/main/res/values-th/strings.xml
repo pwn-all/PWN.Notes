@@ -607,4 +607,6 @@
     <string name="unsaved_stay">อยู่ต่อ</string>
     <string name="unsaved_leave">ออกอยู่ดี</string>
     <string name="dictate_outside_q">ทางลัดหรือแอปอื่นขอเริ่มการพูดเพื่อพิมพ์ เปิดไมโครโฟนไหม</string>
+    <string name="remind_place_q_open">โน้ตจะโผล่ขึ้นมาเมื่อคุณกลับมาที่นี่ แต่เฉพาะขณะที่พื้นที่นี้เปิดอยู่ เพราะการเตือนขณะปิดแอปถูกปิดไว้ในการตั้งค่า พิกัดยังคงอยู่บนโทรศัพท์เครื่องนี้</string>
+    <string name="mode_markdown_colour_lost">Markdown ไม่มีสีที่กำหนดเอง: สีข้อความและสีไฮไลต์จะหายไป</string>
 </resources>

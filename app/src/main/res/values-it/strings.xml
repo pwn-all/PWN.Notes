@@ -607,4 +607,6 @@
     <string name="unsaved_stay">Resta</string>
     <string name="unsaved_leave">Esci comunque</string>
     <string name="dictate_outside_q">Una scorciatoia o un\'altra app ha chiesto di avviare la dettatura. Accendere il microfono?</string>
+    <string name="remind_place_q_open">La nota comparirà quando tornerai in questo luogo, ma solo mentre questo spazio è aperto: i promemoria ad app chiusa sono disattivati nelle impostazioni. Le coordinate restano su questo telefono.</string>
+    <string name="mode_markdown_colour_lost">Markdown non ha colori personalizzati: quelli del testo e dell\'evidenziazione andranno persi.</string>
 </resources>

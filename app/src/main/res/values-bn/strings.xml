@@ -607,4 +607,6 @@
     <string name="unsaved_stay">থাকুন</string>
     <string name="unsaved_leave">তবুও বেরোন</string>
     <string name="dictate_outside_q">কোনো শর্টকাট বা অন্য অ্যাপ বলে লেখা শুরু করতে চেয়েছে। মাইক্রোফোন চালু করবেন?</string>
+    <string name="remind_place_q_open">আপনি এই জায়গায় ফিরে এলে নোটটি সামনে আসবে, তবে কেবল এই স্পেস খোলা থাকলে: অ্যাপ বন্ধ থাকলে রিমাইন্ডার সেটিংসে বন্ধ করা আছে। স্থানাঙ্ক এই ফোনেই থাকে।</string>
+    <string name="mode_markdown_colour_lost">Markdown-এ নিজের রং নেই: লেখা ও হাইলাইটের রং হারিয়ে যাবে।</string>
 </resources>

@@ -481,12 +481,19 @@ fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
 /**
  * Что потеряется, если прогнать заметку через разметку. Markdown не описывает выравнивание
  * строки, и обратно оно уже не восстановится, — поэтому о нём предупреждают до переключения.
- *
- * shortcut: одно значение вместо списка потерь. Появится вторая такая пропажа — здесь и
- * начинать список.
  */
 fun markdownLosesAlign(blocks: List<Block>): Boolean =
     blocks.any { it.isText && it.align != Align.START }
+
+/** Цвет в том виде, в каком его пишет [android.text.Html]: фон выделения или буквы — отдельным `span` каждый. */
+private val SPAN_COLOUR = Regex("""<span style="(background-)?color:\s*#([0-9a-f]{6})""", RegexOption.IGNORE_CASE)
+
+/** То же о своём цвете букв и выделения: в разметке есть только обычное выделение, со своим цветом букв ([highlightHtml]). */
+fun markdownLosesColour(blocks: List<Block>): Boolean = blocks.any { block ->
+    block.isText && SPAN_COLOUR.findAll(block.html).any { span ->
+        span.groupValues[2].toInt(16) != if (span.groupValues[1].isEmpty()) HIGHLIGHT_FG else HIGHLIGHT_BG
+    }
+}
 
 /** Язык блока кода, которым помечены выключная формула и схема: `$$…$$` и ```mermaid. */
 const val MATH_LANG = "math"

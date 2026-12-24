@@ -607,4 +607,6 @@
     <string name="unsaved_stay">Ở lại</string>
     <string name="unsaved_leave">Vẫn rời đi</string>
     <string name="dictate_outside_q">Một lối tắt hoặc ứng dụng khác yêu cầu bắt đầu đọc chính tả. Bật micrô?</string>
+    <string name="remind_place_q_open">Ghi chú sẽ hiện lên khi bạn quay lại nơi này, nhưng chỉ khi không gian này đang mở: nhắc nhở khi ứng dụng đóng đã tắt trong cài đặt. Toạ độ vẫn nằm trên điện thoại này.</string>
+    <string name="mode_markdown_colour_lost">Markdown không có màu tuỳ chọn: màu chữ và màu tô sáng sẽ mất.</string>
 </resources>
