@@ -511,25 +511,73 @@ class ImportFormatsTest {
 
     // ------------------------------------------------------------------ Joplin
 
-    @Test
-    fun `joplin - заметка с хвостом свойств`() {
-        val raw = """Заголовок
+    /** Хвост заметки ровно в том виде и порядке, в каком его пишет `BaseItem.serialize`: дата — строкой, пустая — пустой. */
+    private fun joplin(
+        created: String = "2026-03-12T06:09:12.420Z", updated: String = "2026-03-14T21:40:01.007Z",
+        userCreated: String = "2024-01-15T10:15:00.000Z", userUpdated: String = "2024-01-16T10:15:00.250Z",
+        due: Long = 0, deleted: Long = 0, locked: Int = 0, encrypted: Int = 0, source: String = "", body: String = "# Тело\n- пункт",
+        title: String = "Заголовок",
+    ) = parseJoplinItem(
+        """$title
 
-# Тело
-- пункт
+$body
 
 id: 1b175bb38bba47baac22b0b47f778113
-parent_id: aaaa
-user_created_time: 1700000000000
-user_updated_time: 1700000001000
-source_url: https://example.org
+parent_id: 5de8bd0b7a1b4bb0a2d3c4e5f6071829
+created_time: $created
+updated_time: $updated
+is_conflict: 0
+latitude: 59.93428020
+longitude: 30.33509860
+altitude: 0.0000
+author: 
+source_url: $source
+is_todo: 0
+todo_due: $due
+todo_completed: 0
+source: joplin-desktop
+source_application: net.cozic.joplin-desktop
+application_data: 
+order: 0
+user_created_time: $userCreated
+user_updated_time: $userUpdated
+encryption_cipher_text: 
+encryption_applied: $encrypted
+markup_language: 1
+is_shared: 0
+share_id: 
+conflict_original_id: 
+master_key_id: 
+user_data: 
+deleted_time: $deleted
+is_locked: $locked
 type_: 1"""
-        val note = parseJoplinItem(raw)!!
+    )!!
+
+    @Test
+    fun `joplin - заметка с хвостом свойств`() {
+        val note = joplin(source = "https://example.org")
         assertEquals("Заголовок", note.title)
         assertEquals("1b175bb38bba47baac22b0b47f778113", note.sourceId)
-        assertEquals(1700000000000L, note.createdAt)
+        assertEquals(isoToMillis("2024-01-15T10:15:00Z") to isoToMillis("2024-01-16T10:15:00Z") + 250, note.createdAt to note.updatedAt)
         assertEquals(listOf(BlockType.HEAD, BlockType.BULLET), note.blocks.map { it.type })
-        assertTrue(Loss(R.string.import_lost_source) in note.lost)
+        assertEquals(listOf(Loss(R.string.import_lost_source)), note.lost)
+        assertEquals(false to false, note.trashed to note.encrypted)
+        assertEquals("C:\\new и ещё строка", joplin(title = "C:\\\\new и ещё\\nстрока").title)
+    }
+
+    @Test
+    fun `joplin - даты, корзина и шифр читаются из своих полей`() {
+        val bare = joplin(userCreated = "", userUpdated = "")
+        assertEquals(isoToMillis("2026-03-12T06:09:12Z") + 420, bare.createdAt)
+        assertEquals(isoToMillis("2026-03-14T21:40:01Z") + 7, bare.updatedAt)
+        // Выгрузка старого Joplin и чужих программ — числом.
+        assertEquals(1700000001000, joplin(userUpdated = "1700000001000").updatedAt)
+        assertEquals(0L, joplin("", "", "", "").updatedAt)
+        assertEquals(listOf(Loss(R.string.import_lost_due)), joplin(due = 1767261600000).lost)
+        assertTrue(joplin(deleted = 1767261600000).trashed)
+        assertTrue(joplin(locked = 1, body = "JED01000022057e2a1f…").encrypted)
+        assertTrue(joplin(encrypted = 1, body = "").encrypted)
     }
 
     @Test

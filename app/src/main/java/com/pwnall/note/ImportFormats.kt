@@ -934,8 +934,13 @@ fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? 
  * заметки.
  */
 private class JoplinItem(val head: List<String>, private val meta: Map<String, String>) {
-    val title get() = head.firstOrNull().orEmpty()
+    /** Заголовок — в одну строку: перевод строки Joplin пишет в нём как `\n`, а сами эти два знака — с лишней чертой. */
+    val title get() = head.firstOrNull().orEmpty().replace(Regex("""\\(\\?[nr])""")) { it.groupValues[1].takeIf { sign -> sign.length > 1 } ?: " " }
     operator fun get(key: String) = meta[key].orEmpty()
+
+    /** Первая заполненная дата из [keys]. В базе Joplin это число, а в выгрузке — `2026-03-12T06:09:12.420Z`. */
+    fun time(vararg keys: String): Long =
+        keys.firstNotNullOfOrNull { key -> (get(key).toLongOrNull() ?: isoToMillis(get(key))).takeIf { it > 0 } } ?: 0
 }
 
 private fun joplinItem(text: String): JoplinItem {
@@ -990,19 +995,24 @@ class JoplinShelf(items: Sequence<String> = emptySequence()) {
     internal fun fileName(ref: String): String = files[ref.removePrefix(":/")].orEmpty()
 }
 
-/** Заметка Joplin; null — объект не заметка. [attachment] — наше имя файла по ссылке `:/id`, [shelf] — блокноты и метки. */
+/**
+ * Заметка Joplin; null — объект не заметка. [attachment] — наше имя файла по ссылке `:/id`, [shelf] — блокноты и метки.
+ * Место съёмки, автор и служебные поля не переносятся намеренно.
+ */
 fun parseJoplinItem(text: String, shelf: JoplinShelf = JoplinShelf(), attachment: ((String) -> String?)? = null): ImportedNote? {
     val item = joplinItem(text)
     if (item["type_"] != "1") return null
+    // Вместо текста — шифр: у заметки под замком в теле, у не расшифрованной при выгрузке — в своём поле.
+    val encrypted = item["is_locked"] == "1" || item["encryption_applied"] == "1"
     val body = item.head.drop(1).dropWhile { it.isBlank() }.joinToString("\n")
     val lost = mutableListOf<Loss>()
-    if ((item["todo_due"].toLongOrNull() ?: 0) > 0) lost += Loss(R.string.import_lost_due)
+    if (item.time("todo_due") > 0) lost += Loss(R.string.import_lost_due)
     if (item["source_url"].isNotBlank()) lost += Loss(R.string.import_lost_source)
     // Задача Joplin — вся заметка с одной отметкой. У нас отметки — у пунктов: такой пункт и встаёт первым.
     val todo = Block(
         type = BlockType.CHECK,
         html = escapeHtmlText(item.title),
-        done = (item["todo_completed"].toLongOrNull() ?: 0) > 0,
+        done = item.time("todo_completed") > 0,
     )
     val path = shelf.path(item["parent_id"])
     // Заметка из веб-клиппера или письма хранится в HTML (`MarkupLanguage.Html`): её разметка — теги.
@@ -1017,8 +1027,11 @@ fun parseJoplinItem(text: String, shelf: JoplinShelf = JoplinShelf(), attachment
         title = item.title,
         blocks = listOfNotNull(todo.takeIf { item["is_todo"] == "1" }) + blocks,
         tag = shelf.tagsOf(item["id"]).toTagField(),
-        createdAt = item["user_created_time"].toLongOrNull() ?: 0,
-        updatedAt = item["user_updated_time"].toLongOrNull() ?: 0,
+        // Дата человека — та, что он видит и правит; вторая — служебная.
+        createdAt = item.time("user_created_time", "created_time"),
+        updatedAt = item.time("user_updated_time", "updated_time"),
+        trashed = item.time("deleted_time") > 0,
+        encrypted = encrypted,
         folder = path.lastOrNull().orEmpty(),
         parents = path.dropLast(1),
         sourceId = item["id"],

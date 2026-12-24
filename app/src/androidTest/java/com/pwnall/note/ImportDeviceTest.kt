@@ -481,7 +481,7 @@ class ImportDeviceTest {
             "notes.jex",
             jex(
                 "Молоко\n\nid: n1\nparent_id: f3\nis_todo: 1\ntodo_completed: 5\ntype_: 1",
-                "Отчёт\n\nтекст\n\nid: n2\nparent_id: f2\ntype_: 1",
+                "Отчёт\n\nтекст\n\nid: n2\nparent_id: f2\nuser_updated_time: 2024-01-16T10:15:00.250Z\ntype_: 1",
                 "Входящие\n\nid: f2\nparent_id: \ntype_: 2",
                 "Входящие\n\nid: f3\nparent_id: f1\ntype_: 2",
                 "Дом\n\nid: f1\nparent_id: \ntype_: 2",
@@ -498,6 +498,7 @@ class ImportDeviceTest {
         assertEquals("еда", milk.tag)
         assertEquals(BlockType.CHECK to true, decodeBlocks(milk.body).single().let { it.type to it.done })
         // Одноимённый блокнот верхнего уровня — другая папка.
+        assertEquals(1705400100250, notes.getValue("Отчёт").updatedAt)
         val top = folders.getValue(notes.getValue("Отчёт").folderId)
         assertEquals("Входящие" to "", top.name to top.parentId)
         assertEquals(3, folders.size)
