@@ -12,6 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -26,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.content.edit
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
@@ -226,8 +230,8 @@ class MarkdownPreviewTest {
 
     // ------------------------------------------------------------------ режимы редактора
 
-    /** Чистое приложение с новой пустой заметкой в редакторе — как в [NotesFlowTest]. */
-    private fun openNewNote() {
+    /** Чистое приложение с новой пустой заметкой в редакторе — как в [NotesFlowTest] — или с готовой [note]. */
+    private fun openNewNote(note: Note? = null) {
         context.getSharedPreferences("notes", Context.MODE_PRIVATE).edit {
             clear()
             putBoolean("onboarded", true)
@@ -235,11 +239,17 @@ class MarkdownPreviewTest {
         runBlocking {
             val dao = Db.get(context).notes()
             dao.all().first().forEach { dao.delete(it) }
+            note?.let { dao.put(it) }
         }
         File(context.filesDir, "media").deleteRecursively()
         ActivityScenario.launch(MainActivity::class.java)
-        compose.onNodeWithContentDescription(text(R.string.new_note)).performClick()
-        compose.onNodeWithText(text(R.string.plain_note)).performClick()
+        if (note == null) {
+            compose.onNodeWithContentDescription(text(R.string.new_note)).performClick()
+            compose.onNodeWithText(text(R.string.plain_note)).performClick()
+        } else {
+            compose.waitUntil(15_000) { compose.onAllNodes(hasContentDescription(note.title, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription(note.title, substring = true).performClick()
+        }
         compose.waitUntil(15_000) {
             compose.onAllNodesWithContentDescription(text(R.string.bold)).fetchSemanticsNodes().isNotEmpty()
         }
@@ -276,6 +286,34 @@ class MarkdownPreviewTest {
         // Разметка собрана заново из блоков — и совпадает с тем, что из набранного и получается.
         val expected = blocksToMarkdown(markdownToNoteBlocks(typed, emptyList())).trimEnd('\n')
         assertEquals(expected, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
+    /** Просмотр берёт бледный цвет у редактора: цвет темы на своём фоне заметки не прочесть. */
+    @Test
+    fun отмеченный_пункт_и_сноска_читаются_на_цветном_фоне() {
+        val ground = Color(0xFF757575)
+        openNewNote(
+            Note(
+                id = "coloured",
+                title = "На цвете",
+                body = listOf(
+                    Block(type = BlockType.CHECK, html = "сделано", done = true),
+                    Block(html = "строка[^1]"),
+                    Block(html = "[^1]: примечание"),
+                ).encode(),
+                bgColour = ground.toArgb(),
+                bgOpacity = 1f,
+            ),
+        )
+        switchMode(R.string.mode_visual)
+        compose.onNodeWithContentDescription(text(R.string.mode_preview)).performClick()
+        for (shown in listOf("сделано", "примечание")) {
+            val layout = mutableListOf<TextLayoutResult>()
+            val node = compose.onNodeWithText(shown, substring = true).fetchSemanticsNode()
+            compose.runOnUiThread { node.config[SemanticsActions.GetTextLayoutResult].action!!(layout) }
+            val (light, dark) = listOf(layout.first().layoutInput.style.color, ground).map { it.luminance() + 0.05f }.sortedDescending()
+            assertTrue("«$shown» — ${light / dark}:1", light / dark >= 4.5f)
+        }
     }
 
     @Test

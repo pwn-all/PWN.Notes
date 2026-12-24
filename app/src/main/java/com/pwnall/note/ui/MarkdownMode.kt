@@ -217,10 +217,17 @@ class BlockMarks(private val byId: Map<String, MarkedBlock>) {
  * [marks] размечает правки прямо в тексте блока — этим история показывает, что в версии
  * пришло, а что уйдёт. Слитые блоки (многострочная формула) получают новый идентификатор
  * и пометок не имеют: они и в патче не строка, а несколько.
+ *
+ * [faded] — цвет отмеченных пунктов и сносок; на своём фоне заметки его подбирает редактор ([hintInk]).
  */
 @Composable
-fun MarkdownPreview(blocks: List<Block>, key: SecretKey?, marks: BlockMarks? = null) {
-    LinkGuard { PreviewContent(blocks, key, marks) }
+fun MarkdownPreview(
+    blocks: List<Block>,
+    key: SecretKey?,
+    marks: BlockMarks? = null,
+    faded: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    LinkGuard { PreviewContent(blocks, key, marks, faded) }
 }
 
 /** Схемы, что открываются по нажатию сразу, как и раньше: сайт, письмо, звонок. */
@@ -274,10 +281,9 @@ private fun openLink(context: Context, uri: String) {
 }
 
 @Composable
-private fun PreviewContent(blocks: List<Block>, key: SecretKey?, marks: BlockMarks?) {
+private fun PreviewContent(blocks: List<Block>, key: SecretKey?, marks: BlockMarks?, faded: Color) {
     val outline = MaterialTheme.colorScheme.outlineVariant
     val accent = MaterialTheme.colorScheme.primary
-    val faded = MaterialTheme.colorScheme.onSurfaceVariant
     val body = remember(blocks.toList()) { preparePreview(blocks) }
     Column(Modifier.fillMaxWidth()) {
         body.blocks.forEachIndexed { index, block ->

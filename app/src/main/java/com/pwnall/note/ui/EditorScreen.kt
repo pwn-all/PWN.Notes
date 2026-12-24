@@ -1913,7 +1913,7 @@ fun EditorScreen(
                             }
                         }
                     }
-                    EditMode.PREVIEW -> MarkdownPreview(blocks, key)
+                    EditMode.PREVIEW -> MarkdownPreview(blocks, key, faded = faint)
                     EditMode.VISUAL -> Unit
                 }
 
