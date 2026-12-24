@@ -27,7 +27,7 @@ class ParserFuzzTest {
     private val atoms = listOf(
         "a", "я", "1", " ", "\t", "\n", "\r\n", "\r", "\u0000", "\uFEFF", "\u200D", "\u200F", "\u00A0",
         "\u0301", "İ", "😀", "\uD83D", "\uDE00", "\uE000", "\uE001", "\uE002", "\uE003", "\uE004", "\uE010",
-        "\uE011", "\uE12A", "*", "**", "***", "_", "__", "~", "~~", "==", "^", "`", "```", "```kotlin", "#",
+        "\uE011", "\uE12A", "*", "**", "***", "_", "__", "~", "~~", "~~~", "==", "^", "`", "```", "```kotlin", "#",
         "## ", "- ", "+ ", "- [ ] ", "- [x] ", "1. ", "> ", "|", "| a | b |", "|---|", "---", "===", "\\",
         "\\*", "$", "$$", "[", "]", "(", ")", "[[", "]]", "[^1]", "[^1]: ", "[a]", "[a]: http://x.y",
         "<https://x.y>", "https://x.y/a_b", "www.x.y", "![](media/f.png)", "[1, 2](geo:1.00000,2.00000)",
@@ -47,11 +47,11 @@ class ParserFuzzTest {
     private fun shown(s: String) = s.map { if (it.code < 32 || it.code >= 0x7F) "\\u%04X".format(it.code) else "$it" }
         .joinToString("")
 
-    /** Каждая строка из [SEEDS] × [TEXTS] прогоняется через [check]; падение называет зерно и ввод. */
-    private fun forEachText(from: List<String>, check: (String, Random) -> Unit) {
+    /** Каждая строка из [SEEDS] × [texts] прогоняется через [check]; падение называет зерно и ввод. */
+    private fun forEachText(from: List<String>, texts: Int = TEXTS, check: (String, Random) -> Unit) {
         for (seed in SEEDS) {
             val random = Random(seed)
-            repeat(TEXTS) {
+            repeat(texts) {
                 val s = random.text(from)
                 try {
                     check(s, random)
@@ -93,6 +93,7 @@ class ParserFuzzTest {
         keepInline(s)
         parseJoplinItem(s)
         parseJoplinItem("$s\n\nid: 1\ntype_: 1")
+        parseJoplinItem("a\n\n$s\n\nid: 1\nmarkup_language: 2\ntype_: 1") { "imp-1.png" }
         parseNotionPage(s, "Страница $s") { null }
         bearToMarkdown(s)
         bearTags(s)
@@ -152,6 +153,120 @@ class ParserFuzzTest {
     @Test
     fun `курсив на жирном слове добавляется, а не снимает жирный`() {
         assertEquals("***x***", mdWrap("**x**", 2, 3, "*").text)
+    }
+
+    // ------------------------------------------------------------------ схемы
+
+    /** Кирпичики Mermaid: каждый знак грамматики сам по себе, целые рамки, стрелки и служебные строки. */
+    private val mermaid = listOf(
+        "A", "B", "(", ")", "[", "]", "{", "}", "|", "\"", "-", ".", "=", ">", "<", "/", "\\", ";", "&", " ", "\n",
+        "-->", "-.->", "==>", "|да|", "((x))", "[f(x)]", "{x?}", "[\"(x)\"]", "graph TD", "\nsubgraph", "\nstyle A", "\n%% x", "\r\n",
+    )
+
+    /** Схема, где случайны только подписи, рамки и стрелки, — и в каждой второй ещё один лишний кусок. */
+    private fun Random.chart(): String {
+        val frames = listOf("" to "", "(" to ")", "((" to "))", "[" to "]", "{" to "}", "(" to "))", "((" to ")", "[(" to ")]", "(" to "")
+        val lines = List(1 + nextInt(3)) {
+            List(1 + nextInt(3)) {
+                val (open, close) = frames.random(this)
+                val label = if (nextBoolean()) "f x" else text(mermaid, most = 3)
+                "ABC".random(this) + open + label.takeIf { open.isNotEmpty() }.orEmpty() + close
+            }.joinToString(listOf("-->", " --> ", "-.->|да| ", "==>").random(this))
+        }.joinToString("\n")
+        val at = nextInt(lines.length + 1)
+        return if (nextBoolean()) lines else lines.take(at) + mermaid.random(this) + lines.drop(at)
+    }
+
+    @Test(timeout = 60_000)
+    fun `случайная схема не роняет разбор, а подписи - куски исходника`() {
+        var labelled = 0
+        forEachText(mermaid, texts = 20_000) { s, random ->
+            for (source in listOf(s, "graph TD\n$s", "graph TD\n${random.chart()}")) try {
+                val diagram = parseDiagram(source) ?: continue
+                if (diagram.nodes.any { it.label != it.id }) labelled++
+                diagram.nodes.forEach { assertTrue("$it", it.id in source && it.label in source) }
+                diagram.edges.forEach { assertTrue("$it", it.label in source && it.from in diagram.nodes.indices && it.to in diagram.nodes.indices) }
+            } catch (e: Throwable) {
+                throw AssertionError("схема «${shown(source)}»", e)
+            }
+        }
+        assertTrue("схем с подписями: $labelled", labelled > 2_000)
+    }
+
+    // ------------------------------------------------------------------ ввоз
+
+    private val references = listOf(
+        "[a]", "[b]", "[a][b]", "[a][]", "![a][b]", "[нет]", "[a][нет]", "\n[a]: http://x.y\n", "\n[b]: <http://z.w> \"т\"\n",
+        "\n[a]: http://second\n", "[a]: http://x.y", "`[a]`", "`[a]: http://x.y`", "\n```\n", "\n~~~\n", "\n````\n", "\n", " ", "слово", "[^1]",
+        "\n[^1]: сноска", "[[a]]", "(", ")", "- ", "> ", "|", "*", "\\",
+    )
+
+    @Test
+    fun `ссылки через метку не теряют адресов и не трогают кода`() = forEachText(references) { s, _ ->
+        val blocks = markdownToBlocks(s)
+        val out = blocks.joinToString("\n") { it.html + it.rows }
+        listOf("http://x.y", "http://z.w", "http://second", "сноска").filter { it in s }.forEach { assertTrue(it, it in out) }
+        blocks.filter { it.type == BlockType.CODE }.forEach { assertTrue(it.html, it.html.htmlToPlainText() in s) }
+    }
+
+    /** Знаки, из которых 3.x мог сложить имя вложения. */
+    private val nameSigns = listOf(
+        "a", "я", "1", " ", "  ", ".", "..", "\\", "(", ")", "[", "]", "%", "%20", "+", "*", "_", "~", "`", "\"", "'", "<", ">", "&", "&amp;",
+        "#", "?", "|", "\n", "\t", "漢", "😀", ".enc", "jpg", "!", "$1", "media/".dropLast(1),
+    )
+
+    @Test
+    fun `вложение с любым именем находится и в строке заметки, и в разметке`() = forEachText(nameSigns) { s, random ->
+        val names = List(1 + random.nextInt(4)) { at -> "0000000$at-3d4e-4f50-8a9b-0c1d2e3f4a5b." + random.text(nameSigns, most = 8) }
+            .filter(::validMediaName)
+        val blocks = names.map { Block(type = BlockType.FILE, file = it, html = s) }
+        assertEquals(names, namesOf(listOf(mediaOf(blocks, "")), names))
+        assertEquals(names, markdownToNoteBlocks(blocksToMarkdown(blocks), blocks).map { it.file })
+        assertEquals(names, filesIn(blocks.encode()))
+        names.forEach { assertTrue(it, blocks.encode().mentions(it)) }
+        // Чужая строка — какая угодно: всё названное в ней действительно есть.
+        namesOf(listOf(s), names + "a").forEach { assertTrue(it, it in s) }
+    }
+
+    /** Теги целиком: слова между ними — весь текст страницы. Ссылок и таблиц нет — они добавляют и убирают текст сами. */
+    private val page = listOf(
+        "<pre>", "</pre>", "<PRE class=\"x\">", "<code>", "</code>", "<div>", "</div>", "<div style=\"x\">", "<br>", "<br/>", "<p>", "</p>",
+        "<ul>", "</ul>", "<ol>", "<li>", "</li>", "<h2>", "</h2>", "<blockquote>", "</blockquote>", "<b>", "</b>", "<span>", "</span>",
+        "слово", "раз", "два", "x &lt; y", "&lt;div&gt;", "&amp;lt;", "\n", "\n\n", "\r\n", " ", "    ",
+    )
+
+    private fun String.solid() = filterNot { it.isWhitespace() }
+
+    @Test
+    fun `страница не теряет и не переставляет текста`() = forEachText(page) { s, _ ->
+        val (blocks, _) = htmlToBlocks(s)
+        assertEquals(s.htmlToPlainText().solid(), blocks.joinToString("") { it.html.htmlToPlainText() }.solid())
+    }
+
+    @Test
+    fun `строки кода делят и перевод строки, и br, и div`() =
+        forEachText(listOf("раз", "два", "x &lt; y", "<b>", "</b>", " ", "\n", "\r\n", "<br>", "<div>", "</div>", "</div><div>")) { s, _ ->
+            val expected = s.split(Regex("<br>|</?div>|\n")).map { it.htmlToPlainText().trim() }.filter { it.isNotEmpty() }
+            val code = htmlToBlocks("<pre>$s</pre>").first.single()
+            assertEquals(BlockType.CODE, code.type)
+            assertEquals(expected, code.html.htmlToPlainText().split('\n').map { it.trim() }.filter { it.isNotEmpty() })
+        }
+
+    /** Код — только целыми кусками: чем бы ни был сосед, `#код` остаётся внутри. */
+    private val bear = listOf(
+        " ~чертой~ ", "~~снято~~", "#тег", "#другой тег#", "слово", " ", "\n", "![](a.png)<!-- {\"width\":3} -->", "`#код ~a~`",
+        "\n```\n#код ~a~\n~~~\n```\n", "\n~~~\n#код ~a~\n```\n~~~\n", "\n~~~~ js\n~~~\n#код ~a~\n~~~~~\n",
+    )
+
+    @Test
+    fun `разбор Bear не правит кода и не берёт из него меток`() = forEachText(bear) { s, _ ->
+        val out = bearToMarkdown(s).first
+        assertFalse(bearTags(s), "код" in bearTags(s).toTagList())
+        assertEquals(Regex("#код ~a~").findAll(s).count(), Regex("#код ~a~").findAll(out).count())
+        assertFalse(out, "~чертой~" in out)
+        fun code(text: String) = markdownToBlocks(text).filter { it.type == BlockType.CODE }.map { it.html }
+        assertEquals(code(s), code(out))
+        assertEquals(Regex("(?m)^#код").findAll(s).count(), code(out).size)
     }
 
     // ------------------------------------------------------------------ формулы

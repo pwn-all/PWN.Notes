@@ -145,11 +145,11 @@ class LinearParsingTest {
 
         /** Начала разметки, за которыми разбор ищет конец. Новая разметка — новая строка здесь. */
         val OPENERS = listOf(
-            " ", "\n", "\\", "[", "(", "<", "a", ".", "1.", "- ", "- a\n", "#", "|", "| a |\n", "> ", "`", "``\\", "```", "```\n", "```js ",
+            " ", "\n", "\\", "[", "(", "<", "a", ".", "1.", "- ", "- a\n", "#", "|", "| a |\n", "> ", "`", "``\\", "```", "```\n", "```js ", "~~~", "~~~\n", "~~~js ",
             "*a", "**a", "***a", "_a", "__a", " __a", "~a", "~~a", "==a", "^a", "\$a", "\$\$", "\$\$a", "\$\$\n",
             "[a](", "[a](b", "[a]: b\n", "[a]: b \"", "[a]", "[a][", "[^", "[^a", "[^a]: b\n", "[[", "![", "![[", "![[a|", "!\\",
             "<b>", "</b>", "<b> ", " </b>", "<sub>", "<sub> ", "<tt>", "<a href=\"", "<a href=\"b\">", "<a href=\"https://b\">", "<a href=\"https://b\"><p>", "<a href='", "<span style=\"", "<span style=\"color:red\">",
-            "<table>", "<table><tr><td>", "<pre>", "<li>", "<ul>", "<ul><li>", "<ol", "<h1>", "<blockquote>", "<en-media ", "<en-todo ", "<!-- {", "![a](b)<!-- {", "&", "&lt;", "&lt;http:", "<http:", "&#", "&#1;",
+            "<table>", "<table><tr><td>", "<pre>", "<pre><br>", "<pre><div>", "<pre>\n<div>", "<li>", "<ul>", "<ul><li>", "<ol", "<h1>", "<blockquote>", "<en-media ", "<en-todo ", "<!-- {", "![a](b)<!-- {", "&", "&lt;", "&lt;http:", "<http:", "&#", "&#1;",
             "https://", "graph ", "graph TD\n", "graph TD\na-->", "tags:", "tags: [", "tags: a, ", "tags: a #", " # ", "tags:\n", "---\ntags:\n", "---\ntags: [", "mean:", "model_name:",
             "a: ", "\"", "\"file\":\"", "'", "/*", "//", "\\frac{", "{", "a\r", "\uE000", "\uE020",
         )
@@ -162,6 +162,7 @@ class LinearParsingTest {
             "HTML" to { text -> htmlToBlocks(text) { "imp-1.png" } },
             "Notion" to { text -> parseNotionPage(text, text.take(200)) { null } },
             "Joplin" to { parseJoplinItem("a\n\n$it\n\nid: 1\ntype_: 1") },
+            "Joplin HTML" to { text -> parseJoplinItem("a\n\n$text\n\nid: 1\nmarkup_language: 2\ntype_: 1") { "imp-1.png" } },
             "Bear" to { bearToMarkdown(it) },
             "метки Bear" to { bearTags(it) },
             "HTML блока в Markdown" to { inlineToMarkdown(it) },
