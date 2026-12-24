@@ -82,6 +82,19 @@ class SpaceTest {
         }
     }
 
+    @Test fun `чтение остатков чинит каждый кусок, а не только первый`() {
+        container().use { c ->
+            val p = payload()
+            Space.create(c, p).use { s ->
+                s.put("x", 1, bytes())
+                s.entry("x")!!.let { entry -> repeat(2) { c.randomizeBlock(entry.block(it, 0)) } }
+                assertArrayEquals(bytes(), s.remains("x"))
+                val entry = s.entry("x")!!
+                entry.blocks.forEach { assertTrue(readData(c, p, entry, it)) }
+            }
+        }
+    }
+
     @Test fun `потеря всех копий сообщается без удаления записи и не мешает другим`() {
         container().use { c ->
             val p = payload()

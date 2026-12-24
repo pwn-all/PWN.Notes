@@ -136,7 +136,8 @@ class Space private constructor(
         val chunk = ByteArray(RecordBlocks.DATA)
         for (at in 0 until entry.chunks) {
             try {
-                readChunk(entry, at, chunk)
+                // Починка предыдущего куска меняет запись: по прежней копия второго осталась бы непочиненной.
+                readChunk(index.entries.getValue(id), at, chunk)
             } catch (_: LostRecordException) {
                 continue
             }
