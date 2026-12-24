@@ -937,6 +937,8 @@ fun SettingsScreen(
                         modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).headingText(),
                     )
                     Text(stringResource(R.string.licenses_model_list), fontSize = 13.sp)
+                    // MIT и BSD велят показать не только имя, но и сам текст.
+                    Text(stringResource(R.string.licenses_texts), fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp))
                 }
             },
             confirmButton = {
