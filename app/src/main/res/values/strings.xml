@@ -629,4 +629,5 @@
     <string name="unsaved_msg">The phone could not store your latest changes; its storage may be full. They exist only while the app stays open. If you leave the app or the screen turns off, it does not wait, and they can be lost.</string>
     <string name="unsaved_stay">Stay</string>
     <string name="unsaved_leave">Leave anyway</string>
+    <string name="dictate_outside_q">A shortcut or another app asked to start dictation. Turn on the microphone?</string>
 </resources>

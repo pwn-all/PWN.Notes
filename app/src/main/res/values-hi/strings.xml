@@ -606,4 +606,5 @@
     <string name="unsaved_msg">फ़ोन आपके आख़िरी बदलाव सहेज नहीं सका; शायद जगह भर गई है। वे तभी तक हैं जब तक ऐप खुला है। ऐप छोड़ने या स्क्रीन बंद होने पर ऐप इंतज़ार नहीं करता, और वे खो सकते हैं।</string>
     <string name="unsaved_stay">रुकें</string>
     <string name="unsaved_leave">फिर भी बाहर जाएँ</string>
+    <string name="dictate_outside_q">किसी शॉर्टकट या दूसरे ऐप ने बोलकर लिखना शुरू करने को कहा है। माइक्रोफ़ोन चालू करें?</string>
 </resources>

@@ -80,6 +80,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.pwnall.note.Alarms
 import com.pwnall.note.Attempts
 import com.pwnall.note.Migration
@@ -757,6 +758,8 @@ fun SpacesSection(vm: NotesVm, activity: FragmentActivity) {
 /** Код восстановления обычного режима; [code] пустой — Keystore секрета сейчас не отдал. */
 @Composable
 private fun RecoveryCodeDialog(code: String, onDismiss: () -> Unit) {
+    // Без замка экран переживает уход из приложения: код не должен ждать того, кто взял телефон следующим.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onDismiss() }
     AlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),

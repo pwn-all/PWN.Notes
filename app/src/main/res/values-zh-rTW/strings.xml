@@ -606,4 +606,5 @@
     <string name="unsaved_msg">手機無法儲存你最近的變更，儲存空間可能已滿。這些變更只在應用程式開啟時存在。如果離開應用程式或螢幕關閉，應用程式不會等待，變更可能遺失。</string>
     <string name="unsaved_stay">留下</string>
     <string name="unsaved_leave">仍要離開</string>
+    <string name="dictate_outside_q">捷徑或其他應用程式要求開始語音輸入。要開啟麥克風嗎？</string>
 </resources>

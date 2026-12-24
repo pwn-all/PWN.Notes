@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -189,6 +190,20 @@ class PlainModeSecurityTest {
         val saved = Bundle()
         scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnSaveInstanceState(it, saved) }
         return saved.toString()
+    }
+
+    /** Замка нет, и экран переживает уход: открытый код восстановления — нет. */
+    @Test fun код_восстановления_не_остаётся_на_экране_после_ухода() {
+        openSettings(R.string.spaces)
+        compose.waitUntil(15_000) { has(text(R.string.setup_recovery_title)) }
+        compose.onNodeWithText(text(R.string.setup_recovery_title)).performClick()
+        compose.waitUntil(15_000) { has(text(R.string.setup_recovery_desc)) }
+
+        scenario!!.moveToState(Lifecycle.State.CREATED)
+        scenario!!.moveToState(Lifecycle.State.RESUMED)
+
+        compose.waitUntil(15_000) { has(text(R.string.space_add)) }
+        assertFalse("код восстановления дождался следующего", has(text(R.string.setup_recovery_desc)))
     }
 
     private companion object {

@@ -606,4 +606,5 @@
     <string name="unsaved_msg">Das Telefon konnte deine letzten Änderungen nicht speichern; vielleicht ist der Speicher voll. Es gibt sie nur, solange die App offen ist. Wenn du die App verlässt oder der Bildschirm ausgeht, wartet sie nicht, und sie können verloren gehen.</string>
     <string name="unsaved_stay">Bleiben</string>
     <string name="unsaved_leave">Trotzdem verlassen</string>
+    <string name="dictate_outside_q">Eine Verknüpfung oder eine andere App möchte das Diktat starten. Mikrofon einschalten?</string>
 </resources>

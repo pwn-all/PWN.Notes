@@ -606,4 +606,5 @@
     <string name="unsaved_msg">手机未能保存你最近的更改，存储空间可能已满。这些更改只在应用打开时存在。如果离开应用或屏幕熄灭，应用不会等待，更改可能丢失。</string>
     <string name="unsaved_stay">留下</string>
     <string name="unsaved_leave">仍然离开</string>
+    <string name="dictate_outside_q">快捷方式或其他应用请求开始语音输入。要打开麦克风吗？</string>
 </resources>

@@ -606,4 +606,5 @@
     <string name="unsaved_msg">تعذّر على الهاتف حفظ آخر التغييرات؛ ربما امتلأت مساحة التخزين. وهي موجودة فقط ما دام التطبيق مفتوحًا. إذا غادرت التطبيق أو انطفأت الشاشة فلن ينتظر، وقد تُفقد.</string>
     <string name="unsaved_stay">البقاء</string>
     <string name="unsaved_leave">المغادرة على أي حال</string>
+    <string name="dictate_outside_q">طلب اختصار أو تطبيق آخر بدء الإملاء. هل تريد تشغيل الميكروفون؟</string>
 </resources>

@@ -606,4 +606,5 @@
     <string name="unsaved_msg">De telefoon kon je laatste wijzigingen niet opslaan; misschien is de opslag vol. Ze bestaan alleen zolang de app open is. Als je de app verlaat of het scherm uitgaat, wacht de app niet en kunnen ze verloren gaan.</string>
     <string name="unsaved_stay">Blijven</string>
     <string name="unsaved_leave">Toch verlaten</string>
+    <string name="dictate_outside_q">Een snelkoppeling of een andere app vroeg om het dicteren te starten. Microfoon aanzetten?</string>
 </resources>

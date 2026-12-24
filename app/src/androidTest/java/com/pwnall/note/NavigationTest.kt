@@ -303,6 +303,19 @@ class NavigationTest {
         assertNever("пустой чек-лист остался в списке") { live().isNotEmpty() }
     }
 
+    /** Действие ярлыка доступно и чужому приложению: микрофон — только после касания в нашем окне, вопрос — один раз. */
+    @Test
+    fun ярлык_диктовки_сначала_спрашивает() {
+        launch(app().setAction(DICTATE))
+        await(hasText(text(R.string.dictate_outside_q)))
+
+        compose.onNodeWithText(text(R.string.cancel)).performClick()
+        await(editor)
+        scenario.recreate()
+        await(editor)
+        assertNever("отказались, а спросили снова") { has(hasText(text(R.string.dictate_outside_q))) }
+    }
+
     @Test
     fun уведомление_поверх_настроек_заменяет_стопку_экранов() {
         seed(note("a", "Встреча"))

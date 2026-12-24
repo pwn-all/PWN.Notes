@@ -606,4 +606,5 @@
     <string name="unsaved_msg">Il telefono non è riuscito a salvare le ultime modifiche; forse lo spazio è finito. Esistono solo finché l\'app è aperta. Se esci dall\'app o lo schermo si spegne, non aspetta, e possono andare perse.</string>
     <string name="unsaved_stay">Resta</string>
     <string name="unsaved_leave">Esci comunque</string>
+    <string name="dictate_outside_q">Una scorciatoia o un\'altra app ha chiesto di avviare la dettatura. Accendere il microfono?</string>
 </resources>

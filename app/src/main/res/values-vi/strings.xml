@@ -606,4 +606,5 @@
     <string name="unsaved_msg">Điện thoại không lưu được các thay đổi cuối của bạn; có thể bộ nhớ đã đầy. Chúng chỉ còn khi ứng dụng đang mở. Nếu bạn rời ứng dụng hoặc màn hình tắt, ứng dụng không chờ và chúng có thể mất.</string>
     <string name="unsaved_stay">Ở lại</string>
     <string name="unsaved_leave">Vẫn rời đi</string>
+    <string name="dictate_outside_q">Một lối tắt hoặc ứng dụng khác yêu cầu bắt đầu đọc chính tả. Bật micrô?</string>
 </resources>

@@ -606,4 +606,5 @@
     <string name="unsaved_msg">El teléfono no pudo guardar tus últimos cambios; quizá no quede espacio. Solo existen mientras la app está abierta. Si sales de la app o se apaga la pantalla, no espera, y se pueden perder.</string>
     <string name="unsaved_stay">Quedarme</string>
     <string name="unsaved_leave">Salir de todos modos</string>
+    <string name="dictate_outside_q">Un acceso directo u otra app pidió empezar el dictado. ¿Encender el micrófono?</string>
 </resources>

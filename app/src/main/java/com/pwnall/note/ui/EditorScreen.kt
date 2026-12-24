@@ -3935,7 +3935,8 @@ class Outside(
 
 /**
  * Планшет: выбрали другую заметку — [exit], как по «назад», но не посреди смены защиты ([busy]). Заметку выбросили из
- * списка рядом или в другом окне ([trashed]) — [onTrashed]. Ярлык «Диктовка»: заметка загрузилась — [onDictate].
+ * списка рядом или в другом окне ([trashed]) — [onTrashed]. Ярлык «Диктовка»: заметка загрузилась — вопрос, и только
+ * после согласия [onDictate].
  */
 @Composable
 private fun OutsideRequests(
@@ -3948,7 +3949,15 @@ private fun OutsideRequests(
     onDictate: () -> Unit,
 ) {
     LaunchedEffect(outside.leave, busy) { if (outside.leave != null && !busy) exit() }
-    LaunchedEffect(loaded) { if (loaded && outside.start == QuickStart.DICTATE) onDictate() }
+    // Ярлык лаунчера не отличить от чужого приложения с тем же действием, а микрофон без касания не включаем.
+    if (loaded && outside.start == QuickStart.DICTATE) ConfirmDialog(
+        icon = R.drawable.ic_mic,
+        title = stringResource(R.string.dictate),
+        message = stringResource(R.string.dictate_outside_q),
+        confirmLabel = stringResource(R.string.permission_continue),
+        onDismiss = outside.onStarted,
+        onConfirm = onDictate,
+    )
     LaunchedEffect(loaded) { if (loaded && trashed.firstOrNull { it } != null) onTrashed() }
 }
 

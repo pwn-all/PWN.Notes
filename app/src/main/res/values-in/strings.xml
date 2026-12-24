@@ -606,4 +606,5 @@
     <string name="unsaved_msg">Ponsel tidak bisa menyimpan perubahan terakhirmu; mungkin penyimpanannya penuh. Perubahan itu hanya ada selama aplikasi terbuka. Jika kamu keluar atau layar mati, aplikasi tidak menunggu, dan perubahan bisa hilang.</string>
     <string name="unsaved_stay">Tetap di sini</string>
     <string name="unsaved_leave">Tetap keluar</string>
+    <string name="dictate_outside_q">Pintasan atau aplikasi lain meminta memulai dikte. Nyalakan mikrofon?</string>
 </resources>

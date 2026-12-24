@@ -606,4 +606,5 @@
     <string name="unsaved_msg">Le téléphone n\'a pas pu enregistrer vos dernières modifications ; le stockage est peut-être plein. Elles n\'existent que tant que l\'application est ouverte. Si vous la quittez ou si l\'écran s\'éteint, elle n\'attend pas, et elles peuvent être perdues.</string>
     <string name="unsaved_stay">Rester</string>
     <string name="unsaved_leave">Quitter quand même</string>
+    <string name="dictate_outside_q">Un raccourci ou une autre application demande à lancer la dictée. Activer le micro ?</string>
 </resources>

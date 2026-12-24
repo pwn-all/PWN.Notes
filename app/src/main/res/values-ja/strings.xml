@@ -606,4 +606,5 @@
     <string name="unsaved_msg">最後の変更を端末に保存できませんでした。空き容量が足りない可能性があります。変更はアプリを開いている間だけ残ります。アプリを離れるか画面が消えると、アプリは待たずに閉じ、変更が失われることがあります。</string>
     <string name="unsaved_stay">このまま残る</string>
     <string name="unsaved_leave">それでも離れる</string>
+    <string name="dictate_outside_q">ショートカットまたは別のアプリが音声入力の開始を求めています。マイクをオンにしますか？</string>
 </resources>
