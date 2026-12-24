@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 from xml.etree import ElementTree
@@ -60,18 +61,21 @@ def latest(group, artifact, allow_pre):
         except Exception:
             return None
     path = f"{group.replace('.', '/')}/{artifact}/maven-metadata.xml"
+    found = []
+    # Старшая по всем репозиториям, а не последняя в первом: исправление старой ветки выходит позже новой, а KSP
+    # переехал из Google Maven в Maven Central, и прежний адрес остановился на 1.5.30.
     for repo in REPOS:
         try:
             with urllib.request.urlopen(f"{repo}/{path}", timeout=15) as response:
                 tree = ElementTree.fromstring(response.read())
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                continue
+            return None
         except Exception:
-            continue
-        found = [v.text for v in tree.iter("version") if v.text]
-        if not allow_pre:
-            found = [v for v in found if not PRERELEASE.search(v)]
-        if found:
-            return found[-1]
-    return None
+            return None
+        found += [v.text for v in tree.iter("version") if v.text and (allow_pre or not PRERELEASE.search(v.text))]
+    return max(found, key=key, default=None)
 
 
 def key(version):
@@ -79,7 +83,8 @@ def key(version):
     pre = PRERELEASE.search(version)
     release, suffix = (version[:pre.start()], version[pre.start():].lower()) if pre else (version, "")
     # Суффикс — после номера выпуска целиком: внутри него «1.0-rc01» была бы длиннее, а значит, новее «1.0».
-    numbers = [(0, int(p)) if p.isdigit() else (1, 0) for p in re.split(r"[.\-]", release)]
+    # Слово младше числа: «r03» старше «33.8.0-jre» не бывает.
+    numbers = [int(p) if p.isdigit() else -1 for p in re.split(r"[.\-]", release)]
     return (numbers, 0 if pre else 1, [(1, int(p)) if p.isdigit() else (0, p) for p in re.findall(r"\d+|[a-z]+", suffix)])
 
 

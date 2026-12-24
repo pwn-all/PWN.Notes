@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Проверки скриптов без сети: python3 scripts/test_scripts.py"""
 import importlib.util
+import io
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
 
 def load(name):
@@ -23,6 +26,33 @@ class Versions(unittest.TestCase):
         releases = [{"tag_name": tag, "prerelease": pre} for tag, pre in tags]
         self.assertEqual("2.0.10", load("check-versions").newest_release(releases))
         self.assertIsNone(load("check-versions").newest_release(releases[:2]))
+
+    def latest(self, *repos):
+        """Ответы репозиториев по порядку: список версий, None — такой библиотеки там нет, исключение — не ответил."""
+        script = load("check-versions")
+        answers = dict(zip(script.REPOS, repos, strict=True))
+
+        def urlopen(url, timeout):
+            answer = next(answers[repo] for repo in answers if url.startswith(repo))
+            if answer is None:
+                raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+            if isinstance(answer, Exception):
+                raise answer
+            return io.BytesIO(f"<m>{''.join(f'<version>{v}</version>' for v in answer)}</m>".encode())
+
+        with mock.patch("urllib.request.urlopen", urlopen):
+            return script.latest("a.b", "c", False)
+
+    def test_latest_is_the_highest_of_all_repositories(self):
+        # Исправление старой ветки вышло последним.
+        self.assertEqual("2.2.0", self.latest(None, ["2.1.0", "2.2.0", "2.3.0-rc01", "2.1.1"], None))
+        # Первый репозиторий давно не обновляется: так лежит KSP.
+        self.assertEqual("2.3.16", self.latest(["1.5.30-1.0.0"], ["2.3.10", "2.3.16"], None))
+        # Древняя нумерация словом: так лежит Guava.
+        self.assertEqual("33.8.0-jre", self.latest(None, ["r03", "33.8.0-jre"], None))
+        self.assertIsNone(self.latest(None, None, None))
+        # Не ответил хоть один — не проверено: новая версия могла лежать там.
+        self.assertIsNone(self.latest(["1.0"], OSError("нет сети"), None))
 
 
 class Lockfile(unittest.TestCase):
