@@ -92,6 +92,9 @@ class ImportFormatsTest {
     @Test
     fun `сущности раскрываются`() {
         assertEquals("<a> & \"б\" —", "&lt;a&gt; &amp; &quot;б&quot; &#8212;".decodeEntities())
+        assertEquals("À propos — «é», ¼ m², ÿ…", "&Agrave; propos &mdash; &laquo;&eacute;&raquo;, &frac14;&nbsp;m&sup2;, &yuml;&hellip;".decodeEntities())
+        // Раскрытое второй раз не раскрывается, незнакомое остаётся как было.
+        assertEquals("&lt; &lt; &неизвестная; &foo; &#x110000; & б", "&amp;lt; &#38;lt; &неизвестная; &foo; &#x110000; & б".decodeEntities())
     }
 
     @Test

@@ -473,21 +473,29 @@ internal fun String.replaceTagPairs(open: Regex, close: Regex, write: (TagPair) 
 private fun Int?.asCodePoint(): String? =
     this?.takeIf { Character.isValidCodePoint(it) }?.let { String(Character.toChars(it)) }
 
-/** Числовые и именованные сущности HTML. Полной таблицы нет — только то, что реально встречается. */
-internal fun String.decodeEntities(): String {
-    var out = replace(Regex("&#x([0-9a-fA-F]+);")) { m ->
-        m.groupValues[1].toIntOrNull(16).asCodePoint() ?: m.value
-    }
-    out = out.replace(Regex("&#(\\d+);")) { m ->
-        m.groupValues[1].toIntOrNull().asCodePoint() ?: m.value
-    }
-    return out
-        .replace("&nbsp;", " ")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&")
+/** Именованные сущности HTML: сначала Latin-1 целиком — имена идут по порядку от U+00A0, — затем прочие, что встречаются в тексте. */
+private val ENTITIES = (
+    "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para " +
+        "middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave " +
+        "Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute " +
+        "Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave " +
+        "iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml"
+    ).split(' ').withIndex().associate { (at, name) -> name to (0xA0 + at).toChar().toString() } + mapOf(
+    "nbsp" to " ", "quot" to "\"", "apos" to "'", "lt" to "<", "gt" to ">", "amp" to "&",
+    "ndash" to "–", "mdash" to "—", "lsquo" to "‘", "rsquo" to "’", "sbquo" to "‚", "ldquo" to "“", "rdquo" to "”", "bdquo" to "„",
+    "hellip" to "…", "bull" to "•", "euro" to "€", "trade" to "™", "larr" to "←", "rarr" to "→", "minus" to "−",
+)
+
+private val ENTITY = Regex("&(?:#[xX]([0-9a-fA-F]+)|#(\\d+)|([a-zA-Z]+\\d{0,2}));")
+
+/** Сущности HTML — знаками. За один проход: `&amp;lt;` — это написанное человеком `&lt;`, а не `<`. Незнакомая остаётся как была. */
+internal fun String.decodeEntities(): String = ENTITY.replace(this) { entity ->
+    val (hex, decimal, name) = entity.destructured
+    when {
+        name.isNotEmpty() -> ENTITIES[name]
+        hex.isNotEmpty() -> hex.toIntOrNull(16).asCodePoint()
+        else -> decimal.toIntOrNull().asCodePoint()
+    } ?: entity.value
 }
 
 /**
