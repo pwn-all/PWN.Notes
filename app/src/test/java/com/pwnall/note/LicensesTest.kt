@@ -37,6 +37,26 @@ class LicensesTest {
         }
     }
 
+    /** Модели без нашего архива ([MODEL_ZIPS]): автор и условия — по карточке модели или её исходника. */
+    private val elsewhere = mapOf(
+        "shenava" to "Shenava (mah92) — CC BY-NC 4.0",
+        "ar_en_id_ja_ru_th_vi_zh" to "PengChengStarling (stdo) — Apache 2.0",
+        "-uk-20k" to "NeMo multilingual 20k (NVIDIA) — NVIDIA NGC Terms of Use",
+        "-vi-30M" to "Vietnamese zipformer 30M (hynt) — CC BY-NC-ND 4.0",
+    )
+
+    /** Модель попадает в наш репозиторий только с лицензией, и её сверяет соседний тест; прочие сверяются здесь. */
+    @Test
+    fun `названа каждая модель, которую приложение предлагает`() {
+        val offered = STT_MODELS.map { it.repo } + GRAMMAR_MODELS.map { it.repo } + OCR_READERS.map { it.repo }
+        val others = offered - MODEL_ZIPS.keys
+        assertTrue(others.isNotEmpty())
+        others.forEach { repo ->
+            val line = elsewhere.entries.singleOrNull { it.key in repo }?.value
+            assertTrue("$repo: нет в списке лицензий", line in list("licenses_model_list"))
+        }
+    }
+
     @Test
     fun `у каждой модели из нашего репозитория названы автор и лицензия`() {
         val models = Regex("""\(\s*"(Apache-2\.0|MIT|CC-BY(?:-SA)?-4\.0)",\s*"([^"]+)"""")

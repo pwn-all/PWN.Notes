@@ -118,8 +118,9 @@ LICENSES = {
     "nrl-ai/vn-spell-correction-small-onnx-int8": ("Apache-2.0", "nrl-ai", "https://huggingface.co/nrl-ai/vn-spell-correction-small"),
     "Xenova/macbert4csc-base-chinese": ("Apache-2.0", "shibing624", "https://huggingface.co/shibing624/macbert4csc-base-chinese"),
     "hueyjeong/et5-typos-corrector-onnx-q8": ("Apache-2.0", "j5ng", "https://huggingface.co/j5ng/et5-typos-corrector"),
-    # Речь. Не берутся: Shenava (CC-BY-NC-4.0), вьетнамская 30M (CC-BY-NC-ND-4.0, исходник hynt), PengChengStarling
-    # (лицензии нет), многоязычная NeMo 20k (лицензия исходника не подтверждена).
+    # Речь. Не берутся: Shenava (CC-BY-NC-4.0), вьетнамская 30M (CC-BY-NC-ND-4.0, исходник hynt), многоязычная NeMo 20k
+    # (NGC Terms of Use, исходник stt_multilingual_fastconformer_hybrid_large_pc). PengChengStarling авторы выложили под
+    # Apache-2.0 (huggingface.co/stdo/PengChengStarling), своего архива у нас нет.
     "csukuangfj/sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16": (
         "Apache-2.0", "Alpha Cephei (Vosk)", "https://huggingface.co/alphacep/vosk-model-small-streaming-ru"),
     "csukuangfj/sherpa-onnx-streaming-t-one-russian-2025-09-08": ("Apache-2.0", "T-Software DC", "https://github.com/voicekit-team/T-one"),
