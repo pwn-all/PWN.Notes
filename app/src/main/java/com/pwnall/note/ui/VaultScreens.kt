@@ -276,6 +276,7 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
     var resetAsk by remember { mutableStateOf(false) }
     val wait = rememberWait(prefs, "vault", tries)
     val saveFailure by Vault.lastFailure.collectAsState()
+    val deleteFailed by Vault.deleteFailed.collectAsState()
 
     fun submit() {
         if (secret.isEmpty() || busy || wait > 0) return
@@ -361,6 +362,15 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
         Spacer(Modifier.height(24.dp))
         if (saveFailure != null) {
             Text(stringResource(R.string.vault_save_failed), color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.liveStatus())
+            Spacer(Modifier.height(12.dp))
+        }
+        if (deleteFailed) {
+            Text(
+                stringResource(R.string.space_delete_failed),
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 13.sp,
+                modifier = Modifier.liveStatus(),
+            )
             Spacer(Modifier.height(12.dp))
         }
         if (plainEnded) {
@@ -735,6 +745,7 @@ fun SpacesSection(vm: NotesVm, activity: FragmentActivity) {
             deleteAsk = false
             scope.launch {
                 busy = true
+                // О сбое скажет экран входа ([Vault.deleteFailed]): этот экран уходит вместе с сеансом.
                 runCatching { Vault.deleteSpace(context) }
                 busy = false
             }

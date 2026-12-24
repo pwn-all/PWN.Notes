@@ -536,6 +536,7 @@
     <string name="space_delete">Supprimer cet espace</string>
     <string name="space_delete_q">Supprimer cet espace ?</string>
     <string name="space_delete_msg">Toutes les notes, pièces jointes et réglages de cet espace seront effacés définitivement. Les autres espaces ne sont pas touchés.</string>
+    <string name="space_delete_failed">L’espace n’a pas pu être entièrement supprimé : son mot de passe l’ouvre peut-être encore. Si c’est le cas, supprimez-le à nouveau.</string>
     <string name="space_reserve_usage">%1$s sur %2$s utilisés. Touchez pour agrandir</string>
     <string name="space_grow">Doubler</string>
     <string name="space_grow_q">Doubler le stockage ?</string>

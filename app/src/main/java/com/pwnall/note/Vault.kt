@@ -271,12 +271,19 @@ class Vault private constructor(
         private val state = MutableStateFlow<Vault?>(null)
         private val lifecycle = Mutex()
         private val failure = MutableStateFlow<Throwable?>(null)
+        private val undeleted = MutableStateFlow(false)
 
         /** Очередь напоминаний уже заведена в системе этим процессом ([open]). Только под [lifecycle]. */
         private var restored = false
 
         /** Ошибка последнего сохранения остаётся видимой и после закрытия базы — до закрытия без неё. */
         val lastFailure: StateFlow<Throwable?> get() = failure
+
+        /**
+         * Пространство стёрлось не до конца, и его пароль, может быть, ещё открывает его: экран входа говорит об этом до
+         * следующего открытого сеанса. Только в памяти, как и [plainEnded].
+         */
+        val deleteFailed: StateFlow<Boolean> get() = undeleted
 
         val flow: StateFlow<Vault?> get() = state
 
@@ -517,10 +524,17 @@ class Vault private constructor(
             // не узнать: снимаем в любом случае, в оставшемся включат заново. Не снялся — пространство не трогаем.
             val unbound = runCatching { QuickAccess.disable(session.container) }
             session.close(destroy = unbound.isSuccess)
-            unbound.getOrThrow()
-            Prefs(context).quickAccess = false
-            // Ячейку destroy стирает первой, но его сбой close глотает: повторяем, и ошибку видит вызывающий.
-            Container.open(file(context))?.use { Slots.erase(it, session.slot) }
+            try {
+                unbound.getOrThrow()
+                Prefs(context).quickAccess = false
+                // Ячейку destroy стирает первой, но его сбой close глотает: повторяем, и ошибка видна.
+                Container.open(file(context))?.use { Slots.erase(it, session.slot) }
+            } catch (e: Throwable) {
+                // Сеанса уже нет, на экране — вход, как после удачного удаления: сказать о сбое может только он.
+                undeleted.value = true
+                plainEnded = false
+                throw e
+            }
             if (session.level == 0) endPlain(context)
         }
 
@@ -701,6 +715,7 @@ class Vault private constructor(
                 val (unreadable, prefs) = load(space, db)
                 val app = context.applicationContext
                 plainEnded = false
+                undeleted.value = false
                 return Vault(app, container, payload, space, db, unreadable, prefs).also {
                     it.persist.start()
                     state.value = it

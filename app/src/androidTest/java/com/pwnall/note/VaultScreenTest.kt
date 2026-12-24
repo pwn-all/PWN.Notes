@@ -303,6 +303,19 @@ class VaultScreenTest {
         assertNull(misses())
     }
 
+    /** Диск не принял стирания: на экране входа видно, что пространство не удалено, — и пароль его ещё открывает. */
+    @Test fun failed_deletion_of_a_space_is_told_on_the_lock_screen() {
+        launch()
+        // Тем же путём, что сбой записи на диск: файл закрыт под открытым сеансом.
+        Vault.current!!.container.close()
+        runBlocking { assertTrue(runCatching { Vault.deleteSpace(context) }.isFailure) }
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText(text(R.string.space_delete_failed)).fetchSemanticsNodes().isNotEmpty()
+        }
+        unlock()
+        assertFalse(Vault.deleteFailed.value)
+    }
+
     /**
      * «Забыли пароль», когда область быстрого входа не снять: файла нет, а флаг быстрого входа и счёт
      * промахов — и хранилища, и паролей его заметок — сняты: их снимает сам сброс, disableQuick до своей

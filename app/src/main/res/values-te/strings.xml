@@ -536,6 +536,7 @@
     <string name="space_delete">ఈ స్పేస్ తొలగించు</string>
     <string name="space_delete_q">ఈ స్పేస్ తొలగించాలా?</string>
     <string name="space_delete_msg">ఈ స్పేస్‌లోని అన్ని నోట్స్, జోడింపులు, సెట్టింగ్‌లు శాశ్వతంగా తుడిచివేయబడతాయి. ఇతర స్పేస్‌లు ప్రభావితం కావు.</string>
+    <string name="space_delete_failed">స్పేస్‌ను పూర్తిగా తొలగించలేకపోయాం: దాని పాస్‌వర్డ్ ఇంకా దాన్ని తెరవవచ్చు. తెరిస్తే, స్పేస్‌ను మళ్లీ తొలగించండి.</string>
     <string name="space_reserve_usage">%2$s లో %1$s వాడుకలో. పెంచడానికి నొక్కండి</string>
     <string name="space_grow">రెట్టింపు చేయి</string>
     <string name="space_grow_q">నిల్వను రెట్టింపు చేయాలా?</string>

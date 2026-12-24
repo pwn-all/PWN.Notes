@@ -536,6 +536,7 @@
     <string name="space_delete">Xóa không gian này</string>
     <string name="space_delete_q">Xóa không gian này?</string>
     <string name="space_delete_msg">Mọi ghi chú, tệp đính kèm và cài đặt của không gian này sẽ bị xóa vĩnh viễn. Các không gian khác không bị ảnh hưởng.</string>
+    <string name="space_delete_failed">Không xóa được hết không gian: mật khẩu của nó có thể vẫn mở được. Nếu mở được, hãy xóa không gian lần nữa.</string>
     <string name="space_reserve_usage">Đã dùng %1$s trên %2$s. Chạm để mở rộng</string>
     <string name="space_grow">Tăng gấp đôi</string>
     <string name="space_grow_q">Tăng gấp đôi kho lưu trữ?</string>

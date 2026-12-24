@@ -536,6 +536,7 @@
     <string name="space_delete">Diesen Bereich löschen</string>
     <string name="space_delete_q">Diesen Bereich löschen?</string>
     <string name="space_delete_msg">Alle Notizen, Anhänge und Einstellungen dieses Bereichs werden endgültig gelöscht. Andere Bereiche bleiben unberührt.</string>
+    <string name="space_delete_failed">Der Bereich konnte nicht vollständig gelöscht werden: Sein Passwort öffnet ihn vielleicht noch. Wenn ja, lösche den Bereich noch einmal.</string>
     <string name="space_reserve_usage">%1$s von %2$s belegt. Tippe, um zu vergrößern</string>
     <string name="space_grow">Verdoppeln</string>
     <string name="space_grow_q">Speicher verdoppeln?</string>

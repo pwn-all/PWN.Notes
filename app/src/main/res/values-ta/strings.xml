@@ -536,6 +536,7 @@
     <string name="space_delete">இந்த இடைவெளியை நீக்கு</string>
     <string name="space_delete_q">இந்த இடைவெளியை நீக்கவா?</string>
     <string name="space_delete_msg">இந்த இடைவெளியின் எல்லா குறிப்புகள், இணைப்புகள், அமைப்புகள் நிரந்தரமாக அழிக்கப்படும். மற்ற இடைவெளிகள் பாதிக்கப்படாது.</string>
+    <string name="space_delete_failed">இடைவெளியை முழுமையாக நீக்க முடியவில்லை: அதன் கடவுச்சொல் இன்னும் அதைத் திறக்கக்கூடும். திறந்தால், இடைவெளியை மீண்டும் நீக்குங்கள்.</string>
     <string name="space_reserve_usage">%2$s இல் %1$s பயன்பாட்டில். பெரிதாக்கத் தட்டுக</string>
     <string name="space_grow">இரட்டிப்பாக்கு</string>
     <string name="space_grow_q">சேமிப்பகத்தை இரட்டிப்பாக்கவா?</string>

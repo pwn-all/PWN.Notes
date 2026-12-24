@@ -536,6 +536,7 @@
     <string name="space_delete">Hapus ruang ini</string>
     <string name="space_delete_q">Hapus ruang ini?</string>
     <string name="space_delete_msg">Semua catatan, lampiran, dan pengaturan ruang ini akan dihapus selamanya. Ruang lain tidak terpengaruh.</string>
+    <string name="space_delete_failed">Ruang tidak terhapus sepenuhnya: kata sandinya mungkin masih membukanya. Jika terbuka, hapus ruang itu sekali lagi.</string>
     <string name="space_reserve_usage">%1$s dari %2$s terpakai. Ketuk untuk memperbesar</string>
     <string name="space_grow">Gandakan</string>
     <string name="space_grow_q">Gandakan penyimpanan?</string>
