@@ -54,7 +54,7 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.EmptyCoroutineContext
 
 class NotesVm(app: Application) : AndroidViewModel(app) {
-    private val session = Vault.current ?: throw LockedException()
+    internal val session = Vault.current ?: throw LockedException()
 
     init {
         // Вся работа вьюмодели — работа сеанса: замок отменяет и дожидается её до последней записи

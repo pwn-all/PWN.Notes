@@ -692,7 +692,10 @@ private fun App(
                                 runCatching { withContext(NonCancellable) { vm.upgradeSalt(target, password, key) } }
                                 // Проверка идёт без отмены ([com.pwnall.note.ui.counted]): ушли с экрана, пока
                                 // выводился ключ, — заметку поверх того, что сверху теперь, не открываем.
-                                if (stack.lastOrNull() == screen) replace(Screen.Editor(target.id, key))
+                                // Ушли из приложения — тоже: расшифрованное закрылось с уходом, и открывать его в фоне некому.
+                                if (stack.lastOrNull() == screen && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                    replace(Screen.Editor(target.id, key))
+                                }
                             }
                             key != null
                         },

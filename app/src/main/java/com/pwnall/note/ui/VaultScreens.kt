@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import com.pwnall.note.Alarms
 import com.pwnall.note.Attempts
 import com.pwnall.note.Migration
@@ -282,6 +283,10 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
                 }
             }
             typed.fill('\u0000')
+            // Ушли, пока выводился ключ: событие ухода застало хранилище ещё закрытым, и запереть открывшееся некому.
+            if (result.getOrNull() == true && prefs.appLock && !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                Vault.lock()
+            }
             busy = false
             when (val failure = result.exceptionOrNull()) {
                 null -> if (result.getOrNull() != true) {

@@ -924,6 +924,8 @@ fun AudioRecorderBar(vm: NotesVm, key: SecretKey?, onDone: (Block) -> Unit, onCa
     val target = remember { EphemeralFile(context) }
     // Перекладывает звук из pipe в target; finish() ждёт, пока он дочитает.
     val copier = remember { AtomicReference<Thread>() }
+    // Звук перестал ложиться (кончилось место): записанное до того сохраняется, но не молча.
+    val broken = remember { AtomicReference<Exception>() }
     var failed by remember { mutableStateOf(false) }
     // Запись уже сохраняется или выброшена: второй раз её не трогают ни кнопки, ни уход с экрана.
     val settled = remember { AtomicBoolean(false) }
@@ -953,6 +955,7 @@ fun AudioRecorderBar(vm: NotesVm, key: SecretKey?, onDone: (Block) -> Unit, onCa
                     runCatching { recorder.stop() }
                     // stop() закрывает копии pipe у медиасервера — поток дочитывает остаток и выходит.
                     copier.get()?.join()
+                    broken.get()?.let { saveFailed(context, it) }
                     val size = target.size
                     if (size <= 0) return@withContext null
                     // Не легло — запись пропала, но приложение не падает и человеку сказано почему, как в
@@ -999,8 +1002,12 @@ fun AudioRecorderBar(vm: NotesVm, key: SecretKey?, onDone: (Block) -> Unit, onCa
             val (source, write) = ParcelFileDescriptor.createPipe()
             sink = write
             copier.set(thread(name = "recorder") {
-                // Запись выбросили посреди — файл уже стёрт, дописывать некуда: это не сбой.
-                runCatching { ParcelFileDescriptor.AutoCloseInputStream(source).use { it.copyTo(target.outputStream()) } }
+                try {
+                    ParcelFileDescriptor.AutoCloseInputStream(source).use { it.copyTo(target.outputStream()) }
+                } catch (e: Exception) {
+                    // Запись выбросили посреди — тоже сюда: файл уже стёрт, и спрашивать о сбое некому.
+                    broken.set(e)
+                }
             })
             // Источник для распознавания, а не «микрофон вообще»: система сама включает на нём
             // подавление шума и автоусиление, настроенные под речь, — своего кода и своих
@@ -1045,6 +1052,10 @@ fun AudioRecorderBar(vm: NotesVm, key: SecretKey?, onDone: (Block) -> Unit, onCa
         val startedAt = SystemClock.elapsedRealtime()
         while (true) {
             delay(100)
+            if (broken.get() != null) {
+                finish()
+                break
+            }
             elapsed = (SystemClock.elapsedRealtime() - startedAt).toInt()
             level = runCatching { recorder.maxAmplitude * 100 / 32767 }.getOrDefault(0)
             amps += level

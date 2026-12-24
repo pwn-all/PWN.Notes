@@ -182,6 +182,7 @@ import com.pwnall.note.escapeHtmlText
 import com.pwnall.note.htmlToPlainText
 import com.pwnall.note.fileSttChosen
 import com.pwnall.note.LiveMedia
+import com.pwnall.note.Vault
 import com.pwnall.note.mediaOf
 import com.pwnall.note.transcribeAudio
 import com.pwnall.note.tags
@@ -578,7 +579,7 @@ fun EditorScreen(
 
     // Экран снимают, а события жизненного цикла нет: так уходят по ссылке, по цепочке заметок
     // и в настройки.
-    DisposableEffect(Unit) { onDispose { flush() } }
+    FlushOnLeaving(vm.session) { flush() }
 
     // Короткая отметка «черновик сохранён» вместо даты — видно, что текст уже на диске.
     LaunchedEffect(draftHint) {
@@ -3445,6 +3446,20 @@ internal fun backspaceAtStart(blocks: List<Block>, index: Int): Backspace {
         html = previous.html + block.html,
         caret = previous.html.htmlToPlainText().length,
     )
+}
+
+/** Последнее сохранение редактора: его снимают с экрана или хранилище закрывает другое окно ([Vault.editors]). */
+@Composable
+private fun FlushOnLeaving(session: Vault, flush: () -> Unit) {
+    val current by rememberUpdatedState(flush)
+    DisposableEffect(session) {
+        val last = { current() }
+        session.editors += last
+        onDispose {
+            session.editors -= last
+            current()
+        }
+    }
 }
 
 /**

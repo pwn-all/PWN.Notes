@@ -35,6 +35,7 @@ import kotlinx.serialization.SerializationException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.CopyOnWriteArraySet
 
 /** Хранилище закрыто: ключей нет, базы нет. Фоновые компоненты ловят это и молчат. */
 class LockedException : IllegalStateException("хранилище закрыто")
@@ -128,6 +129,12 @@ class Vault private constructor(
     private val writers = MutableStateFlow(0)
     private var writable = true
 
+    /**
+     * Последнее сохранение открытых редакторов — всех окон: [stop] зовёт их на главном потоке, пока ворота записей
+     * ещё открыты. Окно, которое замок закрывает со стороны, само узнало бы о нём уже после ворот.
+     */
+    val editors = CopyOnWriteArraySet<() -> Unit>()
+
     /** Напоминания, пока сеанс открыт ([Remind.watch]): [stop] останавливает их до последнего flush. */
     private var watcher: Job? = null
 
@@ -216,6 +223,7 @@ class Vault private constructor(
      * токены живы: без них уборка клиентов молча ничего не делала бы, а запись падала бы [LockedException].
      */
     private suspend fun stop() {
+        withContext(Dispatchers.Main) { editors.forEach { runCatching(it) } }
         val running = synchronized(clients) {
             closing = true
             clients.toList()

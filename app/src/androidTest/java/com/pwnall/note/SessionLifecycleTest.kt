@@ -103,6 +103,15 @@ class SessionLifecycleTest {
         assertEquals("до замка", Vault.db().note("before-lock")?.title)
     }
 
+    @Test fun замок_сначала_даёт_дописать_редакторам_всех_окон() = runBlocking {
+        val vm = NotesVm(app).also { it.startup.join() }
+        // Редактор второго окна: набранное ещё не сохранялось, а замок пришёл из первого.
+        Vault.current!!.editors += { vm.save(Note(id = "other-window", title = "второе окно")) }
+        Vault.lock()
+        TestVault.ensure(context)
+        assertEquals("второе окно", Vault.db().note("other-window")?.title)
+    }
+
     @Test fun замок_останавливает_вьюмодели_обоих_окон() = runBlocking {
         // launchMode standard: два окна — две вьюмодели одного сеанса.
         val first = NotesVm(app).also { it.startup.join() }
