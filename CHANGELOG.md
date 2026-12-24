@@ -51,6 +51,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A Joplin import keeps notebooks inside notebooks, tags and the state of to-dos.
 - The service files a Mac adds to a zip (`__MACOSX`, `._name`) no longer arrive as notes.
 - `.csv` and `.json` files in an imported archive are attached to the note that links them, or named in the report.
+- The upgrade from 3.x also takes over attachments with a backslash in their name. It left them out without a word and
+  then erased them.
 - An interrupted upgrade from 3.x, vault creation or model replacement leaves the old data in place. A storage set
   aside by an interrupted upgrade is reported, and you choose whether to keep or delete it.
 

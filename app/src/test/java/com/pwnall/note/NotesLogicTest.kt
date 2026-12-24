@@ -207,6 +207,17 @@ class ExportTest {
         assertTrue(verifyBackup(out.toByteArray().inputStream(), null, manifest))
     }
 
+    /** Такие имена бывают у вложений из 3.x: в копии им место, а не в списке недостающего. */
+    @Test
+    fun `вложение с обратной чертой в имени попадает в копию`() = runBlocking {
+        val name = "0f8a.v2\\итог"
+        val manifest = exportNotes(ByteArrayOutputStream(), listOf(Note(id = "a", media = name)), password = null) {
+            byteArrayOf(1, 2, 3).inputStream()
+        }
+        assertEquals(emptyList<String>(), manifest.missing)
+        assertEquals(listOf(name), manifest.files.map { it.name })
+    }
+
     /** Копия бывает чужой: замок, скрытие, напоминания снаружи и движок речи из неё не приходят. */
     @Test
     fun `восстановление берёт из настроек только вид и только незаданное`() {

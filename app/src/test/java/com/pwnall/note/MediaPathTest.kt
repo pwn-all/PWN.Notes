@@ -15,6 +15,9 @@ class MediaPathTest {
         assertTrue(validMediaName("0f8a-1234.jpg"))
         assertTrue(validMediaName("a.bin.enc"))
         assertTrue(validMediaName("Скан 12.03 стр 1.pdf"))
+        // 3.x брал расширение из чужого имени как есть: «Отчёт.v2\\итог».
+        assertTrue(validMediaName("0f8a-1234.v2\\итог"))
+        assertTrue(validMediaName("0f8a-1234.v2\\итог.enc"))
     }
 
     @Test
@@ -26,6 +29,8 @@ class MediaPathTest {
             "sub/file.jpg",
             "/etc/passwd",
             "..\\notes.db",
+            "a\\..\\..\\notes.db",
+            "a\\..",
             "",
             ".",
             "..",

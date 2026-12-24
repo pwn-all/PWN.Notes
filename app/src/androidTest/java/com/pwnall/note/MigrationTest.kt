@@ -27,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import com.pwnall.note.ui.MigrationScreen
 import com.pwnall.note.ui.NotesTheme
+import com.pwnall.note.ui.readMedia
 import com.pwnall.note.vault.PlainSecret
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNotNull
@@ -276,6 +277,33 @@ class MigrationTest {
         assertTrue("снимок остался у своей заметки", Vault.current!!.hasAttachment("old.jpg"))
         Vault.lock()
         assertFalse("и не попал в секретное", Vault.unlock(context, "secret-space-pw".toCharArray())!!.hasAttachment("old.jpg"))
+    }
+
+    /**
+     * 3.x брал расширение из чужого имени как есть, и в имени вложения бывает обратная черта. Файл переезжает под своим
+     * именем: на него ссылаются тело и история, а тело защищённой заметки без её пароля не переписать.
+     */
+    @Test fun attachment_with_a_backslash_in_its_name_is_not_lost() = runBlocking {
+        val open = "0f8a.v2\\final"
+        val locked = "1b9c.v2\\final.enc"
+        File(mediaDir, open).writeBytes(photo)
+        File(mediaDir, locked).writeBytes(sealed)
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { db ->
+            db.execSQL(
+                "UPDATE notes SET body = ?, media = ? WHERE id = 'p'",
+                arrayOf<Any>(listOf(Block(type = BlockType.FILE, file = open)).encode(), open),
+            )
+            db.execSQL("UPDATE notes SET media = ? WHERE id = 'e'", arrayOf<Any>(locked))
+        }
+        migrate()
+        (Migration.state.value as? Migration.State.Failed)?.let { throw AssertionError("перенос не удался", it.cause) }
+
+        val vault = Vault.current!!
+        assertFalse(mediaDir.exists())
+        assertEquals(open, decodeBlocks(vault.db.note("p")!!.body).single().file)
+        assertArrayEquals(photo, readMedia(context, open, null))
+        assertEquals(locked, vault.db.note("e")!!.media)
+        assertArrayEquals(sealed, vault.openAttachment(locked)!!.use { it.readBytes() })
     }
 
     @Test fun wipe_interrupted_after_the_mark_is_finished_at_next_start() {

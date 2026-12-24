@@ -267,8 +267,10 @@ object Migration {
                             mutable.value = State.Running(++done, total)
                         }
                         files.forEach { file ->
+                            // Без оглядки на [validMediaName]: имя настоящего файла годится в имя записи всегда, а
+                            // пропущенный здесь файл стёрло бы вместе с исходником — молча.
                             val name = file.name
-                            if (!validMediaName(name) || target !in owners.getValue(name)) return@forEach
+                            if (target !in owners.getValue(name)) return@forEach
                             file.inputStream().use { space.put(Records.attachment(name), Records.ATTACHMENT, file.length(), it) }
                             own += Records.attachment(name)
                             if (!expected.containsKey(Records.attachment(name))) {
