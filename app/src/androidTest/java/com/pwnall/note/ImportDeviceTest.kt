@@ -80,6 +80,36 @@ class ImportDeviceTest {
 
     private fun media() = Vault.current!!.attachmentNames()
 
+    // ------------------------------------------------------------------ Bear
+
+    /** Закреплённая закрепляется, корзина не ввозится, а зашифрованная, чьего текста в копии нет, названа. */
+    @Test
+    fun копия_bear_сохраняет_закрепление_и_не_поднимает_корзину() {
+        fun note(name: String, text: String, flags: String) = listOf(
+            "Bear Notes.bear2bk/$name.textbundle/text.md" to text.toByteArray(),
+            "Bear Notes.bear2bk/$name.textbundle/info.json" to """{"creatorIdentifier":"net.shinyfrog.bear","version":2,
+                "net.shinyfrog.bear":{"creationDate":"2023-10-11T08:10:15Z","modificationDate":"2023-10-11T08:10:36Z",$flags}}""".toByteArray(),
+        )
+        val report = importFile(
+            "Bear Notes.bear2bk",
+            zip(
+                *(note("Главная", "# Главная\nтекст", """"pinned":1,"archived":0,"trashed":0""") +
+                    note("Старая", "# Старая\nтекст", """"pinned":0,"archived":1,"trashed":0""") +
+                    note("Мусор", "# Мусор\nтекст", """"pinned":0,"archived":0,"trashed":1""") +
+                    note("Тайна", "", """"pinned":0,"archived":0,"trashed":0,"encrypted":1""")).toTypedArray()
+            ),
+        )
+        assertEquals(listOf("Главная", "Старая"), titles())
+        val notes = runBlocking { db.notes().titles().map { db.note(it.id)!! } }.associateBy { it.title }
+        assertEquals(true to false, notes.getValue("Главная").let { it.pinned to it.archived })
+        assertEquals(false to true, notes.getValue("Старая").let { it.pinned to it.archived })
+        assertEquals(Triple(2, 1, 1), Triple(report.added, report.skipped, report.failed))
+        assertEquals(
+            setOf(LostItem("Мусор", Loss(R.string.import_lost_trashed)), LostItem("Тайна", Loss(R.string.import_lost_unreadable))),
+            report.lost.toSet(),
+        )
+    }
+
     // ------------------------------------------------------------------ нехватка памяти
 
     /** Работа, когда свободно около [LEFT] байт кучи: остальное занято. */

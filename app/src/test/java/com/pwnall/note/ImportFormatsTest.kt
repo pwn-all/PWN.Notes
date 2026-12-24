@@ -456,13 +456,19 @@ type_: 1"""
     // ------------------------------------------------------------------ Bear
 
     @Test
-    fun `bear - info json читает даты и архив`() {
-        val info = """{"net.shinyfrog.bear":{"uniqueIdentifier":"A","creationDate":"2024-05-01T12:00:00Z",
-            "modificationDate":"2024-05-02T12:00:00Z","archived":"1"}}"""
-        val (created, modified, archived) = parseTextBundleInfo(info)
-        assertEquals(isoToMillis("2024-05-01T12:00:00"), created)
-        assertTrue(modified > created)
-        assertTrue(archived)
+    fun `bear - info json читает даты и флаги`() {
+        // Так его пишет сам Bear; `trashedDate` остаётся и у заметки, которую из корзины вернули.
+        fun info(flags: String) = parseTextBundleInfo(
+            """{"creatorIdentifier":"net.shinyfrog.bear","version":2,"net.shinyfrog.bear":{"uniqueIdentifier":"A",
+            "creationDate":"2024-05-01T12:00:00Z","modificationDate":"2024-05-02T12:00:00Z","trashedDate":"2024-05-02T12:00:00Z",
+            "pinnedDate":null,"archivedDate":null,$flags}}"""
+        )
+        val plain = BundleInfo(isoToMillis("2024-05-01T12:00:00"), isoToMillis("2024-05-02T12:00:00"))
+        assertEquals(plain, info(""""pinned":0,"archived":0,"trashed":0"""))
+        assertEquals(plain.copy(pinned = true), info(""""pinned":1,"archived":0,"trashed":0"""))
+        assertEquals(plain.copy(archived = true), info(""""archived":"1""""))
+        assertEquals(plain.copy(trashed = true, encrypted = true), info(""""trashed":1,"encrypted":1"""))
+        assertEquals(BundleInfo(), parseTextBundleInfo("не json"))
     }
 
     @Test

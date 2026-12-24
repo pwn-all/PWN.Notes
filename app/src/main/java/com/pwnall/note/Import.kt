@@ -382,16 +382,23 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
             // Bear: каждая заметка — папка `.textbundle` с text.md и info.json рядом.
             lower.endsWith("/text.md") || lower.endsWith("/text.markdown") -> {
                 val bundle = path.substringBeforeLast('/')
-                val info = entries["$bundle/info.json"]?.decodeToString().orEmpty()
-                val (created, updated, archived) = parseTextBundleInfo(info)
+                val info = parseTextBundleInfo(entries["$bundle/info.json"]?.decodeToString().orEmpty())
+                val title = bundle.substringAfterLast('/').removeSuffix(".textbundle")
                 val (markdown, lost) = bearToMarkdown(data.decodeToString())
+                // Зашифрованная приезжает без текста: пустая заметка под её именем сошла бы за ввезённую.
+                if (info.encrypted && markdown.isBlank()) {
+                    report += unreadable(title)
+                    return@forEach
+                }
                 notes += ImportedNote(
-                    title = bundle.substringAfterLast('/').removeSuffix(".textbundle"),
+                    title = title,
                     blocks = markdownToBlocks(markdown, attachment),
                     tag = bearTags(markdown),
-                    createdAt = created,
-                    updatedAt = updated,
-                    archived = archived,
+                    createdAt = info.createdAt,
+                    updatedAt = info.updatedAt,
+                    pinned = info.pinned,
+                    archived = info.archived,
+                    trashed = info.trashed,
                     lost = lost,
                 )
             }

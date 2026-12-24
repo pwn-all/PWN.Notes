@@ -51,6 +51,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A Joplin import keeps notebooks inside notebooks, tags and the state of to-dos.
 - A Standard Notes import keeps the marks "pinned" and "archived" and leaves the trash out. The report names what was in
   the trash. Before, all of them arrived as plain notes.
+- A Bear backup keeps the mark "pinned" and leaves the trash out. The report names what was in the trash, and encrypted
+  notes, whose text the backup does not contain. Those arrived empty.
 - Code in imported notes stays as it was. From Bear, `cp ~/a ~/b` lost its tildes and `#include` became a tag; from
   Obsidian and others, an example of a link inside code was replaced by the link itself. Lines of code that a web page
   or Evernote separates with tags instead of line breaks stay separate. Code between lines of `~~~` is code as well.

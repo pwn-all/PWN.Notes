@@ -877,14 +877,30 @@ internal fun isoToMillis(value: String): Long = runCatching {
 
 // ---------------------------------------------------------------- Bear / TextBundle
 
-/** `info.json` из `.textbundle`: время и флаги лежат в словаре под ключом приложения. */
-fun parseTextBundleInfo(text: String): Triple<Long, Long, Boolean> {
-    val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
-        ?: return Triple(0, 0, false)
-    val bear = (root["net.shinyfrog.bear"] as? JsonObject) ?: return Triple(0, 0, false)
-    fun date(key: String) = isoToMillis((bear[key] as? JsonPrimitive)?.content.orEmpty())
-    val archived = ((bear["archived"] as? JsonPrimitive)?.content ?: "0") == "1"
-    return Triple(date("creationDate"), date("modificationDate"), archived)
+/** Что известно о заметке Bear кроме её текста. У зашифрованной ([encrypted]) текста в выгрузке нет. */
+data class BundleInfo(
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+    val pinned: Boolean = false,
+    val archived: Boolean = false,
+    val trashed: Boolean = false,
+    val encrypted: Boolean = false,
+)
+
+/** `info.json` из `.textbundle`: время и флаги (0 или 1) лежат в словаре под ключом приложения. */
+fun parseTextBundleInfo(text: String): BundleInfo {
+    val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return BundleInfo()
+    val bear = (root["net.shinyfrog.bear"] as? JsonObject) ?: return BundleInfo()
+    fun value(key: String) = (bear[key] as? JsonPrimitive)?.content.orEmpty()
+    // Дата корзины и архива остаётся и у вернувшейся оттуда заметки: верен только флаг.
+    return BundleInfo(
+        createdAt = isoToMillis(value("creationDate")),
+        updatedAt = isoToMillis(value("modificationDate")),
+        pinned = value("pinned") == "1",
+        archived = value("archived") == "1",
+        trashed = value("trashed") == "1",
+        encrypted = value("encrypted") == "1",
+    )
 }
 
 /**
