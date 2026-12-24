@@ -838,9 +838,27 @@ internal fun md5Hex(bytes: ByteArray): String =
 
 // ---------------------------------------------------------------- Google Keep
 
+/** Текст без тегов, где любой ряд пробелов — один пробел: так сверяются две записи одной строки. */
+private fun sameText(html: String) = html.htmlToPlainText().replace(Regex("\\s+"), " ").trim()
+
+/**
+ * Текст заметки Keep. Он лежит дважды: чистым — [plain], с пустыми строками, — и в HTML, с оформлением. Строки берутся
+ * из первого, а разметка — из той же строки второго; разошлись — верим второму: в нём то же и ещё оформление.
+ */
+private fun keepLines(plain: String, html: String): List<Block> {
+    val lines = plain.split('\n').map { Block(html = escapeHtmlText(it)) }
+    if (html.isBlank()) return lines
+    val marked = htmlToBlocks(html).first
+    val rest = ArrayDeque(marked)
+    val both = lines.map { line ->
+        if (line.html.isNotBlank() && rest.isNotEmpty() && sameText(rest.first().html) == sameText(line.html)) rest.removeFirst() else line
+    }
+    return if (rest.isEmpty()) both else marked
+}
+
 /**
  * Разбор одной заметки из Google Takeout. Что теряется, знает сам формат: вложенности
- * у пунктов списка в нём нет вовсе, напоминаний — ни временных, ни по месту.
+ * у пунктов списка в нём нет вовсе, а от напоминания остаётся только номер задачи Google.
  */
 fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? {
     val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
@@ -852,19 +870,35 @@ fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? 
 
     val lost = mutableListOf<Loss>()
     val blocks = mutableListOf<Block>()
-    str("textContent").split('\n').forEach { line ->
-        if (line.isNotBlank() || blocks.isNotEmpty()) blocks += Block(html = escapeHtmlText(line))
-    }
+    blocks += keepLines(str("textContent"), str("textContentHtml")).dropWhile { it.html.isBlank() }
     // Элемент не того вида пропускается: один битый пункт не должен срывать ввоз всей заметки.
     (root["listContent"] as? JsonArray)?.forEach { item ->
         val obj = item as? JsonObject ?: return@forEach
+        fun field(key: String) = (obj[key] as? JsonPrimitive)?.content.orEmpty()
         blocks += Block(
             type = BlockType.CHECK,
-            html = escapeHtmlText((obj["text"] as? JsonPrimitive)?.content.orEmpty()),
+            html = keepLines(field("text"), field("textHtml")).joinToString("\n") { it.html },
             done = (obj["isChecked"] as? JsonPrimitive)?.booleanOrNull ?: false,
         )
     }
     if (root["listContent"] != null) lost += Loss(R.string.import_lost_nesting)
+    if ((root["tasks"] as? JsonArray)?.isNotEmpty() == true) lost += Loss(R.string.import_lost_reminder)
+    // Страница, сохранённая в Keep целиком, в тексте не названа: её адрес лежит только здесь. Прочие — карточки ссылок
+    // из текста.
+    val written = str("textContent")
+    (root["annotations"] as? JsonArray)?.forEach { item ->
+        val obj = item as? JsonObject ?: return@forEach
+        fun field(key: String) = (obj[key] as? JsonPrimitive)?.content.orEmpty().trim()
+        val url = field("url")
+        if (url.isEmpty() || url in written) return@forEach
+        if (!carried(url)) {
+            lost += lostLinks(listOf(url))
+            return@forEach
+        }
+        val about = field("description").takeIf { it.isNotEmpty() && it != field("title") }?.let { " — $it" }.orEmpty()
+        val label = escapeHtmlText(field("title").ifEmpty { url })
+        blocks += Block(html = "<a href=\"${escapeHtmlAttribute(url)}\">$label</a>${escapeHtmlText(about)}")
+    }
 
     (root["attachments"] as? JsonArray)?.forEach { item ->
         val obj = item as? JsonObject ?: return@forEach

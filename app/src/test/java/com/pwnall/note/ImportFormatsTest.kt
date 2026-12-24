@@ -468,6 +468,42 @@ class ImportFormatsTest {
         assertTrue(note.lost.isEmpty())
     }
 
+    /** Поля и стили — как их кладёт Takeout; пустая строка есть только в чистом тексте. */
+    @Test
+    fun `keep - оформление, напоминание и сохранённая страница`() {
+        fun p(style: String, text: String) = "<p dir=\\\"ltr\\\" style=\\\"line-height:1.38;margin-top:0.0pt;\\\"><span style=\\\"font-size:7.2pt;" +
+            "font-family:'Google Sans';$style\\\">$text</span></p>"
+        val html = "<h1 dir=\\\"ltr\\\"><span style=\\\"font-size:12.0pt;font-weight:400;\\\">План</span></h1>" +
+            p("font-weight:700;font-style:normal;text-decoration:none;", "Хлеб &amp; соль") +
+            p("font-weight:400;font-style:italic;text-decoration:underline;", "до  пятницы")
+        fun note(text: String) = parseKeep(
+            """{"color":"DEFAULT","isTrashed":false,"isPinned":false,"isArchived":false,"textContent":"$text",
+            "textContentHtml":"$html","title":"","userEditedTimestampUsec":0,"createdTimestampUsec":1690514572858000,
+            "tasks":[{"id":"task-1"}],"annotations":[
+            {"description":"Описание","source":"WEBLINK","title":"Сайт <1>","url":"https://e.org/?a=1&b=2"},
+            {"description":"","source":"WEBLINK","title":"Из текста","url":"https://a.b"},
+            {"source":"WEBLINK","title":"Х","url":"javascript:x"}]}"""
+        ) { null }!!
+        val note = note("План\\nХлеб & соль\\n\\nдо пятницы\\nhttps://a.b")
+        val site = "TEXT <a href=\"https://e.org/?a=1&amp;b=2\">Сайт &lt;1&gt;</a> — Описание"
+        assertEquals(
+            listOf("HEAD1 План", "TEXT <b>Хлеб &amp; соль</b>", "TEXT ", "TEXT <i><u>до  пятницы</u></i>", "TEXT https://a.b", site),
+            lines(note.blocks),
+        )
+        assertEquals(
+            listOf(Loss(R.string.import_lost_reminder), Loss(R.string.import_lost_links, "1 (javascript:x)")), note.lost,
+        )
+        // Записи разошлись: оформление не теряется.
+        assertEquals(
+            listOf("HEAD1 План", "TEXT <b>Хлеб &amp; соль</b>", "TEXT <i><u>до  пятницы</u></i>"),
+            lines(note("https://a.b другое").blocks).dropLast(1),
+        )
+        val list = parseKeep(
+            """{"listContent":[{"text":"раз","textHtml":"${p("font-weight:700;", "раз")}","isChecked":true},{"text":"два","isChecked":false}]}"""
+        ) { null }!!
+        assertEquals(listOf("CHECK+ <b>раз</b>", "CHECK два"), lines(list.blocks))
+    }
+
     @Test
     fun `keep - не json возвращает null`() {
         assertNull(parseKeep("совсем не json") { null })
