@@ -127,11 +127,18 @@ private fun EmptyText(text: String) {
 
 // ------------------------------------------------------------------ папки
 
-/** Плоский список папок с отступом по глубине. Дерево собирается здесь, а не в базе. */
-internal fun folderTree(all: List<Folder>, parentId: String = "", depth: Int = 0): List<Pair<Folder, Int>> =
-    all.filter { it.parentId == parentId }
+/**
+ * Плоский список папок с отступом по глубине. Дерево собирается здесь, а не в базе. Папка, чей родитель не прочёлся
+ * (запись повреждена), стоит на верхнем уровне: иначе до неё было бы не добраться.
+ */
+internal fun folderTree(all: List<Folder>): List<Pair<Folder, Int>> {
+    val known = all.mapTo(HashSet()) { it.id }
+    val children = all.groupBy { folder -> folder.parentId.takeIf { it in known }.orEmpty() }
+    fun below(parentId: String, depth: Int): List<Pair<Folder, Int>> = children[parentId].orEmpty()
         .sortedBy { it.name.lowercase() }
-        .flatMap { listOf(it to depth) + folderTree(all, it.id, depth + 1) }
+        .flatMap { listOf(it to depth) + below(it.id, depth + 1) }
+    return below("", 0)
+}
 
 /**
  * Что из дерева [tree] видно, когда раскрыты только папки [expanded]: как в Finder, свёрнутая

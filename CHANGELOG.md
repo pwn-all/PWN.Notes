@@ -24,6 +24,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   replace an attachment whose data is lost, also when the note itself is the same on both phones.
 - Restoring a backup says how many of its notes were skipped because their record on this phone is damaged. Making one
   also counts the version history of such a note as not in the backup.
+- Folders inside a folder whose record is damaged stand on the top level. They could not be opened, renamed or deleted.
 - If the version history of a note is damaged, new versions are stored beside it. They were lost at the next lock.
 - The import report gives its reasons in the language of the app. They were in Russian in every language, as was the
   file name of an exported note without a title.

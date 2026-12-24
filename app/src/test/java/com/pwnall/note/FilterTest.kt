@@ -173,9 +173,11 @@ class FilterTest {
     }
 
     @Test
-    fun `подпапка потерянного родителя в дерево не попадает`() {
+    fun `подпапка потерянного родителя стоит на верхнем уровне вместе со своими`() {
+        val home = Folder(id = "1", name = "Дом")
         val orphan = Folder(id = "9", name = "Сирота", parentId = "нет")
-        assertTrue(folderTree(listOf(orphan)).isEmpty())
+        val inner = Folder(id = "10", name = "Внутри", parentId = "9")
+        assertEquals(listOf(home to 0, orphan to 0, inner to 1), folderTree(listOf(inner, orphan, home)))
     }
 
     // ------------------------------------------------------------------ календарь
