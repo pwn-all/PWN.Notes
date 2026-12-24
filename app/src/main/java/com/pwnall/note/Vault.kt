@@ -283,10 +283,11 @@ class Vault private constructor(
         val current: Vault? get() = state.value
 
         /**
-         * Пространство обычного режима удалили, и других могло не остаться: экран входа объясняет, откуда взялся
-         * пароль. Только в памяти — на диске это был бы след удалённого.
+         * Обычный режим кончился, а человек об этом не знает: его пространство удалили, и других могло не остаться, или
+         * смена пароля оборвалась на полпути. Экран входа объясняет, откуда взялся пароль. Только в памяти — на диске
+         * это был бы след удалённого.
          */
-        @Volatile var plainDeleted = false
+        @Volatile var plainEnded = false
             private set
 
         fun db(): Db = current?.db ?: throw LockedException()
@@ -429,9 +430,15 @@ class Vault private constructor(
         /**
          * Смена пароля открытого пространства (RFC 6.6). [current] должен открывать именно это
          * пространство, иначе [WrongPasswordException]; новый не должен открывать никакое —
-         * [PasswordInUseException].
+         * [PasswordInUseException]. [window] — как у [unlock]: до первого пароля замка при уходе нет, и ушедших, пока
+         * выводились ключи, запирать некому.
          */
-        suspend fun changePassword(context: Context, current: CharArray, new: CharArray): Unit = exclusive {
+        suspend fun changePassword(
+            context: Context,
+            current: CharArray,
+            new: CharArray,
+            window: Lifecycle? = null,
+        ): Unit = exclusive {
             val session = this.current ?: throw LockedException()
             require(Strength.acceptable(String(new))) { "секрет короче восьми знаков" }
             val container = session.container
@@ -459,6 +466,7 @@ class Vault private constructor(
                 newKpw.fill(0)
                 fresh.wipe()
             }
+            closeIfLeft(context, window)
         }
 
         /**
@@ -469,10 +477,27 @@ class Vault private constructor(
         private fun endPlain(context: Context) {
             val prefs = Prefs(context)
             if (prefs.plainSecret == null) return
-            prefs.plainSecret = null
-            PlainSecret.drop()
+            forgetPlain(prefs)
             // С паролем хранилище снова запирается, когда приложение уходит в фон.
             prefs.appLock = true
+        }
+
+        /**
+         * Запечатанный секрет уходит вместе с ключом. Сначала запись: пока она есть, замок при уходе по умолчанию
+         * выключен ([Prefs.appLock]). Забывают секрет только здесь — и всякий раз, когда хранилище не его.
+         */
+        fun forgetPlain(prefs: Prefs) {
+            prefs.plainSecret = null
+            PlainSecret.drop()
+        }
+
+        /**
+         * Секрет прочитан, а не открывает ничего: стирание пространства или смена пароля оборвались раньше [endPlain].
+         * След удалённого уходит сразу, не дожидаясь пароля: оставшиеся пространства его не сняли бы.
+         */
+        fun dropStalePlain(context: Context) {
+            plainEnded = true
+            forgetPlain(Prefs(context))
         }
 
         /**
@@ -486,7 +511,7 @@ class Vault private constructor(
             session.stop()
             runCatching { Remind.forget(context, session) }
             // До снятия с публикации: экран входа появляется сразу за ним.
-            if (session.level == 0) plainDeleted = Prefs(context).plainSecret != null
+            if (session.level == 0) plainEnded = Prefs(context).plainSecret != null
             state.value = null
             // Быстрый вход тоже открывает пространство — снимаем раньше ячейки. Привязан ли он к этому, без отпечатка
             // не узнать: снимаем в любом случае, в оставшемся включат заново. Не снялся — пространство не трогаем.
@@ -658,7 +683,9 @@ class Vault private constructor(
 
         private suspend fun openFound(context: Context, container: Container, payload: SlotPayload): Vault = try {
             val space = Space.open(container, payload) ?: throw IOException("хранилище повреждено")
-            open(context, container, payload, space)
+            // Смена пароля, оборванная раньше [endPlain], замка при уходе не включила, а секрет экран входа уже забыл.
+            val lock = plainEnded && payload.level == 0
+            open(context, container, payload, space).also { if (lock) Prefs(context).appLock = true }
         } catch (e: Throwable) {
             payload.wipe()
             container.close()
@@ -673,7 +700,7 @@ class Vault private constructor(
             try {
                 val (unreadable, prefs) = load(space, db)
                 val app = context.applicationContext
-                plainDeleted = false
+                plainEnded = false
                 return Vault(app, container, payload, space, db, unreadable, prefs).also {
                     it.persist.start()
                     state.value = it

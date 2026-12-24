@@ -165,14 +165,29 @@ class PlainModeSecurityTest {
         assertTrue(Prefs(context).appLock)
     }
 
+    /** До первого пароля замка при уходе нет: ушедших, пока выводились ключи, запирает сама смена. */
+    @Test fun ушли_посреди_смены_на_первый_пароль_хранилище_заперто() {
+        val old = requireNotNull(PlainSecret.open(sealed()))
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(30_000) { Vault.current != null }
+        var window: Lifecycle? = null
+        scenario!!.onActivity { window = it.lifecycle }
+        scenario!!.moveToState(Lifecycle.State.CREATED)
+        assertNotNull("обычный режим при уходе не запирается", Vault.current)
+        runBlocking { Vault.changePassword(context, old, NEW_SECRET.toCharArray(), window) }
+        assertNull("хранилище под паролем осталось открытым в фоне", Vault.current)
+    }
+
     /** Смена, оборванная раньше: пароль уже новый, а секрет прежний. Выход — пароль, а не сброс. */
-    @Test fun устаревший_секрет_не_выдаётся_за_сбой_ключа_и_уходит_с_первым_паролем() {
+    @Test fun устаревший_секрет_не_выдаётся_за_сбой_ключа_и_уходит_сразу() {
         val sealed = sealed()
         val old = requireNotNull(PlainSecret.open(sealed))
         // Сменить пароль и вернуть прежнюю запись: так её оставляла оборванная смена.
         runBlocking {
             Vault.unlock(context, old)
             Vault.changePassword(context, old, NEW_SECRET.toCharArray())
+            // Замка оборванная смена включить не успела.
+            Prefs(context).appLock = false
             Vault.lock()
         }
         Prefs(context).plainSecret = PlainSecret.seal(old)
@@ -181,10 +196,12 @@ class PlainModeSecurityTest {
         val ended = context.getString(R.string.vault_plain_ended, text(R.string.vault_forgot))
         compose.waitUntil(30_000) { has(ended) }
         assertFalse(has(text(R.string.vault_plain_failed)))
+        // До всякого пароля: пароль оставшегося секретного пространства этого следа не снял бы.
+        assertNull(Prefs(context).plainSecret)
+        assertNull(PlainSecret.lookup())
         passwordField.performTextInput(NEW_SECRET)
         compose.onNodeWithText(text(R.string.unlock)).performClick()
         compose.waitUntil(30_000) { compose.onAllNodes(hasContentDescription(text(R.string.new_note))).fetchSemanticsNodes().isNotEmpty() }
-        assertNull(Prefs(context).plainSecret)
         assertTrue("замок при уходе снова включён", Prefs(context).appLock)
     }
 

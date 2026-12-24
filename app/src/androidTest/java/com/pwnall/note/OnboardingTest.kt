@@ -88,6 +88,8 @@ class OnboardingTest {
     }
 
     @Test fun защищённый_режим_с_пином_из_восьми_цифр_и_вход_им() {
+        // Обычный режим начали и бросили: приложение убили, пока создавалось хранилище. Его секрет ещё лежит.
+        Prefs(context).plainSecret = PlainSecret.seal(PlainSecret.generate())
         passWelcome()
         pick(R.string.setup_mode_secure)
         compose.waitUntil(15_000) { has(hasText(text(R.string.setup_secret_title))) }
@@ -102,6 +104,8 @@ class OnboardingTest {
         compose.onNodeWithText(text(R.string.create)).performClick()
         compose.waitUntil(120_000) { has(list) }
         assertNull(Prefs(context).plainSecret)
+        assertNull(PlainSecret.lookup())
+        assertTrue("под паролем хранилище запирается при уходе", Prefs(context).appLock)
         assertTrue(Prefs(context).pinLock)
 
         runBlocking { Vault.lock() }

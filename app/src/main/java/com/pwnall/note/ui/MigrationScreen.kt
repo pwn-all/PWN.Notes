@@ -60,6 +60,7 @@ import com.pwnall.note.Alarms
 import com.pwnall.note.Migration
 import com.pwnall.note.Prefs
 import com.pwnall.note.R
+import com.pwnall.note.Vault
 import com.pwnall.note.vault.Container
 import com.pwnall.note.vault.PlainSecret
 import kotlinx.coroutines.Dispatchers
@@ -162,12 +163,7 @@ fun MigrationScreen() {
         tried = true
         scope.launch {
             // Секрет обычного режима от брошенной попытки открыл бы хранилище без пароля: он уходит до переноса.
-            withContext(Dispatchers.IO) {
-                if (prefs.plainSecret != null) {
-                    prefs.plainSecret = null
-                    PlainSecret.drop()
-                }
-            }
+            withContext(Dispatchers.IO) { Vault.forgetPlain(prefs) }
             prefs.pinLock = pin
             preparing = false
             Migration.start(context, secret, other, toSecond, (reserve / Container.BLOCK).toInt(), dropPlaces, window)

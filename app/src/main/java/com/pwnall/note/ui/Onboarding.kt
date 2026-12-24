@@ -163,10 +163,13 @@ fun VaultSetupScreen() {
                 val result = runCatching {
                     // Хранилище уже есть — экран создания показан по ошибке: секрет того хранилища не трогаем.
                     check(!Vault.file(context).exists()) { "хранилище уже есть" }
-                    // Секрет — раньше хранилища: умри приложение посреди создания, он уже на месте.
+                    // Секрет — раньше хранилища: умри приложение посреди создания, он уже на месте. А под паролем секрет
+                    // такой брошенной попытки — чужой: он оставил бы хранилище без замка при уходе.
                     if (plain) {
                         prefs.plainSecret = PlainSecret.seal(secret)
                         sealed = true
+                    } else {
+                        Vault.forgetPlain(prefs)
                     }
                     prefs.pinLock = pin
                     // Дальше сразу список заметок, без второго приветствия.
@@ -175,10 +178,7 @@ fun VaultSetupScreen() {
                 }
                 secret.fill('\u0000')
                 // Убираем только запечатанное этим вызовом.
-                if (result.isFailure && sealed) {
-                    prefs.plainSecret = null
-                    PlainSecret.drop()
-                }
+                if (result.isFailure && sealed) Vault.forgetPlain(prefs)
                 result.isSuccess
             }
             busy = false

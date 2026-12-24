@@ -81,6 +81,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pwnall.note.Alarms
 import com.pwnall.note.Attempts
 import com.pwnall.note.Migration
@@ -242,7 +243,7 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
     var auto by remember { mutableStateOf(prefs.plainSecret != null) }
     var plainFailed by remember { mutableStateOf(false) }
     // Секрет цел, но не открывает ничего: повторять незачем, нужен пароль — или начать заново, если его нет.
-    var plainEnded by remember { mutableStateOf(Vault.plainDeleted) }
+    var plainEnded by remember { mutableStateOf(Vault.plainEnded) }
     if (auto) {
         LaunchedEffect(Unit) {
             val plain = withContext(Dispatchers.IO) { prefs.plainSecret?.let(PlainSecret::open) }
@@ -253,7 +254,10 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
             }
             plain?.fill('\u0000')
             if (opened != true) {
-                if (opened == false) plainEnded = true
+                if (opened == false) {
+                    withContext(Dispatchers.IO) { Vault.dropStalePlain(context) }
+                    plainEnded = true
+                }
                 plainFailed = !plainEnded
                 auto = false
             }
@@ -463,8 +467,7 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
                 withContext(Dispatchers.IO) {
                     runCatching { Vault.disableQuick(context) }
                     // Обычный режим, чей секрет не открыл хранилище: новое заведёт свой.
-                    prefs.plainSecret = null
-                    PlainSecret.drop()
+                    Vault.forgetPlain(prefs)
                     // Будильники, геозоны и карточки стираемого — раньше файла: потом их уже ничто не назовёт.
                     runCatching { Remind.wipe(context) }
                     Vault.file(context).delete()
@@ -800,6 +803,7 @@ internal fun ChangePasswordDialog(onProtected: () -> Unit, onDismiss: () -> Unit
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { Prefs(context) }
+    val window = LocalLifecycleOwner.current.lifecycle
     // Обычный режим: нынешний секрет знает телефон, а не человек — его не спрашиваем, новый делает хранилище защищённым.
     // Только в первом пространстве: секрет обычного режима — его, у остальных пароль свой.
     val plain = remember { prefs.plainSecret.takeIf { Vault.current?.level == 0 } }
@@ -831,10 +835,10 @@ internal fun ChangePasswordDialog(onProtected: () -> Unit, onDismiss: () -> Unit
             val result = withContext(NonCancellable) {
                 runCatching {
                     try {
-                        Vault.changePassword(context, old, new)
+                        Vault.changePassword(context, old, new, window)
                     } catch (e: WrongPasswordException) {
                         val code = PlainSecret.canonical(old) ?: throw e
-                        try { Vault.changePassword(context, code, new) } finally { code.fill('\u0000') }
+                        try { Vault.changePassword(context, code, new, window) } finally { code.fill('\u0000') }
                     }
                 }.onSuccess {
                     if (plain != null) {
