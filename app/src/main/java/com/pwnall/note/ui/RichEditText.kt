@@ -610,6 +610,9 @@ class RichEditText(context: Context) : EditText(context) {
         else paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
     }
 
+    /** Цвет ссылок из темы: на фоне заметки он может не читаться, и тогда его сдвигают ([LocalNoteInk]). */
+    val themeLink = linkTextColors.defaultColor
+
     fun applyStyle(style: TextStyle, hintColor: Int) {
         setTextColor(style.color.toArgb())
         setHintTextColor(hintColor)
@@ -985,6 +988,7 @@ fun RichEditor(
     unbind: (RichEditText) -> Unit,
 ) {
     val noLearning = LocalNoImeLearning.current
+    val ink = LocalNoteInk.current
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -1024,6 +1028,7 @@ fun RichEditor(
             view.noLearning = noLearning
             view.hint = hint
             view.applyStyle(style, hintColor)
+            view.setLinkTextColor(ink(Color(view.themeLink)).toArgb())
             view.setAlign(block.align)
             view.setStruckThrough(block.done)
             // Строка-заголовок — заголовок и для TalkBack: по ним прыгают жестом «к следующему заголовку».

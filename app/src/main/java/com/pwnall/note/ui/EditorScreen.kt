@@ -1859,7 +1859,8 @@ fun EditorScreen(
                         Spacer(Modifier.width(6.dp))
                     }
                     current?.tags.orEmpty().forEach { tag ->
-                        TagChip(tag)
+                        // Краска метки рассчитана на цвет темы, а не на фон заметки.
+                        TagChip(tag, Modifier.background(MaterialTheme.colorScheme.background, RoundedCornerShape(8.dp)))
                         Spacer(Modifier.width(6.dp))
                     }
                 }
@@ -2063,16 +2064,17 @@ fun EditorScreen(
                             stringResource(R.string.similar_notes),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = faint,
                             modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).headingText(),
                         )
+                        val linkInk = LocalNoteInk.current(MaterialTheme.colorScheme.primary)
                         similar.forEach { hit ->
                             Text(
                                 hit.note.title.ifBlank { stringResource(R.string.untitled) },
                                 fontSize = 14.sp,
                                 maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = linkInk,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .minimumInteractiveComponentSize()
@@ -2089,7 +2091,7 @@ fun EditorScreen(
                                 note = current?.let { it.copy(tag = (it.tags + suggested).toTagField()) }
                                 scope.launch { persist() }
                             }) {
-                                Text(stringResource(R.string.suggest_tag, suggested), fontSize = 13.sp)
+                                Text(stringResource(R.string.suggest_tag, suggested), fontSize = 13.sp, color = linkInk)
                             }
                         }
                     }

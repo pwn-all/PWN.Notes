@@ -283,7 +283,7 @@ private fun openLink(context: Context, uri: String) {
 @Composable
 private fun PreviewContent(blocks: List<Block>, key: SecretKey?, marks: BlockMarks?, faded: Color) {
     val outline = MaterialTheme.colorScheme.outlineVariant
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = LocalNoteInk.current(MaterialTheme.colorScheme.primary)
     val body = remember(blocks.toList()) { preparePreview(blocks) }
     Column(Modifier.fillMaxWidth()) {
         body.blocks.forEachIndexed { index, block ->
@@ -600,7 +600,8 @@ private fun DiagramView(chart: String) {
     val fill = MaterialTheme.colorScheme.surfaceVariant
     val line = MaterialTheme.colorScheme.outline
     val ink = MaterialTheme.colorScheme.onSurface
-    val faded = MaterialTheme.colorScheme.onSurfaceVariant
+    // Подписи стрелок, в отличие от узлов, лежат прямо на фоне.
+    val faded = LocalNoteInk.current(MaterialTheme.colorScheme.onSurfaceVariant)
     // Холст TalkBack не прочтёт — схему ему словами: кто куда ведёт, и узлы без связей.
     val spoken = remember(diagram) {
         val linked = diagram.edges.flatMap { listOf(it.from, it.to) }.toSet()

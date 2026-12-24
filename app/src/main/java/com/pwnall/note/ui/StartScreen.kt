@@ -157,6 +157,11 @@ fun EmptyHint(text: String, modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.height(12.dp))
         // Пустой список появляется в ответ на поиск, фильтр или очистку корзины — TalkBack скажет об этом сам.
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.liveStatus())
+        Text(
+            text,
+            color = LocalNoteInk.current(MaterialTheme.colorScheme.onSurfaceVariant),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.liveStatus(),
+        )
     }
 }

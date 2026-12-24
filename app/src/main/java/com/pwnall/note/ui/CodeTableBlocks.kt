@@ -310,7 +310,7 @@ fun TableBlockView(
                 stringResource(R.string.block_table),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LocalNoteInk.current(MaterialTheme.colorScheme.onSurfaceVariant),
                 modifier = Modifier.padding(start = 4.dp),
             )
             Box(Modifier.weight(1f))
@@ -343,7 +343,7 @@ fun TableBlockView(
                     "${name(meta.filter)}: $wanted · " +
                         stringResource(R.string.table_shown, shown.size, rows.size - 1),
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = LocalNoteInk.current(MaterialTheme.colorScheme.onSurfaceVariant),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).padding(start = 4.dp),
@@ -373,7 +373,7 @@ fun TableBlockView(
                                 onValue = { edit(0, c, it) },
                                 style = TextStyle(
                                     fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = MaterialTheme.colorScheme.onBackground,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
                                 modifier = Modifier
@@ -576,7 +576,7 @@ private fun TableCell(
 ) {
     val style = TextStyle(
         fontSize = 14.sp,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = MaterialTheme.colorScheme.onBackground,
         textAlign = if (type == ColumnType.NUMBER) TextAlign.End else TextAlign.Start,
     )
     when (type) {
@@ -799,7 +799,7 @@ private fun TableTextAction(label: Int, onClick: () -> Unit) {
     Text(
         stringResource(label),
         fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.primary,
+        color = LocalNoteInk.current(MaterialTheme.colorScheme.primary),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier

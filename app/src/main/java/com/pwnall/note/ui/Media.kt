@@ -497,13 +497,13 @@ private fun OcrText(block: Block, ocr: Ocr) {
             Text(
                 stringResource(R.string.ocr_running),
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LocalNoteInk.current(MaterialTheme.colorScheme.onSurfaceVariant),
                 modifier = Modifier.liveStatus(),
             )
         }
         ocr.failed -> Text(
             stringResource(R.string.ocr_failed),
-            color = MaterialTheme.colorScheme.error,
+            color = LocalNoteInk.current(MaterialTheme.colorScheme.error),
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 4.dp, bottom = 6.dp).liveStatus(),
         )

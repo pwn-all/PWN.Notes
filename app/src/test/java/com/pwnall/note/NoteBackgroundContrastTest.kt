@@ -8,10 +8,12 @@ import androidx.compose.ui.graphics.toArgb
 import com.pwnall.note.ui.Dark
 import com.pwnall.note.ui.Light
 import com.pwnall.note.ui.hintInk
+import com.pwnall.note.ui.ink
 import com.pwnall.note.ui.textInk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Свой фон заметки: текст редактора и подсказки читаются (WCAG 1.4.3, 4.5:1) на фоне, который
@@ -74,9 +76,42 @@ class NoteBackgroundContrastTest {
         assertTrue("$bad", bad.isEmpty())
     }
 
+    /** Ссылки, действия и сообщения об ошибке без своей подложки: похожие заметки, таблица, сноски, чтение снимка. */
+    @Test
+    fun `цвета ссылок и ошибок читаются на фоне заметки в обеих темах`() {
+        for (scheme in listOf(Light, Dark)) for (wanted in listOf(scheme.primary, scheme.error)) {
+            val bad = unreadable(scheme) { ink(wanted, it) }
+            assertTrue("$bad", bad.isEmpty())
+        }
+    }
+
+    /**
+     * Блоки редактора, которые рисуют текст прямо на фоне заметки, берут приглушённый цвет и цвет действий через
+     * [com.pwnall.note.ui.LocalNoteInk]: сам цвет темы на своём фоне заметки не читается.
+     */
+    @Test
+    fun `тексты без подложки не берут цвет темы напрямую`() {
+        val ui = File("src/main/java/com/pwnall/note/ui")
+        val texts = mapOf(
+            "EditorScreen.kt" to listOf("R.string.similar_notes", "hit.note.title", "R.string.suggest_tag"),
+            "CodeTableBlocks.kt" to listOf("R.string.block_table)", "R.string.table_shown", "stringResource(label),\n        fontSize = 12.sp"),
+            "Media.kt" to listOf("R.string.ocr_running", "R.string.ocr_failed"),
+            "ListScreen.kt" to listOf("R.string.ocr_search_progress"),
+        )
+        val direct = texts.flatMap { (file, marks) ->
+            val code = File(ui, file).readText()
+            marks.filter { mark ->
+                val colour = code.substring(code.indexOf(mark).also { assertTrue("$file: $mark", it >= 0) }).substringAfter("color = ")
+                colour.startsWith("MaterialTheme.")
+            }.map { "$file: $it" }
+        }
+        assertEquals(emptyList<String>(), direct)
+    }
+
     @Test
     fun `без своего фона и на снимке цвета остаются цветами темы`() {
         for (note in listOf(null, Note(), Note(bgColour = 1, bgPhoto = "a.jpg"))) {
+            assertEquals(Dark.primary, note.ink(Dark.primary, Dark))
             assertEquals(Dark.onBackground to Dark.onSurfaceVariant, note.textInk(Dark) to note.hintInk(Dark))
         }
     }

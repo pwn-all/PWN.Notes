@@ -24,7 +24,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.material3.SliderState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -94,11 +96,20 @@ internal fun Note?.textInk(scheme: ColorScheme): Color {
     return if (contrast(scheme.onBackground, ground) >= READABLE) scheme.onBackground else strongest(ground)
 }
 
-/** Цвет подсказок и отмеченных пунктов: цвет темы, сдвинутый ровно до читаемого, — слабее текста он остаётся. */
-internal fun Note?.hintInk(scheme: ColorScheme): Color {
-    val ground = this?.ground(scheme.background) ?: return scheme.onSurfaceVariant
-    return (0..10).map { lerp(scheme.onSurfaceVariant, strongest(ground), it / 10f) }.first { contrast(it, ground) >= READABLE }
+/** Цвет [wanted] прямо на фоне заметки: сам он, пока читается, а иначе сдвинутый ровно до читаемого. */
+internal fun Note?.ink(wanted: Color, scheme: ColorScheme): Color {
+    val ground = this?.ground(scheme.background) ?: return wanted
+    return (0..10).map { lerp(wanted, strongest(ground), it / 10f) }.first { contrast(it, ground) >= READABLE }
 }
+
+/** Цвет подсказок и отмеченных пунктов: слабее текста он остаётся. */
+internal fun Note?.hintInk(scheme: ColorScheme): Color = ink(scheme.onSurfaceVariant, scheme)
+
+/**
+ * [ink] для блоков, которые не знают, на чём стоят: через него идёт цвет любого текста без своей подложки, кроме
+ * `onBackground`, — подписи, действия, ссылки. На карточках, в меню и окнах фон свой, и цвета там прямо из темы.
+ */
+internal val LocalNoteInk = compositionLocalOf<(Color) -> Color> { { it } }
 
 /**
  * Экран заметки поверх её фона. Отдельной функцией, а не `Box` прямо в редакторе: `Box` встроен
@@ -111,7 +122,10 @@ fun NoteBackdrop(note: Note?, key: SecretKey?, content: @Composable () -> Unit) 
         note?.let { NoteBackground(it, key) }
         // Тёмная тема на светлом фоне заметки (и наоборот) писала бы светлым по светлому.
         val scheme = MaterialTheme.colorScheme
-        MaterialTheme(colorScheme = scheme.copy(onBackground = note.textInk(scheme)), content = content)
+        val ink: (Color) -> Color = remember(note?.ground(scheme.background)) { { note.ink(it, scheme) } }
+        MaterialTheme(colorScheme = scheme.copy(onBackground = note.textInk(scheme))) {
+            CompositionLocalProvider(LocalNoteInk provides ink, content = content)
+        }
     }
 }
 

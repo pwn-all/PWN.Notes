@@ -552,7 +552,7 @@ private fun SearchField(
             Text(
                 stringResource(R.string.ocr_search_progress, done, total),
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LocalNoteInk.current(MaterialTheme.colorScheme.onSurfaceVariant),
                 modifier = Modifier.liveStatus(),
             )
         }
@@ -767,14 +767,14 @@ private fun DrawScope.rings(phase: Float, color: Color, spread: Dp) {
 }
 
 @Composable
-fun TagChip(tag: String) {
+fun TagChip(tag: String, modifier: Modifier = Modifier) {
     val color = tagColor(tag)
     Text(
         tag,
         fontSize = 11.sp,
         fontWeight = FontWeight.Medium,
         color = color,
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(color.copy(alpha = LocalTagColors.current.containerAlpha))
             .padding(horizontal = 8.dp, vertical = 3.dp),
