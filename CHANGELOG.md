@@ -62,6 +62,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   and backups leave out files that certainly belong to no note.
 - If the settings of a space are damaged, reminders in the background, note titles in them and the widget are off until
   you turn them on again, and the app says so. It used to allow all of them, and forgot changed settings at each lock.
+- The upgrade from 3.x no longer leaves the number of a hidden note in an ordinary note that was chained to it.
 - The lock screen no longer asks for a fingerprint for a space that is just being deleted.
 - Wrong guesses while adding a space or changing a password count like those on the lock screen, with the same pauses.
 - The reminder card shows the time and title, never the text of the note.

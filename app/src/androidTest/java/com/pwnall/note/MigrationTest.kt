@@ -107,6 +107,8 @@ class MigrationTest {
             db.execSQL("INSERT INTO folders VALUES ('g', 'Hidden folder', '', 1)")
             db.execSQL("INSERT INTO folders VALUES ('o', 'Empty folder', '', 1)")
             db.execSQL("UPDATE notes SET folderId = 'g' WHERE id = 'h'")
+            db.execSQL("UPDATE notes SET nextId = 'h' WHERE id = 'p'")
+            db.execSQL("UPDATE notes SET prevId = 'p', nextId = 'e' WHERE id = 'h'")
             db.execSQL("INSERT INTO links VALUES ('p', 'h')")
             db.execSQL("INSERT INTO links VALUES ('h', 'e')")
         }
@@ -192,7 +194,8 @@ class MigrationTest {
         assertNull(db.note("h"))
         assertNull(db.note("e"))
         assertEquals("old", db.history("p").single().title)
-        // Ни ссылки на скрытую, ни её папки, ни ничьей папки: обычное не выдаёт секретное (M-08).
+        // Ни ссылки на скрытую, ни соседства с ней, ни её папки, ни ничьей папки: обычное не выдаёт секретное (M-08).
+        assertEquals("", db.note("p")!!.nextId)
         assertEquals(emptyList<String>(), db.links().from("p"))
         assertEquals("Folder", db.folders().byId("f")!!.name)
         assertNull(db.folders().byId("g"))
@@ -223,6 +226,7 @@ class MigrationTest {
         assertTrue(second.db.note("e")!!.encrypted)
         assertNull(second.db.note("p"))
         assertEquals(listOf("e"), second.db.links().from("h"))
+        assertEquals("" to "e", second.db.note("h")!!.run { prevId to nextId })
         assertEquals("Hidden folder", second.db.folders().byId("g")!!.name)
         assertEquals("Empty folder", second.db.folders().byId("o")!!.name)
         assertNull(second.db.history("h").single().media)

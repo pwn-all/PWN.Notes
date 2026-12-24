@@ -3,7 +3,10 @@ package com.pwnall.note
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** M-08: папка уходит только в пространства, чьи заметки в ней лежат; ничья — в самое секретное. */
+/**
+ * M-08: папка уходит только в пространства, чьи заметки в ней лежат; ничья — в самое секретное. Соседи по цепочке — только
+ * из своего пространства.
+ */
 class MigrationFoldersTest {
     private val folders = listOf(
         Folder("work", "Работа", ""),
@@ -24,6 +27,14 @@ class MigrationFoldersTest {
 
     @Test fun `секретное получает свои папки с предками и ничьи, цикл не вешает`() {
         assertEquals(setOf("secret", "empty", "loop-a", "loop-b"), ids(1))
+    }
+
+    @Test fun `цепочка не ведёт в другое пространство`() {
+        val note = Note(id = "open", prevId = "loose", nextId = "hidden")
+        assertEquals(note.copy(nextId = ""), note.amongOwn(targets))
+        assertEquals(note.copy(id = "hidden", prevId = "", nextId = "looped"), note.copy(id = "hidden", nextId = "looped").amongOwn(targets))
+        assertEquals("второго пространства нет — рвать нечего", note, note.amongOwn(targets.mapValues { 0 }))
+        assertEquals("и заметки, которой уже нет, в цепочке нет", "", note.copy(prevId = "gone").amongOwn(targets).prevId)
     }
 
     @Test fun `одно пространство получает всё`() {

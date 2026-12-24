@@ -260,7 +260,7 @@ object Migration {
                             val (note, _) = legacy.note(id) ?: throw VerifyException()
                             // Ссылка на заметку другого пространства выдала бы его (M-08): остаются только свои.
                             val ownLinks = links[id].orEmpty().filter { targets[it] == target }
-                            val record = NoteRecord(note, ownLinks, sp.getString("bio_$id", null).orEmpty())
+                            val record = NoteRecord(note.amongOwn(targets), ownLinks, sp.getString("bio_$id", null).orEmpty())
                             put(space, Records.note(id), Records.NOTE, json.encodeToString(record).toByteArray(), expected, own)
                             val revisions = legacy.revisions(id)
                             if (revisions.isNotEmpty()) put(space, Records.revisions(id), Records.REVISIONS, json.encodeToString(revisions).toByteArray(), expected, own)
@@ -762,6 +762,12 @@ internal object LegacyPlaceKey {
  * выбирал, и решает умолчание ([Prefs.appLock]).
  */
 internal fun lockAfter(plain: Boolean, old: Boolean?): String? = if (plain) old?.toString() else "true"
+
+/** Соседи по цепочке из другого пространства выдали бы его, как ссылка и папка (M-08): остаются только свои. */
+internal fun Note.amongOwn(targets: Map<String, Int>): Note {
+    fun own(neighbour: String) = if (targets[neighbour] == targets[id]) neighbour else ""
+    return copy(prevId = own(prevId), nextId = own(nextId))
+}
 
 /**
  * Папки пространства [target]: те, где лежат его заметки, с предками — иначе обычное пространство показало бы папку
