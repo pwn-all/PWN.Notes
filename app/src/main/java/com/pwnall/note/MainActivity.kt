@@ -549,7 +549,7 @@ private fun App(
                         push(Screen.NewSecure)
                     } else {
                         scope.launch {
-                            val note = Note()
+                            val note = Note(folderId = vm.filter.folderId.orEmpty())
                             vm.put(note)
                             show(Screen.Editor(note.id, null))
                         }
@@ -615,6 +615,7 @@ private fun App(
                     val key = withContext(Dispatchers.Default) { Crypto.noteKey(password, salt) }
                     val note = Note(
                         title = title,
+                        folderId = vm.filter.folderId.orEmpty(),
                         encrypted = true,
                         hint = hint,
                         salt = salt,
@@ -773,9 +774,11 @@ private fun NoNoteChosen() = Box(Modifier.fillMaxSize().background(MaterialTheme
 private fun WindowGuard(activity: FragmentActivity, prefs: Prefs) {
     // Настройку могли переключить в другом окне приложения — его открывает «Поделиться», и вьюмодель
     // там своя. Настройки пространства в процессе одни ([SpacePrefs]): читаем их заново на каждое изменение.
-    val spacePrefs = Vault.current?.prefs
+    val space = Vault.current
+    val spacePrefs = space?.prefs
     val snapshot by (spacePrefs?.flow ?: kotlinx.coroutines.flow.MutableStateFlow(emptyMap())).collectAsState()
-    val hide = remember(snapshot) { prefs.hideInRecents }
+    // Умолчание у каждого пространства своё: в секретном скрыто, даже если настройки обоих пусты и равны.
+    val hide = remember(space, snapshot) { prefs.hideInRecents }
     val secure = hide || Guard.secure.intValue > 0
     // Не LaunchedEffect: окно должно стать защищённым раньше, чем диалог поверх сверит с ним свой флаг.
     DisposableEffect(secure) {

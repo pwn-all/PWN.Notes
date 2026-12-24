@@ -753,9 +753,9 @@ interface NoteDao {
     @Query("UPDATE notes SET placeLat = 0, placeLon = 0 WHERE placeRadius <= 0 AND (placeLat != 0 OR placeLon != 0)")
     suspend fun clearDeadPlaces(): Int
 
-    /** Для окна на рабочем столе: без защищённых — их там быть не должно. Длинных тоже ([FITS]). */
+    /** Для окна на рабочем столе: без защищённых — их там быть не должно, — архива и шаблонов, как в списке. Длинных тоже ([FITS]). */
     @Query(
-        "SELECT * FROM notes WHERE deletedAt = 0 AND encrypted = 0 AND $FITS " +
+        "SELECT * FROM notes WHERE deletedAt = 0 AND encrypted = 0 AND archived = 0 AND template = 0 AND $FITS " +
             "ORDER BY pinned DESC, updatedAt DESC LIMIT :limit"
     )
     suspend fun recent(limit: Int): List<Note>

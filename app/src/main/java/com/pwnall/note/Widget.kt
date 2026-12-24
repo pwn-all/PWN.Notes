@@ -45,7 +45,7 @@ class Widget : AppWidgetProvider() {
                 PendingIntent.getActivity(
                     context,
                     0,
-                    Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW),
+                    open(context, Intent.ACTION_VIEW),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
                 ),
             )
@@ -54,12 +54,17 @@ class Widget : AppWidgetProvider() {
                 PendingIntent.getActivity(
                     context,
                     1,
-                    Intent(context, MainActivity::class.java).setAction(NEW_NOTE),
+                    open(context, NEW_NOTE),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
             return views
         }
+
+        /** SINGLE_TOP — как у плитки и уведомления: открытое окно получает касание, а не второй экземпляр поверх. */
+        private fun open(context: Context, action: String): Intent = Intent(context, MainActivity::class.java)
+            .setAction(action)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
         /** Просит систему перечитать список и заглушку. Зовётся после любой правки заметок и при смене сеанса. */
         @Suppress("DEPRECATION")
@@ -98,8 +103,9 @@ class Widget : AppWidgetProvider() {
         override fun getCount() = notes.size
 
         override fun getViewAt(position: Int): RemoteViews {
-            val (note, token) = notes[position]
             val row = RemoteViews(context.packageName, R.layout.widget_item)
+            // Лончер спрашивает строки по прежнему счёту: список с тех пор мог стать короче.
+            val (note, token) = notes.getOrNull(position) ?: return row
             row.setTextViewText(R.id.item_title, note.title.ifBlank { context.getString(R.string.untitled) })
             row.setTextViewText(R.id.item_preview, note.preview.take(80))
             row.setOnClickFillInIntent(R.id.item_row, Intent().putExtra(Remind.TOKEN, token))
@@ -110,7 +116,7 @@ class Widget : AppWidgetProvider() {
 
         override fun getViewTypeCount() = 1
 
-        override fun getItemId(position: Int) = notes[position].first.id.hashCode().toLong()
+        override fun getItemId(position: Int) = notes.getOrNull(position)?.first?.id.hashCode().toLong()
 
         override fun hasStableIds() = true
 
