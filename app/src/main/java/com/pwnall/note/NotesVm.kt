@@ -267,14 +267,13 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
     }
 
     /** Прочитанное — в блоки свежей версии заметки. Чтение — не правка: дата, место в списке и история прежние. */
-    private suspend fun fillTranscripts(id: String, read: Map<String, String>) {
-        val fresh = byId(id) ?: return
-        if (fresh.encrypted) return
+    private suspend fun fillTranscripts(id: String, read: Map<String, String>) = db.withTransaction {
+        val fresh = byId(id)?.takeIf { !it.encrypted } ?: return@withTransaction
         val blocks = decodeBlocks(fresh.body)
         val updated = blocks.map { block -> read[block.id]?.takeIf { block.transcript.isBlank() }?.let { block.copy(transcript = it) } ?: block }
         val attached = attachedOf(updated)
-        if (updated == blocks && attached == fresh.attached) return
-        put(fresh.copy(body = updated.encode(), attached = attached), revision = false)
+        if (updated == blocks && attached == fresh.attached) return@withTransaction
+        dao.put(fresh.copy(body = updated.encode(), attached = attached))
     }
 
     /** Токен заметки для уведомления и виджета ([Remind.TOKEN]). */
@@ -330,39 +329,57 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
     private fun remindAtOver(old: Note?, at: Long): Long =
         if (old != null && old.remindAt == 0L && at in 1..System.currentTimeMillis()) 0L else at
 
-    /** Тело [put] — для [save] и записей, которые уже идут внутри вьюмодели. */
+    /**
+     * Тело [put] — для [save] и записей, которые уже идут внутри вьюмодели. Чтение прежней строки, версия и новая
+     * строка — одной транзакцией: между ними не вклинятся ни другое сохранение, ни смена защиты.
+     */
     private suspend fun write(incoming: Note, revision: Boolean = true): Boolean {
-        val old = db.note(incoming.id)
-        val note = incoming.copy(remindAt = remindAtOver(old, incoming.remindAt))
-        if (old != null && old.stale(note)) return false
-        // Пересохранение без единой правки — не сохранение: остаётся прежняя запись вместе
-        // с её датой. Иначе заметка меняла бы дату от одного открытия и лезла вверх списка.
-        if (note.sameAs(old)) return true
-        val changed = old == null || old.body != note.body || old.title != note.title
-        // Версию пишем только на настоящее изменение: иначе история забьётся открываниями.
+        var old: Note? = null
+        var note = incoming
         var trimmed = emptyList<String>()
-        if (revision && old != null && changed) {
-            db.revisions().put(
-                Revision(noteId = note.id, title = old.title, body = old.body, at = old.updatedAt, media = old.media)
-            )
-            trimmed = trim(note.id)
+        val fits = db.withTransaction {
+            val stored = db.note(incoming.id)
+            old = stored
+            if (stored != null) {
+                if (stored.stale(incoming)) return@withTransaction false
+                // Обёртка ключа под отпечаток живёт в строке и правкой не меняется: редактор о ней не знает.
+                note = incoming.withMarksOf(stored).copy(
+                    remindAt = remindAtOver(stored, incoming.remindAt),
+                    bioUnlock = stored.bioUnlock,
+                    bioWrapped = stored.bioWrapped,
+                )
+            }
+            // Пересохранение без единой правки — не сохранение: остаётся прежняя запись вместе
+            // с её датой. Иначе заметка меняла бы дату от одного открытия и лезла вверх списка.
+            if (note.sameAs(stored)) return@withTransaction true
+            val changed = stored == null || stored.body != note.body || stored.title != note.title
+            // Версию пишем только на настоящее изменение: иначе история забьётся открываниями.
+            if (revision && stored != null && changed) {
+                db.revisions().put(
+                    Revision(noteId = note.id, title = stored.title, body = stored.body, at = stored.updatedAt, media = stored.media)
+                )
+                trimmed = trim(note.id)
+            }
+            dao.put(note)
+            // Связи — по тексту этой заметки. Если заметку с таким заголовком только что создали, ссылки на неё из
+            // других начнут находиться лишь после их сохранения: полный пересчёт при каждом переименовании обошёлся
+            // бы дороже, чем стоит эта точность.
+            if (changed) db.relink(listOf(note))
+            true
         }
-        // Обёртка ключа под отпечаток живёт в строке и правкой не меняется: редактор о ней не знает.
-        dao.put(if (old != null && note.bioWrapped.isEmpty()) note.copy(bioWrapped = old.bioWrapped) else note)
-        // Связи — по тексту этой заметки. Если заметку с таким заголовком только что создали, ссылки на неё из
-        // других начнут находиться лишь после их сохранения: полный пересчёт при каждом переименовании обошёлся
-        // бы дороже, чем стоит эта точность.
-        if (changed) db.relink(listOf(note))
+        if (!fits) return false
+        val before = old
+        if (note.sameAs(before)) return true
         Widget.refresh(getApplication())
         // Переименовали заметку с напоминанием: подпись для запертого телефона — с новым заголовком. Старый могли
         // сменить как раз затем, чтобы его не было видно на экране блокировки.
-        if (old != null && old.title != note.title && !note.encrypted && (note.remindAt > 0 || note.placeRadius > 0f)) {
+        if (before != null && before.title != note.title && !note.encrypted && (note.remindAt > 0 || note.placeRadius > 0f)) {
             withContext(NonCancellable + Dispatchers.IO) { Remind.rename(getApplication(), session, note) }
         }
         // Заметку только что защитили: уведомление о ней, показанное раньше, называет её в шторке, а очередь
         // напоминаний — при закрытом хранилище. Очередь — Keystore и перезапись файла, не для главного потока;
         // без отмены — замок посреди оставил бы заголовок в очереди до следующего входа.
-        if (note.encrypted && old?.encrypted == false) withContext(NonCancellable + Dispatchers.IO) {
+        if (note.encrypted && before?.encrypted == false) withContext(NonCancellable + Dispatchers.IO) {
             Remind.dismiss(getApplication(), note.id)
             Remind.retitle(getApplication(), note.id)
         }
@@ -393,9 +410,20 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
 
     /** Записывает (или снимает — null) ключ под отпечаток. Мимо [put]: это не правка заметки. */
     suspend fun setWrappedKey(noteId: String, blob: String?): Unit = inVm {
-        val stored = db.note(noteId) ?: return@inVm
-        dao.put(stored.copy(bioUnlock = blob != null, bioWrapped = blob.orEmpty()))
+        change(noteId) { it.copy(bioUnlock = blob != null, bioWrapped = blob.orEmpty()) }
     }
+
+    /** Правка одного поля — поверх нынешней строки: копия на руках могла отстать и затёрла бы свежий текст. */
+    private suspend fun change(noteId: String, edit: (Note) -> Note): Note? = db.withTransaction {
+        db.note(noteId)?.let(edit)?.also { dao.put(it) }
+    }
+
+    /** [change] признака из списка: доходит и под замком, как всякое сохранение. */
+    private fun mark(note: Note, edit: (Note) -> Note): Job = hold {
+        change(note.id, edit)
+        Widget.refresh(getApplication())
+        session.persist.flush()
+    } ?: Job().apply { complete() }
 
     // ------------------------------------------------------------------ папки
 
@@ -418,15 +446,15 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         if (filter.folderId == folder.id) filter = filter.copy(folderId = null)
     }
 
-    fun moveToFolder(note: Note, folderId: String) = save(note.copy(folderId = folderId))
+    fun moveToFolder(note: Note, folderId: String) = mark(note) { it.copy(folderId = folderId) }
 
     // ------------------------------------------------------------------ признаки
 
-    fun toggleArchived(note: Note) = save(note.copy(archived = !note.archived))
+    fun toggleArchived(note: Note) = mark(note) { it.copy(archived = !note.archived) }
 
-    fun toggleFavorite(note: Note) = save(note.copy(favorite = !note.favorite))
+    fun toggleFavorite(note: Note) = mark(note) { it.copy(favorite = !note.favorite) }
 
-    fun toggleTemplate(note: Note) = save(note.copy(template = !note.template))
+    fun toggleTemplate(note: Note) = mark(note) { it.copy(template = !note.template) }
 
     /**
      * Новая заметка из шаблона: копируется тело и фон, но не признак шаблона и не история.
@@ -642,9 +670,9 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
     suspend fun history(noteId: String): List<Revision> = db.history(noteId)
 
     /** Стирает версию из истории насовсем — вместе с файлами, которые держала только она. */
-    suspend fun deleteRevision(noteId: String, at: Long): Unit = inVm { mediaLock.withLock {
-        val files = db.revisions().mediaAt(noteId, at).flatMap(::namesOf)
-        db.revisions().dropAt(noteId, at)
+    suspend fun deleteRevision(id: Long): Unit = inVm { mediaLock.withLock {
+        val files = namesOf(db.revisions().mediaById(id))
+        db.revisions().drop(id)
         // Версия уже стёрта: файлы и контейнер — по возможности ([bestEffort]).
         bestEffort { dropFiles(getApplication(), files) }
         // Стёртая версия — часто ровно то, что хотели убрать с телефона: из журнала тоже.
@@ -700,7 +728,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         val list = blocks.renamed(moved)
         val bgPhoto = moved[target.bgPhoto] ?: target.bgPhoto
         val text = list.encode()
-        val updated = target.copy(
+        var updated = target.copy(
             title = title,
             encrypted = to != null,
             salt = salt,
@@ -723,6 +751,11 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
             // транзакции выглядела бы её сбоем — и ниже стёрлись бы новые файлы записанной заметки.
             withContext(NonCancellable) {
                 db.withTransaction {
+                    // Пока шла перекладка, список менял признаки — они в силе. А правка текста или другая защита из
+                    // второго окна в [stored] не попала, и записать поверх значило бы её потерять: смена не удалась.
+                    val now = db.note(target.id)
+                    check(now?.body == stored?.body && now?.salt == stored?.salt && now?.encrypted == stored?.encrypted) { "заметку изменили" }
+                    updated = if (now != null) updated.withMarksOf(now) else updated
                     dao.put(updated)
                     history.forEach { (revision, old) ->
                         val rewritten = rewrite(revision, old, from, to, moved)
@@ -788,10 +821,9 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         if (!note.encrypted || !Crypto.isOldSalt(note.salt)) return@inVm
         val salt = withContext(Dispatchers.Default) { Crypto.envelopeSalt(password, key) }
         // Пока выводился ключ, заметку могли изменить в другом окне — переводим то, что лежит сейчас.
-        val stored = db.note(note.id)?.takeIf { it.salt == note.salt } ?: return@inVm
         // Дата — на миллисекунду вперёд: синхронизация должна увидеть новый формат свежее прежнего. Мимо
         // [put]: соль с другой он счёл бы устаревшей записью, а здесь она меняется намеренно.
-        dao.put(stored.copy(salt = salt, updatedAt = stored.updatedAt + 1))
+        change(note.id) { if (it.salt == note.salt) it.copy(salt = salt, updatedAt = it.updatedAt + 1) else it }
         // Прежняя соль на 210 000 итераций осталась бы в контейнере — и перебор снова стоил бы 210 000.
         checkpoint(getApplication())
     }
@@ -836,7 +868,8 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         }
         if (note != null || rewritten.isNotEmpty()) {
             db.withTransaction {
-                note?.let { dao.put(it) }
+                // Правленную тем временем в другом окне не трогаем: её файлы закроет следующее открытие.
+                note?.takeIf { db.note(noteId) == stored }?.let { dao.put(it) }
                 rewritten.forEach { db.revisions().update(it) }
             }
             // Открытые тела прежних версий, только что закрытые ключом, должны уйти из контейнера.
@@ -958,13 +991,21 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
 
     /** В корзину, а не насовсем: и текст, и вложения остаются на месте до вычистки. */
     fun delete(note: Note) = viewModelScope.launch {
-        // Запись из редактора, чью защиту с тех пор сменили в другом окне ([put]), в корзину уходит лежащей:
-        // иначе «Удалить» сняло бы защиту или вернуло прежний пароль.
-        val target = db.note(note.id)?.takeIf { it.stale(note) } ?: note
         // Отметка корзины и снятие напоминаний — одно целое, без отмены: замок между ними оставил бы
         // будильник заметке в корзине, а синхронизация напоминаний её строку уже не видит.
         withContext(NonCancellable) {
-            dao.put(target.copy(deletedAt = System.currentTimeMillis()))
+            db.withTransaction {
+                val stored = db.note(note.id)
+                // Заметка, чью защиту с тех пор сменили в другом окне ([put]), в корзину уходит лежащей: иначе «Удалить»
+                // сняло бы защиту или вернуло прежний пароль. Лежащей — и та, что свежее копии из списка: в корзине
+                // должно остаться последнее.
+                val target = when {
+                    stored == null -> note
+                    stored.stale(note) || stored.updatedAt > note.updatedAt -> stored
+                    else -> note.withMarksOf(stored)
+                }
+                dao.put(target.copy(deletedAt = System.currentTimeMillis()))
+            }
             // Сработавшее напоминание заметки в корзине уже не ждёт человека наверху списка.
             db.alerts().drop(note.id)
             Widget.refresh(getApplication())
@@ -977,8 +1018,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
 
     fun restore(note: Note) = viewModelScope.launch {
         // Дальше — уже живая заметка: с отметкой корзины Remind.set и Place.set напоминание не ставят, а снимают.
-        val restored = note.copy(deletedAt = 0)
-        dao.put(restored)
+        val restored = change(note.id) { it.copy(deletedAt = 0) } ?: return@launch
         Widget.refresh(getApplication())
         withContext(Dispatchers.IO) {
             if (restored.remindAt > System.currentTimeMillis()) Remind.set(getApplication(), restored)
@@ -1162,5 +1202,8 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
     // приложение посреди синхронизации: экран уже умеет показать неудачу.
     }.getOrDefault(false)
 
-    fun togglePin(note: Note) = save(note.copy(pinned = !note.pinned))
+    fun togglePin(note: Note) = mark(note) { it.copy(pinned = !note.pinned) }
+
+    /** Заметка ушла в корзину: редактор, в котором она открыта, закрывается. */
+    fun trashed(noteId: String): Flow<Boolean> = dao.trashed(noteId).map { it > 0 }
 }

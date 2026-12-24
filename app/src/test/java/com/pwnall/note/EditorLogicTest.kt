@@ -16,6 +16,7 @@ import com.pwnall.note.ui.pressureWidth
 import com.pwnall.note.ui.moveBlock
 import com.pwnall.note.ui.typedRuns
 import com.pwnall.note.ui.numberOf
+import com.pwnall.note.ui.runMembers
 import com.pwnall.note.ui.Backspace
 import com.pwnall.note.ui.applyParagraphs
 import com.pwnall.note.ui.backspaceAtStart
@@ -50,6 +51,20 @@ class EditorLogicTest {
         assertEquals(false, moveBlock(blocks, 0, down = false))
         assertEquals(false, moveBlock(blocks, 1, down = true))
         assertEquals(listOf("одна", "две"), blocks.map { it.html })
+    }
+
+    @Test
+    fun `правка поля не трогает абзац, который из него ушёл`() {
+        val a = text("раз")
+        val b = text("два")
+        val remembered = listOf(a.id, b.id)
+
+        assertEquals(remembered, runMembers(listOf(a, b), remembered, listOf(a.id)))
+        // Второй абзац стал заголовком и живёт в своём поле: запомненный состав стёр бы его.
+        assertEquals(listOf(a.id), runMembers(listOf(a, b.withType(BlockType.HEAD)), remembered, listOf(a.id)))
+        // И наоборот: к полю присоединился сосед, о котором запомненное не знает.
+        assertEquals(remembered, runMembers(listOf(a, b), listOf(a.id), remembered))
+        assertEquals(listOf(a.id), runMembers(listOf(a), null, listOf(a.id)))
     }
 
     @Test

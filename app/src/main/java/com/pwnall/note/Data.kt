@@ -448,6 +448,19 @@ fun putAttachmentStreamed(context: Context, name: String, source: java.io.InputS
 fun Note.sameAs(old: Note?): Boolean = old != null && old == copy(updatedAt = old.updatedAt)
 
 /**
+ * Признаки, которые меняют список и корзина, а не редактор, — из лежащей строки [stored]: у редактора они такие,
+ * какими были при открытии, и его сохранение вернуло бы заметку из корзины или из архива.
+ */
+internal fun Note.withMarksOf(stored: Note): Note = copy(
+    pinned = stored.pinned,
+    favorite = stored.favorite,
+    archived = stored.archived,
+    template = stored.template,
+    folderId = stored.folderId,
+    deletedAt = stored.deletedAt,
+)
+
+/**
  * Папка. Вложенность — через [parentId]; корневые папки держат его пустым.
  * shortcut: дерево собирается в памяти рекурсией, без вычисляемых путей и триггеров.
  * Если папок станет тысячи, начинать надо с материализованного пути, а не с индексов.
@@ -562,11 +575,9 @@ interface RevisionDao {
     @Query("SELECT media FROM revisions WHERE noteId = :noteId")
     suspend fun mediaOf(noteId: String): List<String?>
 
-    @Query("SELECT media FROM revisions WHERE noteId = :noteId AND at = :at")
-    suspend fun mediaAt(noteId: String, at: Long): List<String?>
-
-    @Query("DELETE FROM revisions WHERE noteId = :noteId AND at = :at")
-    suspend fun dropAt(noteId: String, at: Long)
+    /** Файлы одной версии. По id, а не по времени: в одну миллисекунду ложатся и две версии. */
+    @Query("SELECT media FROM revisions WHERE id = :id")
+    suspend fun mediaById(id: Long): String?
 
     @Insert
     suspend fun put(revision: Revision): Long
@@ -666,6 +677,10 @@ interface NoteDao {
     /** Живые заметки, которые окно курсора читает целиком ([FITS]); длинные дочитываются кусками ([note]). */
     @Query("SELECT * FROM notes WHERE deletedAt = 0 AND $FITS ORDER BY pinned DESC, updatedAt DESC")
     fun all(): Flow<List<Note>>
+
+    /** Лежит ли заметка в корзине: открытый редактор уходит с той, что выбросили мимо него. */
+    @Query("SELECT COUNT(*) FROM notes WHERE id = :id AND deletedAt > 0")
+    fun trashed(id: String): Flow<Int>
 
     /** Корзина, свежее сверху. Длинные — как в [all]. */
     @Query("SELECT * FROM notes WHERE deletedAt > 0 AND $FITS ORDER BY deletedAt DESC")

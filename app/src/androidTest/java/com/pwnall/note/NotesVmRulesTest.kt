@@ -82,4 +82,55 @@ class NotesVmRulesTest {
         )
         assertTrue(db.revisions().byNote(note.id).isEmpty())
     }
+
+    @Test
+    fun сохранение_открытой_заметки_не_отменяет_того_что_сделал_список() = runBlocking {
+        val opened = Note(title = "Заметка", body = listOf(Block(html = "текст")).encode(), updatedAt = 1_000)
+        db.notes().put(opened)
+        val typed = opened.copy(title = "Правка", updatedAt = 2_000)
+
+        vm.toggleArchived(opened).join()
+        vm.moveToFolder(opened, "f").join()
+        assertTrue(vm.put(typed))
+        assertEquals(typed.copy(archived = true, folderId = "f"), db.notes().byId(opened.id))
+
+        vm.delete(opened).join()
+        assertTrue(vm.put(typed.copy(title = "Ещё", updatedAt = 3_000)))
+        val trashed = db.notes().byId(opened.id)!!
+        assertEquals("Ещё", trashed.title)
+        assertTrue(trashed.deletedAt > 0)
+    }
+
+    @Test
+    fun признак_по_старой_копии_не_возвращает_старый_текст() = runBlocking {
+        val seen = Note(title = "Было", body = listOf(Block(html = "текст")).encode(), updatedAt = 1_000)
+        db.notes().put(seen.copy(title = "Стало", updatedAt = 2_000))
+
+        vm.togglePin(seen).join()
+        assertEquals("Стало", db.notes().byId(seen.id)!!.title)
+        vm.delete(seen).join()
+        assertEquals("Стало", db.notes().byId(seen.id)!!.title)
+        vm.restore(seen).join()
+        assertEquals(seen.copy(title = "Стало", updatedAt = 2_000, pinned = true), db.notes().byId(seen.id))
+    }
+
+    @Test
+    fun из_двух_версий_одной_миллисекунды_стирается_выбранная() = runBlocking {
+        val note = Note(title = "Заметка", body = "[]")
+        db.notes().put(note)
+        val first = db.revisions().put(Revision(noteId = note.id, title = "первая", body = "[]", at = 5, media = ""))
+        db.revisions().put(Revision(noteId = note.id, title = "вторая", body = "[]", at = 5, media = ""))
+
+        vm.deleteRevision(first)
+
+        assertEquals(listOf("вторая"), db.revisions().byNote(note.id).map { it.title })
+    }
+
+    @Test
+    fun виджет_не_показывает_архив_и_шаблоны() = runBlocking {
+        val shown = Note(title = "обычная")
+        listOf(shown, Note(title = "архив", archived = true), Note(title = "шаблон", template = true)).forEach { db.notes().put(it) }
+
+        assertEquals(listOf(shown.id), db.notes().recent(10).map { it.id })
+    }
 }

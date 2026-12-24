@@ -158,7 +158,7 @@ private data class Names(val commits: List<String>, val short: Int) {
  * [versions] идут от свежих к старым, и первая — нынешнее состояние заметки.
  *
  * Корзина в верхней строке стирает то, что на экране: открытую версию ([onDelete] получает её
- * время) или, в списке, всю историю ([onClear]). Иначе вставленный по ошибке и тут же убранный
+ * id) или, в списке, всю историю ([onClear]). Иначе вставленный по ошибке и тут же убранный
  * пароль жил бы ещё до [REVISIONS] версий, и стереть его можно было бы только вместе с заметкой.
  */
 @Composable
@@ -166,7 +166,7 @@ fun HistoryDialog(
     versions: List<HistoryVersion>,
     key: SecretKey?,
     onDismiss: () -> Unit,
-    onDelete: (at: Long) -> Unit,
+    onDelete: (id: Long) -> Unit,
     onClear: () -> Unit,
     onRestore: (Long) -> Unit,
 ) {
@@ -291,7 +291,7 @@ fun HistoryDialog(
         ) {
             deleting = null
             opened = null
-            onDelete(version.at)
+            onDelete(version.id)
         }
     }
     if (clearing) {

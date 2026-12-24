@@ -40,6 +40,16 @@ class NotesLogicTest {
     }
 
     @Test
+    fun `сохранение редактора не возвращает заметку из корзины и архива`() {
+        // Заметку открыли, а потом список выбросил её, убрал в архив и переложил — в редакторе она прежняя.
+        val opened = Note(id = "1", title = "раз", body = "тело", updatedAt = 100)
+        val stored = opened.copy(pinned = true, favorite = true, archived = true, template = true, folderId = "f", deletedAt = 200)
+        val saved = opened.copy(title = "два", body = "новое тело", updatedAt = 300).withMarksOf(stored)
+
+        assertEquals(stored.copy(title = "два", body = "новое тело", updatedAt = 300), saved)
+    }
+
+    @Test
     fun `encryption is randomised per save`() {
         val key = Crypto.deriveKey("pw", Crypto.newSalt(), PBKDF2_ITERATIONS)
         assertTrue(!Crypto.encrypt(key, "x".toByteArray()).contentEquals(Crypto.encrypt(key, "x".toByteArray())))

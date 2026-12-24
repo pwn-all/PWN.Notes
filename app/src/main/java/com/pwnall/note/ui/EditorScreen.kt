@@ -191,7 +191,9 @@ import com.pwnall.note.unb64
 import com.pwnall.note.unsavedDraft
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -417,7 +419,7 @@ fun EditorScreen(
 
     // Снимок того, что подлежит сохранению: по нему же понимаем, есть ли несохранённые правки.
     fun snapshot(): List<Any?> = listOf(
-        title, blocks.toList(), note?.pinned, note?.tag, note?.prevId, note?.nextId,
+        title, blocks.toList(), note?.tag, note?.prevId, note?.nextId,
         note?.remindAt, note?.placeRadius, note?.placeLat, note?.placeLon,
         note?.bgColour, note?.bgPhoto, note?.bgOpacity, note?.bgBlur,
     )
@@ -448,9 +450,9 @@ fun EditorScreen(
     fun buildNote(): Note? {
         val stored = note ?: return null
         val list = blocks.toList()
-        // Геометок не осталось (стёрли меню, backspace или правкой разметки) — напоминание по месту
-        // уходит вместе с ними, а не следит за местом, которого в заметке больше нет.
-        val current = if (stored.placeRadius > 0f && list.none { it.type == BlockType.LOCATION }) {
+        // Геометки с этим местом не осталось (стёрли меню, backspace или правкой разметки) — напоминание
+        // уходит вместе с ней, а не следит за местом, которого в заметке больше нет.
+        val current = if (stored.placeRadius > 0f && list.none { stored.remindsAt(it) }) {
             offMain { Place.cancel(context, stored.id) }
             stored.withoutPlace()
         } else {
@@ -625,12 +627,7 @@ fun EditorScreen(
      * сериализовать только тот абзац, где стоял курсор.
      */
     fun applyRun(runKey: String, composed: List<String>, htmls: List<String>) {
-        val remembered = runIdsOf[runKey]
-        val runIds = if (remembered != null && remembered.all { id -> blocks.any { it.id == id } }) {
-            remembered
-        } else {
-            composed
-        }
+        val runIds = runMembers(blocks, runIdsOf[runKey], composed)
         val alive = runIds.mapNotNull { id -> blocks.indexOfFirst { it.id == id }.takeIf { at -> at >= 0 } }
         if (alive.isEmpty()) return
         val from = alive.first()
@@ -744,7 +741,12 @@ fun EditorScreen(
     var askLeave by remember { mutableStateOf(false) }
 
     fun leave() {
-        if (recording) askLeave = true else exit()
+        when {
+            // Уйти посреди смены защиты — значит оборвать её, думая, что заметка уже закрыта.
+            converting -> Unit
+            recording -> askLeave = true
+            else -> exit()
+        }
     }
 
     BackHandler { leave() }
@@ -1016,12 +1018,16 @@ fun EditorScreen(
      * Блок, чей файл сохраняли под ключом [savedWith], — под нынешним ключом заметки. Разойтись они
      * могут, если защиту меняли, пока файл догружался: тогда файл переводится ([NotesVm.adopt]), иначе
      * в защищённой заметке остался бы открытый файл, а в сменившей пароль — нечитаемый. Не вышло
-     * (кончилось место) — блок остаётся как есть, открытый файл догонит [NotesVm.seal].
+     * (кончилось место) — открытый файл остаётся как есть, его догонит [NotesVm.seal]. Файл же под прежним
+     * ключом новым не откроет уже ничто: null, и человеку сказано, что вложение не легло.
      */
-    suspend fun settle(block: Block, savedWith: SecretKey?): Block =
+    suspend fun settle(block: Block, savedWith: SecretKey?): Block? =
         if (block.file.isBlank() || savedWith == files.keyNow) block
         else runCatching { withContext(NonCancellable) { vm.adopt(listOf(block), savedWith, files.keyNow) }.single() }
-            .getOrDefault(block)
+            .getOrElse {
+                Toast.makeText(context, R.string.export_failed, Toast.LENGTH_LONG).show()
+                block.takeIf { savedWith == null }
+            }
 
     /** [savedWith] — ключ, под которым сохранён файл блока; по умолчанию — нынешний. */
     fun insertMedia(block: Block, savedWith: SecretKey? = files.keyNow) {
@@ -1030,7 +1036,7 @@ fun EditorScreen(
             return
         }
         if (block.file.isNotBlank() && savedWith != files.keyNow) {
-            scope.launch { insertMedia(settle(block, savedWith)) }
+            scope.launch { settle(block, savedWith)?.let { insertMedia(it) } }
             return
         }
         // В разметке вложение ложится туда, где стоит курсор, — строкой `media/…` прямо в текст.
@@ -1062,6 +1068,9 @@ fun EditorScreen(
      * это тот же обмен ключа, что и в [CreateSecureNoteScreen], но ему нужна FragmentActivity.
      */
     fun rekey(password: String?, hint: String) {
+        // Набранное — в базу, ещё под прежним ключом: дальше сохранения молчат, а замок или обрыв процесса посреди
+        // вывода ключа унёс бы последние правки вместе с экраном.
+        flush()
         // Координаты напоминания по месту при смене защиты перекладывает сам vm.rekey.
         val target = note ?: return
         converting = true
@@ -1113,7 +1122,7 @@ fun EditorScreen(
                 files.late.clear()
                 // Прежние имена отпускаем сразу: иначе [NotesVm.adopt] не стёр бы старые копии.
                 LiveMedia.hold(files.holder, held())
-                arrived.forEach { (block, savedWith) -> insertMedia(settle(block, savedWith)) }
+                arrived.forEach { (block, savedWith) -> settle(block, savedWith)?.let { insertMedia(it) } }
             }
         }
     }
@@ -1181,7 +1190,7 @@ fun EditorScreen(
     val pickBackground =rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
             val saved = importImage(context, uri, key) ?: return@launch
-            note = note?.copy(bgPhoto = settle(saved, key).file)
+            settle(saved, key)?.let { note = note?.copy(bgPhoto = it.file) }
         }
     }
     /** Снимок камеры лёг в [shot] — у чужой камеры по ссылке [uri]: пережимаем его в заметку. */
@@ -1320,7 +1329,18 @@ fun EditorScreen(
 
     // Просьбы снаружи — уйти (планшет: выбрали другую заметку) и начать с диктовки (ярлык) — своей функцией: два
     // эффекта прямо здесь раздували бы метод.
-    OutsideRequests(loaded, outside, exit = ::exit) {
+    OutsideRequests(
+        loaded, converting, outside, vm.trashed(noteId),
+        exit = ::exit,
+        onTrashed = {
+            if (!deleted) {
+                // Последнее набранное доезжает в корзину вместе с заметкой ([NotesVm.put] отметку не снимает).
+                flush()
+                deleted = true
+                onBack()
+            }
+        },
+    ) {
         outside.onStarted()
         startDictation(atEnd = true)
     }
@@ -1446,7 +1466,10 @@ fun EditorScreen(
                                     },
                             )
                         }
-                        IconButton(onClick = { note = current?.copy(pinned = !current.pinned) }) {
+                        IconButton(onClick = {
+                            // Признак — сразу в строку: сохранение текста его не касается ([NotesVm.put]).
+                            current?.let { vm.togglePin(it); note = it.copy(pinned = !it.pinned) }
+                        }) {
                             Icon(
                                 painterResource(R.drawable.ic_pin),
                                 // Закреплена ли — видно только цветом; TalkBack узнаёт это из названия действия.
@@ -2216,7 +2239,7 @@ fun EditorScreen(
                 noteMenu = false
                 // Наружу уходит только текст: путь к нашему вложению
                 // за пределами приложения ничего не значит.
-                val text = noteToShareText(current ?: return@SheetItem, blocks.toList())
+                val text = noteToShareText(current?.copy(title = title) ?: return@SheetItem, blocks.toList())
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, text)
@@ -2630,7 +2653,9 @@ fun EditorScreen(
         drawing?.let { sketch ->
             DrawSheet(
                 initial = sketch,
-                onDone = { drawn ->
+                onDone = done@{ drawn ->
+                    // «Готово» и уход в фон могут прийти подряд, до того как лист закрылся: рисунок один.
+                    if (drawing == null) return@done
                     val target = drawingOf
                     drawing = null
                     drawingOf = null
@@ -3084,7 +3109,7 @@ fun EditorScreen(
                 versions = versions,
                 key = key,
                 onDismiss = { historyDialog = false },
-                onDelete = { at -> scope.launch { vm.deleteRevision(noteId, at); reread() } },
+                onDelete = { id -> scope.launch { vm.deleteRevision(id); reread() } },
                 onClear = { scope.launch { vm.clearHistory(noteId); reread() } },
             ) { id ->
                 scope.launch {
@@ -3093,16 +3118,25 @@ fun EditorScreen(
                     val revision = vm.history(noteId).firstOrNull { it.id == id } ?: return@launch
                     // Версию под давно сменённым ключом не открыть: откат к ней заменил бы текст пустым.
                     val restored = decodeBlocks(opened(revision.body)).ifEmpty { return@launch }
-                    // Откат — явное действие: то, что было до него, должно остаться версией.
-                    checkpoint = true
-                    historyDialog = false
-                    title = revision.title
-                    blocks.clear()
-                    blocks.addAll(restored)
-                    // Иначе первая же правка в разметке вернула бы то, что было до отката:
-                    // поле там держит свой текст.
-                    syncMarkdown()
-                    persist()
+                    // Файлы версии держим сами: сохранение ниже может обрезать историю как раз на ней.
+                    val owner = Any()
+                    LiveMedia.hold(owner, restored.map { it.file }.filter { it.isNotBlank() }.toSet())
+                    try {
+                        // Откат — явное действие: то, что было до него, должно остаться версией. И набранное за
+                        // последние секунды тоже: в базе его ещё нет, а в истории оно стояло как «Сейчас».
+                        if (!persist()) return@launch
+                        checkpoint = true
+                        historyDialog = false
+                        title = revision.title
+                        blocks.clear()
+                        blocks.addAll(restored)
+                        // Иначе первая же правка в разметке вернула бы то, что было до отката:
+                        // поле там держит свой текст.
+                        syncMarkdown()
+                        persist()
+                    } finally {
+                        LiveMedia.release(owner)
+                    }
                 }
             }
         }
@@ -3354,6 +3388,16 @@ internal fun textRuns(blocks: List<Block>): List<IntRange> {
         index = end + 1
     }
     return runs
+}
+
+/**
+ * Чей текст пришёл от поля: [remembered] — состав после прошлой правки, [composed] — каким его видела композиция.
+ * Запомненное верно, только пока эти строки и есть одно поле: абзац, ставший с тех пор заголовком, живёт уже в
+ * своём, и правка соседа стёрла бы его.
+ */
+internal fun runMembers(blocks: List<Block>, remembered: List<String>?, composed: List<String>): List<String> {
+    val run = textRuns(blocks).firstOrNull { blocks[it.first].id == remembered?.firstOrNull() } ?: return composed
+    return if (run.map { blocks[it].id } == remembered) remembered else composed
 }
 
 /**
@@ -3859,11 +3903,23 @@ class Outside(val start: QuickStart? = null, val onStarted: () -> Unit = {}, val
     }
 }
 
-/** Планшет: выбрали другую заметку — [exit], как по «назад». Ярлык «Диктовка»: заметка загрузилась — [onDictate]. */
+/**
+ * Планшет: выбрали другую заметку — [exit], как по «назад», но не посреди смены защиты ([busy]). Заметку выбросили из
+ * списка рядом или в другом окне ([trashed]) — [onTrashed]. Ярлык «Диктовка»: заметка загрузилась — [onDictate].
+ */
 @Composable
-private fun OutsideRequests(loaded: Boolean, outside: Outside, exit: () -> Unit, onDictate: () -> Unit) {
-    LaunchedEffect(outside.leave) { if (outside.leave != null) exit() }
+private fun OutsideRequests(
+    loaded: Boolean,
+    busy: Boolean,
+    outside: Outside,
+    trashed: Flow<Boolean>,
+    exit: () -> Unit,
+    onTrashed: () -> Unit,
+    onDictate: () -> Unit,
+) {
+    LaunchedEffect(outside.leave, busy) { if (outside.leave != null && !busy) exit() }
     LaunchedEffect(loaded) { if (loaded && outside.start == QuickStart.DICTATE) onDictate() }
+    LaunchedEffect(loaded) { if (loaded && trashed.firstOrNull { it } != null) onTrashed() }
 }
 
 /**
