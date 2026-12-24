@@ -63,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -422,16 +423,19 @@ fun SettingsScreen(
             message = exported(count, missing, list)
         }
     }
+    // Пароль — во вьюмодели: окно, пересозданное, пока открыт системный выбор файла, иначе забыло бы его. Окно,
+    // которое система уничтожила, теряет и вьюмодель, а ответ выбора приходит: помним, что копия обещана
+    // зашифрованной, — без пароля под именем .notes лёг бы открытый zip.
+    var encrypted by rememberSaveable { mutableStateOf(false) }
     val saveFile = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         exporting = true
-        // Пароль — во вьюмодели: окно, пересозданное, пока открыт системный выбор файла, иначе забыло бы его,
-        // и под именем .notes лёг бы открытый zip.
         val password = vm.exportPassword
         scope.launch {
             val result = runCatching {
+                check(password != null || !encrypted) { "пароль копии не пережил окна" }
                 val session = Vault.current ?: throw com.pwnall.note.LockedException()
                 val content = backupOf(session)
                 // Вложения — из этого же сеанса: запертый посреди выгрузки отвечает ошибкой, а не «вложения нет».
@@ -1170,6 +1174,7 @@ fun SettingsScreen(
                     }
                     if (error != null) return@TextButton
                     vm.exportPassword = if (encrypt) password else null
+                    encrypted = encrypt
                     exportDialog = false
                     vm.awaitingResult = true
                     saveFile.launch(exportFileName(LocalDate.now().toString(), encrypt))

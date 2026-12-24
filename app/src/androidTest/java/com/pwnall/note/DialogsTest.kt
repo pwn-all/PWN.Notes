@@ -1,11 +1,21 @@
 package com.pwnall.note
 
+import android.app.Activity
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -14,11 +24,17 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.core.app.ActivityOptionsCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -28,11 +44,13 @@ import com.pwnall.note.ui.ConfirmDialog
 import com.pwnall.note.ui.DeleteConfirm
 import com.pwnall.note.ui.NoticeDialog
 import com.pwnall.note.ui.NotesTheme
+import com.pwnall.note.ui.SettingsScreen
 import com.pwnall.note.ui.TopSheet
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 /** Общие окна и карточки выбора сами по себе: какая кнопка что вызывает и что слышит TalkBack. */
 @RunWith(AndroidJUnit4::class)
@@ -185,6 +203,50 @@ class DialogsTest {
         compose.onAllNodes(texts).assertCountEquals(3)
         compose.onNodeWithText(text(R.string.cancel)).performClick()
         compose.runOnIdle { assertEquals(1, dismissed) }
+    }
+
+    /** Система уничтожила окно за системным выбором файла: ответ приходит, а пароль копии пропал вместе с вьюмоделью. */
+    @Test
+    fun обещанная_зашифрованной_копия_без_пароля_не_пишется() {
+        TestVault.ensure(InstrumentationRegistry.getInstrumentation().targetContext)
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        val vm = NotesVm(app)
+        val target = File.createTempFile("copy", ".notes", app.cacheDir)
+        var request = 0
+        val results = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                    request = requestCode
+                }
+            }
+        }
+        val window = compose.runOnUiThread { FragmentActivity() }
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides results) {
+                NotesTheme { SettingsScreen(vm, window, {}, {}, {}) }
+            }
+        }
+        try {
+            for (step in listOf(R.string.import_export, R.string.export_notes, R.string.export_backup)) {
+                compose.onNodeWithText(text(step)).performSemanticsAction(SemanticsActions.OnClick)
+                compose.waitForIdle()
+            }
+            for (field in listOf(R.string.archive_password, R.string.repeat)) {
+                compose.onNode(hasText(text(field)) and hasSetTextAction()).performTextInput("пароль копии")
+            }
+            compose.onNodeWithText(text(R.string.export)).performSemanticsAction(SemanticsActions.OnClick)
+            compose.runOnIdle { vm.exportPassword = null }
+            restoration.emulateSavedInstanceStateRestore()
+
+            compose.runOnUiThread {
+                results.activityResultRegistry.dispatchResult(request, Activity.RESULT_OK, Intent().setData(Uri.fromFile(target)))
+            }
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.export_failed)).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals("копия легла без пароля", 0L, target.length())
+        } finally {
+            target.delete()
+        }
     }
 
     @Test
