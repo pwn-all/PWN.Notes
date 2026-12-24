@@ -1,6 +1,7 @@
 package com.pwnall.note
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -434,6 +435,30 @@ type_: 1"""
             ),
             entries.keys.filter { isAttachment(it, entries) },
         )
+    }
+
+    @Test
+    fun `страница Keep рядом со своим json - та же заметка, а без него - сама заметка`() {
+        val keep = """{"title":"Кот","textContent":"мяу"}"""
+        val entries = mapOf(
+            "Takeout/Keep/Кот.json" to keep, "Takeout/Keep/Кот.html" to "", "Takeout/Keep/Пёс.html" to "",
+            // В корзине Keep — такая же пара.
+            "Takeout/Keep/Старое.json" to """{"title":"Старое","textContent":"x","isTrashed":true}""", "Takeout/Keep/Старое.html" to "",
+            // Пара — по пути, а не по имени; и json рядом бывает не заметкой.
+            "Другое/Keep/Кот.html" to "", "Takeout/Keep/Сводка.json" to "{\"a\":1}", "Takeout/Keep/Сводка.html" to "",
+            "Notion/Страница.json" to keep, "Notion/Страница.html" to "",
+        ).mapValues { it.value.toByteArray() }
+        assertEquals(
+            listOf("Takeout/Keep/Кот.html", "Takeout/Keep/Старое.html"),
+            entries.keys.filter { it.endsWith(".html") && isKeepTwin(it, entries) },
+        )
+    }
+
+    @Test
+    fun `заметка из корзины Keep помечена`() {
+        assertTrue(parseKeep("""{"title":"Старое","isTrashed":true}""") { null }!!.trashed)
+        assertFalse(parseKeep("""{"title":"Живая","isTrashed":false}""") { null }!!.trashed)
+        assertFalse(parseKeep("""{"title":"Живая"}""") { null }!!.trashed)
     }
 
     // ------------------------------------------------------------------ отчёт

@@ -14,6 +14,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   replace an attachment whose data is lost, also when the note itself is the same on both phones.
 - Restoring a backup says how many of its notes were skipped because their record on this phone is damaged.
 - Links to websites, mail and phone numbers survive an import from Evernote and Notion; the report names other links.
+- A Google Keep import brings each note once, not a second time from its web page, and leaves the Keep trash out. The
+  report names what was in the trash.
 - A Joplin import keeps notebooks inside notebooks, tags and the state of to-dos.
 - `.csv` and `.json` files in an imported archive are attached to the note that links them, or named in the report.
 - An interrupted upgrade from 3.x, vault creation or model replacement leaves the old data in place. A storage set

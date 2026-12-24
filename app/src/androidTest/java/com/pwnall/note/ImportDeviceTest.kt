@@ -177,6 +177,31 @@ class ImportDeviceTest {
         assertArrayEquals(photo, com.pwnall.note.ui.readMedia(context, image.file, null))
     }
 
+    /** Takeout кладёт каждую заметку Keep и `.json`, и `.html` рядом, корзину — тоже. */
+    @Test
+    fun заметка_Keep_ввозится_один_раз_а_корзина_только_названа() {
+        val report = importFile(
+            "takeout.zip",
+            zip(
+                "Takeout/Keep/Кот.html" to "<html><body>мяу</body></html>".toByteArray(),
+                "Takeout/Keep/Кот.json" to """{"title":"Кот","textContent":"мяу","isPinned":true}""".toByteArray(),
+                "Takeout/Keep/Старое.json" to """{"title":"Старое","textContent":"x","isTrashed":true}""".toByteArray(),
+                "Takeout/Keep/Старое.html" to "<html><body>x</body></html>".toByteArray(),
+                "Takeout/Keep/Пёс.html" to "<html><body>гав</body></html>".toByteArray(),
+            ),
+        )
+        assertEquals(listOf("Кот", "Пёс"), titles())
+        assertEquals(2, report.added)
+        assertEquals(1, report.skipped)
+        assertEquals(listOf("Старое"), report.lost.map { it.note })
+        // Осталась заметка из json: с закреплением, которого на странице нет.
+        assertTrue(runBlocking { db.notes().all().first() }.single { it.title == "Кот" }.pinned)
+
+        val single = importFile("Старое.json", """{"title":"Старое","textContent":"x","isTrashed":true}""".toByteArray())
+        assertEquals(0, single.added)
+        assertEquals(1, single.skipped)
+    }
+
     @Test
     fun архив_в_пятидесяти_вложенных_архивах_ввозится() {
         var bytes = zip("Глубокая.md" to "# Глубокая\nтекст".toByteArray())

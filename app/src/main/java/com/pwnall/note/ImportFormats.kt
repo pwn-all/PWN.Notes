@@ -37,6 +37,8 @@ data class ImportedNote(
     val updatedAt: Long = 0,
     val pinned: Boolean = false,
     val archived: Boolean = false,
+    /** Лежала в корзине исходного приложения: не ввозится, а называется в отчёте. */
+    val trashed: Boolean = false,
     /** Имя папки в исходном приложении: блокнот Evernote или Joplin, папка архива. */
     val folder: String = "",
     /** Папки над ней, от верхней: блокноты Joplin вложены друг в друга. */
@@ -622,6 +624,7 @@ fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? 
         updatedAt = micros("userEditedTimestampUsec"),
         pinned = flag("isPinned"),
         archived = flag("isArchived"),
+        trashed = flag("isTrashed"),
         lost = lost,
     )
 }

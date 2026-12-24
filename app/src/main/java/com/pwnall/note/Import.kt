@@ -382,7 +382,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0):
                 parseKeep(data.decodeToString(), attachment)?.let { notes += it }
             }
             lower.endsWith(".html") || lower.endsWith(".htm") -> {
-                if (path.substringAfterLast('/').startsWith("index.")) return@forEach
+                if (path.substringAfterLast('/').startsWith("index.") || isKeepTwin(path, entries)) return@forEach
                 notes += parseNotionPage(data.decodeToString(), path.substringAfterLast('/'), attachment)
                     .let { if (folder.isNotBlank()) it.copy(folder = stripNotionId(folder)) else it }
             }
@@ -427,6 +427,15 @@ internal fun isAttachment(path: String, entries: Map<String, ByteArray>): Boolea
     val bundle = path.removeSuffix("info.json")
     if (bundle.endsWith("/") && (bundle + "text.md" in entries || bundle + "text.markdown" in entries)) return false
     return !inKeep(path) || parseKeep(entries.getValue(path).decodeToString()) { null } == null
+}
+
+/**
+ * Страница ли [path] заметки, которую приносит `.json` рядом с ней: Takeout кладёт каждую заметку Keep обоими файлами.
+ * Страница без такой пары ввозится сама.
+ */
+internal fun isKeepTwin(path: String, entries: Map<String, ByteArray>): Boolean {
+    val note = path.substringBeforeLast('.') + ".json"
+    return inKeep(path) && note in entries && !isAttachment(note, entries)
 }
 
 /** Метка порядка байтов в начале файла: сама она не текст, а первую строку без неё не узнать. */
@@ -538,6 +547,10 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
     notes.forEach { imported ->
         val lost = mutableListOf<LostItem>()
         val label = imported.title.ifBlank { "без заголовка" }
+        if (imported.trashed) {
+            report += ImportReport(skipped = 1, lost = listOf(LostItem(label, "лежала в корзине — не ввезена")))
+            return@forEach
+        }
         imported.lost.forEach { lost += LostItem(label, it) }
 
         imported.attachments.forEach { (name, data) ->
