@@ -211,6 +211,8 @@ private suspend fun importBytes(intake: Intake, bytes: ByteArray, name: String):
         lower.endsWith(".zip") || lower.endsWith(".bear2bk") || lower.endsWith(".textpack") ->
             importZip(intake, bytes, name)
         lower.endsWith(".json") -> importJson(intake, bytes, name)
+        // Страница без своего архива: картинок рядом нет, и отчёт их назовёт.
+        PAGE_FILES.any { lower.endsWith(it) } -> writeAll(intake, listOf(parseNotionPage(bytes.decodeToString(), name) { null }))
         else -> importPlainText(intake, bytes, name)
     }
 }
@@ -406,7 +408,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
             lower.endsWith(".json") && inKeep(path) -> {
                 parseKeep(data.decodeToString(), attachment)?.let { notes += it }
             }
-            lower.endsWith(".html") || lower.endsWith(".htm") -> {
+            PAGE_FILES.any { lower.endsWith(it) } -> {
                 if (path.substringAfterLast('/').startsWith("index.") || isKeepTwin(path, entries)) return@forEach
                 notes += parseNotionPage(data.decodeToString(), path.substringAfterLast('/'), attachment)
                     .inside(path.substringBeforeLast('/', "").split('/').map(::stripNotionId))
@@ -453,8 +455,10 @@ internal fun bundleOf(path: String, entries: Map<String, ByteArray>): String? =
             (it.endsWith(".textbundle", ignoreCase = true) || it.isNotEmpty() && "$it/info.json" in entries)
     }
 
+private val PAGE_FILES = listOf(".html", ".htm")
+
 /** Файлы архива, которые ввоз разбирает как заметки. */
-private val NOTE_FILES = listOf(".md", ".markdown", ".txt", ".html", ".htm", ".enex")
+private val NOTE_FILES = PAGE_FILES + listOf(".md", ".markdown", ".txt", ".enex")
 
 /** Папка Google Keep в архиве Takeout. */
 private fun inKeep(path: String) = path.contains("Keep", ignoreCase = true)

@@ -529,6 +529,23 @@ class ImportDeviceTest {
         assertEquals(2, importFile("two.zip", zip("a/Список.md" to same, "b/Список.md" to same)).added)
     }
 
+    /** Страница одним файлом — страница, а не Markdown с тегами в тексте; картинка, которой рядом нет, названа. */
+    @Test
+    fun страница_html_одним_файлом_разбирается_как_страница() = runBlocking {
+        val report = importFile(
+            "Рецепт.HTML",
+            """<!DOCTYPE html><html><head><title>Борщ</title><style>p { color: red }</style></head>
+                <body><h1>Борщ</h1><ul><li>свёкла</li></ul><p><u>варить</u><img src="a/b.png"></p></body></html>""".toByteArray(),
+        )
+        val note = db.notes().all().first().single()
+        assertEquals("Борщ", note.title)
+        assertEquals(
+            listOf(BlockType.HEAD to "Борщ", BlockType.BULLET to "свёкла", BlockType.TEXT to "<u>варить</u>"),
+            decodeBlocks(note.body).map { it.type to it.html },
+        )
+        assertEquals(listOf(LostItem("Борщ", Loss(R.string.import_lost_attachment, "b.png"))), report.lost)
+    }
+
     /** Папки, дата файла и заметка «text» из хранилища Obsidian; дерево глубже предела список папок не роняет. */
     @Test
     fun хранилище_obsidian_сохраняет_папки_и_дату() = runBlocking {
