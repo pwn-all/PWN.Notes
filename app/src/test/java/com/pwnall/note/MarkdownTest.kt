@@ -218,6 +218,26 @@ class MarkdownTest {
     }
 
     @Test
+    fun `файл, который только начинается с черты, текста не теряет`() {
+        val texts = listOf(
+            "-----------\nСписок дел\n-----------\nмолоко", "---\nПервая часть\n\n---\nвторая", "---\nИтог: всё сошлось\nи поехали\n---\nтекст",
+            "---\ntags: [a]\nбез конца", "---\n---\nтекст", "--- \n- пункт\n---\nтекст", "---tags: [a]\n---\nтекст", "", "---",
+        )
+        texts.forEach {
+            assertEquals(it, stripFrontMatter(it))
+            assertEquals(it, "", frontMatterTag(it))
+        }
+        // Настоящая шапка: концом бывает и `...`, а внутри — примечания, списки, продолжения и ключи с пробелом.
+        listOf(
+            "---\ntags: [a]\n...\nтекст", "---\r\ntags: [a]\r\nдата сдачи: 2024-01-01\r\n---\r\nтекст",
+            "---\n# свойства\nо чём: >-\n  длинная: строка\n  и ещё\n\npusto:\ntags:\n- a\n--- \nтекст",
+        ).forEach {
+            assertEquals(it, "текст", stripFrontMatter(it))
+            assertEquals(it, "a", frontMatterTag(it))
+        }
+    }
+
+    @Test
     fun `шапка списком тоже читается`() {
         val text = "---\ntitle: X\ntags:\n  - работа\n  - дом\n---\nтело"
         assertEquals("работа, дом", frontMatterTag(text))

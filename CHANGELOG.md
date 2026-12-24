@@ -13,6 +13,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A backup, Markdown export or sync with an unreadable attachment goes through and names it. Restore, import and sync
   replace an attachment whose data is lost, also when the note itself is the same on both phones.
 - Restoring a backup says how many of its notes were skipped because their record on this phone is damaged.
+- An imported text file that starts with a line of dashes keeps everything up to the next one. It was taken for the
+  properties of an Obsidian note.
 - Code blocks marked `python3` or `js {1,2}` stay code in Markdown, and the text after them stays text.
 - Links to websites, mail and phone numbers survive an import from Evernote and Notion; the report names other links.
 - A Google Keep import brings each note once, not a second time from its web page, and leaves the Keep trash out. The

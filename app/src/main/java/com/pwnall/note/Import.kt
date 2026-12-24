@@ -437,19 +437,29 @@ internal fun isKeepTwin(path: String, entries: Map<String, ByteArray>): Boolean 
 /** Метка порядка байтов в начале файла: сама она не текст, а первую строку без неё не узнать. */
 private const val BOM = "\uFEFF"
 
-/** YAML-шапка Obsidian: в текст она не идёт, но метку из неё взять можно. */
-internal fun stripFrontMatter(source: String): String {
+/** Строка YAML-шапки: `ключ: значение`, пункт списка, продолжение с отступом, примечание или пустая. */
+private val YAML_LINE = Regex("""^(?:[\s#-]|[^:]++:(?:\s|$)|$)""")
+
+/**
+ * YAML-шапка Obsidian между строками `---` и текст после неё. С черты начинаются и обычные файлы — строкой из многих
+ * дефисов или линейкой: в них всё, что между двумя чертами, — текст, и он остаётся на месте, а шапка пуста.
+ */
+private fun splitFrontMatter(source: String): Pair<String, String> {
     val text = source.removePrefix(BOM)
-    if (!text.startsWith("---")) return text
-    val end = text.indexOf("\n---", 3)
-    return if (end < 0) text else text.substring(end + 4).trimStart('\n')
+    val lines = text.split('\n')
+    if (lines[0].trimEnd() != "---") return "" to text
+    val end = (1 until lines.size).firstOrNull { lines[it].trimEnd().let { line -> line == "---" || line == "..." } } ?: return "" to text
+    val head = lines.subList(1, end)
+    val yaml = head.all { YAML_LINE.containsMatchIn(it) } && head.any { it.isNotBlank() && it[0] !in " \t#-" }
+    if (!yaml) return "" to text
+    return head.joinToString("\n") to lines.subList(end + 1, lines.size).joinToString("\n").trimStart('\n')
 }
 
+/** Шапка в текст не идёт, но метку из неё взять можно. */
+internal fun stripFrontMatter(source: String): String = splitFrontMatter(source).second
+
 internal fun frontMatterTag(source: String): String {
-    val text = source.removePrefix(BOM)
-    if (!text.startsWith("---")) return ""
-    val end = text.indexOf("\n---", 3)
-    val head = if (end < 0) text else text.substring(0, end)
+    val head = splitFrontMatter(source).first
     // За последней «]» искать нечего: без неё каждый `tags: [` шёл бы до конца текста.
     val inline = Regex("""(?m)^tags:\s*\[([^]]*)""").find(head.substringBeforeLast(']', ""))?.groupValues?.get(1)
     if (inline != null) return inline.split(',').map { it.trim().trim('"', '\'') }.toTagField()

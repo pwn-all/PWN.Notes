@@ -157,7 +157,7 @@ class LinearParsingTest {
         val PARSERS: List<Pair<String, (String) -> Unit>> = listOf(
             "Markdown" to { text -> markdownToBlocks(text) { "imp-1.png" } },
             "правка Markdown" to { markdownToNoteBlocks(it, emptyList()) },
-            "шапка файла" to { frontMatterTag("---\n$it") },
+            "шапка файла" to { frontMatterTag("---\n$it\n---\n") },
             "HTML" to { text -> htmlToBlocks(text) { "imp-1.png" } },
             "Notion" to { text -> parseNotionPage(text, text.take(200)) { null } },
             "Joplin" to { parseJoplinItem("a\n\n$it\n\nid: 1\ntype_: 1") },
