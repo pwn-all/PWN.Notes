@@ -254,19 +254,13 @@ internal fun fit(
     return Fit(sample, min(w, max(1, width / sample)), min(h, max(1, height / sample)))
 }
 
-/** Картинка из байтов, ужатая до пределов ([fit]) и уже повёрнутая по EXIF. */
+/** Картинка из байтов, ужатая до пределов ([fit]) и уже повёрнутая и отражённая по EXIF. */
 internal fun decodeFitted(bytes: ByteArray, maxPixels: Int, maxWidth: Int = Int.MAX_VALUE, maxSide: Int = Int.MAX_VALUE): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0) return null
-    val degrees = runCatching {
-        when (ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270
-            else -> 0
-        }
-    }.getOrDefault(0)
+    val exif = runCatching { ExifInterface(ByteArrayInputStream(bytes)) }.getOrNull()
+    val degrees = exif?.rotationDegrees ?: 0
     // Пределы — для картинки, какой её увидят: у лежащей на боку стороны меняются местами.
     val aside = degrees % 180 != 0
     val fit = with(bounds) {
@@ -276,6 +270,8 @@ internal fun decodeFitted(bytes: ByteArray, maxPixels: Int, maxWidth: Int = Int.
         inSampleSize = fit.sample
     }) ?: return null
     val upright = Matrix().apply {
+        // EXIF: сначала отражение, потом поворот.
+        if (exif?.isFlipped == true) postScale(-1f, 1f)
         postRotate(degrees.toFloat())
         postScale(
             min(1f, fit.width / (if (aside) bitmap.height else bitmap.width).toFloat()),

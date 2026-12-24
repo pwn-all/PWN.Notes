@@ -1,12 +1,15 @@
 package com.pwnall.note
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import androidx.core.graphics.createBitmap
+import androidx.exifinterface.media.ExifInterface
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.pwnall.note.ui.PHOTO_PIXELS
 import com.pwnall.note.ui.decodeFitted
 import com.pwnall.note.ui.reencoded
@@ -15,10 +18,13 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.io.File
 
 /** Картинка по дороге в заметку и на экран — настоящими разбором и сжатием Android. */
 @RunWith(AndroidJUnit4::class)
 class PictureDeviceTest {
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+
     private fun Bitmap.bytes(format: Bitmap.CompressFormat) =
         ByteArrayOutputStream().also { compress(format, 95, it) }.toByteArray()
 
@@ -62,5 +68,25 @@ class PictureDeviceTest {
         val back = BitmapFactory.decodeByteArray(stored, 0, stored.size)
         assertEquals(0, Color.alpha(back.getPixel(200, 20)))
         assertEquals(Color.BLACK, back.getPixel(200, 150))
+    }
+
+    @Test
+    fun снимок_встаёт_прямо_при_любой_отметке_EXIF() {
+        val upright = listOf("RGBW", "GRWB", "WBGR", "BWRG", "RBGW", "BRWG", "WGBR", "GWRB")
+        val file = File(context.cacheDir, "exif.jpg")
+        try {
+            upright.forEachIndexed { index, expected ->
+                file.writeBytes(quarters(400, 200).bytes(Bitmap.CompressFormat.JPEG))
+                ExifInterface(file).run {
+                    setAttribute(ExifInterface.TAG_ORIENTATION, "${index + 1}")
+                    saveAttributes()
+                }
+                val bitmap = decodeFitted(file.readBytes(), PHOTO_PIXELS, maxWidth = 100)!!
+                assertEquals("отметка ${index + 1}", expected, bitmap.quarters())
+                assertEquals("отметка ${index + 1}", if (index < 4) 100 to 50 else 100 to 200, bitmap.width to bitmap.height)
+            }
+        } finally {
+            file.delete()
+        }
     }
 }
