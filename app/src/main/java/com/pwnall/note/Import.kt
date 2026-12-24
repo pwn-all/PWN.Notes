@@ -947,8 +947,11 @@ private fun withAttachments(block: Block): List<Block> {
         listOfNotNull(block.copy(html = rest).takeIf { rest.htmlToPlainText().isNotBlank() })
 }
 
-/** Начало блока кода: сама ограда — от трёх обратных кавычек — и язык. Пробелы на конце сняты заранее. */
-private val FENCE = Regex("""^\s*(`{3,})\s*([\p{L}#+]*)$""")
+/**
+ * Начало блока кода: сама ограда — от трёх обратных кавычек — и язык, первое слово за ней. Что за словом — пометки
+ * чужих программ: `js {1,2}`, `rust,ignore`. С кавычкой дальше по строке это не ограда, а код внутри строки.
+ */
+private val FENCE = Regex("""^\s*+(`{3,}+)\s*+([^\s`{,:]*+)[^`]*+$""")
 
 /** Закрывает ограду [fence] такая же или длиннее: короткая внутри кода — сам код. */
 private fun closesFence(line: String, fence: String): Boolean =

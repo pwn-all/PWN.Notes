@@ -195,6 +195,21 @@ class MarkdownTest {
     }
 
     @Test
+    fun `ограда с цифрой и пометками за языком остаётся кодом и не меняется местами с текстом`() {
+        val langs = mapOf(
+            "python3" to "python", "js {1,2}" to "", "rust,ignore" to "rust", "kotlin:Main.kt" to "kotlin", "{.python .n}" to "",
+            "objective-c" to "", "json title=\"a b\"" to "json", " c#" to "csharp", "" to "",
+        )
+        langs.forEach { (info, lang) ->
+            val blocks = markdownToBlocks("```$info\n# не заголовок\n__init__\n```\nПосле *кода*")
+            assertEquals(info, listOf(BlockType.CODE to "# не заголовок\n__init__", BlockType.TEXT to "После <i>кода</i>"), blocks.map { it.type to it.html })
+            assertEquals(info, lang, blocks[0].lang)
+        }
+        // Закрытый в той же строке — не ограда.
+        assertEquals(listOf("<tt>код</tt> и слова", "дальше"), markdownToBlocks("```код``` и слова\nдальше").map { it.html })
+    }
+
+    @Test
     fun `шапка YAML не попадает в текст, но метка из неё берётся`() {
         val text = "---\ntags: [дом, дела]\n---\n\nТело заметки"
         assertEquals("Тело заметки", stripFrontMatter(text).trim())
