@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import com.pwnall.note.ui.formatCoordinates
+import com.pwnall.note.ui.mapsAddress
 import com.pwnall.note.vault.Space
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -354,6 +355,18 @@ class ExportTest {
 
 /** Геометка не должна ломать сериализацию всей заметки — JSON не знает NaN и бесконечностей. */
 class LocationBlockTest {
+
+    @Test
+    fun `адрес точки на карте пишется обычными цифрами на любом языке`() {
+        val default = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ar-EG"))
+            val near = Block(type = BlockType.LOCATION, latitude = 1.0E-5, longitude = -0.00042)
+            assertEquals("geo:0.00001,-0.00042?q=0.00001,-0.00042", mapsAddress(near))
+        } finally {
+            Locale.setDefault(default)
+        }
+    }
 
     @Test
     fun `геометка переживает json и остаётся обычным json`() {

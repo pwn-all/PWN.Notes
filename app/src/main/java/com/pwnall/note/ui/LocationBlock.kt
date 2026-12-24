@@ -41,6 +41,7 @@ import androidx.core.net.toUri
 import com.pwnall.note.Block
 import com.pwnall.note.BlockType
 import com.pwnall.note.R
+import com.pwnall.note.geoKey
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -64,13 +65,12 @@ fun locationBlock(location: Location): Block = Block(
 /**
  * Схему `geo:` понимают Google Maps, Organic Maps, Яндекс.Карты, OsmAnd, Maps.me, HERE WeGo и
  * прочие — поэтому вместо списка захардкоженных пакетов отдаём системный выбор приложения.
- * Точку дублируем в параметре `q`, иначе часть приложений открывает просто область карты.
+ * Точку дублируем в параметре `q`, иначе часть приложений открывает просто область карты. Записана она, как и в выгрузке,
+ * обычными цифрами: у экватора само число напечаталось бы как `1.0E-5`.
  */
-fun mapsIntent(block: Block): Intent {
-    val point = "${block.latitude},${block.longitude}"
-    val uri = "geo:$point?q=$point"
-    return Intent(Intent.ACTION_VIEW, uri.toUri())
-}
+internal fun mapsAddress(block: Block): String = geoKey(block).let { "geo:$it?q=$it" }
+
+fun mapsIntent(block: Block): Intent = Intent(Intent.ACTION_VIEW, mapsAddress(block).toUri())
 
 fun hasMapApp(context: Context, intent: Intent): Boolean =
     intent.resolveActivity(context.packageManager) != null
