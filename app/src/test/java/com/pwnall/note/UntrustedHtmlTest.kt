@@ -11,6 +11,23 @@ import org.junit.Test
  */
 class UntrustedHtmlTest {
 
+    /** PDF защищённой заметки: картинка ищется по здешнему имени, наружу идёт имя без суффикса, пропавшая — названа. */
+    @Test
+    fun `печать берёт картинки защищённой заметки и называет непрочитанные`() {
+        val blocks = listOf(
+            Block(type = BlockType.IMAGE, file = "scan.jpg.enc"),
+            Block(type = BlockType.IMAGE, file = "lost.jpg.enc"),
+            Block(type = BlockType.FILE, file = "акт.pdf.enc"),
+        )
+        val missing = mutableListOf<String>()
+        val html = notesToPrintHtml(listOf(Note(body = blocks.encode())), { missing += it }) { name ->
+            "data:image/jpeg;base64,AA".takeIf { name == "scan.jpg.enc" }
+        }
+        assertEquals(1, Regex("<img src=\"data:").findAll(html).count())
+        assertEquals(listOf("lost.jpg.enc"), missing)
+        assertTrue(html, "<p>акт.pdf</p>" in html)
+    }
+
     @Test
     fun `разметка редактора печатается как есть`() {
         val html = "<b>b</b> <i>i</i> <u>u</u> <tt>m</tt> x<sup>2</sup>y<sub>3</sub><br>" +

@@ -386,6 +386,12 @@ fun SettingsScreen(
     // Имена файлов считаются один раз: пересчитывать дату на каждую перерисовку незачем.
     val markdownFileName = remember { "zametki-${LocalDate.now()}-markdown.zip" }
     val pdfFileName = remember { "zametki-${LocalDate.now()}.pdf" }
+    /** Итог выгрузки в чужой формат: сколько заметок ушло и каких вложений в файле нет; [count] null — не вышло. */
+    fun exported(count: Int?, missing: List<String>, notes: List<Note>): String =
+        if (count == null) resources.getString(R.string.export_failed)
+        else listOfNotNull(resources.getString(R.string.export_markdown_done, count), leftOut(resources, missing, notes))
+            .joinToString("\n\n")
+
     val saveMarkdown = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
@@ -398,12 +404,7 @@ fun SettingsScreen(
                 writeDocument(context, uri) { exportMarkdown(it, list, attachment) { names -> missing = names } }
             }.getOrNull()
             exporting = false
-            message = if (count == null) {
-                resources.getString(R.string.export_failed)
-            } else {
-                listOfNotNull(resources.getString(R.string.export_markdown_done, count), leftOut(resources, missing, list))
-                    .joinToString("\n\n")
-            }
+            message = exported(count, missing, list)
         }
     }
     val savePdf = rememberLauncherForActivityResult(
@@ -413,15 +414,12 @@ fun SettingsScreen(
         exporting = true
         val list = exportable()
         scope.launch {
+            var missing = emptyList<String>()
             val count = runCatching {
-                writeDocument(context, uri) { exportPdf(context, it, list) }
+                writeDocument(context, uri) { out -> exportPdf(context, out, list) { missing = it } }
             }.getOrNull()
             exporting = false
-            message = if (count == null) {
-                resources.getString(R.string.export_failed)
-            } else {
-                resources.getString(R.string.export_markdown_done, count)
-            }
+            message = exported(count, missing, list)
         }
     }
     val saveFile = rememberLauncherForActivityResult(

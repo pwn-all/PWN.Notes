@@ -656,15 +656,21 @@ suspend fun exportMarkdown(
  * Путь опирается на [android.print.PdfPrint] — обход закрытого конструктора системных
  * callback'ов. Если он однажды перестанет работать, заметки всё равно выгрузятся: тогда
  * работает запасная построчная вёрстка [drawNotes], без картинок и без ссылок.
+ *
+ * [key] — ключ вложений защищённой заметки, чьё тело уже открыто: их картинки читаются им. Картинки, которых в PDF
+ * не оказалось, получает [onMissing].
  */
 suspend fun exportPdf(
     context: Context,
     target: OutputStream,
     notes: List<Note>,
+    key: javax.crypto.SecretKey? = null,
+    onMissing: (List<String>) -> Unit = {},
 ): Int {
     val plain = notes.filter { !it.encrypted }
     if (plain.isEmpty()) return 0
-    val html = withContext(Dispatchers.IO) { notesToPrintHtml(context, plain) }
+    var missing = emptyList<String>()
+    val html = withContext(Dispatchers.IO) { notesToPrintHtml(plain, { missing += it }) { imageData(context, it, key) } }
     // Файл печати — вся заметка открытым текстом, у защищённой тоже: поэтому он [EphemeralFile] —
     // на диске только под ключом из памяти, и стирается при любом исходе, в том числе при отмене,
     // сорванной печати и ошибке записи в выбранный файл.
@@ -672,11 +678,17 @@ suspend fun exportPdf(
     try {
         val printed = runCatching { printToCache(context, html, out) }.getOrDefault(false)
         withContext(Dispatchers.IO) {
-            if (!printed) drawNotes(target, plain) else out.inputStream().use { it.copyTo(target) }
+            if (printed) {
+                out.inputStream().use { it.copyTo(target) }
+            } else {
+                drawNotes(target, plain)
+                missing = plain.flatMap { decodeBlocks(it.body) }.filter { it.type == BlockType.IMAGE }.map { it.file }
+            }
         }
     } finally {
         withContext(NonCancellable + Dispatchers.IO) { out.close() }
     }
+    if (missing.isNotEmpty()) onMissing(missing.distinct())
     return plain.size
 }
 
@@ -740,9 +752,10 @@ private const val PDF_IMAGE_SIDE = 1400
 /**
  * Заметки одной страницей разметки. Инлайновый HTML блоков проходит [printableHtml]: блок
  * бывает чужим — из ввоза, копии или синхронизации. Картинки вкладываются прямо в страницу
- * как `data:`, потому что за пределами приложения путь к файлу вложения ничего не значит.
+ * как `data:`, потому что за пределами приложения путь к файлу вложения ничего не значит: [image] отдаёт её по имени,
+ * а не прочлась — имя получает [onMissing].
  */
-private fun notesToPrintHtml(context: Context, notes: List<Note>): String {
+internal fun notesToPrintHtml(notes: List<Note>, onMissing: (String) -> Unit, image: (String) -> String?): String {
     val out = StringBuilder()
     out.append("<!doctype html><html><head><meta charset=\"utf-8\">")
     out.append("<style>")
@@ -761,12 +774,12 @@ private fun notesToPrintHtml(context: Context, notes: List<Note>): String {
     out.append(".check{list-style:none;margin-left:-16pt}")
     out.append(".note{page-break-after:always}.note:last-child{page-break-after:auto}")
     out.append("</style></head><body>")
-    notes.forEach { note -> noteToPrintHtml(context, note, out) }
+    notes.forEach { note -> noteToPrintHtml(note, out, onMissing, image) }
     out.append("</body></html>")
     return out.toString()
 }
 
-private fun noteToPrintHtml(context: Context, note: Note, out: StringBuilder) {
+private fun noteToPrintHtml(note: Note, out: StringBuilder, onMissing: (String) -> Unit, image: (String) -> String?) {
     out.append("<div class=\"note\">")
     if (note.title.isNotBlank()) out.append("<h1>").append(escapeHtmlText(note.title)).append("</h1>")
     // Список открывается один на подряд идущие пункты: иначе каждый пункт стал бы своим списком.
@@ -808,14 +821,17 @@ private fun noteToPrintHtml(context: Context, note: Note, out: StringBuilder) {
                 }
                 out.append("</table>")
             }
-            BlockType.IMAGE -> imageData(context, block.file)?.let { out.append("<img src=\"").append(it).append("\">") }
+            BlockType.IMAGE -> {
+                val data = image(block.file)
+                if (data == null) onMissing(block.file) else out.append("<img src=\"").append(data).append("\">")
+            }
             BlockType.AUDIO -> {
-                out.append("<p>").append(escapeHtmlText(block.file)).append("</p>")
+                out.append("<p>").append(escapeHtmlText(outsideName(block.file))).append("</p>")
                 if (block.transcript.isNotBlank()) {
                     out.append("<p>").append(escapeHtmlText(block.transcript.trim())).append("</p>")
                 }
             }
-            BlockType.FILE -> out.append("<p>").append(escapeHtmlText(block.file)).append("</p>")
+            BlockType.FILE -> out.append("<p>").append(escapeHtmlText(outsideName(block.file))).append("</p>")
             BlockType.LOCATION -> {
                 val point = geoKey(block)
                 out.append("<p><a href=\"geo:").append(point).append("\">").append(point.replace(",", ", ")).append("</a></p>")
@@ -959,13 +975,16 @@ internal fun printableHtml(html: String): String {
     return out.toString()
 }
 
-/** Вложенная в страницу картинка. Null — файла нет или он не картинка. */
-private fun imageData(context: Context, name: String): String? {
-    if (name.isBlank() || name.endsWith(".enc")) return null
-    val bytes = runCatching { com.pwnall.note.ui.readMedia(context, name, null) }.getOrNull() ?: return null
+/** Имя вложения снаружи: выгруженное лежит открытым, без суффикса защищённой заметки. */
+private fun outsideName(file: String): String = file.removeSuffix(".enc")
+
+/** Вложенная в страницу картинка; [key] — у защищённой заметки. Null — файла нет, он не читается или не картинка. */
+private fun imageData(context: Context, name: String, key: javax.crypto.SecretKey?): String? {
+    if (name.isBlank()) return null
+    val bytes = runCatching { com.pwnall.note.ui.readMedia(context, name, key) }.getOrNull() ?: return null
     val bitmap = com.pwnall.note.ui.decodeSampled(bytes, PDF_IMAGE_SIDE) ?: return null
     // Рисунок лежит в PNG и бывает с прозрачным фоном: в JPEG прозрачность стала бы чёрным.
-    val png = name.substringAfterLast('.', "").lowercase() == "png"
+    val png = outsideName(name).substringAfterLast('.', "").lowercase() == "png"
     val encoded = java.io.ByteArrayOutputStream()
     bitmap.compress(
         if (png) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG,
@@ -1020,9 +1039,9 @@ private fun drawNotes(
                     page.line(row.joinToString("   "), mono, PDF_INDENT)
                 }
                 BlockType.IMAGE, BlockType.FILE ->
-                    page.line("[${block.file}]", body, PDF_INDENT)
+                    page.line("[${outsideName(block.file)}]", body, PDF_INDENT)
                 BlockType.AUDIO -> {
-                    page.line("[${block.file}]", body, PDF_INDENT)
+                    page.line("[${outsideName(block.file)}]", body, PDF_INDENT)
                     if (block.transcript.isNotBlank()) page.line(block.transcript, body, PDF_INDENT)
                 }
                 BlockType.LOCATION ->
@@ -1141,12 +1160,12 @@ suspend fun exportNoteZip(
     pdf: Boolean,
 ): Int = withContext(Dispatchers.IO) {
     val blocks = decodeBlocks(note.body)
-    val plain = note.copy(body = blocks.map { it.copy(file = it.file.removeSuffix(".enc")) }.encode())
     var missed = 0
     ZipOutputStream(target.buffered()).use { zip ->
         zip.putNextEntry(ZipEntry(noteFileName(note, if (pdf) ".pdf" else ".md")))
-        if (pdf) exportPdf(context, zip, listOf(plain))
-        else zip.write(noteToMarkdown(plain, decodeBlocks(plain.body)).toByteArray())
+        // Картинки PDF читаются по здешним именам, а ссылки Markdown ведут на имена в архиве.
+        if (pdf) exportPdf(context, zip, listOf(note), key)
+        else zip.write(noteToMarkdown(note, blocks.map { it.copy(file = outsideName(it.file)) }).toByteArray())
         zip.closeEntry()
         blocks.map { it.file }.filter { it.isNotBlank() }.distinct().forEach { name ->
             val bytes = com.pwnall.note.ui.readMedia(context, name, key)
@@ -1154,7 +1173,7 @@ suspend fun exportNoteZip(
                 missed++
                 return@forEach
             }
-            zip.putNextEntry(ZipEntry("media/" + name.removeSuffix(".enc")))
+            zip.putNextEntry(ZipEntry("media/" + outsideName(name)))
             zip.write(bytes)
             zip.closeEntry()
         }

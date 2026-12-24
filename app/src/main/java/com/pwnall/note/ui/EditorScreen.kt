@@ -793,10 +793,17 @@ fun EditorScreen(
         scope.launch {
             persist()
             val target = vm.byId(noteId) ?: return@launch
+            var missed = 0
             val ok = runCatching {
-                writeDocument(context, uri) { exportPdf(context, it, listOf(target.opened(blocks.toList()))) }
+                writeDocument(context, uri) { out ->
+                    exportPdf(context, out, listOf(target.opened(blocks.toList())), liveKey) { missed = it.size }
+                }
             }.getOrNull()
-            exportOutcome = if (ok == null) ExportOutcome.Failed else ExportOutcome.Ok
+            exportOutcome = when {
+                ok == null -> ExportOutcome.Failed
+                missed > 0 -> ExportOutcome.WithoutAttachments(missed)
+                else -> ExportOutcome.Ok
+            }
         }
     }
 
@@ -3837,7 +3844,7 @@ private sealed interface ExportOutcome {
     data object Ok : ExportOutcome
     data object Failed : ExportOutcome
 
-    /** Markdown-файл без вложений: их [count] штук, и молчать об этом нельзя. */
+    /** Файл без вложений — Markdown, где им негде лежать, или PDF без картинок: их [count] штук, и молчать об этом нельзя. */
     data class WithoutAttachments(val count: Int) : ExportOutcome
 }
 
