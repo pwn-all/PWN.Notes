@@ -75,7 +75,7 @@ class VaultProvider : ContentProvider() {
         /** Ссылка на вложение [attachment] под именем [shownAs]: читается только пока сеанс открыт. */
         fun share(context: android.content.Context, attachment: String, key: SecretKey?, shownAs: String): Uri {
             val token = UUID.randomUUID().toString()
-            val name = shownAs.ifBlank { attachment.removeSuffix(".enc") }.replace('/', '_')
+            val name = shownAs.ifBlank { outsideName(attachment) }.replace('/', '_')
             shares[token] = Share(
                 name,
                 // Защищённое лежит шифротекстом — с IV впереди и тегом в конце, — а дескриптор отдаёт

@@ -661,7 +661,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
 
     /** Стирает версию из истории насовсем — вместе с файлами, которые держала только она. */
     suspend fun deleteRevision(id: Long): Unit = inVm { mediaLock.withLock {
-        val files = namesOf(db.revisions().mediaById(id))
+        val files = listOfNotNull(db.revisions().mediaById(id))
         db.revisions().drop(id)
         // Версия уже стёрта: файлы и контейнер — по возможности ([bestEffort]).
         bestEffort { dropFiles(getApplication(), files, own = true) }
@@ -671,7 +671,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
 
     /** Стирает всю историю заметки — и черновики — вместе с файлами, которые держала только она. */
     suspend fun clearHistory(noteId: String): Unit = inVm { mediaLock.withLock {
-        val files = db.revisions().mediaOf(noteId).flatMap(::namesOf)
+        val files = db.revisions().mediaOf(noteId).filterNotNull()
         val damaged = db.withTransaction {
             db.revisions().forget(noteId)
             forgetDamaged(listOf(noteId))
@@ -901,9 +901,9 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun needsSeal(noteId: String): Boolean {
         val note = db.note(noteId) ?: return false
-        val open = { name: String -> name.isNotBlank() && !name.endsWith(".enc") }
-        return namesOf(note.media).any(open) || open(note.bgPhoto) ||
-            db.revisions().heads(noteId).any { it.media == null || it.head == "[" || namesOf(it.media).any(open) }
+        val heads = db.revisions().heads(noteId)
+        return heads.any { it.media == null || it.head == "[" } ||
+            namesOf(heads.map { it.media } + note.media + note.bgPhoto, session.attachmentNames()).any { !it.endsWith(".enc") }
     }
 
     /**
@@ -920,11 +920,11 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
 
     /** Файлы открытой версии: вложения блоков и то, что записано у неё в `media` (там и снимок фона). */
     private fun filesOf(revision: Revision, blocks: List<Block>?): List<String> =
-        if (blocks == null) emptyList() else blocks.map { it.file } + namesOf(revision.media)
+        if (blocks == null) emptyList() else blocks.map { it.file } + namesOf(listOf(revision.media), session.attachmentNames())
 
     /** Файлы версий, которые не открыть ничем: показать их уже нельзя, держать незачем. */
     private fun deadFiles(history: List<Pair<Revision, List<Block>?>>): List<String> =
-        history.filter { it.second == null }.flatMap { namesOf(it.first.media) }
+        history.filter { it.second == null }.mapNotNull { it.first.media }
 
     /**
      * [moveFiles], а при сбое (кончилось место) — стирает уже написанные копии: до базы дело не
@@ -1079,7 +1079,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                 damaged = forgetDamaged(ids)
                 ids.flatMap { id ->
                     // Файлы истории — тоже файлы заметки: картинку, убранную когда-то, держит только версия.
-                    val own = namesOf(dao.filesOf(id)) + db.revisions().mediaOf(id).flatMap(::namesOf)
+                    val own = listOfNotNull(dao.filesOf(id)) + db.revisions().mediaOf(id).filterNotNull()
                     dao.drop(id)
                     db.revisions().forget(id)
                     db.alerts().drop(id)
@@ -1190,9 +1190,9 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                             // Защиту поставили на другом телефоне. Открытые версии без ключа не закрыть, а
                             // оставить — значит держать текст и файлы открытыми рядом с защищённой заметкой,
                             // пока её здесь не откроют (а могут не открыть никогда): их убираем.
-                            replaced += namesOf(old.media) + old.bgPhoto
+                            replaced += listOf(old.media, old.bgPhoto)
                             db.history(note.id).filter { it.body.startsWith("[") }.forEach {
-                                replaced += namesOf(it.media)
+                                replaced += it.media.orEmpty()
                                 db.revisions().drop(it.id)
                             }
                             forgetDamaged(listOf(note.id))
@@ -1200,9 +1200,9 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                         else -> {
                             // Защиту сняли на другом телефоне: версии под прежним ключом здесь не откроет уже
                             // ничто (соли больше нет), их файлы не нужны.
-                            replaced += namesOf(old.media) + old.bgPhoto
+                            replaced += listOf(old.media, old.bgPhoto)
                             db.history(note.id).filter { !it.body.startsWith("[") && it.media != "" }.forEach {
-                                replaced += namesOf(it.media)
+                                replaced += it.media.orEmpty()
                                 db.revisions().update(it.copy(media = ""))
                             }
                         }

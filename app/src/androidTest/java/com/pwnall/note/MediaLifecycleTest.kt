@@ -147,6 +147,8 @@ class MediaLifecycleTest {
         NotesVm(app).startup.join()
     }
 
+    private fun namesOf(media: String?) = namesOf(listOf(media), names())
+
     /** Все файлы заметки: нынешние и из истории. */
     private suspend fun filesOf(id: String) = namesOf(note(id).media) + history(id).flatMap { namesOf(it.media) }
 
@@ -701,6 +703,56 @@ class MediaLifecycleTest {
         save("m", null, text("x"))
         protect("m")
         assertTrue(exists(spaced))
+    }
+
+    /** Вложения с именами 3.x, только что записанные: уборка их ещё не тронет, стереть может лишь само стирание. */
+    private fun legacyFiles(seed: Int): List<String> = legacyNames(seed).onEach {
+        vault.putAttachment(it, photo.size.toLong(), photo.inputStream())
+        age(it, 0)
+    }
+
+    private fun attached(names: List<String>) = names.map { Block(type = BlockType.FILE, file = it) }.toTypedArray()
+
+    @Test
+    fun файлы_с_именами_прежних_выпусков_стираются_сразу_с_заметкой_версией_и_историей() = runBlocking {
+        val (current, version, older) = List(3) { legacyFiles(it) }
+        save("n", null, *attached(older))
+        save("n", null, *attached(version))
+        save("n", null, *attached(current))
+
+        vm.deleteRevision(history("n").first { it.media == mediaOf(attached(version).toList(), "") }.id)
+        assertEquals((current + older).toSet(), names().toSet())
+        vm.clearHistory("n")
+        assertEquals(current.toSet(), names().toSet())
+        db.notes().put(note("n").copy(deletedAt = 1))
+        vm.purge(note("n")).join()
+        assertEquals(emptyList<String>(), names())
+    }
+
+    @Test
+    fun защита_и_копия_берут_файлы_с_именами_прежних_выпусков_целиком() = runBlocking {
+        val files = legacyFiles(0)
+        save("n", null, *attached(files))
+        save("n", null, *attached(files), text("правка"))
+        val backup = ByteArrayOutputStream()
+        val manifest = exportNotes(backup, backupOf(vault), password = null) { vault.openAttachment(it) }
+        assertEquals(emptyList<String>(), manifest.missing)
+
+        val key = protect("n")
+        assertSealed("n", key, photo)
+        assertEquals(files.size, names().size)
+        assertTrue("в версии остались куски имён", history("n").all { version -> version.media!!.split(' ').all(::exists) })
+
+        // Файл с тем же именем, но другим содержимым, занявший место, назван целиком.
+        db.clearAllTables()
+        vault.deleteAttachments(names())
+        val taken = files.first { ' ' in it }
+        vault.putAttachment(taken, other.size.toLong(), other.inputStream())
+        val kept = mutableListOf<String>()
+        assertEquals(1, importBackup(context, backup.toByteArray().inputStream(), null) { kept += it })
+        assertEquals(listOf(taken), kept)
+        assertEquals(files.toSet(), names().toSet())
+        (files - taken).forEach { assertArrayEquals(it, photo, readMedia(context, it, null)) }
     }
 
     /** Файл, который держит редактор в другом окне и ещё не сохранил, не трогают ни защита, ни уборка. */

@@ -233,22 +233,18 @@ object Migration {
                     val targets = routes.associate { (id, route) ->
                         id to if (s1 != null && (route.hidden || (encryptedToSecond && route.encrypted))) 1 else 0
                     }
-                    val refs = Array(spaces.size) { HashSet<String>() }
-                    val joined = Array(spaces.size) { StringBuilder(" ") }
+                    val refs = Array(spaces.size) { mutableListOf<String>() }
                     routes.forEach { (id, route) ->
-                        val target = targets.getValue(id)
-                        (namesOf(route.media) + route.bgPhoto + route.revisionMedia.flatMap { namesOf(it) })
-                            .filter { it.isNotBlank() }.forEach { refs[target] += it }
-                        joined[target].append(route.media).append(' ').append(route.bgPhoto).append(' ')
-                        route.revisionMedia.forEach { joined[target].append(it.orEmpty()).append(' ') }
+                        refs[targets.getValue(id)] += listOf(route.media, route.bgPhoto) + route.revisionMedia.filterNotNull()
                     }
                     // Ничьё вложение: на него может ссылаться версия с неизвестными вложениями (media = NULL), а чья она —
                     // по именам не узнать. Открытое — только в самое секретное пространство: сохранить, не раскрыв
                     // (оно могло быть скрытой заметки). Зашифрованное (.enc) без пароля своей заметки не читается — во
                     // все, иначе защищённая заметка обычного пространства лишилась бы его. Лишнюю копию стирает уборка
                     // вложений при первом открытии пространства, если ссылок на неё там нет ([sweepMedia]).
+                    val named = refs.map { rows -> namedIn(rows, files.map { it.name }) }
                     val owners = files.associate { file ->
-                        file.name to spaces.indices.filter { refs[it].contains(file.name) || (' ' in file.name && " ${file.name} " in joined[it]) }
+                        file.name to spaces.indices.filter { file.name in named[it] }
                             .ifEmpty { if (file.name.endsWith(".enc")) spaces.indices.toList() else listOf(spaces.lastIndex) }
                     }
                     for ((target, space) in spaces.withIndex()) {

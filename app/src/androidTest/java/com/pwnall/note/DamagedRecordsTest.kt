@@ -118,6 +118,25 @@ class DamagedRecordsTest {
         assertEquals(setOf(hers), left())
     }
 
+    /** То же с именами 3.x: в сырой записи кавычка, обратная черта и перевод строки экранированы, у тела — дважды. */
+    @Test
+    fun стёртое_с_именами_прежних_выпусков_уходит_а_нужное_повреждённой_цело() = runBlocking {
+        val (shared, mine) = legacyNames(0) to legacyNames(1)
+        (shared + mine).forEach { vault.putAttachment(it, 500, ByteArray(500).inputStream()) }
+        // Имена — только в теле: `media` пуст, и целый кусок записи называет их экранированными дважды.
+        save("damaged", *shared.toTypedArray(), text = "x".repeat(20_000))
+        db.change("damaged") { it.copy(media = "") }
+        save("n", *(shared + mine).toTypedArray())
+        db.revisions().forget("damaged")
+        db.revisions().forget("n")
+        assertTrue(vault.persist.flush())
+        damage(Records.note("damaged"), only = vault.space.entry(Records.note("damaged"))!!.chunks - 1)
+
+        erase("n")
+
+        assertEquals(shared.toSet(), left())
+    }
+
     /** Запись заметки не прочлась, а история цела: в копию без заметки она не попадает, и число об этом говорит. */
     @Test
     fun копия_считает_и_целую_историю_повреждённой_заметки() = runBlocking {

@@ -216,22 +216,6 @@ data class Note(
     val bioWrapped: String = "",
 )
 
-/** Файлы заметки для [Note.media]: вложения блоков и снимок фона. */
-fun mediaOf(blocks: List<Block>, bgPhoto: String): String =
-    (blocks.map { it.file } + bgPhoto).filter { it.isNotBlank() }.joinToString(" ")
-
-/**
- * Расширение для имени вложения из чужого имени файла или типа. Имена в [Note.media] идут через
- * пробел, а `.enc` на конце значит «зашифрован»: «Отчёт v1.2 final» или «кошелёк.enc» как есть
- * сломали бы и то и другое, а «Папка.v2/картинка» — ещё и путь.
- */
-fun mediaExtension(raw: String): String =
-    raw.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }.take(10).lowercase()
-        .ifEmpty { "bin" }.let { if (it == "enc") "bin" else it }
-
-/** Имена файлов из строки вида [Note.media]. */
-fun namesOf(media: String?): List<String> = media.orEmpty().split(' ').filter { it.isNotBlank() }
-
 /** Блоки, чьи файлы переехали под новые имена, — после перешифровки вложений. */
 fun List<Block>.renamed(names: Map<String, String>): List<Block> =
     map { block -> names[block.file]?.let { block.copy(file = it) } ?: block }
@@ -252,15 +236,8 @@ fun unreferenced(
     revisions: List<String?>,
     blind: Boolean = revisions.any { it == null },
 ): List<String> {
-    val known = notes + revisions.filterNotNull()
-    val used = known.flatMap(::namesOf).toSet()
-    // Прежние выпуски брали расширение из имени чужого файла как есть, с пробелами («Скан 12.03
-    // стр 1»), и такое имя в списке через пробел рвётся на куски. Его ищем целиком.
-    val joined by lazy { known.joinToString(" ", " ", " ") }
-    return candidates.filter { name ->
-        name.isNotBlank() && name !in used && !(' ' in name && " $name " in joined) &&
-            !(blind && name.endsWith(".enc"))
-    }.distinct()
+    val used = namedIn(notes + revisions.filterNotNull(), candidates)
+    return candidates.filter { it.isNotBlank() && it !in used && !(blind && it.endsWith(".enc")) }.distinct()
 }
 
 /**
@@ -287,37 +264,6 @@ fun sweepable(
     since: Long = Long.MIN_VALUE,
 ): List<String> = unreferenced(files.filterValues { now - it > MEDIA_GRACE_MS || it < since }.keys, notes, revisions)
 
-/** Сколько знаков тела версии читается за раз: с запасом меньше окна курсора и в любой кодировке. */
-const val BODY_CHUNK = 256 * 1024
-
-/** Нахлёст соседних кусков: поле файла длиннее не бывает, и целиком оно попадёт хоть в один кусок. */
-const val CHUNK_OVERLAP = 1024
-
-/**
- * Поле файла в JSON блоков. Кавычка внутри строки JSON всегда экранирована — ключ не спутать с текстом. Имя
- * длиннее [CHUNK_OVERLAP] именем файла не бывает, а повтор без предела исчерпал бы стек разбора.
- */
-private val FILE_FIELD = Regex("\"file\":\"((?:[^\"\\\\]|\\\\.){0,$CHUNK_OVERLAP})\"")
-
-/**
- * Имена файлов в JSON блоков длиной [size] знаков, прочитанном кусками через [read] (с какого знака,
- * сколько). Без разбора JSON целиком: тело версии с рисунками бывает в десятки мегабайт.
- */
-inline fun filesInJson(size: Int, chunk: Int = BODY_CHUNK, read: (from: Int, count: Int) -> String?): Set<String> {
-    val names = LinkedHashSet<String>()
-    var from = 0
-    while (from < size) {
-        names += filesIn(read(from, chunk + CHUNK_OVERLAP) ?: break)
-        from += chunk
-    }
-    return names
-}
-
-/** Имена файлов в куске JSON блоков. */
-fun filesIn(part: String): List<String> = FILE_FIELD.findAll(part)
-    .mapNotNull { runCatching { json.decodeFromString<String>("\"" + it.groupValues[1] + "\"") }.getOrNull() }
-    .filter { it.isNotBlank() }.toList()
-
 /**
  * Стирает вложения хранилища, на которые никто не ссылается ([sweepable]). Только под [mediaLock].
  * Вместо времени изменения файла — время записи этим процессом ([com.pwnall.note.ui.savedHere]):
@@ -336,7 +282,7 @@ suspend fun sweepMedia(context: Context, now: Long) = withContext(Dispatchers.IO
 }
 
 /**
- * Какие из вложений [names] не держит никто: ни заметка, ни версия, ни открытый редактор, ни фон списка, ни — насколько
+ * Какие из вложений [names] — именами или строками вида [Note.media] — не держит никто: ни заметка, ни версия, ни открытый редактор, ни фон списка, ни — насколько
  * это видно — непрочитанная запись ([Vault.free]). Ссылки считаются по всей базе.
  */
 suspend fun strays(vault: Vault, names: Collection<String>, own: Boolean = false): List<String> {
@@ -345,7 +291,7 @@ suspend fun strays(vault: Vault, names: Collection<String>, own: Boolean = false
     // Любой файл может оказаться их — ничьих нет, доделает следующий запуск ([Upgrade]).
     if (revisions.anyUnknownPlain()) return emptyList()
     val held = vault.db.notes().allMedia() + LiveMedia.media() + listOfNotNull(vault.prefs[LIST_BG_PHOTO])
-    return vault.free(unreferenced(names, held, revisions.allMedia()), own)
+    return vault.free(unreferenced(namesOf(names, vault.attachmentNames()), held, revisions.allMedia()), own)
 }
 
 /**
@@ -922,12 +868,12 @@ suspend fun Db.note(id: String): Note? {
     }
 }
 
-/** Обрезает историю до [REVISIONS] версий; возвращает файлы выброшенных — кандидатов на удаление. */
+/** Обрезает историю до [REVISIONS] версий; возвращает файлы выброшенных, как у [Note.media], — кандидатов на удаление. */
 suspend fun Db.trimHistory(noteId: String): List<String> {
     // Только файлы выбрасываемых версий, без их тел: обрезка идёт на каждом «Сохранить».
     val beyond = revisions().beyond(noteId, REVISIONS)
     if (beyond.isNotEmpty()) revisions().trim(noteId, REVISIONS)
-    return beyond.flatMap(::namesOf)
+    return beyond.filterNotNull()
 }
 
 /** Что сделала [Db.write]: строка до ([before], null — не было) и после, файлы версий, которые вытеснила новая. */
@@ -1151,19 +1097,6 @@ fun List<Block>.encode(): String = json.encodeToString(this)
 
 fun decodeBlocks(raw: String): List<Block> =
     runCatching { json.decodeFromString<List<Block>>(raw) }.getOrDefault(emptyList())
-
-/**
- * Имя вложения, пришедшее снаружи — из чужой выгрузки или пакета синхронизации, — годится ли как
- * имя записи. Своё приложение зовёт вложения UUID с расширением, поэтому разделитель пути, `..` или
- * пустота в имени означают не файл, а попытку обмануть хранилище: прежде такое имя выводило запись из
- * папки вложений к самой базе заметок. false — писать по нему нельзя.
- *
- * Обратная черта в Android — просто знак имени, и у вложений 3.x она бывает: расширение тот брал из чужого имени как
- * есть («Отчёт.v2\итог»). Не проходит только `..` между чертами: копию распаковывают и в Windows, где это путь.
- */
-fun validMediaName(name: String): Boolean =
-    name.isNotEmpty() && name.length <= 255 && name.none { it == '/' || it == '\u0000' } &&
-        name.split('\\').none { it == "." || it == ".." }
 
 /**
  * Годится ли id заметки или папки из копии или пакета синхронизации как имя записи. Свои id — UUID; длинное имя

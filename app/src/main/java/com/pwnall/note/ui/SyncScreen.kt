@@ -115,7 +115,7 @@ import com.pwnall.note.fitsFrames
 import com.pwnall.note.json
 import com.pwnall.note.Vault
 import com.pwnall.note.manifestOf
-import com.pwnall.note.mediaNames
+import com.pwnall.note.namesOf
 import com.pwnall.note.newSessionKeys
 import com.pwnall.note.openPackage
 import com.pwnall.note.packStream
@@ -212,8 +212,9 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
             // shortcut: потери — только найденные при открытии; читать ради описи все вложения долго. Среди них —
             // и уже возвращённые с тех пор: их список после открытия не меняется.
             val vault = Vault.current
-            val have = mediaNames(shown).filter {
-                vault?.hasAttachment(it) == true && (!vault.attachmentKnownLost(it) || vault.attachmentReads(it))
+            val stored = vault?.attachmentNames().orEmpty().toSet()
+            val have = namesOf(shown.map { it.media }, stored).filter {
+                it in stored && (vault?.attachmentKnownLost(it) != true || vault.attachmentReads(it))
             }
             FrameStream(packStream(json.encodeToString(manifestOf(shown, device, key.public, have)).toByteArray(), null))
         }
@@ -260,7 +261,7 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
             return
         }
         val vault = Vault.current
-        val sending = withContext(Dispatchers.IO) { planSend(mine(), manifest) { name -> vault?.attachmentLength(name) } }
+        val sending = withContext(Dispatchers.IO) { planSend(mine(), manifest, vault?.attachmentSizes().orEmpty()) }
         val tooBig = Step.Done(resources.getString(R.string.sync_too_big), ok = false)
         // Прикидка до сборки: пакет, сжатие и шифр держат в памяти по копии, и то, что в кадры не влезет (или
         // получатель не развернёт, [PACKAGE_LIMIT]), уронило бы приложение нехваткой памяти, так и не дойдя

@@ -59,6 +59,27 @@ class SyncApplyTest {
     }
 
     @Test
+    fun вложения_с_именами_прежних_выпусков_доезжают_все() = runBlocking {
+        val names = legacyNames() + legacyNames(1, enc = true)
+        names.forEach { vault.putAttachment(it, it.toByteArray().size.toLong(), it.byteInputStream()) }
+        val note = Note(title = "Прежняя", media = names.joinToString(" "))
+        val theirs = manifestOf(emptyList(), "получатель", newSessionKeys().public, emptyList())
+        val plan = planSend(listOf(note), theirs, vault.attachmentSizes())
+        assertEquals(emptyList<String>(), plan.lost)
+        val received = readPackage(
+            packageOf(plan.notes, "отправитель", plan.files.map { it.name }) { name -> vault.openAttachment(name)!!.use { it.readBytes() } }
+        )!!
+        assertTrue(verifyPackage(received))
+        vault.deleteAttachments(names)
+
+        val vm = NotesVm(ApplicationProvider.getApplicationContext<Application>())
+        assertTrue(vm.applySync(planApply(emptyList(), received.payload, MergeMode.NEWER) { it }, received))
+
+        assertEquals(names.toSet(), vault.attachmentNames().toSet())
+        names.forEach { name -> assertArrayEquals(name, name.toByteArray(), vault.openAttachment(name)!!.use { it.readBytes() }) }
+    }
+
+    @Test
     fun вложение_которое_уже_есть_второй_раз_не_передаётся() = runBlocking {
         val existing = "already-here.jpg"
         vault.putAttachment(existing, photo.size.toLong(), photo.inputStream())
@@ -74,7 +95,7 @@ class SyncApplyTest {
         )
         // Тот же файл у отправителя, но заметка изменена — уедет только заметка.
         val changed = note.copy(title = "С фото и подписью", updatedAt = note.updatedAt + 1_000)
-        val plan = planSend(listOf(changed), manifest) { vault.attachmentLength(it) }
+        val plan = planSend(listOf(changed), manifest, vault.attachmentSizes())
 
         assertEquals(listOf(changed.id), plan.notes.map { it.id })
         assertEquals(emptyList<String>(), plan.files.map { it.name })

@@ -53,6 +53,10 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - `.csv` and `.json` files in an imported archive are attached to the note that links them, or named in the report.
 - The upgrade from 3.x also takes over attachments with a backslash in their name. It left them out without a word and
   then erased them.
+- Attachments from 3.x with spaces, brackets or other signs in their name arrive in a QR sync. They were left out while
+  the sync reported success. Typing in Markdown no longer drops them from the note, a Markdown export links them, and
+  "Delete forever" removes them at once. The sync names files that cannot be sent, such as those with a backslash in
+  their name to a phone with 4.0.4.
 - An interrupted upgrade from 3.x, vault creation or model replacement leaves the old data in place. A storage set
   aside by an interrupted upgrade is reported, and you choose whether to keep or delete it.
 

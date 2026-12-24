@@ -280,30 +280,30 @@ class MigrationTest {
     }
 
     /**
-     * 3.x брал расширение из чужого имени как есть, и в имени вложения бывает обратная черта. Файл переезжает под своим
-     * именем: на него ссылаются тело и история, а тело защищённой заметки без её пароля не переписать.
+     * 3.x брал расширение из чужого имени как есть: в имени вложения бывают пробелы, кавычки, обратная черта. Файл
+     * переезжает под своим именем: на него ссылаются тело и история, а тело защищённой заметки без её пароля не переписать.
      */
-    @Test fun attachment_with_a_backslash_in_its_name_is_not_lost() = runBlocking {
-        val open = "0f8a.v2\\final"
-        val locked = "1b9c.v2\\final.enc"
-        File(mediaDir, open).writeBytes(photo)
-        File(mediaDir, locked).writeBytes(sealed)
+    @Test fun attachments_with_names_of_3x_are_not_lost() = runBlocking {
+        val open = legacyNames(0)
+        val locked = legacyNames(1, enc = true)
+        open.forEach { File(mediaDir, it).writeBytes(photo) }
+        locked.forEach { File(mediaDir, it).writeBytes(sealed) }
         SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { db ->
             db.execSQL(
                 "UPDATE notes SET body = ?, media = ? WHERE id = 'p'",
-                arrayOf<Any>(listOf(Block(type = BlockType.FILE, file = open)).encode(), open),
+                arrayOf<Any>(open.map { Block(type = BlockType.FILE, file = it) }.encode(), open.joinToString(" ")),
             )
-            db.execSQL("UPDATE notes SET media = ? WHERE id = 'e'", arrayOf<Any>(locked))
+            db.execSQL("UPDATE notes SET media = ? WHERE id = 'e'", arrayOf<Any>(locked.joinToString(" ")))
         }
         migrate()
         (Migration.state.value as? Migration.State.Failed)?.let { throw AssertionError("перенос не удался", it.cause) }
 
         val vault = Vault.current!!
         assertFalse(mediaDir.exists())
-        assertEquals(open, decodeBlocks(vault.db.note("p")!!.body).single().file)
-        assertArrayEquals(photo, readMedia(context, open, null))
-        assertEquals(locked, vault.db.note("e")!!.media)
-        assertArrayEquals(sealed, vault.openAttachment(locked)!!.use { it.readBytes() })
+        assertEquals(open, decodeBlocks(vault.db.note("p")!!.body).map { it.file })
+        open.forEach { assertArrayEquals(it, photo, readMedia(context, it, null)) }
+        assertEquals(locked, namesOf(listOf(vault.db.note("e")!!.media), vault.attachmentNames()))
+        locked.forEach { name -> assertArrayEquals(name, sealed, vault.openAttachment(name)!!.use { it.readBytes() }) }
     }
 
     @Test fun wipe_interrupted_after_the_mark_is_finished_at_next_start() {

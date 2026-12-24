@@ -214,11 +214,13 @@ private fun markdownLine(type: BlockType, prefix: String, html: String): String 
 private fun oneLine(text: String): String = text.trim().replace(Regex("\\s+"), " ")
 
 /**
- * Имя файла для текста ссылки: каким его видит человек, а не случайное, под которым лежит. Скобка или черта в нём
- * закрыли бы ссылку раньше времени; обратно блок находится по пути ([MEDIA_LINK]), и потеря знака ему не мешает.
+ * Строка вложения. В тексте ссылки — имя файла, каким его видит человек, а нет его — под которым он лежит. Скобка или
+ * черта в нём закрыли бы ссылку раньше времени; обратно блок находится по пути ([MEDIA_LINK]), и потеря знака не мешает.
  */
-private fun fileLink(block: Block): String =
-    inlineToMarkdown(escapeHtmlText(oneLine(block.html.replace(Regex("""[\[\]\\]"""), "")).ifBlank { block.file }))
+private fun fileLink(block: Block): String {
+    val name = listOf(block.html, block.file).map { oneLine(it.replace(Regex("""[\[\]\\]"""), "")) }.firstOrNull { it.isNotBlank() }.orEmpty()
+    return "[" + inlineToMarkdown(escapeHtmlText(name)) + "](" + mediaPath(block.file) + ")"
+}
 
 /**
  * Тело заметки в Markdown. Заголовок сюда не входит — его добавляет вызывающий,
@@ -255,15 +257,14 @@ fun blocksToMarkdown(blocks: List<Block>): String {
                 }
                 out.append('\n')
             }
-            BlockType.IMAGE -> out.append("![](media/").append(block.file).append(")\n\n")
+            BlockType.IMAGE -> out.append("![](").append(mediaPath(block.file)).append(")\n\n")
             BlockType.AUDIO -> {
-                out.append("[").append(block.file).append("](media/").append(block.file).append(")\n\n")
+                out.append(fileLink(block)).append("\n\n")
                 if (block.transcript.isNotBlank()) {
                     out.append(markdownLine(BlockType.TEXT, "", escapeHtmlText(oneLine(block.transcript)))).append("\n\n")
                 }
             }
-            BlockType.FILE ->
-                out.append("[").append(fileLink(block)).append("](media/").append(block.file).append(")\n\n")
+            BlockType.FILE -> out.append(fileLink(block)).append("\n\n")
             BlockType.LOCATION ->
                 out.append("[").append("%.5f, %.5f".format(Locale.US, block.latitude, block.longitude))
                     .append("](geo:").append(geoKey(block)).append(")\n\n")
@@ -301,9 +302,9 @@ fun blockLines(blocks: List<Block>): List<String> {
     }
 }
 
-/** Полный файл заметки: заголовок, затем тело. */
+/** Полный файл заметки: заголовок, затем тело. Ссылки на вложения — на их имена снаружи ([outsideName]). */
 fun noteToMarkdown(note: Note, blocks: List<Block>): String {
-    val body = blocksToMarkdown(blocks)
+    val body = blocksToMarkdown(blocks.map { it.copy(file = outsideName(it.file)) })
     // Заголовок — такой же текст: без снятых чертой знаков «2 * 3» вернулось бы из файла курсивом.
     return if (note.title.isBlank()) body else "# ${inlineToMarkdown(escapeHtmlText(note.title))}\n\n$body"
 }
@@ -444,8 +445,8 @@ fun mdLinePrefix(text: String, cursor: Int, prefix: String): MdEdit {
     return MdEdit(text.replaceRange(from, end, updated), moved, moved)
 }
 
-/** Ссылка на вложение: `![](media/имя)` у фото и `[имя](media/имя)` у записи или файла. */
-private val MEDIA_LINK = Regex("""^!?\[[^\]]*]\(media/([^)]+)\)$""")
+/** Ссылка на вложение ([mediaPath]): `![](media/имя)` у фото и `[имя](media/имя)` у записи или файла. */
+private val MEDIA_LINK = Regex("""^!?\[[^\]]*]\((media/[^)]+)\)$""")
 
 /** Ссылка на точку: `[широта, долгота](geo:широта,долгота)`. */
 private val GEO_LINK = Regex("""^\[[^\]]*]\(geo:([^)]+)\)$""")
@@ -467,7 +468,7 @@ internal fun geoKey(block: Block) = "%.5f,%.5f".format(Locale.US, block.latitude
  * Понадобится — придётся хранить его как HTML-атрибут, а это уже другой формат файла.
  */
 fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
-    val byFile = previous.filter { it.file.isNotBlank() }.associateBy { it.file }
+    val byFile = previous.filter { it.file.isNotBlank() }.associateBy { mediaPath(it.file) }
     val byPlace = previous.filter { it.type == BlockType.LOCATION }
         .associateBy(::geoKey)
     // Типы столбцов, сортировку и фильтр разметка не пишет: таблицу узнаём по строке заголовка, как вложение по имени.

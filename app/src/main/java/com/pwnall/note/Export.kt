@@ -56,7 +56,7 @@ class BackupContent(
     val revisions: List<Revision> = emptyList(),
     val folders: List<Folder> = emptyList(),
     val prefs: Map<String, String> = emptyMap(),
-    val attachments: List<String> = notes.flatMap { it.media.split(' ') }.filter { it.isNotBlank() }.distinct(),
+    val attachments: List<String> = namesOf(notes.map { it.media }, emptyList()),
     /**
      * Записей, которых в копии нет: не прочитавшиеся при открытии ([Vault.unreadableRecords]) и целая история заметок,
      * чья запись среди них, — без своей заметки она в копию не едет.
@@ -156,10 +156,10 @@ suspend fun exportNotes(
     entry("revisions.json", json.encodeToString(content.revisions).toByteArray())
     entry("folders.json", json.encodeToString(content.folders).toByteArray())
     entry("prefs.json", json.encodeToString(content.prefs).toByteArray())
-    val missing = missingNames(
+    val missing = namesOf(
         content.notes.map { "${it.media} ${it.bgPhoto}" } + content.revisions.mapNotNull { it.media } + listOfNotNull(content.prefs[LIST_BG_PHOTO]),
         content.attachments,
-    ).toMutableList()
+    ).minus(content.attachments.toSet()).toMutableList()
     val files = content.attachments.distinct().mapNotNull { name ->
         // Имя из заметки, а заметка могла приехать чужая: путь в нём испортил бы архив. Читается ли вложение, надо
         // знать до начала записи zip: начатую не отменить, и в копии остался бы обрывок под именем целого.
@@ -190,15 +190,6 @@ internal fun readable(name: String, attachment: (String) -> InputStream?): Boole
     attachment(name)?.use { it.copyTo(NOWHERE) } != null
 } catch (_: Space.LostRecordException) {
     false
-}
-
-/**
- * На какие вложения ссылаются [media] (строки вида [Note.media]), а среди [present] их нет. Имена прежних выпусков
- * бывают с пробелами и в такой строке рвутся на куски ([unreferenced]) — их вынимаем целиком.
- */
-internal fun missingNames(media: List<String>, present: List<String>): List<String> {
-    val spaced = present.filter { ' ' in it }.map { Regex("(?<= )${Regex.escape(it)}(?= )") }
-    return media.flatMap { row -> namesOf(spaced.fold(" $row ") { rest, name -> name.replace(rest, "") }) }.distinct() - present.toSet()
 }
 
 /**
@@ -430,8 +421,8 @@ suspend fun importBackup(
         }
         // Сверка — только нужного добавленным заметкам: у пропущенных вложения свои, и расходиться им можно.
         val addedIds = added.mapTo(HashSet()) { it.id }
-        val used = (added.map { "${it.media} ${it.bgPhoto}" } + revisions.filter { it.noteId in addedIds }.mapNotNull { it.media }).joinToString(" ", " ", " ")
-        kept = here.filter { (name, mine) -> " $name " in used && !received.getValue(name).matches(mine) }.keys.sorted()
+        val used = namedIn(added.map { "${it.media} ${it.bgPhoto}" } + revisions.filter { it.noteId in addedIds }.mapNotNull { it.media }, here.keys)
+        kept = here.filter { (name, mine) -> name in used && !received.getValue(name).matches(mine) }.keys.sorted()
         restorable(prefs, vault.prefs.flow.value).forEach { (key, value) -> vault.prefs[key] = value }
         // Напоминания новых заметок — сразу, как при открытии пространства. Сбой здесь — не «копия не читается»:
         // заметки уже на месте.
@@ -645,7 +636,6 @@ suspend fun exportMarkdown(
     val plain = notes.filter { !it.encrypted }
     // «План» и «план» в Windows и macOS — один файл: при распаковке второй затёр бы первого.
     val taken = sortedSetOf(String.CASE_INSENSITIVE_ORDER)
-    // Из блоков, а не из [Note.media]: старые имена бывают с пробелами и в той строке рвутся на куски.
     val files = linkedSetOf<String>()
     val missing = mutableListOf<String>()
     var written = 0
@@ -660,14 +650,14 @@ suspend fun exportMarkdown(
             zip.closeEntry()
             written++
         }
-        files.filter { it.isNotBlank() }.forEach { name ->
+        files.filter { it.isNotBlank() }.distinctBy(::outsideName).forEach { name ->
             // Читается ли, надо знать до начала записи zip: начатую не отменить ([exportNotes]).
             val source = if (validMediaName(name) && readable(name, attachment)) attachment(name) else null
             if (source == null) {
                 missing += name
                 return@forEach
             }
-            zip.putNextEntry(ZipEntry("media/$name"))
+            zip.putNextEntry(ZipEntry("media/" + outsideName(name)))
             source.use { it.copyTo(zip) }
             zip.closeEntry()
         }
@@ -1025,9 +1015,6 @@ internal fun printableHtml(html: String): String {
     return out.toString()
 }
 
-/** Имя вложения снаружи: выгруженное лежит открытым, без суффикса защищённой заметки. */
-private fun outsideName(file: String): String = file.removeSuffix(".enc")
-
 /** Имя, под которым файл прикрепили: случайное, под которым он лежит, получателю ни о чём не говорит. */
 private fun shownName(block: Block): String = block.html.ifBlank { outsideName(block.file) }
 
@@ -1216,11 +1203,10 @@ suspend fun exportNoteZip(
     val missed = HashSet<String>()
     ZipOutputStream(target.buffered()).use { zip ->
         zip.putNextEntry(ZipEntry(noteFileName(context, note, if (pdf) ".pdf" else ".md")))
-        // Картинки PDF читаются по здешним именам, а ссылки Markdown ведут на имена в архиве.
         if (pdf) exportPdf(context, zip, listOf(note), key) { missed += it }
-        else zip.write(noteToMarkdown(note, blocks.map { it.copy(file = outsideName(it.file)) }).toByteArray())
+        else zip.write(noteToMarkdown(note, blocks).toByteArray())
         zip.closeEntry()
-        blocks.map { it.file }.filter { it.isNotBlank() }.distinct().forEach { name ->
+        blocks.map { it.file }.filter { it.isNotBlank() }.distinctBy(::outsideName).forEach { name ->
             // Открытое — потоком: оно бывает больше памяти. Прочтётся ли — до начала записи: начатую не отменить.
             val source = when {
                 name.endsWith(".enc") -> com.pwnall.note.ui.readMedia(context, name, key)?.inputStream()

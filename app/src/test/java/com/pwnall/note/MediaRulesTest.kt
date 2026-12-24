@@ -36,8 +36,8 @@ class MediaRulesTest {
 
         assertEquals(listOf("c.jpg.enc", "", "b.m4a"), renamed.map { it.file })
         assertEquals(blocks.map { it.id }, renamed.map { it.id })
-        assertEquals(listOf("a.jpg", "b.m4a"), namesOf(" a.jpg  b.m4a "))
-        assertEquals(emptyList<String>(), namesOf(null))
+        assertEquals(listOf("a.jpg", "b.m4a"), namesOf(listOf(" a.jpg  b.m4a "), emptyList()))
+        assertEquals(emptyList<String>(), namesOf(listOf(null), emptyList()))
     }
 
     @Test

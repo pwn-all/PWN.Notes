@@ -340,8 +340,15 @@ class ExportTest {
     @Test
     fun `вложения, на которые лишь ссылаются, названы, а имена с пробелами не рвутся`() {
         val media = listOf("a.jpg Скан 12.03 стр 1 b.jpg", "", "Скан 12.03 стр 1 Скан 12.03 стр 1 a.jpg")
-        assertEquals(listOf("b.jpg"), missingNames(media, listOf("a.jpg", "Скан 12.03 стр 1")))
-        assertEquals(emptyList<String>(), missingNames(media, listOf("a.jpg", "Скан 12.03 стр 1", "b.jpg")))
+        assertEquals(listOf("a.jpg", "Скан 12.03 стр 1", "b.jpg"), namesOf(media, listOf("a.jpg", "Скан 12.03 стр 1")))
+        val manifest = runBlocking {
+            exportNotes(
+                ByteArrayOutputStream(),
+                BackupContent(media.map { Note(media = it) }, attachments = listOf("a.jpg", "Скан 12.03 стр 1")),
+                password = null,
+            ) { it.byteInputStream() }
+        }
+        assertEquals(listOf("b.jpg"), manifest.missing)
     }
 }
 

@@ -44,7 +44,8 @@ class SyncTest {
         val plan = planSend(
             mine = listOf(theirs, same, fresh, older),
             theirs = manifest(mine, same, older.copy(title = "Свежая их", updatedAt = 5_000)),
-        ) { null }
+            stored = emptyMap(),
+        )
 
         assertEquals(1, plan.fresh)
         assertEquals(1, plan.newer)
@@ -140,7 +141,7 @@ class SyncTest {
      */
     @Test
     fun `удаление уносит только те вложения, на которые больше никто не ссылается`() {
-        val files = namesOf("shared.jpg only.m4a")
+        val files = listOf("shared.jpg", "only.m4a")
 
         assertEquals(listOf("only.m4a"), unreferenced(files, listOf("shared.jpg", ""), emptyList()))
         assertEquals(listOf("shared.jpg", "only.m4a"), unreferenced(files, listOf("", "other.jpg"), emptyList()))
@@ -179,7 +180,7 @@ class SyncMediaTest {
 
     /** Вложения хранилища: имя → байты; здесь их заменяет карта. */
     private val stored = mapOf("photo.jpg" to photo, "audio.m4a.enc" to audio)
-    private val sizeOf: (String) -> Long? = { stored[it]?.size?.toLong() }
+    private val sizes = stored.mapValues { it.value.size.toLong() }
     private val read: (String) -> ByteArray = { stored.getValue(it) }
 
     private fun manifest(files: List<String> = emptyList()) =
@@ -187,7 +188,7 @@ class SyncMediaTest {
 
     @Test
     fun `заметка с вложениями уходит вместе со своими файлами`() {
-        val plan = planSend(listOf(note), manifest(), sizeOf)
+        val plan = planSend(listOf(note), manifest(), sizes)
 
         assertEquals(listOf("m"), plan.notes.map { it.id })
         assertEquals(listOf("photo.jpg", "audio.m4a.enc"), plan.files.map { it.name })
@@ -201,7 +202,7 @@ class SyncMediaTest {
 
     @Test
     fun `файл, который у получателя уже есть, второй раз не едет`() {
-        val plan = planSend(listOf(note), manifest(files = listOf("photo.jpg")), sizeOf)
+        val plan = planSend(listOf(note), manifest(files = listOf("photo.jpg")), sizes)
 
         assertEquals(listOf("audio.m4a.enc"), plan.files.map { it.name })
     }
@@ -210,7 +211,7 @@ class SyncMediaTest {
     @Test
     fun `вложение совпавшей заметки едет, если у получателя его нет`() {
         val theirs = manifestOf(listOf(note), "их", newSessionKeys().public, files = listOf("audio.m4a.enc"))
-        val plan = planSend(listOf(note), theirs, sizeOf)
+        val plan = planSend(listOf(note), theirs, sizes)
 
         assertEquals(emptyList<Note>(), plan.notes)
         assertEquals(1, plan.same)
@@ -224,7 +225,7 @@ class SyncMediaTest {
         assertEquals(0, planApply(listOf(note), pkg.payload, MergeMode.NEWER) { it }.changes)
 
         val whole = manifestOf(listOf(note), "их", newSessionKeys().public, files = listOf("photo.jpg", "audio.m4a.enc"))
-        assertTrue(planSend(listOf(note), whole, sizeOf).empty)
+        assertTrue(planSend(listOf(note), whole, sizes).empty)
     }
 
     /** Большой пропавший файл не держит правку в две строки: сперва заметки, а о нём сказано. */
@@ -232,7 +233,7 @@ class SyncMediaTest {
     fun `вложение совпавшей заметки не едет вместе с новыми`() {
         val theirs = manifestOf(listOf(note), "их", newSessionKeys().public, files = listOf("audio.m4a.enc"))
         val fresh = Note(id = "new", title = "Новая")
-        val plan = planSend(listOf(note, fresh), theirs, sizeOf)
+        val plan = planSend(listOf(note, fresh), theirs, sizes)
 
         assertEquals(listOf("new"), plan.notes.map { it.id })
         assertEquals(emptyList<String>(), plan.files.map { it.name })
@@ -242,16 +243,17 @@ class SyncMediaTest {
     @Test
     fun `потерянное вложение не отменяет отправку самой заметки`() {
         val broken = Note(id = "b", title = "Ссылка в пустоту", media = "missing.jpg")
-        val plan = planSend(listOf(broken), manifest(), sizeOf)
+        val plan = planSend(listOf(broken), manifest(), sizes)
 
         assertEquals(listOf("b"), plan.notes.map { it.id })
         assertEquals(emptyList<String>(), plan.files.map { it.name })
+        assertEquals(listOf("missing.jpg"), plan.lost)
     }
 
     /** Имя в индексе есть, а блоки потеряны: размер известен, байт нет — и весь проход из-за него срываться не должен. */
     @Test
     fun `вложение с потерянными блоками остаётся, остальное едет`() {
-        val plan = planSend(listOf(note), manifest(), sizeOf).withoutLost { it != "photo.jpg" }
+        val plan = planSend(listOf(note), manifest(), sizes).withoutLost { it != "photo.jpg" }
 
         assertEquals(listOf("photo.jpg"), plan.lost)
         assertEquals(listOf("audio.m4a.enc"), plan.files.map { it.name })

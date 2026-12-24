@@ -159,7 +159,7 @@ class NoteUpgradeTest {
 
         val history = vm.history("n")
         assertTrue(history.all { it.media != null && it.media != "" })
-        assertTrue(old in history.flatMap { namesOf(it.media) })
+        assertTrue(old in namesOf(history.map { it.media }, emptyList()))
         vm.tidyMedia()
         assertTrue(exists(old))
         assertArrayEquals(byteArrayOf(4), readMedia(context, old, key))

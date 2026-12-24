@@ -83,10 +83,6 @@ fun hashOf(bytes: ByteArray): String = sha256(bytes).hex().take(HASH_CHARS)
 /** Общий хэш пакета: по нему получатель понимает, что доехало ровно то, что отправляли. */
 fun digestOf(hashes: List<String>): String = sha256(hashes.joinToString(",").toByteArray()).hex()
 
-/** Имена вложений, на которые ссылается набор заметок. */
-fun mediaNames(notes: List<Note>): List<String> =
-    notes.flatMap { it.media.split(' ') }.filter { it.isNotBlank() }.distinct()
-
 @Serializable
 data class SyncEntry(
     @SerialName("i") val id: String,
@@ -110,6 +106,8 @@ data class SyncManifest(
     @SerialName("f") val files: List<String> = emptyList(),
     /** Версия протокола ([SYNC_VERSION]) того, кто показал опись. Нет поля — приложение до второй. */
     @SerialName("p") val protocol: Int = 1,
+    /** Берёт и вложения с обратной чертой в имени. Нет поля — 4.0.4 и раньше: из-за такого имени отвергнет весь пакет. */
+    @SerialName("b") val backslash: Boolean = false,
 )
 
 /** Вложение в пакете: имя файла, длина и хэш содержимого. */
@@ -197,6 +195,7 @@ fun manifestOf(
     entries = notes.map { SyncEntry(it.id, it.contentHash(), it.updatedAt) },
     files = files,
     protocol = SYNC_VERSION,
+    backslash = true,
 )
 
 /** Что уйдёт с этого телефона и почему. Числа показываются человеку до показа кода. */
@@ -212,7 +211,7 @@ data class SendPlan(
     val same: Int = 0,
     /** Вложения отправляемых заметок, которых у получателя ещё нет: имя и размер. */
     val files: List<Outgoing> = emptyList(),
-    /** Вложения, которые здесь лишь числятся ([withoutLost]): блоки потеряны, отправить нечего. */
+    /** Вложения, которые не уедут: их здесь нет, блоки потеряны ([withoutLost]) или имя получателю не подходит. */
     val lost: List<String> = emptyList(),
     /** Сколько вложений совпавших заметок у получателя пропало: они едут отдельным проходом ([planSend]). */
     val later: Int = 0,
@@ -222,7 +221,7 @@ data class SendPlan(
     /** Тот же план без потерянных вложений; [reads] — прочлось ли до конца. Заметки с ними едут, как и с пропавшими. */
     fun withoutLost(reads: (String) -> Boolean): SendPlan {
         val (whole, torn) = files.partition { reads(it.name) }
-        return copy(files = whole, lost = torn.map { it.name })
+        return copy(files = whole, lost = lost + torn.map { it.name })
     }
 }
 
@@ -232,9 +231,10 @@ data class Outgoing(val name: String, val size: Long)
 
 /**
  * Отправитель шлёт всё, что не совпало побайтово, включая заметки, где его версия старее:
- * выбор «чья версия победит» принадлежит той базе, которую будут менять, а она у получателя.
+ * выбор «чья версия победит» принадлежит той базе, которую будут менять, а она у получателя. [stored] — вложения
+ * здешнего хранилища: имя и размер.
  */
-fun planSend(mine: List<Note>, theirs: SyncManifest, sizeOf: (String) -> Long?): SendPlan {
+fun planSend(mine: List<Note>, theirs: SyncManifest, stored: Map<String, Long>): SendPlan {
     val known = theirs.entries.associateBy { it.id }
     val sending = mutableListOf<Note>()
     var fresh = 0
@@ -250,16 +250,20 @@ fun planSend(mine: List<Note>, theirs: SyncManifest, sizeOf: (String) -> Long?):
             else -> { older++; sending += note }
         }
     }
-    // Файла может не быть на диске — заметка тогда уже сломана здесь, и на том телефоне
-    // она будет сломана ровно так же: переносится состояние, а не догадки о нём.
+    // Файла может не быть и здесь — заметка тогда уже сломана, и на том телефоне она будет сломана ровно так же:
+    // переносится состояние, а не догадки о нём. Но человек об этом узнает ([SendPlan.lost]).
     val there = theirs.files.toSet()
-    fun missing(notes: List<Note>) = mediaNames(notes).filter { it !in there }
-        .mapNotNull { name -> sizeOf(name)?.let { Outgoing(name, it) } }
+    fun missing(notes: List<Note>): Pair<List<Outgoing>, List<String>> {
+        val (sent, left) = namesOf(notes.map { it.media }, stored.keys + there).filter { it !in there }
+            .partition { it in stored && (theirs.backslash || '\\' !in it) }
+        return sent.map { Outgoing(it, stored.getValue(it)) } to left
+    }
+    val (whole, wholeLost) = missing(mine)
     // Заметка совпала, а вложения её у получателя нет: там потеряли его блоки, и целое — только здесь. Едет такое,
     // когда заметок слать не надо: вместе с ним пара строк шла бы под камерой часами, а то и не поместилась бы вовсе.
-    if (sending.isEmpty()) return SendPlan(same = same, files = missing(mine))
-    val files = missing(sending)
-    return SendPlan(sending, fresh, newer, older, same, files, later = (missing(mine) - files.toSet()).size)
+    if (sending.isEmpty()) return SendPlan(same = same, files = whole, lost = wholeLost)
+    val (files, lost) = missing(sending)
+    return SendPlan(sending, fresh, newer, older, same, files, lost, later = (whole - files.toSet()).size)
 }
 
 /** Длина описи в начале пакета. */
@@ -337,10 +341,7 @@ fun verifyPackage(pkg: SyncPackage): Boolean {
     if (payload.notes.indices.any { payload.notes[it].contentHash() != payload.hashes[it] }) return false
     if (payload.files.size != pkg.files.size) return false
     for (entry in payload.files) {
-        // Имя вложения — только имя. Путь в нём означает не файл, а попытку записать мимо папки
-        // вложений; свои имена — UUID с расширением, так что плоское правило ничего не теряет.
-        if (entry.name.isEmpty() || entry.name == "." || entry.name == "..") return false
-        if (entry.name.any { it == '/' || it == '\\' || it == '\u0000' }) return false
+        if (!validMediaName(entry.name)) return false
         val bytes = pkg.files[entry.name] ?: return false
         if (bytes.size != entry.size || hashOf(bytes) != entry.hash) return false
     }

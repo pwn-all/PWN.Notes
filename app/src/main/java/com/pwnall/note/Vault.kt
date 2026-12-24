@@ -251,6 +251,10 @@ class Vault private constructor(
     fun attachmentNames(): List<String> =
         space.entries().filter { it.type == Records.ATTACHMENT }.map { Records.attachmentName(it.id) }
 
+    /** Имена всех вложений и их длина. */
+    fun attachmentSizes(): Map<String, Long> =
+        space.entries().filter { it.type == Records.ATTACHMENT }.associate { Records.attachmentName(it.id) to it.length }
+
     /** Какие из [names] не нужны непрочитанным записям ([spared]). Папка вложений не держит и уборке не мешает. */
     fun free(names: Collection<String>, own: Boolean = false): List<String> =
         spared(names, own, added, unreadableRecords.filterNot { it.startsWith(Records.folder("")) }) { id ->
@@ -1036,5 +1040,5 @@ internal fun spared(names: Collection<String>, own: Boolean, added: Set<String>,
         val old = rest.filter { it !in added }
         // Кусок истории бывает в десятки мегабайт: читается по одному и только когда есть что искать.
         val text = if (own && old.isNotEmpty()) left(id) else ""
-        rest - old.filter { !own || it in text }.toSet()
+        rest - old.filter { !own || text.mentions(it) }.toSet()
     }
