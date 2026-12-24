@@ -612,4 +612,6 @@
     <string name="export_missing">无法读取，未包含在备份中：%1$s</string>
     <string name="export_damaged">未包含在备份中的损坏记录：%1$d</string>
     <string name="restore_kept">这里已有同名但内容不同的文件，已保留原文件。恢复的笔记可能显示错误的文件：%1$s</string>
+    <string name="set_aside_title">留有旧的存储</string>
+    <string name="set_aside_msg">把笔记移入加密存储时，那里已有另一个存储，已将其放到一边。应用无法打开它，但其中可能有这里没有的笔记。大小：%1$s。如果保留，以后不会再询问。</string>
 </resources>

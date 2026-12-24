@@ -306,6 +306,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("data_version", 0)
         set(v) = sp.edit(commit = true) { putInt("data_version", v) }
 
+    /** Имя отложенного хранилища, которое человек решил оставить ([setAside]): о нём больше не спрашиваем. */
+    var setAsideKept: String?
+        get() = sp.getString("set_aside_kept", null)
+        set(v) = sp.edit { putString("set_aside_kept", v) }
+
     /**
      * Быстрый вход включён для какого-то пространства. Для какого — записано только в области под
      * ключом Keystore; этот флаг лишь говорит экрану входа, предлагать ли отпечаток сразу.

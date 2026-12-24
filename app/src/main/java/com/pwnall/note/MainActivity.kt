@@ -53,6 +53,7 @@ import com.pwnall.note.ui.NotesTheme
 import com.pwnall.note.ui.PopupButton
 import com.pwnall.note.ui.PopupCancel
 import com.pwnall.note.ui.PopupDialog
+import com.pwnall.note.ui.SetAsideNotice
 import com.pwnall.note.ui.UnsavedDialog
 import com.pwnall.note.ui.SettingsScreen
 import com.pwnall.note.ui.StartScreen
@@ -527,6 +528,7 @@ private fun App(
 
     BackHandler(enabled = stack.size > 1) { pop() }
     AskBeforeLeaving(activity, atRoot = stack.size == 1)
+    SetAsideNotice(prefs)
 
     // Планшет и раскрытый складной: список слева, заметка справа — канонический list-detail Material 3, с 840dp.
     val twoPane = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= TWO_PANE

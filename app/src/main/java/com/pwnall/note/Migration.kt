@@ -157,7 +157,7 @@ object Migration {
         // Хранилище под рабочим именем при незафиксированном переносе — неоднозначное состояние (отметка потерялась,
         // notes.db не достёрта): в нём могут быть заметки, написанные после переноса. Не стираем — откладываем.
         val existing = Vault.file(app)
-        if (existing.exists() && !existing.renameTo(File(app.filesDir, "vault.set-aside-${System.currentTimeMillis()}"))) {
+        if (existing.exists() && !existing.renameTo(File(app.filesDir, "$SET_ASIDE${System.currentTimeMillis()}"))) {
             throw IOException("хранилище не отложилось")
         }
         val build = staging(app)
@@ -763,3 +763,13 @@ internal fun foldersFor(
     val keep = withAncestors(mine + orphans)
     return folders.filter { it.id in keep }
 }
+
+private const val SET_ASIDE = "vault.set-aside-"
+
+/**
+ * Хранилища, отложенные прерванным переносом, о судьбе которых человек ещё не решил: последнее, которое он оставил, —
+ * [kept]. Открыть их приложение не умеет, а в них могут быть заметки, поэтому сами они не стираются.
+ */
+internal fun setAside(dir: File, kept: String?): List<File> =
+    dir.listFiles { file -> file.name.startsWith(SET_ASIDE) }.orEmpty().sortedBy { it.name }
+        .takeIf { it.lastOrNull()?.name != kept }.orEmpty()

@@ -95,9 +95,11 @@ import com.pwnall.note.Vault
 import com.pwnall.note.VaultAlreadyOpenException
 import com.pwnall.note.Widget
 import com.pwnall.note.WrongPasswordException
+import com.pwnall.note.setAside
 import com.pwnall.note.strongBiometricsAvailable
 import com.pwnall.note.vault.Container
 import com.pwnall.note.vault.Slots
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -1061,3 +1063,29 @@ private fun CreateSpaceDialog(prefs: Prefs, onDone: () -> Unit, onDismiss: () ->
     }
 }
 
+/** Осталось хранилище, отложенное прерванным переносом ([setAside]): говорим о нём, а стираем только по просьбе. */
+@Composable
+internal fun SetAsideNotice(prefs: Prefs) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var files by remember { mutableStateOf(emptyList<File>()) }
+    LaunchedEffect(Unit) { files = withContext(Dispatchers.IO) { setAside(context.filesDir, prefs.setAsideKept) } }
+    if (files.isEmpty()) return
+    PopupDialog(
+        icon = R.drawable.ic_archive,
+        title = stringResource(R.string.set_aside_title),
+        message = stringResource(R.string.set_aside_msg, Formatter.formatShortFileSize(context, files.sumOf { it.length() })),
+        // Мимо окна или «Назад» — без ответа: спросим при следующем входе.
+        onDismiss = { files = emptyList() },
+    ) {
+        PopupCancel(stringResource(R.string.shared_location_keep)) {
+            prefs.setAsideKept = files.last().name
+            files = emptyList()
+        }
+        PopupButton(stringResource(R.string.delete_forever), MaterialTheme.colorScheme.error) {
+            val old = files
+            files = emptyList()
+            scope.launch { withContext(NonCancellable + Dispatchers.IO) { old.forEach { it.delete() } } }
+        }
+    }
+}

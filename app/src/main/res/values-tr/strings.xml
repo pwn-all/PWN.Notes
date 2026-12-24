@@ -612,4 +612,6 @@
     <string name="export_missing">Okunamadı ve yedekte yok: %1$s</string>
     <string name="export_damaged">Yedekte olmayan hasarlı kayıtlar: %1$d</string>
     <string name="restore_kept">Aynı adda ama içeriği farklı bir dosya burada zaten vardı ve korundu. Geri alınan not yanlış dosyayı gösterebilir: %1$s</string>
+    <string name="set_aside_title">Eski bir depo duruyor</string>
+    <string name="set_aside_msg">Notlarınız şifreli depoya taşınırken orada zaten başka bir depo vardı ve kenara ayrıldı. Uygulama onu açamaz, ama içinde burada olmayan notlar olabilir. Boyut: %1$s. Korursanız bir daha sorulmaz.</string>
 </resources>

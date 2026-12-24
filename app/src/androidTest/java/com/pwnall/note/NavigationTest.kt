@@ -303,6 +303,33 @@ class NavigationTest {
         assertNever("пустой чек-лист остался в списке") { live().isNotEmpty() }
     }
 
+    /** Отложенное переносом хранилище: оставили — больше не спрашиваем, а стирается оно только по просьбе. */
+    @Test
+    fun отложенное_хранилище_стирается_только_по_просьбе() {
+        val old = File(context.filesDir, "vault.set-aside-1").apply { writeBytes(ByteArray(8)) }
+        val notice = hasText(text(R.string.set_aside_title))
+        try {
+            launch()
+            await(notice)
+            compose.onNodeWithText(text(R.string.shared_location_keep)).performClick()
+            await(list)
+            scenario.close()
+            launch()
+            await(list)
+            assertNever("решили оставить, а спросили снова") { has(notice) }
+            assertTrue(old.exists())
+
+            scenario.close()
+            prefs.edit { remove("set_aside_kept") }
+            launch()
+            await(notice)
+            compose.onNodeWithText(text(R.string.delete_forever)).performClick()
+            compose.waitUntil(15_000) { !old.exists() }
+        } finally {
+            old.delete()
+        }
+    }
+
     /** Действие ярлыка доступно и чужому приложению: микрофон — только после касания в нашем окне, вопрос — один раз. */
     @Test
     fun ярлык_диктовки_сначала_спрашивает() {

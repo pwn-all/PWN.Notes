@@ -612,4 +612,6 @@
     <string name="export_missing">No se pudo leer y no está en la copia: %1$s</string>
     <string name="export_damaged">Registros dañados que no están en la copia: %1$d</string>
     <string name="restore_kept">Ya había aquí un archivo con el mismo nombre y otro contenido, y se conservó. Una nota restaurada puede mostrar el equivocado: %1$s</string>
+    <string name="set_aside_title">Queda un almacén anterior</string>
+    <string name="set_aside_msg">Al pasar tus notas al almacén cifrado ya había otro en su lugar y se apartó. La app no puede abrirlo, pero puede tener notas que aquí faltan. Tamaño: %1$s. Si lo conservas, no se volverá a preguntar.</string>
 </resources>

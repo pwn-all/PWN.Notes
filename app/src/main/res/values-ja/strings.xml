@@ -612,4 +612,6 @@
     <string name="export_missing">読み取れず、バックアップに含まれていません: %1$s</string>
     <string name="export_damaged">バックアップに含まれていない破損レコード: %1$d</string>
     <string name="restore_kept">同じ名前で内容の違うファイルがすでにあり、そのまま残しました。復元したメモに別のファイルが表示されることがあります: %1$s</string>
+    <string name="set_aside_title">以前の保管庫が残っています</string>
+    <string name="set_aside_msg">メモを暗号化された保管庫に移したとき、そこに別の保管庫があったため、よけておきました。アプリでは開けませんが、ここにないメモが入っている可能性があります。サイズ: %1$s。残す場合、次からは確認しません。</string>
 </resources>
