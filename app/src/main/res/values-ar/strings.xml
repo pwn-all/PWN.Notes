@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">تذكير</string>
     <string name="import_lost_due">موعد استحقاق مهمة</string>
     <string name="import_lost_nesting">تداخل عناصر القائمة (غير موجود في تصدير Keep)</string>
+    <string name="import_lost_levels">تداخل عناصر القائمة (أصبحت كلها في مستوى واحد)</string>
     <string name="import_lost_sharing">المشاركة مع الآخرين</string>
     <string name="import_lost_colour">لون الملاحظة: %1$s</string>
     <string name="import_lost_source">عنوان المصدر</string>

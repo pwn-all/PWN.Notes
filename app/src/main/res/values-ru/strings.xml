@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">напоминание</string>
     <string name="import_lost_due">срок задачи</string>
     <string name="import_lost_nesting">вложенность пунктов списка (в выгрузке Keep её нет)</string>
+    <string name="import_lost_levels">вложенность пунктов списка (теперь все на одном уровне)</string>
     <string name="import_lost_sharing">совместный доступ</string>
     <string name="import_lost_colour">цвет заметки: %1$s</string>
     <string name="import_lost_source">адрес источника</string>

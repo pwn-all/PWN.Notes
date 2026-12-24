@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">一個提醒</string>
     <string name="import_lost_due">待辦的截止日期</string>
     <string name="import_lost_nesting">清單項目的層級（Keep 匯出中沒有）</string>
+    <string name="import_lost_levels">清單項目的層級（現在都在同一層）</string>
     <string name="import_lost_sharing">與他人的共用</string>
     <string name="import_lost_colour">筆記顏色：%1$s</string>
     <string name="import_lost_source">來源位址</string>

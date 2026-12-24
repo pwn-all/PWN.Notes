@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">ఒక రిమైండర్</string>
     <string name="import_lost_due">ఒక పని గడువు తేదీ</string>
     <string name="import_lost_nesting">జాబితాలోని ఉప అంశాలు (Keep ఎగుమతిలో ఉండవు)</string>
+    <string name="import_lost_levels">జాబితాలోని ఉప అంశాలు (ఇప్పుడు అన్నీ ఒకే స్థాయిలో)</string>
     <string name="import_lost_sharing">ఇతరులతో షేర్ చేయడం</string>
     <string name="import_lost_colour">నోట్ రంగు: %1$s</string>
     <string name="import_lost_source">మూలం చిరునామా</string>

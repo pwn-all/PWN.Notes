@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">알림</string>
     <string name="import_lost_due">할 일의 기한</string>
     <string name="import_lost_nesting">목록 항목의 단계(Keep 내보내기에 없음)</string>
+    <string name="import_lost_levels">목록 항목의 단계(이제 모두 같은 단계)</string>
     <string name="import_lost_sharing">다른 사람과의 공유</string>
     <string name="import_lost_colour">메모 색상: %1$s</string>
     <string name="import_lost_source">출처 주소</string>

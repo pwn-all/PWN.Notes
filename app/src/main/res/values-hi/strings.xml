@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">एक अनुस्मारक</string>
     <string name="import_lost_due">एक कार्य की नियत तारीख</string>
     <string name="import_lost_nesting">सूची के उप-आइटम (Keep के निर्यात में नहीं होते)</string>
+    <string name="import_lost_levels">सूची के उप-आइटम (अब सभी एक ही स्तर पर हैं)</string>
     <string name="import_lost_sharing">दूसरों के साथ साझा करना</string>
     <string name="import_lost_colour">नोट का रंग: %1$s</string>
     <string name="import_lost_source">स्रोत का पता</string>

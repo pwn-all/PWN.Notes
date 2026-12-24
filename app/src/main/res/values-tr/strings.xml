@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">bir hatırlatma</string>
     <string name="import_lost_due">bir görevin son tarihi</string>
     <string name="import_lost_nesting">iç içe liste öğeleri (Keep dışa aktarımında bulunmaz)</string>
+    <string name="import_lost_levels">iç içe liste öğeleri (artık hepsi aynı düzeyde)</string>
     <string name="import_lost_sharing">başkalarıyla paylaşım</string>
     <string name="import_lost_colour">not rengi: %1$s</string>
     <string name="import_lost_source">kaynak adresi</string>

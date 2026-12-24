@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">przypomnienie</string>
     <string name="import_lost_due">termin zadania</string>
     <string name="import_lost_nesting">zagnieżdżenie punktów listy (nie ma go w eksporcie Keep)</string>
+    <string name="import_lost_levels">zagnieżdżenie punktów listy (teraz wszystkie na jednym poziomie)</string>
     <string name="import_lost_sharing">udostępnianie innym osobom</string>
     <string name="import_lost_colour">kolor notatki: %1$s</string>
     <string name="import_lost_source">adres źródła</string>

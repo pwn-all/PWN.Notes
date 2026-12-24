@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">un recordatorio</string>
     <string name="import_lost_due">el vencimiento de una tarea</string>
     <string name="import_lost_nesting">los niveles de las listas (la exportación de Keep no los incluye)</string>
+    <string name="import_lost_levels">los niveles de las listas (ahora todo está en un solo nivel)</string>
     <string name="import_lost_sharing">el uso compartido con otras personas</string>
     <string name="import_lost_colour">color de la nota: %1$s</string>
     <string name="import_lost_source">la dirección de origen</string>

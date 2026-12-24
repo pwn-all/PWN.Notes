@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">リマインダー</string>
     <string name="import_lost_due">ToDo の期限</string>
     <string name="import_lost_nesting">リスト項目の入れ子（Keep のエクスポートに含まれていません）</string>
+    <string name="import_lost_levels">リスト項目の入れ子（すべて同じ階層になりました）</string>
     <string name="import_lost_sharing">他の人との共有</string>
     <string name="import_lost_colour">メモの色: %1$s</string>
     <string name="import_lost_source">出典のアドレス</string>

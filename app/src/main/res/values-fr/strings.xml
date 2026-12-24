@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">un rappel</string>
     <string name="import_lost_due">l’échéance d’une tâche</string>
     <string name="import_lost_nesting">l’imbrication des listes (absente de l’export Keep)</string>
+    <string name="import_lost_levels">l’imbrication des listes (tout est au même niveau)</string>
     <string name="import_lost_sharing">le partage avec d’autres personnes</string>
     <string name="import_lost_colour">couleur de la note : %1$s</string>
     <string name="import_lost_source">l’adresse de la source</string>

@@ -33,7 +33,7 @@ class ParserFuzzTest {
         "<https://x.y>", "https://x.y/a_b", "www.x.y", "![](media/f.png)", "[1, 2](geo:1.00000,2.00000)",
         "<", ">", "&", "&amp;", "&lt;", "&#x1F600;", "&#0;", "&#99999999;", "<b>", "</b>", "<i>", "<u>",
         "</u>", "<tt>", "</tt>", "<span style=\"background-color:#FFF176;\">", "<span style=\"x\">", "</span>",
-        "<a href=\"", "\">", "</a>", "<div>", "</div>", "<br>", "<li>", "<h1>", "<table>", "<tr>", "<td>",
+        "<a href=\"", "\">", "</a>", "<div>", "</div>", "<br>", "<li>", "<ul>", "</ul>", "<ol>", "<h1>", "<table>", "<tr>", "<td>",
         "</td>", "</tr>", "</table>", "<pre>", "</pre>", "<en-todo checked=\"true\"/>", "<en-media hash=\"ab\"/>",
         "<img src=\"a/b.png\">", "<title>", "</title>", "]]>", "<!--", "-->", "graph TD", "A[x]", "B(y)",
         "C{z}", "-->", "-.->", "==>", "|t|", "%%", ";", ":", ",", ".", "#тег", "#[", "#![", "@", "//", "/*",

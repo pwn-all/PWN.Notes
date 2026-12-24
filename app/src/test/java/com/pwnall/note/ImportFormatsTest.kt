@@ -48,6 +48,70 @@ class ImportFormatsTest {
         assertEquals(listOf("готово", "нет"), blocks.map { it.html })
     }
 
+    /** Строки как есть в HTML: вид (у заголовка — с уровнем, у сделанного — с отметкой) и текст. */
+    private fun lines(blocks: List<Block>) = blocks.map { block ->
+        block.type.name + (if (block.level > 0) "${block.level}" else "") + (if (block.done) "+" else "") + " " + block.html
+    }
+
+    @Test
+    fun `заголовки, списки и цитаты остаются собой`() {
+        val cases = listOf(
+            "<h1>План</h1><p>а</p><h3 style=\"x\"><b>Шаг</b></h3>б" to listOf("HEAD1 План", "TEXT а", "HEAD3 <b>Шаг</b>", "TEXT б"),
+            "<ul><li>а</li><li>б</li></ul><p>в</p>" to listOf("BULLET а", "BULLET б", "TEXT в"),
+            "<OL><LI>а</LI><LI>б</LI></OL>в" to listOf("NUMBER а", "NUMBER б", "TEXT в"),
+            // Так пишет Evernote: строка пункта — в своём теге, и абзацев в пункте бывает несколько.
+            "<ul>\n<li>\n<div>а</div>\n</li><li><p>б</p><p>ещё</p></li></ul>" to listOf("BULLET а", "BULLET б", "TEXT ещё"),
+            // Пункты без закрытия и без списка.
+            "<ul><li>а<li>б<li></ul><p>в</p>" to listOf("BULLET а", "BULLET б", "TEXT в"),
+            "<li>а</li>б" to listOf("BULLET а", "TEXT б"),
+            "<blockquote><p>а</p><ul><li>б</li></ul>в</blockquote>г" to listOf("QUOTE а", "BULLET б", "QUOTE в", "TEXT г"),
+            "<ul><li><h2>а</h2>б</li></ul>" to listOf("HEAD2 а", "TEXT б"),
+            // Похожие имена строку не начинают.
+            "а<link rel=\"x\">б" to listOf("TEXT аб"),
+        )
+        cases.forEach { (html, expected) ->
+            val (blocks, lost) = htmlToBlocks(html)
+            assertEquals(html, expected, lines(blocks))
+            assertEquals(html, emptyList<Loss>(), lost)
+        }
+    }
+
+    @Test
+    fun `вложенный список становится плоским, и отчёт это называет`() {
+        val (blocks, lost) = htmlToBlocks("<ol><li>а<ul><li>б</li><li><div>в</div></li></ul></li><li>г</li></ol><p>д</p>")
+        assertEquals(listOf("NUMBER а", "BULLET б", "BULLET в", "NUMBER г", "TEXT д"), lines(blocks))
+        assertEquals(listOf(Loss(R.string.import_lost_levels)), lost)
+    }
+
+    @Test
+    fun `список дел читается вместе с состоянием в любой записи`() {
+        val expected = listOf("CHECK+ а", "CHECK б", "TEXT в")
+        listOf(
+            // Прежний Evernote, он же в списке, нынешний Evernote и Notion.
+            "<div><en-todo checked=\"true\"/>а</div><div><en-todo checked=\"false\"/>б</div>в",
+            "<ul><li><div><en-todo checked=\"true\"/>а</div></li><li><en-todo/>б</li></ul>в",
+            """<ul style="--en-todo:true;"><li style="--en-checked:true;"><div>а</div></li><li style="--en-checked:false;"><div>б</div></li></ul>в""",
+            """<ul class="to_do_list"><li><div class="checkbox checkbox-on"></div><span class="to-do-children-checked">а</span></li></ul>""" +
+                """<ul class="to_do_list"><li><div class="checkbox checkbox-off"></div><span>б</span><div class="indented"></div></li></ul>в""",
+        ).forEach { assertEquals(it, expected, lines(htmlToBlocks(it).first)) }
+    }
+
+    @Test
+    fun `картинка в пункте и в заголовке не отнимает у текста его вида`() {
+        val (blocks, _) = htmlToBlocks("<h2><img src=\"a.png\">а</h2><ol><li><div><img src=\"b.png\"></div><div>б</div></li></ol>") { it }
+        assertEquals(listOf("IMAGE ", "HEAD2 а", "IMAGE ", "NUMBER б"), lines(blocks))
+    }
+
+    @Test
+    fun `enex и notion доносят заголовки и списки`() {
+        val body = "<h1>План</h1><ol><li><div>Билеты</div></li><li><div>Оплата</div></li></ol><ul><li>Паспорт</li></ul>"
+        val expected = listOf("HEAD1 План", "NUMBER Билеты", "NUMBER Оплата", "BULLET Паспорт")
+        val enex = "<en-export><note><title>Поездка</title><content><![CDATA[<en-note>$body</en-note>]]></content></note></en-export>"
+        val notion = "<title>Поездка</title><article><div class=\"page-body\">$body</div></article>"
+        assertEquals(expected, lines(parseEnex(enex.toByteArray()).single().blocks))
+        assertEquals(expected, lines(parseNotionPage(notion, "Поездка.html") { null }.blocks))
+    }
+
     @Test
     fun `ненайденное вложение попадает в потери`() {
         val (blocks, lost) = htmlToBlocks("""<div><en-media hash="abc" type="image/png"/></div>""")

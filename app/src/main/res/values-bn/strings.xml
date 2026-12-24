@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">একটি অনুস্মারক</string>
     <string name="import_lost_due">একটি কাজের শেষ তারিখ</string>
     <string name="import_lost_nesting">তালিকার ভেতরের স্তর (Keep-এর রপ্তানিতে থাকে না)</string>
+    <string name="import_lost_levels">তালিকার ভেতরের স্তর (এখন সব একই স্তরে)</string>
     <string name="import_lost_sharing">অন্যদের সঙ্গে শেয়ার করা</string>
     <string name="import_lost_colour">নোটের রং: %1$s</string>
     <string name="import_lost_source">উৎসের ঠিকানা</string>

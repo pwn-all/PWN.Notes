@@ -39,6 +39,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   in one line, in brackets over several lines or as a list.
 - Code blocks marked `python3` or `js {1,2}` stay code in Markdown, and the text after them stays text.
 - Links to websites, mail and phone numbers survive an import from Evernote and Notion; the report names other links.
+- Headings, quotes, lists and to-dos survive an import from Evernote and Notion. They arrived as plain text. Lists
+  inside lists end up on one level, and the report says so.
 - An Evernote note with a task keeps its own title and date. It took those of the task.
 - A Google Keep import brings each note once, not a second time from its web page, and leaves the Keep trash out. The
   report names what was in the trash.

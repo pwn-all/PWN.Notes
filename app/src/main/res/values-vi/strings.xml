@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">một lời nhắc</string>
     <string name="import_lost_due">hạn của một việc cần làm</string>
     <string name="import_lost_nesting">các mục danh sách lồng nhau (tệp xuất của Keep không có)</string>
+    <string name="import_lost_levels">các mục danh sách lồng nhau (nay cùng một cấp)</string>
     <string name="import_lost_sharing">chia sẻ với người khác</string>
     <string name="import_lost_colour">màu ghi chú: %1$s</string>
     <string name="import_lost_source">địa chỉ nguồn</string>

@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">een herinnering</string>
     <string name="import_lost_due">de deadline van een taak</string>
     <string name="import_lost_nesting">geneste lijstitems (staan niet in een Keep-export)</string>
+    <string name="import_lost_levels">geneste lijstitems (staan nu op één niveau)</string>
     <string name="import_lost_sharing">delen met anderen</string>
     <string name="import_lost_colour">kleur van de notitie: %1$s</string>
     <string name="import_lost_source">het bronadres</string>

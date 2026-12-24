@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">یک یادآور</string>
     <string name="import_lost_due">مهلت یک کار</string>
     <string name="import_lost_nesting">تودرتویی موارد فهرست (در برون‌ریزی Keep نیست)</string>
+    <string name="import_lost_levels">تودرتویی موارد فهرست (اکنون همه در یک سطح هستند)</string>
     <string name="import_lost_sharing">اشتراک‌گذاری با دیگران</string>
     <string name="import_lost_colour">رنگ یادداشت: %1$s</string>
     <string name="import_lost_source">نشانی منبع</string>

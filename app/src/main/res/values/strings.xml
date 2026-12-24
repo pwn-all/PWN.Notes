@@ -482,6 +482,7 @@
     <string name="import_lost_reminder">a reminder</string>
     <string name="import_lost_due">the due date of a to-do</string>
     <string name="import_lost_nesting">nested list items (a Keep export does not have them)</string>
+    <string name="import_lost_levels">nested list items (now on one level)</string>
     <string name="import_lost_sharing">sharing with other people</string>
     <string name="import_lost_colour">note colour: %1$s</string>
     <string name="import_lost_source">the source address</string>

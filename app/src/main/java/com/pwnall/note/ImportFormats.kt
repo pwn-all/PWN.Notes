@@ -115,9 +115,9 @@ internal fun attachmentBlock(file: String, label: String): Block =
 
 // ---------------------------------------------------------------- HTML → блоки
 
-/** Блочные теги, после которых начинается новая строка заметки. */
+/** Блочные теги, после которых начинается новая строка заметки; имя — в первой группе. */
 private val BLOCK_SPLIT = Regex(
-    """</?(?:div|p|br|li|tr|h[1-6]|blockquote|pre|hr)[^>]*>""",
+    """</?(div|p|br|li|ul|ol|tr|h[1-6]|blockquote|pre|hr)\b[^>]*>""",
     RegexOption.IGNORE_CASE,
 )
 
@@ -243,16 +243,30 @@ private fun spreadLinks(html: String): String = html.replaceTagPairs(ANCHOR_OPEN
     out.toString()
 }
 
-/** Куски HTML между блочными тегами. Режется [tagHead]: хвост без «>» блочных тегов не содержит и едет в последний. */
-private fun String.blockChunks(): List<String> {
-    val head = tagHead()
-    val chunks = head.split(BLOCK_SPLIT)
-    return chunks.dropLast(1) + (chunks.last() + substring(head.length))
+/** Кусок HTML между блочными тегами и тег перед ним: [tag] — целиком, [name] — его имя. У первого куска тега нет. */
+private class Chunk(val tag: String, val name: String, val html: String)
+
+/**
+ * Нарезка по блочным тегам. Режется [tagHead]: хвост без «>» блочных тегов не содержит и едет в последний кусок.
+ * Matcher — один на всю нарезку: `findAll` заводит новый на каждый тег, а в Android он всякий раз копирует весь текст.
+ */
+private fun String.blockChunks(): List<Chunk> = buildList {
+    val tags = BLOCK_SPLIT.toPattern().matcher(tagHead())
+    var tag = ""
+    var name = ""
+    var at = 0
+    while (tags.find()) {
+        add(Chunk(tag, name, substring(at, tags.start())))
+        tag = tags.group()
+        name = tags.group(1).orEmpty().lowercase()
+        at = tags.end()
+    }
+    add(Chunk(tag, name, substring(at)))
 }
 
 /** Ячейка таблицы, свойство или заголовок страницы: разметки у них нет, и адрес ссылки встаёт рядом с её текстом. */
 private fun plainLines(html: String, lost: (String) -> Unit = {}): String =
-    spreadLinks(html).blockChunks().map { linksToPlain(keepInline(it, lost)) }.filter { it.isNotBlank() }.joinToString("\n")
+    spreadLinks(html).blockChunks().map { linksToPlain(keepInline(it.html, lost)) }.filter { it.isNotBlank() }.joinToString("\n")
 
 /** Несколько имён для отчёта: сколько их и первые [shown]. */
 internal fun List<String>.counted(shown: Int = 3): String = "$size (${take(shown).joinToString(", ")}${if (size > shown) "…" else ""})"
@@ -321,11 +335,11 @@ internal fun String.decodeEntities(): String {
 }
 
 /**
- * HTML чужой заметки в наши блоки. Понимает списки, чек-боксы Evernote, таблицы, блоки кода, ссылки
- * и картинки; остальную разметку сплющивает в текст.
+ * HTML чужой заметки в наши блоки. Понимает заголовки, цитаты, списки, чек-боксы Evernote и Notion, таблицы, блоки
+ * кода, ссылки и картинки; остальную разметку сплющивает в текст.
  *
  * shortcut: это не парсер HTML, а разметка по блочным тегам. Вложенные списки схлопываются
- * в плоские — у нас всё равно нет вложенности. Если однажды понадобится настоящее дерево,
+ * в плоские — у нас всё равно нет вложенности, — и отчёт это называет. Если однажды понадобится настоящее дерево,
  * начинать надо с готового парсера, а не с усложнения этих правил.
  *
  * [attachmentName] — наше имя файла по адресу картинки или хэшу Evernote, [label] — как подписать файл, который не
@@ -366,7 +380,54 @@ internal fun htmlToBlocks(
         ownBlock("$MARK_CODE${code.replace("\n", MARK_NEWLINE.toString())}$MARK_CODE")
     }
 
-    spreadLinks(rest).blockChunks().forEach { chunkRaw ->
+    // Что открыто над текущим куском: списки от внешнего к внутреннему, заголовок, цитата — и пункт, чьей строки ещё не
+    // было. Строка у пункта одна, где бы внутри `<li>` она ни лежала; следующие его абзацы — просто текст.
+    val lists = ArrayDeque<BlockType>()
+    var heading = 0
+    var quoted = false
+    var item: BlockType? = null
+    var done = false
+    fun enter(tag: String, name: String) {
+        val closing = tag.startsWith("</")
+        when (name) {
+            "ul", "ol" -> if (closing) {
+                lists.removeLastOrNull()
+                item = null
+            } else {
+                lists += when {
+                    // Списки дел: Evernote помечает их стилем, Notion — классом.
+                    "--en-todo:true" in tag || "to_do_list" in tag -> BlockType.CHECK
+                    name == "ol" -> BlockType.NUMBER
+                    else -> BlockType.BULLET
+                }
+                if (lists.size > 1) lost += Loss(R.string.import_lost_levels)
+            }
+            "li" -> {
+                item = if (closing) null else lists.lastOrNull() ?: BlockType.BULLET
+                done = "--en-checked:true" in tag
+            }
+            "div" -> if ("checkbox-on" in tag) done = true
+            "blockquote" -> quoted = !closing
+            else -> if (name.length == 2 && name[0] == 'h' && name[1].isDigit()) heading = if (closing) 0 else name[1].digitToInt()
+        }
+    }
+    fun addLine(chunk: String) {
+        val text = keepInline(chunk, ::link)
+        if (text.isBlank()) return
+        val marker = item
+        item = null
+        blocks += when {
+            chunk.contains("<en-todo", ignoreCase = true) -> Block(type = BlockType.CHECK, html = text, done = TODO_DONE.containsMatchIn(chunk))
+            heading > 0 -> Block(type = BlockType.HEAD, level = heading, html = text)
+            marker != null -> Block(type = marker, html = text, done = done && marker == BlockType.CHECK)
+            quoted -> Block(type = BlockType.QUOTE, html = text)
+            else -> Block(html = text)
+        }
+    }
+
+    spreadLinks(rest).blockChunks().forEach { part ->
+        enter(part.tag, part.name)
+        val chunkRaw = part.html
         val chunk = chunkRaw.trim()
         if (chunk.isEmpty()) return@forEach
 
@@ -396,27 +457,14 @@ internal fun htmlToBlocks(
                     blocks += attachmentBlock(file, label(ref))
                 }
             }
-            val without = keepInline(chunkRaw, ::link)
-            if (without.isNotBlank()) blocks += Block(html = without)
-            return@forEach
         }
-
-        val todo = Regex("""<en-todo[^<>]*checked="?(true)"?""", RegexOption.IGNORE_CASE).find(chunkRaw)
-        val hasTodo = chunkRaw.contains("<en-todo", ignoreCase = true)
-        val text = keepInline(chunkRaw, ::link)
-        if (text.isBlank()) return@forEach
-        val tags = chunkRaw.tagHead()
-        blocks += when {
-            hasTodo -> Block(type = BlockType.CHECK, html = text, done = todo != null)
-            Regex("<h[1-3][^>]*>", RegexOption.IGNORE_CASE).containsMatchIn(tags) ->
-                Block(type = BlockType.HEAD, html = text)
-            Regex("<li[^>]*>", RegexOption.IGNORE_CASE).containsMatchIn(tags) ->
-                Block(type = BlockType.BULLET, html = text)
-            else -> Block(html = text)
-        }
+        addLine(chunkRaw)
     }
     return blocks to lost + lostLinks(links)
 }
+
+/** Отмеченная задача Evernote. */
+private val TODO_DONE = Regex("""<en-todo[^<>]*checked="?(true)"?""", RegexOption.IGNORE_CASE)
 
 /** Картинка (`src`) или вложение Evernote (`hash`). */
 private val MEDIA_TAG = Regex("""<en-media[^<>]*hash="([0-9a-f]+)"|<img[^<>]*src="([^"]+)"""", RegexOption.IGNORE_CASE)

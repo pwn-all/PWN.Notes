@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">eine Erinnerung</string>
     <string name="import_lost_due">die Fälligkeit einer Aufgabe</string>
     <string name="import_lost_nesting">verschachtelte Listenpunkte (im Keep-Export nicht enthalten)</string>
+    <string name="import_lost_levels">verschachtelte Listenpunkte (jetzt alle auf einer Ebene)</string>
     <string name="import_lost_sharing">die Freigabe für andere</string>
     <string name="import_lost_colour">Farbe der Notiz: %1$s</string>
     <string name="import_lost_source">die Quelladresse</string>

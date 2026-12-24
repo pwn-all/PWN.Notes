@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">การเตือน</string>
     <string name="import_lost_due">กำหนดส่งของงาน</string>
     <string name="import_lost_nesting">ลำดับชั้นของรายการ (ไม่มีในไฟล์ส่งออกของ Keep)</string>
+    <string name="import_lost_levels">ลำดับชั้นของรายการ (ตอนนี้อยู่ในระดับเดียวกันทั้งหมด)</string>
     <string name="import_lost_sharing">การแชร์กับผู้อื่น</string>
     <string name="import_lost_colour">สีของโน้ต: %1$s</string>
     <string name="import_lost_source">ที่อยู่ต้นทาง</string>

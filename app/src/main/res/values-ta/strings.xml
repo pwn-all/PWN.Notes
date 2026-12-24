@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">ஒரு நினைவூட்டல்</string>
     <string name="import_lost_due">ஒரு பணியின் கடைசித் தேதி</string>
     <string name="import_lost_nesting">பட்டியலின் உள்நிலைகள் (Keep ஏற்றுமதியில் இல்லை)</string>
+    <string name="import_lost_levels">பட்டியலின் உள்நிலைகள் (இப்போது அனைத்தும் ஒரே நிலையில்)</string>
     <string name="import_lost_sharing">மற்றவர்களுடன் பகிர்வு</string>
     <string name="import_lost_colour">குறிப்பின் நிறம்: %1$s</string>
     <string name="import_lost_source">மூல முகவரி</string>

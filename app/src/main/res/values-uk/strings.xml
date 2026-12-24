@@ -462,6 +462,7 @@
     <string name="import_lost_reminder">нагадування</string>
     <string name="import_lost_due">термін завдання</string>
     <string name="import_lost_nesting">вкладеність пунктів списку (в експорті Keep її немає)</string>
+    <string name="import_lost_levels">вкладеність пунктів списку (тепер усі на одному рівні)</string>
     <string name="import_lost_sharing">спільний доступ</string>
     <string name="import_lost_colour">колір нотатки: %1$s</string>
     <string name="import_lost_source">адреса джерела</string>
