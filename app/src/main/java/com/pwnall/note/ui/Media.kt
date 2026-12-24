@@ -166,10 +166,12 @@ fun saveMediaStream(context: Context, source: InputStream, length: Long, extensi
 
 /**
  * Наибольшее вложение, которое на этом телефоне берёт защищённая заметка. AES-GCM на Android держит файл в памяти
- * целиком, рядом — его шифротекст, а до Android 14 ещё и буфер вдвое больше файла: всё вместе — две трети кучи.
+ * целиком, рядом — буфер шифра вдвое больше файла и шифротекст: всё вместе — две трети кучи.
+ *
+ * shortcut: новый Conscrypt обходится без буфера, но какой стоит на телефоне, версия Android не говорит (модуль
+ * обновляется отдельно). Предел окажется мал — шифровать кусками, как копию ([com.pwnall.note.exportNotes]).
  */
-internal fun sealedLimit(heap: Long = Runtime.getRuntime().maxMemory(), sdk: Int = Build.VERSION.SDK_INT): Long =
-    heap / if (sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) 3 else 6
+internal fun sealedLimit(heap: Long = Runtime.getRuntime().maxMemory()): Long = heap / 6
 
 /** Вложению не хватает памяти, чтобы лежать под ключом заметки. Предел человеку называет [saveFailed]. */
 internal class TooBigToSeal : IOException("too big to seal")

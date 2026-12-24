@@ -104,9 +104,8 @@ class MediaRulesTest {
     @Test
     fun `вложение, которому не хватит памяти, под ключ заметки не берётся`() {
         val mb = 1024L * 1024
-        assertEquals(64 * mb, sealedLimit(192 * mb, sdk = 34))
-        // До Android 14 шифр держит ещё и буфер вдвое больше файла.
-        assertEquals(32 * mb, sealedLimit(192 * mb, sdk = 33))
+        // Файл, буфер шифра вдвое больше и шифротекст: вместе не больше двух третей кучи.
+        assertEquals(128 * mb, 4 * sealedLimit(192 * mb))
 
         assertEquals("готово", sealing(64 * mb, limit = 64 * mb) { "готово" })
         assertThrows(TooBigToSeal::class.java) { sealing(64 * mb + 1, limit = 64 * mb) { error("за предел не читаем") } }
