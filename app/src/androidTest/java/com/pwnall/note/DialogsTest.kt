@@ -45,6 +45,7 @@ import com.pwnall.note.ui.DeleteConfirm
 import com.pwnall.note.ui.NoticeDialog
 import com.pwnall.note.ui.NotesTheme
 import com.pwnall.note.ui.SettingsScreen
+import com.pwnall.note.ui.SyncScreen
 import com.pwnall.note.ui.TopSheet
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -258,6 +259,25 @@ class DialogsTest {
             titled(R.string.import_notes)
         } finally {
             broken.delete()
+        }
+    }
+
+    /** Хранилище закрылось, пока собиралась опись: экран говорит, что проход не вышел, а не роняет приложение. */
+    @Test
+    fun опись_для_синхронизации_без_хранилища_не_роняет() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        TestVault.ensure(context)
+        val vm = NotesVm(context.applicationContext as Application)
+        val window = compose.runOnUiThread { FragmentActivity() }
+        compose.setContent { NotesTheme { SyncScreen(vm, window) {} } }
+        try {
+            // Замок закрывает хранилище уже после того, как экран его взял.
+            Vault.current!!.space.close()
+            compose.onNodeWithText(text(R.string.sync_receive)).performClick()
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.sync_broken)).fetchSemanticsNodes().isNotEmpty() }
+        } finally {
+            TestVault.lock(compose)
+            TestVault.ensure(context)
         }
     }
 

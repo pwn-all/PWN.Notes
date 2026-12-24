@@ -206,19 +206,26 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
     fun offer() = scope.launch {
         val key = newSessionKeys()
         val shown = mine()
-        val frames = withContext(Dispatchers.IO) {
-            // Только файлы заметок, которые мы и показываем: брошенный файл уборка может стереть,
-            // а отправитель, увидев его в описи, его не пришлёт. По той же причине без потерянного: целое приедет.
-            // shortcut: потери — только найденные при открытии; читать ради описи все вложения долго. Среди них —
-            // и уже возвращённые с тех пор: их список после открытия не меняется.
-            val vault = Vault.current
-            val stored = vault?.attachmentNames().orEmpty().toSet()
-            val have = namesOf(shown.map { it.media }, stored).filter {
-                it in stored && (vault?.attachmentKnownLost(it) != true || vault.attachmentReads(it))
+        step = try {
+            val frames = withContext(Dispatchers.IO) {
+                // Только файлы заметок, которые мы и показываем: брошенный файл уборка может стереть,
+                // а отправитель, увидев его в описи, его не пришлёт. По той же причине без потерянного: целое приедет.
+                // shortcut: потери — только найденные при открытии; читать ради описи все вложения долго. Среди них —
+                // и уже возвращённые с тех пор: их список после открытия не меняется.
+                val vault = Vault.current
+                val stored = vault?.attachmentNames().orEmpty().toSet()
+                val have = namesOf(shown.map { it.media }, stored).filter {
+                    it in stored && (vault?.attachmentKnownLost(it) != true || vault.attachmentReads(it))
+                }
+                FrameStream(packStream(json.encodeToString(manifestOf(shown, device, key.public, have)).toByteArray(), null))
             }
-            FrameStream(packStream(json.encodeToString(manifestOf(shown, device, key.public, have)).toByteArray(), null))
+            Step.Offer(key, frames)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Хранилище заперли, пока опись собиралась: показывать нечего, проход надо повторить.
+            Step.Done(resources.getString(R.string.sync_broken), ok = false)
         }
-        step = Step.Offer(key, frames)
     }
 
     // Разрешение спрашивается ровно там, где включается камера, а не на входе в экран.
@@ -416,7 +423,8 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
                     restores = produceState(false, current) {
                         // Присланное возвращает вложение, чьи блоки здесь потеряны, — и когда заметки совпали все.
                         value = withContext(Dispatchers.IO) {
-                            current.received.files.keys.any { Vault.current?.attachmentReads(it) == false }
+                            // Хранилище заперли посреди чтения — ответ уже никому не нужен, а экран не роняем.
+                            runCatching { current.received.files.keys.any { Vault.current?.attachmentReads(it) == false } }.getOrDefault(false)
                         }
                     }.value,
                     mode = mode,

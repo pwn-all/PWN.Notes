@@ -121,6 +121,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   as many as fit, and the message reports the rest, also for a PDF in an archive with files. An export over an existing
   file no longer leaves the end of the old one.
 - Importing the same archive again no longer brings back folders you removed.
+- Locking the app while it prepares the codes for a sync no longer crashes it.
 - The result of a restore or an import is no longer shown under the title "Export".
 - Archived notes and templates stay off the widget. A new note is created in the open folder.
 - Players, cameras, recognisers and models are released when nobody uses them.
