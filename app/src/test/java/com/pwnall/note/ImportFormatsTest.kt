@@ -406,6 +406,34 @@ type_: 1"""
         }
     }
 
+    /** `MarkupLanguage.Html` в исходниках Joplin: так хранятся страницы веб-клиппера и письма. */
+    @Test
+    fun `joplin - заметка в HTML разбирается как HTML`() {
+        val (picture, file) = "1b175bb38bba47baac22b0b47f778113" to "2b175bb38bba47baac22b0b47f778113"
+        val shelf = JoplinShelf(sequenceOf("счёт.pdf\n\nid: $file\nmime: application/pdf\ntype_: 4"))
+        fun note(language: String) = parseJoplinItem(
+            "Страница\n\n<style>p { color: red }</style><h2>План</h2>\n<p>раз <b>два</b> * три *</p>\n<ul><li>пункт</li></ul>" +
+                "<pre>a<br>b</pre><img src=\":/$picture\" alt=\"x\"/><a href=\":/$file\" >счёт.pdf</a><a href=\":/нет\">дальше</a>" +
+                "\n\nid: n\nis_todo: 1\nmarkup_language: $language\ntype_: 1",
+            shelf,
+        ) { ref -> mapOf(":/$picture" to "imp-1.png", ":/$file" to "imp-2.pdf")[ref] }!!
+        val note = note("2")
+        assertEquals(
+            listOf("CHECK Страница", "HEAD2 План", "TEXT раз <b>два</b> * три *", "BULLET пункт", "CODE a\nb", "IMAGE ", "FILE счёт.pdf", "TEXT счёт.pdfдальше"),
+            lines(note.blocks),
+        )
+        assertEquals(listOf("imp-1.png", "imp-2.pdf"), note.blocks.map { it.file }.filter { it.isNotEmpty() })
+        assertEquals(listOf(Loss(R.string.import_lost_links, "1 (:/нет)")), note.lost)
+        // Страница сети — сотня вложенных меню: отчёт называет их раз, а рисунок прямо в адресе — не целиком.
+        val menu = "<ul><li>а<ul><li>б</li></ul></li></ul>"
+        val page = parseJoplinItem("X\n\n$menu$menu<img src=\"data:image/svg+xml,${"x".repeat(5_000)}\">\n\nid: n\nmarkup_language: 2\ntype_: 1")!!
+        assertEquals(listOf(R.string.import_lost_levels, R.string.import_lost_attachment), page.lost.map { it.text })
+        assertTrue(page.lost.all { it.name.length <= LINK_NAMED })
+        // Markdown — как прежде, указан он или нет.
+        assertEquals(note("1").blocks.map { it.html }, note("").blocks.map { it.html })
+        assertTrue(note("1").blocks.any { "&lt;ul&gt;" in it.html })
+    }
+
     @Test
     fun `joplin - блокноты, замкнутые в кольцо, разбор не подвешивают`() {
         val shelf = JoplinShelf(sequenceOf("А\n\nid: a\nparent_id: b\ntype_: 2", "Б\n\nid: b\nparent_id: a\ntype_: 2"))

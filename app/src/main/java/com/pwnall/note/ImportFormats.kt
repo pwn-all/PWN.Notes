@@ -394,7 +394,7 @@ internal fun htmlToBlocks(
     fun link(target: String) {
         val file = attachmentName(target)
         if (file == null) links += target
-        else if (placed.add(file)) blocks += attachmentBlock(file, unquoted(target).substringAfterLast('/'))
+        else if (placed.add(file)) blocks += attachmentBlock(file, label(target).ifBlank { unquoted(target).substringAfterLast('/') })
     }
     var rest = html.replace(Regex("[$MARK_TABLE-$MARK_NEWLINE]")) { "&#${it.value[0].code};" }
 
@@ -486,7 +486,7 @@ internal fun htmlToBlocks(
             refs.forEach { ref ->
                 val file = attachmentName(ref)
                 if (file == null) {
-                    lost += Loss(R.string.import_lost_attachment, ref.substringAfterLast('/'))
+                    lost += Loss(R.string.import_lost_attachment, ref.substringAfterLast('/').take(LINK_NAMED))
                 } else {
                     placed += file
                     blocks += attachmentBlock(file, label(ref))
@@ -731,7 +731,8 @@ fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? 
 
 /**
  * Объект выгрузки Joplin — один файл из `.jex`. Формат: заголовок, пустая строка, тело, пустая строка и хвост
- * из пар `ключ: значение`. Тип объекта лежит в `type_`: 1 — заметка, 2 — блокнот, 5 — метка, 6 — метка у заметки.
+ * из пар `ключ: значение`. Тип объекта лежит в `type_`: 1 — заметка, 2 — блокнот, 4 — вложение, 5 — метка, 6 — метка у
+ * заметки.
  */
 private class JoplinItem(val head: List<String>, private val meta: Map<String, String>) {
     val title get() = head.firstOrNull().orEmpty()
@@ -757,11 +758,12 @@ private fun joplinItem(text: String): JoplinItem {
 }
 
 /**
- * Блокноты и метки выгрузки Joplin: они лежат отдельными объектами, в любом порядке, и заметка знает только номер
+ * Блокноты, метки и имена вложений выгрузки Joplin: они лежат отдельными объектами, в любом порядке, и заметка знает только номер
  * своего блокнота. Поэтому сначала собираются они, а заметки разбирает [parseJoplinItem].
  */
 class JoplinShelf(items: Sequence<String> = emptySequence()) {
     private val folders = HashMap<String, JoplinItem>()
+    private val files = HashMap<String, String>()
     private val tags = HashMap<String, String>()
     private val tagged = HashMap<String, MutableList<String>>()
 
@@ -769,6 +771,7 @@ class JoplinShelf(items: Sequence<String> = emptySequence()) {
         items.map(::joplinItem).forEach { item ->
             when (item["type_"]) {
                 "2" -> folders[item["id"]] = item
+                "4" -> files[item["id"]] = item.title
                 "5" -> tags[item["id"]] = item.title
                 "6" -> tagged.getOrPut(item["note_id"]) { mutableListOf() } += item["tag_id"]
             }
@@ -783,6 +786,9 @@ class JoplinShelf(items: Sequence<String> = emptySequence()) {
     }
 
     internal fun tagsOf(noteId: String): List<String> = tagged[noteId].orEmpty().mapNotNull { tags[it] }
+
+    /** Имя вложения по ссылке `:/id`. */
+    internal fun fileName(ref: String): String = files[ref.removePrefix(":/")].orEmpty()
 }
 
 /** Заметка Joplin; null — объект не заметка. [attachment] — наше имя файла по ссылке `:/id`, [shelf] — блокноты и метки. */
@@ -800,16 +806,24 @@ fun parseJoplinItem(text: String, shelf: JoplinShelf = JoplinShelf(), attachment
         done = (item["todo_completed"].toLongOrNull() ?: 0) > 0,
     )
     val path = shelf.path(item["parent_id"])
+    // Заметка из веб-клиппера или письма хранится в HTML (`MarkupLanguage.Html`): её разметка — теги.
+    val blocks = if (item["markup_language"] == "2") {
+        val (parsed, gone) = htmlToBlocks(seenHtml(body), shelf::fileName) { attachment?.invoke(it) }
+        lost += gone
+        parsed
+    } else {
+        markdownToBlocks(body, attachment)
+    }
     return ImportedNote(
         title = item.title,
-        blocks = listOfNotNull(todo.takeIf { item["is_todo"] == "1" }) + markdownToBlocks(body, attachment),
+        blocks = listOfNotNull(todo.takeIf { item["is_todo"] == "1" }) + blocks,
         tag = shelf.tagsOf(item["id"]).toTagField(),
         createdAt = item["user_created_time"].toLongOrNull() ?: 0,
         updatedAt = item["user_updated_time"].toLongOrNull() ?: 0,
         folder = path.lastOrNull().orEmpty(),
         parents = path.dropLast(1),
         sourceId = item["id"],
-        lost = lost,
+        lost = lost.distinct(),
     )
 }
 
@@ -945,6 +959,9 @@ internal fun notionId(path: String): String =
 /** Невидимое в странице: `<head>`, а без его тега — заголовок; стили и скрипты бывают и в тексте, у формул Notion. */
 private val UNSEEN = listOf("head", "title", "style", "script").map { tagRegex("<$it\\b[^>]*>") to tagRegex("</$it>") }
 
+private fun seenHtml(html: String): String =
+    UNSEEN.fold(html) { rest, (open, close) -> rest.replaceTagPairs(open, close) { "" } }
+
 /**
  * Страница Notion из HTML-выгрузки. Именно HTML, а не Markdown: Markdown-выгрузка Notion
  * беднее — в ней нет таблицы свойств, и по этой же причине её отвергает импортёр Obsidian.
@@ -981,8 +998,7 @@ fun parseNotionPage(source: String, fallbackTitle: String, attachmentName: (Stri
 
     val body = html.tagPairs(Regex("""<div class="page-body">"""), Regex("""</div>\s*</article>"""))
         .firstOrNull()?.inner ?: html
-    val seen = UNSEEN.fold(body) { rest, (open, close) -> rest.replaceTagPairs(open, close) { "" } }
-    val (bodyBlocks, bodyLost) = htmlToBlocks(seen, attachmentName = attachmentName)
+    val (bodyBlocks, bodyLost) = htmlToBlocks(seenHtml(body), attachmentName = attachmentName)
     blocks += bodyBlocks
     if (html.contains("class=\"comment", ignoreCase = true)) lost += Loss(R.string.import_lost_comments)
 
