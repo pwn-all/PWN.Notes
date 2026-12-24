@@ -164,6 +164,7 @@ fun ModeSwitch(mode: EditMode, onSwitch: () -> Unit) {
 fun MarkdownEditor(
     value: TextFieldValue,
     focus: FocusRequester,
+    hint: Color,
     onChange: (TextFieldValue) -> Unit,
 ) {
     BasicTextField(
@@ -182,7 +183,7 @@ fun MarkdownEditor(
                     stringResource(R.string.write_placeholder),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = hint,
                 )
             }
             field()

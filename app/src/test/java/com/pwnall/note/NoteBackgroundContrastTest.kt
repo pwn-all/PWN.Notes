@@ -4,10 +4,13 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import com.pwnall.note.ui.Dark
 import com.pwnall.note.ui.Light
+import com.pwnall.note.ui.hintInk
+import com.pwnall.note.ui.textInk
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 
 /**
@@ -25,6 +28,9 @@ class NoteBackgroundContrastTest {
     /** Ползунок непрозрачности (Background.kt) и значение новой заметки. */
     private val opacities = ((1..10).map { it / 10f } + Note().bgOpacity).distinct()
 
+    /** Цвет при включении и другие, что можно выбрать: тёмный, светлый и средней яркости. */
+    private val colours = listOf(startColour, Color.Black, Color.White, Color(0xFF757575), Color(0xFFE53935))
+
     private fun ratio(a: Color, b: Color): Float {
         val la = a.luminance() + 0.05f
         val lb = b.luminance() + 0.05f
@@ -33,39 +39,45 @@ class NoteBackgroundContrastTest {
 
     /**
      * Где буквы [ink] не дотягивают до 4.5:1. NoteBackdrop кладёт фон с непрозрачностью заметки
-     * поверх background темы, а редактор красит текст onBackground, подсказки и отмеченные пункты —
-     * onSurfaceVariant, что бы под ними ни лежало (EditorScreen.kt:1696-1697, 1823). Когда фон
-     * начнёт подбирать цвета под себя, [ink] надо брать оттуда.
+     * поверх background темы, а цвет текста и подсказок редактор берёт под этот фон ([textInk], [hintInk]).
      */
-    private fun unreadable(scheme: ColorScheme, ink: Color): List<String> = opacities.mapNotNull { alpha ->
-        val r = ratio(ink, startColour.copy(alpha = alpha).compositeOver(scheme.background))
-        if (r < 4.5f) "непрозрачность %.1f: %.2f:1".format(alpha, r) else null
-    }
+    private fun unreadable(scheme: ColorScheme, ink: Note.(ColorScheme) -> Color): List<String> =
+        colours.flatMap { colour ->
+            opacities.mapNotNull { alpha ->
+                val note = Note(bgColour = colour.toArgb(), bgOpacity = alpha)
+                val r = ratio(note.ink(scheme), colour.copy(alpha = alpha).compositeOver(scheme.background))
+                if (r < 4.5f) "%06X, непрозрачность %.1f: %.2f:1".format(colour.toArgb() and 0xFFFFFF, alpha, r) else null
+            }
+        }
 
     @Test
     fun `светлая тема - текст читается на фоне заметки`() {
-        val bad = unreadable(Light, Light.onBackground)
+        val bad = unreadable(Light) { textInk(it) }
         assertTrue("$bad", bad.isEmpty())
     }
 
-    @Ignore("Баг: подсказки и отмеченные пункты на фоне по умолчанию — 3.20:1 — EditorScreen.kt:1697")
     @Test
     fun `светлая тема - подсказки читаются на фоне заметки`() {
-        val bad = unreadable(Light, Light.onSurfaceVariant)
+        val bad = unreadable(Light) { hintInk(it) }
         assertTrue("$bad", bad.isEmpty())
     }
 
-    @Ignore("Баг: светлый текст тёмной темы на фоне по умолчанию — 1.41:1, читается лишь до непрозрачности 0.4 — EditorScreen.kt:1696")
     @Test
     fun `тёмная тема - текст читается на фоне заметки`() {
-        val bad = unreadable(Dark, Dark.onBackground)
+        val bad = unreadable(Dark) { textInk(it) }
         assertTrue("$bad", bad.isEmpty())
     }
 
-    @Ignore("Баг: подсказки тёмной темы на фоне по умолчанию — 1.47:1, при 0.8 — 1.02:1 — EditorScreen.kt:1697")
     @Test
     fun `тёмная тема - подсказки читаются на фоне заметки`() {
-        val bad = unreadable(Dark, Dark.onSurfaceVariant)
+        val bad = unreadable(Dark) { hintInk(it) }
         assertTrue("$bad", bad.isEmpty())
+    }
+
+    @Test
+    fun `без своего фона и на снимке цвета остаются цветами темы`() {
+        for (note in listOf(null, Note(), Note(bgColour = 1, bgPhoto = "a.jpg"))) {
+            assertEquals(Dark.onBackground to Dark.onSurfaceVariant, note.textInk(Dark) to note.hintInk(Dark))
+        }
     }
 }

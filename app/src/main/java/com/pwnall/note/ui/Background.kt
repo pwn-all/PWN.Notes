@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -42,6 +43,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -66,6 +70,36 @@ private const val BG_BLUR_MAX = 30f
 /** Есть ли у заметки свой фон. */
 val Note.hasBackground: Boolean get() = bgColour != 0 || bgPhoto.isNotBlank()
 
+/** Наименьший контраст текста с фоном (WCAG 1.4.3). */
+private const val READABLE = 4.5f
+
+/** Каким выйдет цветной фон заметки на [background]. null — фона нет или это снимок: он пёстрый, одного цвета под него нет. */
+private fun Note.ground(background: Color): Color? =
+    if (bgColour == 0 || bgPhoto.isNotBlank()) null
+    else Color(bgColour).let { it.copy(alpha = it.alpha * bgOpacity.coerceIn(0.1f, 1f)) }.compositeOver(background)
+
+private fun contrast(a: Color, b: Color): Float {
+    val la = a.luminance() + 0.05f
+    val lb = b.luminance() + 0.05f
+    return maxOf(la, lb) / minOf(la, lb)
+}
+
+/** Чёрный или белый — то, что на [ground] видно лучше: один из них читается на любом цвете. */
+private fun strongest(ground: Color): Color =
+    if (contrast(Color.Black, ground) > contrast(Color.White, ground)) Color.Black else Color.White
+
+/** Цвет текста прямо на фоне заметки: цвет темы, пока он читается. */
+internal fun Note?.textInk(scheme: ColorScheme): Color {
+    val ground = this?.ground(scheme.background) ?: return scheme.onBackground
+    return if (contrast(scheme.onBackground, ground) >= READABLE) scheme.onBackground else strongest(ground)
+}
+
+/** Цвет подсказок и отмеченных пунктов: цвет темы, сдвинутый ровно до читаемого, — слабее текста он остаётся. */
+internal fun Note?.hintInk(scheme: ColorScheme): Color {
+    val ground = this?.ground(scheme.background) ?: return scheme.onSurfaceVariant
+    return (0..10).map { lerp(scheme.onSurfaceVariant, strongest(ground), it / 10f) }.first { contrast(it, ground) >= READABLE }
+}
+
 /**
  * Экран заметки поверх её фона. Отдельной функцией, а не `Box` прямо в редакторе: `Box` встроен
  * (inline), и весь экран редактора оказался бы в одном методе — ART на таком размере отказывает
@@ -75,7 +109,9 @@ val Note.hasBackground: Boolean get() = bgColour != 0 || bgPhoto.isNotBlank()
 fun NoteBackdrop(note: Note?, key: SecretKey?, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         note?.let { NoteBackground(it, key) }
-        content()
+        // Тёмная тема на светлом фоне заметки (и наоборот) писала бы светлым по светлому.
+        val scheme = MaterialTheme.colorScheme
+        MaterialTheme(colorScheme = scheme.copy(onBackground = note.textInk(scheme)), content = content)
     }
 }
 

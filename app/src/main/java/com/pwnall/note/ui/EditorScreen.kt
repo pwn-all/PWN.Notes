@@ -1385,6 +1385,8 @@ fun EditorScreen(
     }
 
     val current = note
+    // Подсказки лежат прямо на фоне заметки; то, что на своих подложках, остаётся цвета темы.
+    val faint = current.hintInk(MaterialTheme.colorScheme)
     // Свой фон заметки — под всем экраном, и тогда сам экран прозрачный.
     NoteBackdrop(current, key) {
         Scaffold(
@@ -1426,7 +1428,7 @@ fun EditorScreen(
                                     stringResource(R.string.untitled),
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = faint,
                                     // Подпись под пустым полем — не отдельная остановка: поле и так названо.
                                     modifier = Modifier.clearAndSetSemantics { },
                                 )
@@ -1460,7 +1462,7 @@ fun EditorScreen(
                                 // Закреплена ли — видно только цветом; TalkBack узнаёт это из названия действия.
                                 contentDescription = stringResource(if (current?.pinned == true) R.string.unpin else R.string.pin),
                                 tint = if (current?.pinned == true) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                else faint,
                             )
                         }
                         if (mode != EditMode.VISUAL) IconButton(
@@ -1471,7 +1473,7 @@ fun EditorScreen(
                                 painterResource(R.drawable.ic_eye),
                                 contentDescription = stringResource(R.string.mode_preview),
                                 tint = if (mode == EditMode.PREVIEW) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                else faint,
                             )
                         }
                         // «Сохранить» — только пока есть несохранённое; автосохранение её и гасит.
@@ -1825,7 +1827,7 @@ fun EditorScreen(
                         if (draftHint || unsaved) stringResource(R.string.draft_saved)
                         else (current?.updatedAt ?: System.currentTimeMillis()).asNoteDate(context),
                         fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = faint,
                         modifier = Modifier.weight(1f),
                     )
                     if (key != null) {
@@ -1845,11 +1847,11 @@ fun EditorScreen(
                 }
 
                 val textColor = MaterialTheme.colorScheme.onBackground
-                val hintColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+                val hintColor = faint.toArgb()
 
                 when (mode) {
                     EditMode.MARKDOWN -> {
-                        MarkdownEditor(markdown, markdownFocus) { applyMarkdown(it) }
+                        MarkdownEditor(markdown, markdownFocus, faint) { applyMarkdown(it) }
                         // В разметке вложение — строчка `media/…`, и по ней не видно ни фото,
                         // ни записи. Показываем их списком под текстом, иначе в этом режиме
                         // заметка выглядит так, будто вложений в ней и не было.
@@ -1863,7 +1865,7 @@ fun EditorScreen(
                                 stringResource(R.string.attachments),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = faint,
                                 modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).headingText(),
                             )
                             attachments.forEach { block ->
@@ -1973,7 +1975,7 @@ fun EditorScreen(
                                     paragraphs = range.map { blocks[it].html },
                                     hint = if (index == 0 && blocks.size == 1) stringResource(R.string.write_placeholder) else "",
                                     style = TextStyle(
-                                        color = if (block.done) MaterialTheme.colorScheme.onSurfaceVariant else textColor,
+                                        color = if (block.done) faint else textColor,
                                         fontSize = if (block.type == BlockType.HEAD) 19.sp else 16.sp,
                                         fontWeight = if (block.type == BlockType.HEAD) FontWeight.Bold else FontWeight.Normal,
                                     ),
