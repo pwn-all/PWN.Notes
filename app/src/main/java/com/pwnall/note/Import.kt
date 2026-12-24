@@ -198,7 +198,7 @@ private suspend fun importBytes(intake: Intake, bytes: ByteArray, name: String):
         }
         lower.endsWith(".jex") -> importJex(intake, bytes, name)
         lower.endsWith(".zip") || lower.endsWith(".bear2bk") || lower.endsWith(".textpack") ->
-            importZip(intake, bytes)
+            importZip(intake, bytes, name)
         lower.endsWith(".json") -> importJson(intake, bytes, name)
         else -> importPlainText(intake, bytes, name)
     }
@@ -303,17 +303,19 @@ internal fun readTar(bytes: ByteArray, onTruncated: () -> Unit = {}): Map<String
 // ------------------------------------------------------------------ ZIP
 
 /** Всё, что приезжает архивом: Takeout, Notion, Bear, Obsidian, Anytype, Notesnook. */
-private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0): ImportReport {
+private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, depth: Int = 0): ImportReport {
     if (depth > MAX_ZIP_DEPTH) throw ArchiveTooBig()
     val oversized = mutableListOf<String>()
     val unsafe = mutableListOf<String>()
-    val unpacked = readZip(bytes, intake.budget, oversized, unsafe)
+    // Оборванный архив отдаёт целые записи до обрыва, но чистым такой ввоз не считается — как и ENEX.
+    var broken: ImportReport? = null
+    val unpacked = readZip(bytes, intake.budget, oversized, unsafe) { broken = unreadable(name) }
     // Запись больше предела не ввозится вовсе — и не молча: обрезок вместо файла был бы битым вложением.
     var report = ImportReport(
         lost = oversized.map { LostItem(it.substringAfterLast('/'), "больше 64 МБ — не ввезено") } +
             unsafe.map { LostItem(it, "путь ведёт за пределы архива — не ввезено") },
-    )
-    if (unpacked.isEmpty()) return ImportReport(skipped = 1) + report
+    ) + (broken ?: ImportReport())
+    if (unpacked.isEmpty()) return report + ImportReport(skipped = if (broken == null) 1 else 0)
 
     // Вложенные архивы Notion: `Export-{id}-Part-1.zip` внутри общего. Соседи ввозятся следом: в хранилище
     // Obsidian архив лежит и просто вложением.
@@ -321,7 +323,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0):
         .let { (zips, rest) -> zips to rest.associate { it.key to it.value } }
     for ((inner, data) in nested) {
         try {
-            report += importZip(intake, data, depth + 1)
+            report += importZip(intake, data, inner, depth + 1)
         } catch (_: ArchiveTooBig) {
             // Предел кончился посреди частей: ввезённое до него остаётся и числится в отчёте.
             report += intake.tooBig(inner.substringAfterLast('/'))
@@ -329,7 +331,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0):
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // Архив под паролем или битый — как и прочий битый файл, соседей не отменяет.
+            // Битый архив — как и прочий битый файл, соседей не отменяет.
             report += unreadable(inner)
         }
     }
@@ -462,35 +464,59 @@ internal fun frontMatterTag(source: String): String {
         .toTagField()
 }
 
+/** Сколько записей обещает конец zip: null — конца нет, файл оборван; 0xFFFF — число не поместилось (zip64). */
+private fun zipCount(bytes: ByteArray): Int? {
+    fun at(index: Int) = bytes[index].toInt() and 0xFF
+    // Последняя запись — 22 байта и примечание не длиннее 64 КБ.
+    val end = (bytes.size - 22 downTo maxOf(0, bytes.size - 22 - 0xFFFF))
+        .firstOrNull { at(it) == 'P'.code && at(it + 1) == 'K'.code && at(it + 2) == 5 && at(it + 3) == 6 } ?: return null
+    return at(end + 10) or (at(end + 11) shl 8)
+}
+
 /**
  * [oversized] — записи больше [MAX_ENTRY_BYTES], [unsafe] — с путём за пределы архива: в итог они не попадают, их
- * имена — сюда.
+ * имена — сюда. [onBroken] — прочиталось не всё: архив оборван, повреждён или под паролем.
  */
 internal fun readZip(
     bytes: ByteArray,
     budget: UnpackBudget = UnpackBudget(),
     oversized: MutableList<String>? = null,
     unsafe: MutableList<String>? = null,
+    onBroken: () -> Unit = {},
 ): Map<String, ByteArray> {
     val out = LinkedHashMap<String, ByteArray>()
-    ZipInputStream(bytes.inputStream()).use { zip ->
-        while (true) {
-            val entry = zip.nextEntry ?: break
-            // Предел считает файлы, как и говорит о нём сообщение; папки — не файлы, и данных у них нет.
-            if (!entry.isDirectory) budget.entry()
-            val data = budget.counted(zip)
-            // Имя записи из архива в путь не превращается, но проверить его всё равно надо:
-            // распаковкой «..» в чужие каталоги ломали не одно приложение. Многоточие в имени — не путь.
-            // Пропущенная запись дочитывается вхолостую: иначе её распаковал бы сам архив — мимо счёта.
-            val climbs = entry.name.split('/', '\\').any { it == ".." }
-            if (entry.isDirectory || climbs) {
-                data.skip(Long.MAX_VALUE)
-                if (!entry.isDirectory) unsafe?.add(entry.name)
-                continue
+    var seen = 0
+    try {
+        ZipInputStream(bytes.inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                seen++
+                // Предел считает файлы, как и говорит о нём сообщение; папки — не файлы, и данных у них нет.
+                if (!entry.isDirectory) budget.entry()
+                val data = budget.counted(zip)
+                // Имя записи из архива в путь не превращается, но проверить его всё равно надо:
+                // распаковкой «..» в чужие каталоги ломали не одно приложение. Многоточие в имени — не путь.
+                // Пропущенная запись дочитывается вхолостую: иначе её распаковал бы сам архив — мимо счёта.
+                val climbs = entry.name.split('/', '\\').any { it == ".." }
+                if (entry.isDirectory || climbs) {
+                    data.skip(Long.MAX_VALUE)
+                    if (!entry.isDirectory) unsafe?.add(entry.name)
+                    continue
+                }
+                val read = data.readCapped()
+                if (read != null) out[entry.name] = read else oversized?.add(entry.name)
             }
-            val read = data.readCapped()
-            if (read != null) out[entry.name] = read else oversized?.add(entry.name)
         }
+        // Чтение кончается молча и на обрыве ровно между записями, и на испорченном заголовке посреди архива.
+        val promised = zipCount(bytes)
+        if (promised == null || promised != 0xFFFF && seen < promised) onBroken()
+    } catch (e: ArchiveTooBig) {
+        throw e
+    } catch (_: IOException) {
+        onBroken()
+    } catch (_: IllegalArgumentException) {
+        // Имя записи не в UTF-8 без отметки об этом: дальше разборщик Android не идёт.
+        onBroken()
     }
     return out
 }

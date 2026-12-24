@@ -277,6 +277,21 @@ class ImportDeviceTest {
     }
 
     @Test
+    fun оборванный_архив_приносит_целые_заметки_и_назван_в_отчёте() {
+        val whole = zip("Первая.md" to "# Первая\nтекст".toByteArray(), "Вторая.md" to "# Вторая\nтекст".toByteArray())
+        val second = (4..whole.size - 4).first { whole.copyOfRange(it, it + 4).contentEquals(byteArrayOf(0x50, 0x4B, 3, 4)) }
+        // Посреди второй записи и ровно перед ней: молча чтение кончается и там.
+        listOf(second + 40, second).forEachIndexed { index, cut ->
+            val report = importFile("vault$index.zip", whole.copyOf(cut))
+            assertEquals(listOf("Первая"), titles())
+            assertEquals(1, report.failed)
+            assertTrue("$report", report.lost.any { "vault$index.zip" in it.note })
+        }
+        // Архив, из которого не прочиталось ничего, — сорванный, а не пропущенный.
+        assertEquals(1 to 0, importFile("пусто.zip", whole.copyOf(20)).let { it.failed to it.skipped })
+    }
+
+    @Test
     fun ENEX_в_архиве_приносит_вложения_как_и_сам_по_себе() {
         val photo = byteArrayOf(1, 2, 3)
         val b64 = java.util.Base64.getEncoder().encodeToString(photo)

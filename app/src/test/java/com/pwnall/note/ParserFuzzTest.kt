@@ -1,12 +1,12 @@
 package com.pwnall.note
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
-import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.random.Random
@@ -247,7 +247,9 @@ class ParserFuzzTest {
             val bytes = random.nextBytes(random.nextInt(2_000))
             assertNull(readPackage(bytes))
             assertNull(parseFrame(bytes))
-            assertTrue(readZip(bytes).isEmpty())
+            var broken = false
+            assertTrue(readZip(bytes) { broken = true }.isEmpty())
+            assertTrue(broken)
             readTar(bytes)
         }
         // Опись заявляет один байт — обрезанный JSON; и длину, которая переполняет Int.
@@ -287,7 +289,7 @@ class ParserFuzzTest {
     }
 
     @Test
-    fun `zip читается без каталогов и путей наверх, а обрезанный - только с ошибкой чтения`() {
+    fun `zip читается без каталогов и путей наверх, а обрезанный отдаёт целое до обрыва и сообщает о нём`() {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
             val entries = listOf("a.md" to "первая", "dir/" to "", "../evil.md" to "x", "b/c.txt" to "вторая".repeat(50))
@@ -299,14 +301,27 @@ class ParserFuzzTest {
         }
         val bytes = out.toByteArray()
         val expected = mapOf("a.md" to "первая", "b/c.txt" to "вторая".repeat(50))
-        assertEquals(expected, readZip(bytes).mapValues { it.value.decodeToString() })
-        for (cut in bytes.indices) {
-            val read = runCatching { readZip(bytes.copyOf(cut)) }
-            read.exceptionOrNull()?.let { assertTrue("обрезано на $cut: $it", it is IOException) }
-            read.getOrNull()?.forEach { (name, data) ->
-                assertEquals("обрезано на $cut", expected[name], data.decodeToString())
-            }
+        var broken = false
+        fun read(zip: ByteArray): Map<String, String> {
+            broken = false
+            return readZip(zip) { broken = true }.mapValues { it.value.decodeToString() }
         }
+        assertEquals(expected, read(bytes))
+        assertFalse(broken)
+        val headers = (0..bytes.size - 4).filter { bytes.copyOfRange(it, it + 4).contentEquals(byteArrayOf(0x50, 0x4B, 3, 4)) }
+        for (cut in bytes.indices) {
+            val read = read(bytes.copyOf(cut))
+            read.forEach { (name, text) -> assertEquals("обрезано на $cut", expected[name], text) }
+            // Первая заметка цела, как только архив дошёл до второй записи. И обрыв ровно между записями — тоже обрыв.
+            assertEquals("обрезано на $cut", cut >= headers[1], "a.md" in read)
+            assertTrue("обрезано на $cut", broken)
+        }
+        // Испорченный заголовок посреди архива: конец на месте, а записей меньше обещанного.
+        assertEquals(setOf("a.md"), read(bytes.copyOf().also { it[headers[3]] = 0 }).keys)
+        assertTrue(broken)
+        // Запись под паролем.
+        assertEquals(setOf("a.md"), read(bytes.copyOf().also { it[headers[3] + 6] = 1 }).keys)
+        assertTrue(broken)
     }
 
     @Test
