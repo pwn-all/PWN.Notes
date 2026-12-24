@@ -2631,59 +2631,59 @@ fun EditorScreen(
         )
     }
 
-    disclosure?.let { d ->
-        PermissionDisclosure(
-            icon = d.icon,
-            title = stringResource(d.title),
-            message = stringResource(d.message),
-            onDismiss = { disclosure = null; d.skip() },
-        ) {
-            disclosure = null
-            d.ask()
-        }
-    }
-
-    if (micDenied) {
-        AlertDialog(
-            onDismissRequest = { micDenied = false },
-            title = { Text(stringResource(R.string.mic_needed)) },
-            text = { Text(stringResource(R.string.mic_needed_msg)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    micDenied = false
-                    context.startActivity(
-                        Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", context.packageName, null),
-                        )
-                    )
-                }) { Text(stringResource(R.string.settings)) }
-            },
-            dismissButton = { TextButton(onClick = { micDenied = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
-
-    if (cameraDenied) {
-        ConfirmDialog(
-            icon = R.drawable.ic_photo,
-            title = stringResource(R.string.camera_needed),
-            message = stringResource(R.string.camera_needed_photo_msg),
-            confirmLabel = stringResource(R.string.settings),
-            onDismiss = { cameraDenied = false },
-        ) {
-            cameraDenied = false
-            context.startActivity(
-                Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", context.packageName, null),
-                )
-            )
-        }
-    }
-
     // Окна и шторки — в своей composable-лямбде: Compose держит её отдельным объектом, и R8 не вклеит её код обратно в
     // метод этой функции. Он у предела, за которым ART отказывает классу в проверке (VerifyError, см. [EditorFiles]).
     Separately {
+        disclosure?.let { d ->
+            PermissionDisclosure(
+                icon = d.icon,
+                title = stringResource(d.title),
+                message = stringResource(d.message),
+                onDismiss = { disclosure = null; d.skip() },
+            ) {
+                disclosure = null
+                d.ask()
+            }
+        }
+
+        if (micDenied) {
+            AlertDialog(
+                onDismissRequest = { micDenied = false },
+                title = { Text(stringResource(R.string.mic_needed)) },
+                text = { Text(stringResource(R.string.mic_needed_msg)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        micDenied = false
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            )
+                        )
+                    }) { Text(stringResource(R.string.settings)) }
+                },
+                dismissButton = { TextButton(onClick = { micDenied = false }) { Text(stringResource(R.string.cancel)) } },
+            )
+        }
+
+        if (cameraDenied) {
+            ConfirmDialog(
+                icon = R.drawable.ic_photo,
+                title = stringResource(R.string.camera_needed),
+                message = stringResource(R.string.camera_needed_photo_msg),
+                confirmLabel = stringResource(R.string.settings),
+                onDismiss = { cameraDenied = false },
+            ) {
+                cameraDenied = false
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null),
+                    )
+                )
+            }
+        }
+
         drawing?.let { sketch ->
             DrawSheet(
                 initial = sketch,
