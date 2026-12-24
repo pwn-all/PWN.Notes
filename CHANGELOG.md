@@ -22,6 +22,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   partly broken is imported as far as it can be read, and the report names what is missing.
 - A backup, Markdown export or sync with an unreadable attachment goes through and names it. Restore, import and sync
   replace an attachment whose data is lost, also when the note itself is the same on both phones.
+- Changing the protection of a note in a second window while a backup is being restored no longer deletes the pictures
+  and files of the restored notes.
 - Restoring a backup says how many of its notes were skipped because their record on this phone is damaged. Making one
   also counts the version history of such a note as not in the backup.
 - Folders inside a folder whose record is damaged stand on the top level. They could not be opened, renamed or deleted.

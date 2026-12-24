@@ -15,6 +15,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -338,6 +339,11 @@ suspend fun importBackup(
     val vault = Vault.current ?: throw LockedException()
     // Уборка — только по записанному здесь: вложения, появившиеся тем временем (другое окно, ввоз), не её.
     val written = HashSet<String>()
+    // А до записи заметок держим сами всё, что им понадобится, — и записанное, и уже лежавшее: смена защиты или
+    // уборка в другом окне иначе сочла бы эти файлы брошенными.
+    val owner = Any()
+    val held: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    LiveMedia.hold(owner, held)
     var kept = emptyList<String>()
     val lostFolders = mutableListOf<String>()
     var lostNotes = 0
@@ -371,6 +377,7 @@ suspend fun importBackup(
                     // имя записи, но чужое имя с «..» всё равно не берём.
                     val name = entry.name.removePrefix("media/")
                     if (validMediaName(name)) {
+                        held += name
                         val hashing = Hashing(zip)
                         // Вложение с тем же именем уже лежит и читается: его не трогаем, а тот ли это файл — сверяется ниже.
                         val mine = stored(vault, name)
@@ -434,7 +441,12 @@ suspend fun importBackup(
     // Вложения пропущенных заметок (их id уже есть) и оборванного чтения легли в хранилище зря. Среди
     // них бывает и открытая копия вложения, которое с тех пор закрыли защитой, — стираем сразу. Только в своём
     // пространстве: [dropFiles] стирает в открытом сейчас, а оно могло смениться.
-    withContext(NonCancellable) { mediaLock.withLock { if (Vault.current === vault) dropFiles(context, written) } }
+    withContext(NonCancellable) {
+        mediaLock.withLock {
+            LiveMedia.release(owner)
+            if (Vault.current === vault) dropFiles(context, written)
+        }
+    }
     Widget.refresh(context)
     // Не записалось — об этом говорит полоса над экраном ([Persist.error]): заметки уже здесь, и копия прочиталась.
     vault.persist.flush()

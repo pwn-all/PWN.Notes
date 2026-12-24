@@ -1112,6 +1112,40 @@ class MediaLifecycleTest {
         assertTrue("уборка восстановления стёрла чужое вложение", exists(meanwhile!!))
     }
 
+    /**
+     * Смена защиты в другом окне стирает всё, что записал этот процесс и на что никто не ссылается, а вложения копии до
+     * записи её заметок как раз такие: и только что записанное, и лежавшее здесь ничьим. Их держит восстановление.
+     */
+    @Test
+    fun смена_защиты_посреди_восстановления_не_стирает_его_вложений() = runBlocking {
+        val missing = file(photo)
+        val present = file(third)
+        save("n", null, image(missing), image(present))
+        val backup = ByteArrayOutputStream()
+        exportNotes(backup, listOf(note("n")), password = null) { vault.openAttachment(it) }
+        db.clearAllTables()
+        vault.deleteAttachments(listOf(missing))
+        save("m", null, text("другая"))
+        var changed = false
+        val source = object : FilterInputStream(backup.toByteArray().inputStream()) {
+            // Архив дочитан: вложения уже легли, заметок ещё нет.
+            override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also {
+                if (it < 0 && !changed) {
+                    changed = true
+                    runBlocking { protect("m") }
+                }
+            }
+        }
+
+        assertEquals(1, importBackup(context, source, null))
+
+        assertTrue(changed)
+        listOf(missing to photo, present to third).forEach { (name, bytes) ->
+            assertTrue("вложение восстановленной заметки стёрто", exists(name))
+            assertArrayEquals(bytes, raw(name))
+        }
+    }
+
     /** Присланная версия заменила нашу: наша уходит в историю вместе с файлом — к ней можно откатиться. */
     @Test
     fun синхронизация_заменила_версию_и_наша_осталась_в_истории() = runBlocking {
