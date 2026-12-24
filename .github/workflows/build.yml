@@ -1,5 +1,5 @@
 name: build
-# Гейт совместимости: каждый PR Dependabot собирается и прогоняет юнит-тесты.
+# Гейт совместимости: каждый PR собирается, проходит линт и юнит-тесты.
 on:
   push:
     branches: [main]
@@ -22,5 +22,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       # shortcut: только debug — релиз требует ключей подписи, которых в CI нет.
       # Инструментальные тесты в CI не гоняются: эмулятор — не забота репозитория, их запускают на устройстве.
-      # checkNoNetwork подписи не требует: библиотека, принёсшая INTERNET, валит PR Dependabot сразу.
-      - run: ./gradlew assembleDebug testDebugUnitTest :app:checkNoNetwork
+      # qualityGate подписи не требует: в нём оба варианта, линт, юнит-тесты и checkNoNetwork — библиотека, принёсшая
+      # INTERNET, валит PR Dependabot сразу.
+      - run: ./gradlew assembleDebug :app:qualityGate
+      - run: python3 scripts/test_scripts.py
