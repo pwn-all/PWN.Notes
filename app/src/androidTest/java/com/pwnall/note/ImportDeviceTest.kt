@@ -5,6 +5,9 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -12,7 +15,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
@@ -128,7 +130,6 @@ class ImportDeviceTest {
     }
 
     @Test
-    @Ignore("Баг: .txt в архиве забирает ветка Markdown, до разбора Standard Notes дело не доходит — Import.kt:224, 238")
     fun резервная_копия_Standard_Notes_в_архиве_ввозится_заметками() {
         val backup = """{"items":[{"uuid":"u1","content_type":"Note",""" +
             """"content":{"title":"Из Standard Notes","text":"тело"}}]}"""
@@ -189,5 +190,68 @@ class ImportDeviceTest {
         val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
         importFile("bom.md", bom + "# Заголовок\nтекст".toByteArray())
         assertEquals(listOf("Заголовок"), titles())
+    }
+
+    /** Единственная заметка с заголовком [title] — и её вложения в хранилище. */
+    private fun attached(title: String): List<Block> {
+        val note = runBlocking { db.notes().all().first() }.single { it.title == title }
+        return decodeBlocks(note.body).filter { it.file.isNotBlank() }.onEach { assertTrue(it.file, it.file in media()) }
+    }
+
+    @Test
+    fun архив_внутри_архива_не_прячет_заметок_и_вложений_рядом() {
+        val photo = byteArrayOf(1, 2, 3)
+        val report = importFile(
+            "vault.zip",
+            zip(
+                "notes/Рядом.md" to "# Рядом\n![](../img/a.png)".toByteArray(),
+                "img/a.png" to photo,
+                "img/лишнее.png" to photo,
+                "part.zip" to zip("Внутри.md" to "# Внутри\nтекст".toByteArray()),
+            ),
+        )
+        assertEquals(listOf("Внутри", "Рядом"), titles())
+        assertEquals(1, report.attachments)
+        assertEquals(photo.size.toLong(), attached("Рядом").single().sizeBytes)
+        // Файл, на который никто не сослался, в хранилище не остаётся — и об этом сказано.
+        assertEquals(1, media().size)
+        assertTrue("$report", report.lost.any { "лишнее.png" in it.what })
+    }
+
+    @Test
+    fun ENEX_в_архиве_приносит_вложения_как_и_сам_по_себе() {
+        val photo = byteArrayOf(1, 2, 3)
+        val b64 = java.util.Base64.getEncoder().encodeToString(photo)
+        fun enexOf(title: String) = """<en-export><note><title>$title</title>
+            <content><![CDATA[<en-note><en-media hash="${md5Hex(photo)}"/></en-note>]]></content>
+            <resource><data encoding="base64">$b64</data><mime>image/png</mime></resource></note></en-export>""".toByteArray()
+
+        importFile("one.enex", enexOf("Сама"))
+        importFile("two.zip", zip("two.enex" to enexOf("В архиве")))
+
+        assertEquals(attached("Сама").map { it.file }, attached("В архиве").map { it.file })
+    }
+
+    @Test
+    fun ввоз_не_стирает_вложений_соседнего_ввоза() = runBlocking {
+        // Второй ввоз заканчивается, пока первый ещё пишет: чужих вложений без заметки он не трогает.
+        val first = (0 until 40).flatMap { n ->
+            listOf("a$n.md" to "# A$n\n![](a$n.png)".toByteArray(), "a$n.png" to ByteArray(50_000) { n.toByte() })
+        }
+        val files = listOf("first.zip" to zip(*first.toTypedArray()), "second.zip" to zip("b.md" to "# B".toByteArray()))
+            .map { (name, bytes) -> File(context.cacheDir, name).apply { writeBytes(bytes) } }
+        try {
+            files.map { async(Dispatchers.IO) { importFiles(context, listOf(Uri.fromFile(it))) } }.awaitAll()
+        } finally {
+            files.forEach { it.delete() }
+        }
+        (0 until 40).forEach { assertEquals(1, attached("A$it").size) }
+    }
+
+    @Test
+    fun метки_ввезённой_заметки_не_обрезаются() {
+        val tags = "работа, проекты, заказчики, 2025"
+        importFile("tags.zip", zip("Метки.md" to "---\ntags: [$tags]\n---\nтекст".toByteArray()))
+        assertEquals(tags, runBlocking { db.notes().all().first() }.single().tag)
     }
 }

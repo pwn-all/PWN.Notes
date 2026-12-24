@@ -16,6 +16,7 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipInputStream
 
 /**
@@ -113,10 +114,26 @@ class UnpackBudget(private val maxBytes: Long = UNPACK_MAX_BYTES) {
 
 /**
  * Один ввозимый файл. Счёт распаковки — общий на все его уровни вложенности; заголовки, по
- * которым узнаётся повтор, — общие на весь заход (null — они берутся из базы).
+ * которым узнаётся повтор, — общие на весь заход (null — они берутся из базы), как и [files] — имена вложений,
+ * которые он положил или взял готовыми.
  */
-private class Intake(val context: Context, val titles: MutableSet<String>?) {
+private class Intake(val context: Context, val titles: MutableSet<String>?, val files: MutableSet<String>) {
     val budget = UnpackBudget()
+
+    /** Вложение из чужой выгрузки — в хранилище открытого пространства. */
+    fun store(name: String, data: ByteArray) {
+        val vault = Vault.current ?: throw LockedException()
+        // Раньше записи: уборка в другом окне не должна застать файл ничьим.
+        files += name
+        // Имя у вложения из ENEX — хэш содержимого: лежащее вложение с тем же размером — то же самое,
+        // и переписывать его незачем.
+        if (vault.attachmentLength(name) == data.size.toLong()) return
+        // Место съёмки из чужой выгрузки дальше не едет — ни в копию, ни в синхронизацию.
+        val clean = stripExifLocation(data)
+        // Put заменяет запись одним коммитом; удаление перед ним оставляло миг, в который вложения нет вовсе.
+        vault.putAttachment(name, clean.size.toLong(), clean.inputStream())
+        savedHere[name] = System.currentTimeMillis()
+    }
 
     /** Архив больше предела распаковки: в отчёт — сорванным и с настоящей причиной. */
     fun tooBig(name: String) =
@@ -133,7 +150,11 @@ suspend fun importFiles(context: Context, sources: List<Uri>, shownTitles: Colle
         // Ввоз — работа сеанса: замок отменяет его и дожидается уборки ниже ([Vault.attach]), прежде чем
         // записать последнее и закрыть базу.
         vault.attach(currentCoroutineContext().job)
-        val before = vault.attachmentNames().toSet()
+        // Вложения ложатся раньше заметок: пока те не записаны, файлы держим сами, иначе второй ввоз или уборка в
+        // другом окне сочли бы их брошенными. И стираем в конце только своё — у того ввоза на руках тоже ничьи.
+        val owner = Any()
+        val files: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        LiveMedia.hold(owner, files)
         val titles = shownTitles?.mapTo(HashSet()) { it.trim().lowercase() }
         var report = ImportReport()
         try {
@@ -141,7 +162,7 @@ suspend fun importFiles(context: Context, sources: List<Uri>, shownTitles: Colle
                 // Остановленный ввоз не читает следующих файлов: их записи всё равно не лягут.
                 ensureActive()
                 val name = fileName(context, uri)
-                val intake = Intake(context, titles)
+                val intake = Intake(context, titles, files)
                 report += runCatching { importOne(intake, uri, name) }
                     .getOrElse { if (it is ArchiveTooBig) intake.tooBig(name) else unreadable(name) }
             }
@@ -149,7 +170,12 @@ suspend fun importFiles(context: Context, sources: List<Uri>, shownTitles: Colle
             // Вложения ложатся на диск раньше заметок, и не всем находится заметка: повтор по заголовку
             // пропущен, ресурс ни на что не сослался, чтение оборвалось, ввоз остановил замок. Такие
             // стираются сразу.
-            withContext(NonCancellable) { mediaLock.withLock { dropFiles(context, vault.attachmentNames().toSet() - before) } }
+            withContext(NonCancellable) {
+                mediaLock.withLock {
+                    LiveMedia.release(owner)
+                    dropFiles(context, files)
+                }
+            }
         }
         // Окно на рабочем столе показывает заголовки: новые заметки должны появиться и там.
         Widget.refresh(context)
@@ -187,6 +213,9 @@ private suspend fun importBytes(intake: Intake, bytes: ByteArray, name: String):
 
 private suspend fun importPlainText(intake: Intake, bytes: ByteArray, name: String): ImportReport {
     val text = bytes.decodeToString()
+    // Расшифрованную копию Standard Notes отдаёт файлом `.txt`, хотя внутри JSON.
+    val standard = parseStandardNotes(text)
+    if (standard.isNotEmpty()) return writeAll(intake, standard)
     val blocks = markdownToBlocks(text)
     if (blocks.isEmpty()) return ImportReport(skipped = 1, lost = listOf(LostItem(name, "пустой файл")))
     val head = blocks.firstOrNull()?.takeIf { it.type == BlockType.HEAD }
@@ -216,31 +245,23 @@ private suspend fun importJex(intake: Intake, bytes: ByteArray): ImportReport {
     entries.filterKeys { it.contains("resources/") }.forEach { (path, data) ->
         val id = path.substringAfterLast('/')
         val stored = "imp-${UUID.randomUUID()}.${mediaExtension(id.substringAfterLast('.', "bin"))}"
-        // Место съёмки из чужой выгрузки дальше не едет — ни в копию, ни в синхронизацию.
-        storeAttachment(stored, stripExifLocation(data))
+        intake.store(stored, data)
         names[id.substringBeforeLast('.')] = stored
     }
+    // Ссылки Joplin на вложения — вида `:/32-hex`.
     val notes = entries.filterKeys { it.endsWith(".md") && !it.contains("resources/") }
-        .values.mapNotNull { data -> parseJoplinItem(data.decodeToString()) }
-        .map { note -> note.copy(blocks = resolveJoplinResources(note.blocks, names)) }
-    return writeAll(intake, notes, attachmentsAlreadyOnDisk = true) +
-        ImportReport(attachments = names.size)
+        .values.mapNotNull { data -> parseJoplinItem(data.decodeToString()) { ref -> names[ref.removePrefix(":/")] } }
+    return writeAll(intake, notes) + unclaimed(names, notes)
 }
 
-/** Ссылки Joplin вида `:/32-hex` меняются на наши имена файлов. */
-private fun resolveJoplinResources(blocks: List<Block>, names: Map<String, String>): List<Block> =
-    blocks.flatMap { block ->
-        if (!block.isText) return@flatMap listOf(block)
-        val plain = block.html.htmlToPlainText()
-        val match = Regex("""!?\[[^]]*]\(:/([0-9a-f]{32})\)""").find(plain)
-            ?: return@flatMap listOf(block)
-        val stored = names[match.groupValues[1]] ?: return@flatMap listOf(block)
-        val rest = plain.replace(match.value, "").trim()
-        listOfNotNull(
-            Block(type = BlockType.IMAGE, file = stored),
-            if (rest.isNotEmpty()) block.copy(html = inlineToHtml(rest)) else null,
-        )
-    }
+/** Вложения архива, на которые не сослалась ни одна заметка: они стираются, и отчёт об этом говорит. */
+private fun unclaimed(stored: Map<String, String>, notes: List<ImportedNote>): ImportReport {
+    val used = notes.flatMapTo(HashSet()) { note -> note.blocks.map { it.file } }
+    val rest = stored.filterValues { it !in used }.entries.distinctBy { it.value }.map { it.key.substringAfterLast('/') }
+    if (rest.isEmpty()) return ImportReport()
+    val names = rest.take(3).joinToString(", ") + if (rest.size > 3) "…" else ""
+    return ImportReport(lost = listOf(LostItem("архив", "файлы, на которые не ссылается ни одна заметка: ${rest.size} ($names)")))
+}
 
 /**
  * Минимальный читатель tar (формат ustar). Нужен ровно для `.jex`, поэтому ни сжатия,
@@ -275,25 +296,29 @@ internal fun readTar(bytes: ByteArray): Map<String, ByteArray> {
 private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0): ImportReport {
     if (depth > MAX_ZIP_DEPTH) throw ArchiveTooBig()
     val oversized = mutableListOf<String>()
-    val entries = readZip(bytes, intake.budget, oversized)
+    val unsafe = mutableListOf<String>()
+    val unpacked = readZip(bytes, intake.budget, oversized, unsafe)
     // Запись больше предела не ввозится вовсе — и не молча: обрезок вместо файла был бы битым вложением.
-    val tooLarge = ImportReport(lost = oversized.map { LostItem(it.substringAfterLast('/'), "больше 64 МБ — не ввезено") })
-    if (entries.isEmpty()) return ImportReport(skipped = 1) + tooLarge
+    var report = ImportReport(
+        lost = oversized.map { LostItem(it.substringAfterLast('/'), "больше 64 МБ — не ввезено") } +
+            unsafe.map { LostItem(it, "путь ведёт за пределы архива — не ввезено") },
+    )
+    if (unpacked.isEmpty()) return ImportReport(skipped = 1) + report
 
-    // Вложенные архивы Notion: `Export-{id}-Part-1.zip` внутри общего.
-    val nested = entries.keys.filter { it.lowercase().endsWith(".zip") }
-    if (nested.isNotEmpty()) {
-        var report = tooLarge
-        for (inner in nested) {
-            report += try {
-                importZip(intake, entries.getValue(inner), depth + 1)
-            } catch (_: ArchiveTooBig) {
-                // Предел кончился посреди частей: ввезённое до него остаётся и числится в отчёте.
-                return report + intake.tooBig(inner.substringAfterLast('/'))
-            }
+    // Вложенные архивы Notion: `Export-{id}-Part-1.zip` внутри общего. Соседи ввозятся следом: в хранилище
+    // Obsidian архив лежит и просто вложением.
+    val (nested, entries) = unpacked.entries.partition { it.key.lowercase().endsWith(".zip") }
+        .let { (zips, rest) -> zips to rest.associate { it.key to it.value } }
+    for ((inner, data) in nested) {
+        try {
+            report += importZip(intake, data, depth + 1)
+        } catch (_: ArchiveTooBig) {
+            // Предел кончился посреди частей: ввезённое до него остаётся и числится в отчёте.
+            report += intake.tooBig(inner.substringAfterLast('/'))
+            break
         }
-        return report
     }
+    if (entries.isEmpty()) return report
 
     val stored = mutableMapOf<String, String>()
     entries.forEach { (path, data) ->
@@ -303,17 +328,16 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0):
             !lower.endsWith(".enex") && !lower.endsWith(".csv")
         if (!binary || data.isEmpty()) return@forEach
         val name = "imp-${UUID.randomUUID()}.${mediaExtension(path.substringAfterLast('.', "bin"))}"
-        // Место съёмки из чужой выгрузки дальше не едет — ни в копию, ни в синхронизацию.
-        storeAttachment(name, stripExifLocation(data))
+        intake.store(name, data)
         // Ссылаться на вложение могут и по полному пути, и по одному имени.
         stored[path] = name
-        stored[path.substringAfterLast('/')] = name
+        stored.putIfAbsent(path.substringAfterLast('/'), name)
     }
 
     val notes = mutableListOf<ImportedNote>()
-    var broken = ImportReport()
     entries.forEach { (path, data) ->
         val lower = path.lowercase()
+        val attachment = { ref: String -> attachmentFor(stored, path, ref) }
         val folder = path.substringBeforeLast('/', "").substringAfterLast('/')
         // Один битый файл архива не отменяет ввоз остальных: он уходит в отчёт, соседи ввозятся.
         runCatching<Unit> { when {
@@ -325,7 +349,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0):
                 val (markdown, lost) = bearToMarkdown(data.decodeToString())
                 notes += ImportedNote(
                     title = bundle.substringAfterLast('/').removeSuffix(".textbundle"),
-                    blocks = withBundleAssets(markdownToBlocks(markdown), bundle, stored),
+                    blocks = markdownToBlocks(markdown, attachment),
                     tag = bearTags(markdown),
                     createdAt = created,
                     updatedAt = updated,
@@ -334,19 +358,24 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0):
                 )
             }
             lower.endsWith(".enex") ->
-                notes += parseEnex(data, path.substringAfterLast('/').substringBeforeLast('.')) { broken += unreadable(path) }
+                notes += parseEnex(data, path.substringAfterLast('/').substringBeforeLast('.')) { report += unreadable(path) }
             lower.endsWith(".json") && path.contains("Keep", ignoreCase = true) -> {
-                parseKeep(data.decodeToString()) { ref -> stored[ref] }?.let { notes += it }
+                parseKeep(data.decodeToString(), attachment)?.let { notes += it }
             }
             lower.endsWith(".html") || lower.endsWith(".htm") -> {
                 if (path.substringAfterLast('/').startsWith("index.")) return@forEach
-                notes += parseNotionPage(data.decodeToString(), path.substringAfterLast('/')) { ref ->
-                    stored[ref] ?: stored[ref.substringAfterLast('/')]
-                }.let { if (folder.isNotBlank()) it.copy(folder = stripNotionId(folder)) else it }
+                notes += parseNotionPage(data.decodeToString(), path.substringAfterLast('/'), attachment)
+                    .let { if (folder.isNotBlank()) it.copy(folder = stripNotionId(folder)) else it }
             }
             lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".txt") -> {
                 val text = data.decodeToString()
-                val blocks = markdownToBlocks(stripFrontMatter(text))
+                // Расшифрованная копия Standard Notes лежит одним файлом `.txt` в корне архива.
+                val standard = if (lower.endsWith(".txt")) parseStandardNotes(text) else emptyList()
+                if (standard.isNotEmpty()) {
+                    notes += standard
+                    return@forEach
+                }
+                val blocks = markdownToBlocks(stripFrontMatter(text), attachment)
                 if (blocks.isEmpty()) return@forEach
                 val head = blocks.firstOrNull()?.takeIf { it.type == BlockType.HEAD }
                 notes += ImportedNote(
@@ -357,28 +386,10 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0):
                     folder = folder,
                 )
             }
-            // Расшифрованная копия Standard Notes лежит одним файлом в корне архива.
-            lower.endsWith(".txt") -> notes += parseStandardNotes(data.decodeToString())
-        } }.onFailure { broken += unreadable(path) }
+        } }.onFailure { report += unreadable(path) }
     }
-    return writeAll(intake, notes, attachmentsAlreadyOnDisk = true) + broken + tooLarge +
-        ImportReport(attachments = stored.values.distinct().size)
+    return writeAll(intake, notes) + report + unclaimed(stored, notes)
 }
-
-/** Картинки внутри `.textbundle` лежат в `assets/` рядом с текстом. */
-private fun withBundleAssets(blocks: List<Block>, bundle: String, stored: Map<String, String>): List<Block> =
-    blocks.flatMap { block ->
-        if (!block.isText) return@flatMap listOf(block)
-        val plain = block.html.htmlToPlainText()
-        val match = Regex("""!\[[^\[\]]*]\((assets/[^)\[]+)\)""").find(plain) ?: return@flatMap listOf(block)
-        val file = stored["$bundle/${match.groupValues[1]}"] ?: stored[match.groupValues[1].substringAfterLast('/')]
-            ?: return@flatMap listOf(block)
-        val rest = plain.replace(match.value, "").trim()
-        listOfNotNull(
-            Block(type = BlockType.IMAGE, file = file),
-            if (rest.isNotEmpty()) block.copy(html = inlineToHtml(rest)) else null,
-        )
-    }
 
 /** Метка порядка байтов в начале файла: сама она не текст, а первую строку без неё не узнать. */
 private const val BOM = "\uFEFF"
@@ -406,11 +417,15 @@ internal fun frontMatterTag(source: String): String {
         .toTagField()
 }
 
-/** [oversized] — записи больше [MAX_ENTRY_BYTES]: в итог они не попадают, их имена — сюда. */
+/**
+ * [oversized] — записи больше [MAX_ENTRY_BYTES], [unsafe] — с путём за пределы архива: в итог они не попадают, их
+ * имена — сюда.
+ */
 internal fun readZip(
     bytes: ByteArray,
     budget: UnpackBudget = UnpackBudget(),
     oversized: MutableList<String>? = null,
+    unsafe: MutableList<String>? = null,
 ): Map<String, ByteArray> {
     val out = LinkedHashMap<String, ByteArray>()
     ZipInputStream(bytes.inputStream()).use { zip ->
@@ -420,10 +435,12 @@ internal fun readZip(
             if (!entry.isDirectory) budget.entry()
             val data = budget.counted(zip)
             // Имя записи из архива в путь не превращается, но проверить его всё равно надо:
-            // распаковкой «..» в чужие каталоги ломали не одно приложение. Пропущенная запись
-            // дочитывается вхолостую: иначе её распаковал бы сам архив — мимо счёта.
-            if (entry.isDirectory || entry.name.contains("..")) {
+            // распаковкой «..» в чужие каталоги ломали не одно приложение. Многоточие в имени — не путь.
+            // Пропущенная запись дочитывается вхолостую: иначе её распаковал бы сам архив — мимо счёта.
+            val climbs = entry.name.split('/', '\\').any { it == ".." }
+            if (entry.isDirectory || climbs) {
                 data.skip(Long.MAX_VALUE)
+                if (!entry.isDirectory) unsafe?.add(entry.name)
                 continue
             }
             val read = data.readCapped()
@@ -455,15 +472,11 @@ private fun InputStream.readCapped(): ByteArray? {
 // ------------------------------------------------------------------ запись в базу
 
 /**
- * Пишет разобранные заметки. Папки создаются по именам из исходного приложения, вложения
- * кладутся в наш каталог, а заметка с уже известным `sourceId` пропускается — повторный ввоз
+ * Пишет разобранные заметки. Папки создаются по именам из исходного приложения, вложения, которые заметка
+ * принесла с собой, кладутся в хранилище, а заметка с уже известным `sourceId` пропускается — повторный ввоз
  * того же архива не должен плодить дубли.
  */
-private suspend fun writeAll(
-    intake: Intake,
-    notes: List<ImportedNote>,
-    attachmentsAlreadyOnDisk: Boolean = false,
-): ImportReport {
+private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportReport {
     if (notes.isEmpty()) return ImportReport()
     val vault = Vault.current ?: throw LockedException()
     val db = vault.db
@@ -482,21 +495,11 @@ private suspend fun writeAll(
         val label = imported.title.ifBlank { "без заголовка" }
         imported.lost.forEach { lost += LostItem(label, it) }
 
-        var attachments = 0
-        if (!attachmentsAlreadyOnDisk) {
-            imported.attachments.forEach { (name, data) ->
-                // Имя у вложения из ENEX — хэш содержимого: лежащее вложение с тем же размером — то же самое,
-                // и переписывать его незачем.
-                runCatching {
-                    if (!validMediaName(name)) error("имя вложения")
-                    if (vault.attachmentLength(name) != data.size.toLong()) {
-                        // Место съёмки из чужой выгрузки дальше не едет — ни в копию, ни в синхронизацию.
-                        storeAttachment(name, stripExifLocation(data))
-                    }
-                }
-                    .onSuccess { attachments++ }
-                    .onFailure { lost += LostItem(label, "вложение $name не записалось") }
-            }
+        imported.attachments.forEach { (name, data) ->
+            runCatching {
+                if (!validMediaName(name)) error("имя вложения")
+                intake.store(name, data)
+            }.onFailure { lost += LostItem(label, "вложение $name не записалось") }
         }
 
         val folderId = imported.folder.takeIf { it.isNotBlank() }?.let { name ->
@@ -515,35 +518,29 @@ private suspend fun writeAll(
         }
 
         val blocks = imported.blocks.ifEmpty { listOf(Block()) }
+            .map { if (it.file.isBlank()) it else it.copy(sizeBytes = vault.attachmentLength(it.file) ?: 0L) }
+        val media = blocks.map { it.file }.filter { it.isNotBlank() }.distinct()
         val now = System.currentTimeMillis()
         val note = Note(
             title = imported.title,
             body = blocks.encode(),
             preview = plainOf(blocks).take(400),
             plain = plainOf(blocks),
-            tag = imported.tag.take(24),
+            tag = imported.tag,
             pinned = imported.pinned,
             archived = imported.archived,
             folderId = folderId,
-            media = blocks.mapNotNull { it.file.ifBlank { null } }.joinToString(" "),
+            media = media.joinToString(" "),
             updatedAt = imported.updatedAt.takeIf { it > 0 } ?: now,
         )
         dao.put(note)
         added += note
         // Видимые заголовки взяты один раз, на входе: для следующего файла ввезённое сейчас — уже повтор.
         intake.titles?.add(imported.title.trim().lowercase())
-        report += ImportReport(added = 1, attachments = attachments, lost = lost)
+        report += ImportReport(added = 1, attachments = media.size, lost = lost)
     }
     db.relink(added)
     return report
-}
-
-/** Вложение из чужой выгрузки — в хранилище открытого пространства, как есть. */
-private fun storeAttachment(name: String, data: ByteArray) {
-    val vault = Vault.current ?: throw LockedException()
-    // Put заменяет запись одним коммитом; удаление перед ним оставляло миг, в который вложения нет вовсе.
-    vault.putAttachment(name, data.size.toLong(), data.inputStream())
-    savedHere[name] = System.currentTimeMillis()
 }
 
 fun fileName(context: Context, uri: Uri): String {
@@ -672,11 +669,15 @@ private fun MatchResult.wrapped(html: (String) -> String): String = groups[1]?.l
  *
  * Тройные обратные кавычки собираются в блок кода вместе с языком, а строка таблицы
  * вида `| a | b |` — в блок таблицы.
+ *
+ * [attachment] — наше имя файла по адресу ссылки: такие ссылки становятся вложениями. Правке разметки в редакторе он
+ * не нужен: свои вложения она узнаёт сама.
  */
-internal fun markdownToBlocks(text: String): List<Block> {
+internal fun markdownToBlocks(text: String, attachment: ((String) -> String?)? = null): List<Block> {
     val blocks = mutableListOf<Block>()
     var blank = 0
-    val lines = resolveReferenceLinks(text.removePrefix(BOM).replace("\r\n", "\n").split('\n'))
+    val source = resolveReferenceLinks(text.removePrefix(BOM).replace("\r\n", "\n").split('\n'))
+    val lines = if (attachment == null) source else linkAttachments(source, attachment)
     var i = 0
     while (i < lines.size) {
         val raw = lines[i]
@@ -761,7 +762,48 @@ internal fun markdownToBlocks(text: String): List<Block> {
             else -> Block(html = inlineToHtml(line))
         }
     }
-    return blocks.dropLastWhile { it.html.isBlank() && it.type == BlockType.TEXT && it.rows.isEmpty() }
+    return (if (attachment == null) blocks else blocks.flatMap(::withAttachments))
+        .dropLastWhile { it.html.isBlank() && it.type == BlockType.TEXT && it.rows.isEmpty() }
+}
+
+/** Ссылка на файл: `[подпись](путь)`, `[подпись](<путь с пробелами>)`, `[подпись](путь "название")`; у картинки впереди `!`. */
+private val FILE_LINK =
+    Regex("""(!?)\[([^\[\]]*)]\((?:<([^<>]*)>|([^()\s\[]+(?:\([^()\s\[]*\)[^()\s\[]*)*))(?:\s+"[^"]*")?\)""")
+
+/** Вложение по-обсидиановски: `![[имя]]`, `![[имя|ширина]]`. */
+private val WIKI_EMBED = Regex("""!\[\[([^\[\]|#]+)[^\[\]]*]]""")
+
+/** Ссылка на вложение, которую поставил [linkAttachments]: дальше по ней строка находит свой файл. */
+private val OWN_LINK = Regex("""!?\[([^\[\]]*)]\(media/(imp-[0-9a-z.-]+)\)""")
+
+/** Адреса файлов архива — на наши имена. Строки кода и таблиц не трогаются: вложению там встать некуда. */
+private fun linkAttachments(lines: List<String>, attachment: (String) -> String?): List<String> {
+    var fence = ""
+    return lines.map { line ->
+        val inCode = fence.isNotEmpty()
+        fence = when {
+            !inCode -> FENCE.find(line.trimEnd())?.groupValues?.get(1).orEmpty()
+            closesFence(line, fence) -> ""
+            else -> fence
+        }
+        if (inCode || line.trimStart().startsWith("|")) return@map line
+        line.replace(WIKI_EMBED) { link ->
+            val name = link.groupValues[1].trim()
+            attachment(name)?.let { "![${name.substringAfterLast('/')}](media/$it)" } ?: link.value
+        }.replace(FILE_LINK) { link ->
+            val (picture, label, spaced, plain) = link.destructured
+            attachment(spaced.ifEmpty { plain })?.let { "$picture[$label](media/$it)" } ?: link.value
+        }
+    }
+}
+
+/** Вложения строки — своими блоками перед остатком её текста, сколько бы их в ней ни было. */
+private fun withAttachments(block: Block): List<Block> {
+    val links = if (block.isText) OWN_LINK.findAll(block.html).toList() else emptyList()
+    if (links.isEmpty()) return listOf(block)
+    val rest = block.html.replace(OWN_LINK, "").trim()
+    return links.map { attachmentBlock(it.groupValues[2], it.groupValues[1].htmlToPlainText()) } +
+        listOfNotNull(block.copy(html = rest).takeIf { rest.htmlToPlainText().isNotBlank() })
 }
 
 /** Начало блока кода: сама ограда — от трёх обратных кавычек — и язык. */

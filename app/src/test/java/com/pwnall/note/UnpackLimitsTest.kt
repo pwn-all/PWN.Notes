@@ -57,6 +57,22 @@ class UnpackLimitsTest {
     }
 
     @Test
+    fun `многоточие в имени - не путь наружу, а путь наружу назван`() {
+        val zip = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                listOf("Подожди....md", "a/../b.md", "..\\c.md", "ok.md").forEach {
+                    zip.putNextEntry(ZipEntry(it))
+                    zip.write(1)
+                    zip.closeEntry()
+                }
+            }
+        }.toByteArray()
+        val unsafe = mutableListOf<String>()
+        assertEquals(setOf("Подожди....md", "ok.md"), readZip(zip, UnpackBudget(), unsafe = unsafe).keys)
+        assertEquals(listOf("a/../b.md", "..\\c.md"), unsafe)
+    }
+
+    @Test
     fun `пропуск записи идёт со счётом`() {
         // Бесконечный поток нулей: пропустить его «одним вызовом» значило бы распаковывать вечно.
         val endless = object : InputStream() {

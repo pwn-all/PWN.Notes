@@ -9,9 +9,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.io.ByteArrayInputStream
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
+import java.net.URLDecoder
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
 import javax.xml.parsers.SAXParserFactory
 import org.xml.sax.Attributes
 import org.xml.sax.helpers.DefaultHandler
@@ -64,6 +68,32 @@ data class ImportReport(
 
     val clean: Boolean get() = skipped == 0 && failed == 0 && lost.isEmpty()
 }
+
+/**
+ * Вложение архива по ссылке [ref] из файла [from]: путь считается от самого файла, от корня архива, а не нашлось —
+ * берётся одно имя. [stored] — путь в архиве и наше имя.
+ */
+internal fun attachmentFor(stored: Map<String, String>, from: String, ref: String): String? {
+    if ("://" in ref) return null
+    val path = runCatching { URLDecoder.decode(ref.replace("+", "%2B"), "UTF-8") }.getOrDefault(ref)
+    val here = ArrayDeque<String>()
+    (from.substringBeforeLast('/', "") + "/" + path).split('/').forEach { part ->
+        when (part) {
+            "", "." -> Unit
+            ".." -> here.removeLastOrNull()
+            else -> here += part
+        }
+    }
+    return stored[here.joinToString("/")] ?: stored[path.removePrefix("/")] ?: stored[path.substringAfterLast('/')]
+}
+
+/** Расширения, которые телефон показывает картинкой. */
+internal val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "gif")
+
+/** Вложение по расширению: картинка — картинкой, прочее — файлом под именем [label]. */
+internal fun attachmentBlock(file: String, label: String): Block =
+    if (file.substringAfterLast('.') in IMAGE_EXTENSIONS) Block(type = BlockType.IMAGE, file = file)
+    else Block(type = BlockType.FILE, file = file, html = label.ifBlank { file })
 
 // ---------------------------------------------------------------- HTML → блоки
 
@@ -190,8 +220,15 @@ internal fun String.decodeEntities(): String {
  * shortcut: это не парсер HTML, а разметка по блочным тегам. Вложенные списки схлопываются
  * в плоские — у нас всё равно нет вложенности. Если однажды понадобится настоящее дерево,
  * начинать надо с готового парсера, а не с усложнения этих правил.
+ *
+ * [attachmentName] — наше имя файла по адресу картинки или хэшу Evernote, [label] — как подписать файл, который не
+ * картинка.
  */
-internal fun htmlToBlocks(html: String, attachmentName: (String) -> String? = { null }): Pair<List<Block>, List<String>> {
+internal fun htmlToBlocks(
+    html: String,
+    label: (String) -> String = { "" },
+    attachmentName: (String) -> String? = { null },
+): Pair<List<Block>, List<String>> {
     val lost = mutableListOf<String>()
     val blocks = mutableListOf<Block>()
     var rest = html.replace(Regex("[$MARK_TABLE-$MARK_NEWLINE]")) { "&#${it.value[0].code};" }
@@ -235,15 +272,11 @@ internal fun htmlToBlocks(html: String, attachmentName: (String) -> String? = { 
 
         // Картинка или вложение Evernote: `<en-media hash="...">` и обычный `<img src>`. Атрибут ищется
         // только внутри своего тега — до следующей «<»: иначе от каждого `<img` поиск шёл бы до конца.
-        val media = Regex("""<en-media[^<>]*hash="([0-9a-f]+)"""", RegexOption.IGNORE_CASE).find(chunkRaw)
-        val img = Regex("""<img[^<>]*src="([^"]+)"""", RegexOption.IGNORE_CASE).find(chunkRaw)
-        val ref = media?.groupValues?.get(1) ?: img?.groupValues?.get(1)?.substringAfterLast('/')?.decodeEntities()
-        if (ref != null) {
-            val file = attachmentName(ref)
-            if (file != null) {
-                blocks += Block(type = BlockType.IMAGE, file = file)
-            } else {
-                lost += "вложение $ref"
+        val refs = MEDIA_TAG.findAll(chunkRaw).map { it.groupValues[1].ifEmpty { it.groupValues[2].decodeEntities() } }.toList()
+        if (refs.isNotEmpty()) {
+            refs.forEach { ref ->
+                val file = attachmentName(ref)
+                if (file != null) blocks += attachmentBlock(file, label(ref)) else lost += "вложение ${ref.substringAfterLast('/')}"
             }
             val without = stripTags(chunkRaw).decodeEntities().trim()
             if (without.isNotEmpty()) blocks += Block(html = escapeHtmlText(without))
@@ -267,14 +300,15 @@ internal fun htmlToBlocks(html: String, attachmentName: (String) -> String? = { 
     return blocks to lost
 }
 
+/** Картинка (`src`) или вложение Evernote (`hash`). */
+private val MEDIA_TAG = Regex("""<en-media[^<>]*hash="([0-9a-f]+)"|<img[^<>]*src="([^"]+)"""", RegexOption.IGNORE_CASE)
+
 // ---------------------------------------------------------------- Evernote ENEX
 
-private val ENEX_DATE = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.US).apply {
-    timeZone = TimeZone.getTimeZone("UTC")
-}
+private val ENEX_DATE = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
 
 internal fun parseEnexDate(value: String): Long =
-    runCatching { ENEX_DATE.parse(value)?.time ?: 0L }.getOrDefault(0L)
+    runCatching { Instant.from(ENEX_DATE.parse(value)).toEpochMilli() }.getOrDefault(0L)
 
 /** Сколько знаков после `<!ENTITY` смотрим, чтобы узнать внешнюю сущность. Дальше — считаем своей. */
 private const val ENTITY_DECL_WINDOW = 256
@@ -384,6 +418,7 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
                             )
                             resources[hash] = bytes
                             names[hash] = "$hash.$ext"
+                            labels[hash] = resourceFile
                         } else {
                             lost += "вложение ${resourceFile.ifBlank { "без имени" }}"
                         }
@@ -392,7 +427,7 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
                 }
                 "note" -> {
                     inNote = false
-                    val (blocks, mediaLost) = htmlToBlocks(content) { ref -> names[ref] }
+                    val (blocks, mediaLost) = htmlToBlocks(content, { ref -> labels[ref].orEmpty() }) { ref -> names[ref] }
                     notes += ImportedNote(
                         title = title,
                         blocks = blocks,
@@ -404,13 +439,15 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
                         lost = (lost + mediaLost).distinct(),
                     )
                     names.clear()
+                    labels.clear()
                 }
             }
             text.setLength(0)
         }
 
+        /** Вложения заметки по хэшу: наше имя и то, под которым файл лежал в Evernote. */
         private val names = mutableMapOf<String, String>()
-
+        private val labels = mutableMapOf<String, String>()
     }
     // DOCTYPE разрешён: он есть в каждой выгрузке Evernote. Внешние сущности не загружаются:
     // на JVM их выключают признаки ниже, а Expat на Android без своего resolveEntity их не читает
@@ -462,12 +499,11 @@ fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? 
         val obj = item as? JsonObject ?: return@forEach
         val path = (obj["filePath"] as? JsonPrimitive)?.content.orEmpty()
         val name = attachmentName(path)
-        if (name != null) blocks += Block(type = BlockType.IMAGE, file = name) else lost += "вложение $path"
+        if (name != null) blocks += attachmentBlock(name, path) else lost += "вложение $path"
     }
     val labels = (root["labels"] as? JsonArray)?.mapNotNull {
         ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.content
     }.orEmpty()
-    if (labels.size > 1) lost += "ярлыки кроме первого: ${labels.drop(1).joinToString(", ")}"
     if (root["sharees"] != null) lost += "совместный доступ"
     val color = str("color")
     if (color.isNotBlank() && color != "DEFAULT") lost += "цвет заметки ($color)"
@@ -488,10 +524,12 @@ fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? 
 
 /**
  * Один файл из `.jex`. Формат: заголовок, пустая строка, тело, пустая строка и хвост
- * из пар `ключ: значение`. Тип объекта лежит в `type_`: 1 — заметка, 2 — папка.
+ * из пар `ключ: значение`. Тип объекта лежит в `type_`: 1 — заметка, 2 — папка. [attachment] — наше имя файла по
+ * ссылке `:/id`.
  */
-fun parseJoplinItem(text: String): ImportedNote? {
-    val lines = text.replace("\r\n", "\n").split('\n')
+fun parseJoplinItem(text: String, attachment: ((String) -> String?)? = null): ImportedNote? {
+    // Файл, прошедший через чужой редактор, кончается переводом строки — и хвост начинался бы с пустой.
+    val lines = text.replace("\r\n", "\n").trimEnd().split('\n')
     // Хвост — последний блок строк вида `ключ: значение` без пустых строк внутри.
     var start = lines.size
     val meta = mutableMapOf<String, String>()
@@ -513,7 +551,7 @@ fun parseJoplinItem(text: String): ImportedNote? {
     if (meta["source_url"]?.isNotBlank() == true) lost += "адрес источника"
     return ImportedNote(
         title = title,
-        blocks = markdownToBlocks(body),
+        blocks = markdownToBlocks(body, attachment),
         createdAt = meta["user_created_time"]?.toLongOrNull() ?: 0,
         updatedAt = meta["user_updated_time"]?.toLongOrNull() ?: 0,
         sourceId = meta["id"].orEmpty(),
@@ -565,14 +603,19 @@ fun parseStandardNotes(text: String): List<ImportedNote> {
     }
 }
 
-private val ISO = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
-    timeZone = TimeZone.getTimeZone("UTC")
-}
+/** Дата ISO с поясом в любом из видов: `Z`, `+03:00`, `+0300`. */
+private val ISO = DateTimeFormatterBuilder().append(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+    .optionalStart().appendOffset("+HH:MM", "Z").optionalEnd()
+    .optionalStart().appendOffset("+HHMM", "Z").optionalEnd()
+    .toFormatter()
 
-internal fun isoToMillis(value: String): Long {
-    if (value.isBlank()) return 0
-    return runCatching { ISO.parse(value.take(19))?.time ?: 0L }.getOrDefault(0L)
-}
+/** Без пояса — UTC: так пишут его все, кто пояс не пишет. */
+internal fun isoToMillis(value: String): Long = runCatching {
+    when (val at = ISO.parseBest(value.trim(), OffsetDateTime::from, LocalDateTime::from)) {
+        is OffsetDateTime -> at.toInstant().toEpochMilli()
+        else -> LocalDateTime.from(at).toInstant(ZoneOffset.UTC).toEpochMilli()
+    }
+}.getOrDefault(0L)
 
 // ---------------------------------------------------------------- Bear / TextBundle
 
@@ -652,7 +695,7 @@ fun parseNotionPage(html: String, fallbackTitle: String, attachmentName: (String
 
     val body = html.tagPairs(Regex("""<div class="page-body">"""), Regex("""</div>\s*</article>"""))
         .firstOrNull()?.inner ?: html
-    val (bodyBlocks, bodyLost) = htmlToBlocks(body, attachmentName)
+    val (bodyBlocks, bodyLost) = htmlToBlocks(body, attachmentName = attachmentName)
     blocks += bodyBlocks
     if (html.contains("class=\"comment", ignoreCase = true)) lost += "комментарии"
 

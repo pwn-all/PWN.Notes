@@ -86,6 +86,7 @@ import com.pwnall.note.Prefs
 import com.pwnall.note.OcrEngine
 import com.pwnall.note.openOcr
 import com.pwnall.note.Crypto
+import com.pwnall.note.IMAGE_EXTENSIONS
 import com.pwnall.note.MAX_ENTRY_BYTES
 import com.pwnall.note.R
 import com.pwnall.note.UnpackBudget
@@ -398,13 +399,11 @@ class Ocr(val running: Boolean, val failed: Boolean, val onToggle: () -> Unit)
 /** Можно ли прочесть текст во вложении: снимок, картинка файлом или PDF. */
 fun ocrReadable(block: Block): Boolean = when (block.type) {
     BlockType.IMAGE -> true
-    BlockType.FILE -> ocrPdf(block) || block.html.ifBlank { block.file }.substringAfterLast('.', "").lowercase() in OCR_IMAGES
+    BlockType.FILE -> ocrPdf(block) || block.html.ifBlank { block.file }.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
     else -> false
 }
 
 fun ocrPdf(block: Block): Boolean = block.html.ifBlank { block.file }.substringAfterLast('.', "").lowercase() == "pdf"
-
-private val OCR_IMAGES = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "gif")
 
 /** Сторона снимка или страницы PDF для чтения: столько же, до скольки ужимаются снимки заметок. */
 private const val OCR_SIDE = 2048

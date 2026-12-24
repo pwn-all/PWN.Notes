@@ -313,4 +313,101 @@ type_: 1"""
         val note = parseEnex(xml.toByteArray()).single()
         assertNotNull(note.attachments.keys.firstOrNull { it.endsWith(".pdf") })
     }
+
+    @Test
+    fun `две картинки на строке - два вложения, а pdf - файл под своим именем`() {
+        val (blocks, lost) = htmlToBlocks("""<p>до<img src="Page/a%20b.png"><img src="c.png">после</p>""") { ref -> "imp-$ref" }
+        assertEquals(listOf("imp-Page/a%20b.png", "imp-c.png", ""), blocks.map { it.file })
+        assertEquals("допосле", blocks.last().html)
+        assertTrue(lost.isEmpty())
+
+        val pdf = byteArrayOf(9, 9)
+        val b64 = java.util.Base64.getEncoder().encodeToString(pdf)
+        val xml = """<en-export><note><title>X</title>
+            <content><![CDATA[<en-note><div><en-media hash="${md5Hex(pdf)}"/></div></en-note>]]></content>
+            <resource><data encoding="base64">$b64</data><mime>application/pdf</mime>
+            <resource-attributes><file-name>Счёт.pdf</file-name></resource-attributes></resource>
+            </note></en-export>"""
+        val file = parseEnex(xml.toByteArray()).single().blocks.single()
+        assertEquals(BlockType.FILE to "Счёт.pdf", file.type to file.html)
+    }
+
+    // ------------------------------------------------------------------ вложения Markdown
+
+    /** Архив: путь — наше имя. */
+    private val stored = mapOf(
+        "vault/img/кот на окне.png" to "imp-1.png",
+        "vault/files/doc.pdf" to "imp-2.pdf",
+        "doc.pdf" to "imp-2.pdf",
+        "media/x.jpg" to "imp-3.jpg",
+        "x.jpg" to "imp-3.jpg",
+        "other/x.jpg" to "imp-4.jpg",
+    )
+
+    @Test
+    fun `вложение ищется от файла, от корня архива и по имени`() {
+        assertEquals("imp-1.png", attachmentFor(stored, "vault/notes/a.md", "../img/%D0%BA%D0%BE%D1%82%20%D0%BD%D0%B0%20%D0%BE%D0%BA%D0%BD%D0%B5.png"))
+        assertEquals("imp-4.jpg", attachmentFor(stored, "other/a.md", "./x.jpg"))
+        assertEquals("imp-3.jpg", attachmentFor(stored, "deep/a.md", "media/x.jpg"))
+        assertEquals("imp-2.pdf", attachmentFor(stored, "vault/a.md", "куда-то/doc.pdf"))
+        assertNull(attachmentFor(stored, "a.md", "https://example.org/x.jpg"))
+        assertNull(attachmentFor(stored, "a.md", "../../нет.png"))
+        // Битая процентная запись — не повод срывать ввоз заметки.
+        assertNull(attachmentFor(stored, "a.md", "100%.png"))
+    }
+
+    @Test
+    fun `ссылки markdown на файлы архива становятся вложениями`() {
+        val text = """
+            |**Вид** ![кот](<img/кот на окне.png>) и ![](/media/x.jpg "Фото")
+            |- см. [Договор](files/doc.pdf)
+            |![[doc.pdf|300]]
+            |![чужое](https://example.org/x.jpg)
+            |```
+            |![](media/x.jpg)
+            |```
+        """.trimMargin()
+        val blocks = markdownToBlocks(text) { ref -> attachmentFor(stored, "vault/a.md", ref) }
+
+        assertEquals(
+            listOf(
+                BlockType.IMAGE to "imp-1.png", BlockType.IMAGE to "imp-3.jpg", BlockType.TEXT to "",
+                BlockType.FILE to "imp-2.pdf", BlockType.BULLET to "",
+                BlockType.FILE to "imp-2.pdf",
+                BlockType.TEXT to "", BlockType.CODE to "",
+            ),
+            blocks.map { it.type to it.file },
+        )
+        assertEquals("<b>Вид</b>  и", blocks[2].html)
+        assertEquals("Договор", blocks[3].html)
+        assertEquals("см.", blocks[4].html)
+        assertEquals("![чужое](https://example.org/x.jpg)", blocks[6].html)
+        assertEquals("![](media/x.jpg)", blocks[7].html)
+        // Правке разметки в редакторе вложения чужого архива ни к чему: строка остаётся строкой.
+        assertEquals("![](media/x.jpg)", markdownToBlocks("![](media/x.jpg)").single().html)
+    }
+
+    @Test
+    fun `joplin - перевод строки в конце файла и вложение не картинкой`() {
+        val id = "1b175bb38bba47baac22b0b47f778113"
+        for (end in listOf("", "\n", "\r\n", "\n\n")) {
+            val raw = "Счёт\n\n[scan.pdf](:/$id) и ![](:/$id)\n\nid: a\ntype_: 1$end"
+            val note = parseJoplinItem(raw) { ref -> "imp-7.pdf".takeIf { ref == ":/$id" } }!!
+            assertEquals(listOf("scan.pdf", "imp-7.pdf", "и"), note.blocks.map { it.html })
+            assertEquals(listOf("imp-7.pdf", "imp-7.pdf", ""), note.blocks.map { it.file })
+        }
+    }
+
+    @Test
+    fun `дата iso учитывает пояс`() {
+        val utc = isoToMillis("2024-01-15T10:15:00Z")
+        assertEquals(1705313700000L, utc)
+        assertEquals(utc, isoToMillis("2024-01-15T13:15:00+03:00"))
+        assertEquals(utc, isoToMillis("2024-01-15T02:15:00-0800"))
+        assertEquals(utc + 250, isoToMillis("2024-01-15T10:15:00.250Z"))
+        // Без пояса — UTC, как и раньше.
+        assertEquals(utc, isoToMillis("2024-01-15T10:15:00"))
+        assertEquals(0L, isoToMillis(""))
+        assertEquals(0L, isoToMillis("вчера"))
+    }
 }
