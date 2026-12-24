@@ -16,6 +16,7 @@ import com.pwnall.note.ui.savedHere
 import com.pwnall.note.ui.sealedLimit
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,6 +68,15 @@ class MediaLifecycleTest {
         savedHere.clear()
         vm = NotesVm(app)
         vm.startup.join()
+    }
+
+    /** Хранилище, выросшее под большие вложения, следующему тесту не достаётся: заводится заново. */
+    @After
+    fun shrink() = runBlocking {
+        if (Vault.file(context).length() < 64 shl 20) return@runBlocking
+        Vault.lock()
+        Vault.file(context).delete()
+        TestVault.ensure(context)
     }
 
     // ------------------------------------------------------------------ помощники
