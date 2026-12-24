@@ -42,6 +42,14 @@ class Space private constructor(
     private var scrubAfter: Pair<String, Int>? = null
     private val streams = mutableSetOf<RecordStream>()
 
+    /**
+     * Блоки записей, где в этом сеансе лежала не наша копия: порча или уже запись пространства, о котором мы не
+     * знаем. Ни починка, ни замена, ни удаление записи их не стирает.
+     * shortcut: непрочитанное не проверяется — читать каждый освобождаемый блок стоило бы десятков секунд на
+     * вложение в 100 МБ.
+     */
+    private val lostData = mutableSetOf<Int>()
+
     /** Длина списка очистки последней записи карты: длинный снимается пустой дельтой. */
     private var pendingScrub = 0
 
@@ -433,7 +441,7 @@ class Space private constructor(
 
     private inner class Transaction {
         /** Чужое: блоки нижних и те, что могли достаться неизвестному пространству. Не стираем и в пул не берём. */
-        private val protected = lowerOwned().also { bits -> lostMap.forEach { bits.set(it) } }
+        private val protected = lowerOwned().also { bits -> (lostMap + lostData).forEach { bits.set(it) } }
         val next = SpaceIndex().also { copy ->
             copy.entries.putAll(index.entries)
             copy.reserve.addAll(index.reserve)
@@ -515,8 +523,6 @@ class Space private constructor(
         fun repair(entry: Entry, chunk: Int, bad: List<Int>, bytes: ByteArray) {
             val blocks = entry.blocks.copyOf()
             bad.forEach { replica ->
-                // Копия не прочлась — порча или блок уже под записью пространства, о котором мы не знаем.
-                protected.set(entry.block(chunk, replica))
                 val block = allocate()
                 writeBlock(kData, RecordBlocks.idHash(entry.id), chunk, entry.chunks, bytes, RecordBlocks.DATA, block)
                 blocks[chunk * entry.replicas + replica] = block
@@ -625,7 +631,10 @@ class Space private constructor(
                 if (RecordBlocks.read(container, kData, RecordBlocks.idHash(entry.id), chunk, entry.chunks, entry.block(chunk, replica), candidate)) {
                     if (!found) candidate.copyInto(into)
                     found = true
-                } else bad += replica
+                } else {
+                    bad += replica
+                    lostData += entry.block(chunk, replica)
+                }
             }
             if (!found) throw LostRecordException(entry.id)
             // Читают посреди записи ([Container.busy]): починка ждёт следующего чтения или скраба.

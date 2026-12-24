@@ -880,6 +880,31 @@ class SpaceTest {
         }
     }
 
+    /** То же для потерянной целиком: её заменяют целым содержимым из копии или удаляют, а блоки — под чужой записью. */
+    @Test fun `замена и удаление потерянной записи не трогают блоков, которые уже занял другой`() {
+        container().use { c ->
+            val p = payload()
+            val foreign = VaultCrypto.random(Container.BLOCK)
+            Space.create(c, p).use { s ->
+                s.put("x", 1, bytes())
+                s.put("y", 1, bytes())
+                // Пул стёртых своих блоков: без него новые брались бы наугад и могли честно попасть в те самые.
+                s.put("z", 1, bytes(60_000))
+                s.del("z")
+                val taken = listOf("x", "y").flatMap { id -> List(2) { s.entry(id)!!.block(1, it) } }
+                taken.forEach { c.writeBlock(it, foreign) }
+                assertEquals(setOf("x", "y"), s.scrub().lostRecords)
+                s.put("x", 1, bytes(20))
+                s.del("y")
+                repeat(3) { s.put("w$it", 1, bytes(100)) }
+                s.compact()
+                assertTrue(owned(c, p).none { it in taken })
+                taken.forEach { assertArrayEquals(foreign, c.readBlock(it)) }
+                assertArrayEquals(bytes(20), s.get("x"))
+            }
+        }
+    }
+
     @Test fun `запись из потока, который читает другая запись, — отказ, а не потеря`() {
         container(1024).use { c ->
             val p = payload()
