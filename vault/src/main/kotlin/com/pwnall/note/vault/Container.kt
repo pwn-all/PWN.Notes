@@ -32,7 +32,7 @@ class Container internal constructor(
     /**
      * Блоки размечены ([Reserve]): обычное пространство пишет только вне резерва, секретные — только в него.
      * Флаг в открытом заголовке, у всех новых контейнеров один и тот же и о пространствах не говорит ничего.
-     * Контейнеры Notes 4.0 его не несут и выделяют по-старому, по всему файлу.
+     * Контейнеры сборок до выпуска 4.0 его не несут и выделяют по-старому, по всему файлу.
      */
     val partitioned: Boolean = false,
 ) : Closeable {
@@ -256,7 +256,7 @@ class Container internal constructor(
                 header.flip()
                 val magic = ByteArray(4).also { header.get(it) }
                 if (!magic.contentEquals(MAGIC) || header.getShort().toInt() != VERSION || header.get().toInt() != 12) return null
-                // Байт флагов: Notes 4.0 писал 0 и пропускал его — открытый им размеченный контейнер выделяет по-старому.
+                // Байт флагов: сборки до выпуска 4.0 писали 0.
                 val flags = header.get().toInt()
                 val salt = ByteArray(SALT_BYTES).also { header.get(it) }
                 val kdf = runCatching { KdfParams(header.getInt(), header.getInt(), header.getInt()) }.getOrElse { return null }
