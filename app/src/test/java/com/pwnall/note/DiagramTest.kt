@@ -54,17 +54,29 @@ class DiagramTest {
     }
 
     @Test
-    fun `оформление и подграфы пропускаются, а не ломают разбор`() {
+    fun `оформление пропускается, а не ломает разбор`() {
         val diagram = parseDiagram(
             """
             graph TD
                 %% комментарий
                 A --> B
                 style A fill:#f9f
+                B --> C ;
             """.trimIndent()
         )!!
-        assertEquals(2, diagram.nodes.size)
-        assertEquals(1, diagram.edges.size)
+        assertEquals(listOf("A", "B", "C"), diagram.nodes.map { it.label })
+        assertEquals(2, diagram.edges.size)
+    }
+
+    @Test
+    fun `схема, понятная не вся, показывается кодом`() {
+        listOf(
+            "A -- да --> B", "A --x B", "A <--> B", "A & B --> C", "A[[Счёт]] --> B", "A:::big --> B", "A --> B; B --> C",
+            "A -->", "A --> A", "--> B", "Начало --> Конец",
+            "subgraph один\n A --> B\n end", "subgraph\n A --> B\n end",
+        ).forEach { lines ->
+            assertNull(lines, parseDiagram("graph TD\n C --> D\n $lines"))
+        }
     }
 
     @Test

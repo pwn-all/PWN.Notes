@@ -10,8 +10,8 @@ package com.pwnall.note
  *
  * shortcut: раскладка «по слоям» — уровень узла это самый длинный путь до него от начала.
  * Ни `sequenceDiagram`, ни `classDiagram`, ни `gantt`, ни `subgraph` не разбираются: такой блок
- * останется кодом, каким и был. Понадобятся — начинать надо с отдельной раскладки под каждый
- * вид схемы, а не с расширения этого разбора.
+ * останется кодом, каким и был, — как и блок-схема, в которой непонятна хоть часть строки. Понадобятся —
+ * начинать надо с отдельной раскладки под каждый вид схемы, а не с расширения этого разбора.
  */
 
 /** Форма узла: `[текст]`, `(текст)` и `{текст}` у mermaid значат разное. */
@@ -52,12 +52,15 @@ private val LINK = Regex("""^\s*(-\.-+>|-\.-+|-{2,}>|-{3,}|={2,}>|={2,})\s*(?:\|
 private const val DIAGRAM_MAX_CHARS = 20_000
 
 /** Строки, которые мы честно пропускаем: оформление на раскладку не влияет. */
-private val IGNORED = Regex("""^\s*(%%|style\s|classDef\s|class\s|click\s|linkStyle\s|end\b|subgraph\s)""")
+private val IGNORED = Regex("""^\s*(%%|style\s|classDef\s|class\s|click\s|linkStyle\s)""")
+
+/** Группу узлов нарисовать нечем. */
+private val SUBGRAPH = Regex("""^\s*subgraph\b""")
 
 /**
- * Разбор блока mermaid. `null` — это не блок-схема, показывать её как схему нечем. Разбор идёт в композиции, на
- * главном потоке, и растёт как узлы × рёбра: схема из ввезённой заметки в сотни килобайт — зависание. Больше
- * [DIAGRAM_MAX_CHARS] знаков на холст всё равно не влезает и показывается кодом.
+ * Разбор блока mermaid. `null` — это не блок-схема или не вся она понятна: картинка без стрелки или узла соврала бы, код
+ * не соврёт. Разбор идёт в композиции, на главном потоке, и растёт как узлы × рёбра: схема из ввезённой заметки в сотни
+ * килобайт — зависание. Больше [DIAGRAM_MAX_CHARS] знаков на холст всё равно не влезает и показывается кодом.
  */
 fun parseDiagram(text: String): Diagram? {
     if (text.length > DIAGRAM_MAX_CHARS) return null
@@ -80,10 +83,12 @@ fun parseDiagram(text: String): Diagram? {
 
     lines.drop(lines.indexOf(head) + 1).forEach { line ->
         if (line.isBlank() || IGNORED.containsMatchIn(line)) return@forEach
-        var rest = line.trim().removeSuffix(";")
+        if (SUBGRAPH.containsMatchIn(line)) return null
+        var rest = line.trim().removeSuffix(";").trimEnd()
         var previous = -1
-        while (rest.isNotEmpty()) {
-            val node = NODE.find(rest) ?: break
+        var link: MatchResult? = null
+        do {
+            val node = NODE.find(rest) ?: return null
             val id = node.groupValues[1]
             val at = index(id)
             node.groupValues[2].takeIf { it.isNotBlank() }?.let { decoration ->
@@ -94,25 +99,16 @@ fun parseDiagram(text: String): Diagram? {
                     else -> NodeShape.RECT
                 }
             }
-            rest = rest.removeRange(node.range).trimStart()
-            val link = LINK.find(rest)
-            if (previous >= 0) {
-                // Стрелка запомнена на прошлом шаге: сейчас известен её конец.
-                val pending = edges.removeAt(edges.size - 1)
-                edges += pending.copy(to = at)
+            link?.let {
+                // Стрелку узла на самого себя нарисовать нечем.
+                if (at == previous) return null
+                edges += DiagramEdge(previous, at, it.groupValues[2].trim(), dashed = it.groupValues[1].startsWith("-."))
             }
-            if (link == null) break
-            edges += DiagramEdge(
-                from = at,
-                to = at,
-                label = link.groupValues[2].trim(),
-                dashed = link.groupValues[1].startsWith("-."),
-            )
             previous = at
-            rest = rest.removeRange(link.range).trimStart()
-        }
-        // Стрелка без второго конца — незаконченная строка, в схему она не идёт.
-        edges.lastOrNull()?.takeIf { it.from == it.to }?.let { edges.removeAt(edges.size - 1) }
+            rest = rest.removeRange(node.range).trimStart()
+            link = LINK.find(rest)?.also { rest = rest.removeRange(it.range).trimStart() }
+        } while (link != null)
+        if (rest.isNotEmpty()) return null
     }
     if (ids.isEmpty()) return null
 
@@ -144,7 +140,7 @@ fun parseDiagram(text: String): Diagram? {
     }
     return Diagram(
         nodes = nodes,
-        edges = edges.filter { it.from != it.to },
+        edges = edges,
         vertical = vertical,
         levels = (level.maxOrNull() ?: 0) + 1,
         widest = used.values.maxOrNull() ?: 1,

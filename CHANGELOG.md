@@ -77,6 +77,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Dictation started from outside the app needs one tap before the microphone turns on.
 
 ### Fixes
+- The preview shows a Mermaid chart as code if it cannot draw all of it. It left out arrows, nodes and groups.
 - Pictures stay sharp. A screenshot is stored in full size instead of half of it, a long one stays readable, and a note
   shows pictures as wide as the screen. Pictures added earlier keep the size they were stored in. In a note with more
   than eight pictures they share the memory of the phone and are shown less sharp.
