@@ -102,6 +102,16 @@ class LinksTest {
     }
 
     @Test
+    fun `устаревшая раскладка обрывается на полпути`() {
+        val notes = (1..12).map { NoteTitle("$it", "N$it") }
+        var steps = 0
+        val stopped = runCatching { layoutGraph(notes, emptyList()) { check(++steps < 3) } }
+
+        assertTrue(stopped.isFailure)
+        assertEquals(3, steps)
+    }
+
+    @Test
     fun `узлы остаются на холсте`() {
         val notes = (1..40).map { NoteTitle("$it", "N$it") }
         val links = (1..39).map { NoteLink("$it", "${it + 1}") }

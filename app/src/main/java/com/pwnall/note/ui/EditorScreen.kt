@@ -1143,7 +1143,7 @@ fun EditorScreen(
                         return@withLock
                     }
                     val result = try {
-                        transcribeAudio(context, vm.prefs) { ProxyFd.read(context, source) }
+                        transcribeAudio(context, vm.prefs, current.durationMs) { ProxyFd.read(context, source) }
                     } finally {
                         withContext(NonCancellable + Dispatchers.IO) { runCatching { source.close() } }
                     }
@@ -2669,7 +2669,7 @@ fun EditorScreen(
                         vm.held {
                             val at = blocks.indexOfFirst { it.id == target }
                             if (at >= 0) {
-                                blocks[at] = blocks[at].copy(file = file, sizeBytes = png.size.toLong(), sketch = drawn)
+                                blocks[at] = blocks[at].copy(file = file, sizeBytes = png.size.toLong(), sketch = drawn, transcript = "")
                             } else {
                                 insertMedia(
                                     Block(
@@ -3037,25 +3037,15 @@ fun EditorScreen(
         val day = remindTime
         if (day != null) {
             val clock = rememberTimePickerState(is24Hour = true)
+            val at = remindTimeOf(day, clock.hour, clock.minute)
             AlertDialog(
                 onDismissRequest = { remindTime = null },
                 title = { Text(stringResource(R.string.remind)) },
                 text = { TimePicker(state = clock) },
                 confirmButton = {
-                    TextButton(onClick = {
-                        // Дата приходит в UTC-полуночи, время — часами и минутами: складываем вручную,
-                        // иначе напоминание уезжает на часовой пояс.
-                        val local = Calendar.getInstance().apply {
-                            timeInMillis = day
-                            val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = day }
-                            set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH))
-                            set(Calendar.HOUR_OF_DAY, clock.hour)
-                            set(Calendar.MINUTE, clock.minute)
-                            set(Calendar.SECOND, 0)
-                            set(Calendar.MILLISECOND, 0)
-                        }
+                    // Прошедшее не выбрать: такой будильник не сработал бы никогда, а метка на заметке обещала бы его.
+                    TextButton(enabled = at > System.currentTimeMillis(), onClick = {
                         remindTime = null
-                        val at = local.timeInMillis
                         note = current?.copy(remindAt = at)
                         scope.launch {
                             persist()
@@ -3388,6 +3378,16 @@ internal fun textRuns(blocks: List<Block>): List<IntRange> {
     }
     return runs
 }
+
+/**
+ * Дата из выбора приходит в UTC-полуночи, время — часами и минутами: складываем вручную, иначе напоминание уезжает на
+ * часовой пояс.
+ */
+internal fun remindTimeOf(day: Long, hour: Int, minute: Int): Long = Calendar.getInstance().apply {
+    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = day }
+    clear()
+    set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH), hour, minute)
+}.timeInMillis
 
 /**
  * Чей текст пришёл от поля: [remembered] — состав после прошлой правки, [composed] — каким его видела композиция.
@@ -3867,7 +3867,8 @@ private class EditorOcr(
                 val now = blocks.indexOfFirst { it.id == block.id }
                 when {
                     text.isNullOrBlank() -> failed += block.id
-                    now >= 0 -> blocks[now] = blocks[now].copy(transcript = text)
+                    // Рисунок за это время могли переделать: на новом другой текст.
+                    now >= 0 && blocks[now].file == block.file -> blocks[now] = blocks[now].copy(transcript = text)
                 }
             } finally {
                 queue.remove(block.id)

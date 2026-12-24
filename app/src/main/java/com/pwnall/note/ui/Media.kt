@@ -110,7 +110,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.isActive
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -626,6 +625,25 @@ fun FileBlockView(block: Block, key: SecretKey?, ocr: Ocr? = null, onDelete: (()
     }
 }
 
+/** Готовый проигрыватель и дескриптор под ним; null — вложения не прочесть. */
+private fun preparePlayer(context: Context, file: String, key: SecretKey?): Pair<MediaPlayer, ParcelFileDescriptor>? {
+    val source = mediaSource(context, file, key) ?: return null
+    val fd = runCatching { ProxyFd.read(context, source) }.getOrElse {
+        source.close()
+        return null
+    }
+    val player = MediaPlayer()
+    return runCatching {
+        player.setDataSource(fd.fileDescriptor)
+        player.prepare()
+        player to fd
+    }.getOrElse {
+        player.release()
+        runCatching { fd.close() }
+        null
+    }
+}
+
 @Composable
 fun AudioBlockView(
     block: Block,
@@ -641,6 +659,7 @@ fun AudioBlockView(
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     // Дескриптор живёт, пока играет проигрыватель: за ним — блоки контейнера, а не файл на диске.
     var descriptor by remember { mutableStateOf<ParcelFileDescriptor?>(null) }
+    var preparing by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var position by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
@@ -684,7 +703,7 @@ fun AudioBlockView(
         }
     }
 
-    fun toggle() = scope.launch {
+    fun toggle() {
         val existing = player
         if (existing != null) {
             if (existing.isPlaying) {
@@ -694,40 +713,40 @@ fun AudioBlockView(
                 existing.start()
                 playing = true
             }
-            return@launch
+            return
         }
-        val prepared = withContext(Dispatchers.IO) {
-            val source = mediaSource(context, block.file, key) ?: return@withContext null
-            val fd = runCatching { ProxyFd.read(context, source) }.getOrElse {
-                source.close()
-                return@withContext null
-            }
-            runCatching {
-                MediaPlayer().apply {
-                    setDataSource(fd.fileDescriptor)
-                    prepare()
+        // Второе касание, пока готовится первый проигрыватель, завело бы ещё один: играли бы оба, а остановить
+        // можно было бы только последний.
+        if (preparing) return
+        preparing = true
+        scope.launch {
+            // Экран могли закрыть, пока готовился проигрыватель: onDispose освобождает то, что лежит в player, а туда
+            // он попадает только ниже. Поэтому присваиваем внутри: отмена на выходе из withContext его потеряла бы.
+            var made: Pair<MediaPlayer, ParcelFileDescriptor>? = null
+            try {
+                withContext(Dispatchers.IO) { made = preparePlayer(context, block.file, key) }
+                val (fresh, fd) = made ?: return@launch
+                made = null
+                fresh.setOnCompletionListener {
+                    playing = false
+                    position = 0
+                    it.seekTo(0)
                 }
-            }.getOrNull()?.let { it to fd } ?: run {
-                runCatching { fd.close() }
-                null
+                player = fresh
+                descriptor = fd
+                // Ушли из приложения, пока он готовился: в фоне не начинаем.
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    fresh.start()
+                    playing = true
+                }
+            } finally {
+                preparing = false
+                made?.let { (fresh, fd) ->
+                    fresh.release()
+                    runCatching { fd.close() }
+                }
             }
-        } ?: return@launch
-        // Экран могли закрыть, пока готовился проигрыватель: onDispose освобождает то, что лежит
-        // в player, а туда он попадает только строкой ниже — иначе готовый плеер остался бы жить.
-        if (!isActive) {
-            prepared.first.release()
-            runCatching { prepared.second.close() }
-            return@launch
         }
-        prepared.first.setOnCompletionListener {
-            playing = false
-            position = 0
-            it.seekTo(0)
-        }
-        player = prepared.first
-        descriptor = prepared.second
-        prepared.first.start()
-        playing = true
     }
 
     Column(

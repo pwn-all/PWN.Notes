@@ -106,6 +106,7 @@ fun InAppCamera(target: EphemeralFile, onDone: (saved: Boolean) -> Unit) {
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     val capture = remember { ImageCapture.Builder().build() }
+    val preview = remember { Preview.Builder().build() }
     val bound = remember { AtomicReference<ProcessCameraProvider?>() }
     val gone = remember { AtomicBoolean(false) }
     val answered = remember { AtomicBoolean(false) }
@@ -163,7 +164,7 @@ fun InAppCamera(target: EphemeralFile, onDone: (saved: Boolean) -> Unit) {
         onDispose {
             listener.disable()
             gone.set(true)
-            bound.get()?.unbindAll()
+            bound.get()?.unbind(preview, capture)
             // Окно убрали, не дождавшись ответа, — например, заметка закрылась при уходе в фон. Ответа
             // уже не будет, и закрыть файл, кроме нас, некому; поздний колбэк CameraX закрытому не страшен.
             if (answered.compareAndSet(false, true)) target.close()
@@ -194,10 +195,10 @@ fun InAppCamera(target: EphemeralFile, onDone: (saved: Boolean) -> Unit) {
                     val future = ProcessCameraProvider.getInstance(viewContext)
                     future.addListener({
                         val provider = runCatching { future.get() }.getOrNull() ?: return@addListener finish(false)
+                        // Окно могли закрыть, пока камера поднималась, — как и у сканера QR: своего ещё нет, чужое не трогаем.
+                        if (gone.get()) return@addListener
                         bound.set(provider)
-                        // Окно могли закрыть, пока камера поднималась, — как и у сканера QR.
-                        if (gone.get()) return@addListener provider.unbindAll()
-                        val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
+                        preview.surfaceProvider = view.surfaceProvider
                         // У части планшетов задней камеры нет — тогда снимает передняя.
                         val camera = listOf(CameraSelector.DEFAULT_BACK_CAMERA, CameraSelector.DEFAULT_FRONT_CAMERA)
                             .firstNotNullOfOrNull { selector ->

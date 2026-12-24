@@ -1,5 +1,8 @@
 package com.pwnall.note.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.draw.rotate
@@ -31,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -404,7 +408,7 @@ fun TemplatesScreen(vm: NotesVm, onUse: (Note) -> Unit, onBack: () -> Unit) {
 
 /**
  * Граф связей. Раскладка считается один раз при открытии и не пересчитывается на каждый кадр:
- * прыгающий под пальцем граф читать невозможно.
+ * прыгающий под пальцем граф читать невозможно. Считается не на главном потоке, прежняя пока остаётся на экране.
  */
 @Composable
 fun GraphScreen(vm: NotesVm, onOpen: (String) -> Unit, onBack: () -> Unit) {
@@ -412,26 +416,29 @@ fun GraphScreen(vm: NotesVm, onOpen: (String) -> Unit, onBack: () -> Unit) {
     val links by vm.links.collectAsStateWithLifecycle()
     // В граф идут только те заметки, у которых есть хоть одна связь: остальные превратили бы
     // его в облако точек без смысла.
-    val graph: Graph = remember(notes, links) {
-        // Защищённые в граф не идут — и связи с ними тоже, до подсчёта связности.
-        val open = notes.filter { !it.encrypted }
-        val ids = open.mapTo(HashSet()) { it.id }
-        // Связей у заметки два вида, и в графе они равноправны: `[[Заголовок]]` в тексте
-        // и выбранные руками «предыдущая» и «следующая». Раньше сюда шли только первые,
-        // и выбранная в панели заметка в графе не появлялась вовсе.
-        val all = allLinks(open, links.filter { it.fromId in ids && it.toId in ids })
-        val connected = all.flatMap { listOf(it.fromId, it.toId) }.toSet()
-        val titles = open.filter { it.id in connected }.map { NoteTitle(it.id, it.title.ifBlank { "…" }) }
-        layoutGraph(titles, all)
+    val laid by produceState<Graph?>(null, notes, links) {
+        value = withContext(Dispatchers.Default) {
+            // Защищённые в граф не идут — и связи с ними тоже, до подсчёта связности.
+            val open = notes.filter { !it.encrypted }
+            val ids = open.mapTo(HashSet()) { it.id }
+            // Связей у заметки два вида, и в графе они равноправны: `[[Заголовок]]` в тексте
+            // и выбранные руками «предыдущая» и «следующая». Раньше сюда шли только первые,
+            // и выбранная в панели заметка в графе не появлялась вовсе.
+            val all = allLinks(open, links.filter { it.fromId in ids && it.toId in ids })
+            val connected = all.flatMap { listOf(it.fromId, it.toId) }.toSet()
+            val titles = open.filter { it.id in connected }.map { NoteTitle(it.id, it.title.ifBlank { "…" }) }
+            layoutGraph(titles, all) { ensureActive() }
+        }
     }
     val edgeColor = MaterialTheme.colorScheme.outlineVariant
     val nodeColor = MaterialTheme.colorScheme.primary
     val labelColor = MaterialTheme.colorScheme.onBackground
-    var picked by remember { mutableStateOf<Int?>(null) }
+    var picked by remember(laid) { mutableStateOf<Int?>(null) }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             ScreenBar(stringResource(R.string.graph), onBack)
+            val graph = laid ?: return@Column
             if (graph.nodes.isEmpty()) {
                 EmptyText(stringResource(R.string.graph_empty))
                 return@Column

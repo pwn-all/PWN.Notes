@@ -733,13 +733,19 @@ fun dictateWithModel(
     // предпросмотра, а выбрасывает — этот: список кусков остаётся за одним хозяином.
     val written = AtomicInteger(0)
     val buffer = ShortArray(MODEL_RATE / 10)
+    var broken = false
     try {
         try {
             recorder.startRecording()
             onReady()
             while (listening()) {
                 val read = recorder.read(buffer, 0, buffer.size)
-                if (read <= 0) continue
+                // Отрицательное — отказ микрофона, а не пауза: следующий вызов ответит тем же.
+                if (read < 0) {
+                    broken = true
+                    break
+                }
+                if (read == 0) continue
                 val samples = FloatArray(read) { buffer[it] / 32768f }
                 onLevel(loudness(samples))
                 if (engine == null || stream == null) {
@@ -809,7 +815,7 @@ fun dictateWithModel(
         stream?.release()
         model.release()
     }
-    return true
+    return !broken
 }
 
 /**
@@ -819,7 +825,10 @@ fun dictateWithModel(
  * по частоте. Ничего, кроме этого, со звуком делать не нужно: старые записи ничем не отличаются
  * от новых, а зашифрованные экран отдаёт дескриптором из памяти.
  *
- * null — дескриптор не открылся или в нём нет звука.
+ * null — дескриптор не открылся, в нём нет звука или его больше, чем поместится в память.
+ *
+ * shortcut: запись разбирается целиком, в памяти её две копии — куски и склейка. Долгая запись (на 256 МБ кучи —
+ * около двадцати минут) не расшифруется вовсе; понадобится — отдавать модели окнами, как в диктовке.
  */
 fun decodeAudio(source: java.io.FileDescriptor): FloatArray? {
     val extractor = MediaExtractor()
@@ -840,6 +849,8 @@ fun decodeAudio(source: java.io.FileDescriptor): FloatArray? {
 
         val info = MediaCodec.BufferInfo()
         val chunks = ArrayList<FloatArray>()
+        // Две копии по четыре байта — не больше двух третей кучи: дальше приложение упало бы нехваткой памяти.
+        var room = Runtime.getRuntime().maxMemory() / 12
         var fed = false
         var done = false
         while (!done) {
@@ -866,6 +877,8 @@ fun decodeAudio(source: java.io.FileDescriptor): FloatArray? {
                 MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
                 else -> if (index >= 0) {
                     codec.getOutputBuffer(index)?.let { chunks.add(mono(it, info, channels)) }
+                    room -= chunks.lastOrNull()?.size ?: 0
+                    if (room < 0) return null
                     codec.releaseOutputBuffer(index, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) done = true
                 }

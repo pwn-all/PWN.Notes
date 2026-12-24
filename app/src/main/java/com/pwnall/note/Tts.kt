@@ -244,15 +244,17 @@ class Speaker(context: Context) {
                 return
             }
             val voice = voiceFor(part.language)
+            // Язык без своего голоса движок вправе отдать сетевому — такой не берём: текст ушёл бы с телефона.
             val ready = if (voice != null) tts.setVoice(voice) == TextToSpeech.SUCCESS
-            else tts.setLanguage(Locale.forLanguageTag(part.language)) >= TextToSpeech.LANG_AVAILABLE
+            else tts.setLanguage(Locale.forLanguageTag(part.language)) >= TextToSpeech.LANG_AVAILABLE &&
+                tts.voice?.isNetworkConnectionRequired != true
             if (!ready) {
                 missing = missing + part.language
                 continue
             }
             utterance++
-            tts.speak(part.text, TextToSpeech.QUEUE_ADD, null, utterance.toString())
-            return
+            // Отказал сразу — ответа о конце реплики не будет, и чтение застряло бы на ней навсегда.
+            if (tts.speak(part.text, TextToSpeech.QUEUE_ADD, null, utterance.toString()) == TextToSpeech.SUCCESS) return
         }
     }
 

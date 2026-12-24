@@ -242,8 +242,11 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                 }
                 val total = todo.sumOf { it.second.size }
                 reading = 0 to total
-                val ocr = if (total == 0) null else withContext(Dispatchers.IO) { openOcr(app, prefs) } ?: return@launch
+                if (total == 0) return@launch
+                // Присваиваем внутри: отмена на выходе из withContext потеряла бы уже открытую модель.
+                var ocr: OcrEngine? = null
                 try {
+                    withContext(Dispatchers.IO) { ocr = openOcr(app, prefs) }
                     var done = 0
                     for ((id, blocks) in todo) {
                         val read = HashMap<String, String>()
@@ -252,7 +255,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                             val text = withContext(Dispatchers.Default) {
                                 runCatching { readAttachment(app, engine, block, null) { isActive } }.getOrNull()
                             }
-                            if (!text.isNullOrBlank()) read[block.id] = text
+                            if (!text.isNullOrBlank()) read[block.file] = text
                             reading = ++done to total
                         }
                         fillTranscripts(id, read)
@@ -266,11 +269,11 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Прочитанное — в блоки свежей версии заметки. Чтение — не правка: дата, место в списке и история прежние. */
+    /** Прочитанное (по файлу: рисунок за это время могли переделать) — в блоки свежей версии заметки. Чтение — не правка: дата, место в списке и история прежние. */
     private suspend fun fillTranscripts(id: String, read: Map<String, String>) = db.withTransaction {
         val fresh = byId(id)?.takeIf { !it.encrypted } ?: return@withTransaction
         val blocks = decodeBlocks(fresh.body)
-        val updated = blocks.map { block -> read[block.id]?.takeIf { block.transcript.isBlank() }?.let { block.copy(transcript = it) } ?: block }
+        val updated = blocks.map { block -> read[block.file]?.takeIf { block.transcript.isBlank() }?.let { block.copy(transcript = it) } ?: block }
         val attached = attachedOf(updated)
         if (updated == blocks && attached == fresh.attached) return@withTransaction
         dao.put(fresh.copy(body = updated.encode(), attached = attached))

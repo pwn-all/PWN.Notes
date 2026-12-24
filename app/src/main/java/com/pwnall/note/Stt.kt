@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -111,91 +112,108 @@ private fun fileSttComponent(prefs: Prefs): ComponentName? {
  *
  * Язык намеренно не передаётся: выбранная в STT многоязычная Whisper/SenseVoice-модель сама
  * определяет его. Дескриптор держим до финального callback — SpeechRecognizer связывается со
- * службой асинхронно, и закрыть файл сразу после startListening было бы гонкой.
+ * службой асинхронно, и закрыть файл сразу после startListening было бы гонкой. Служба, которая так и не ответила,
+ * держала бы очередь расшифровок вечно: ждём её не дольше [answerLimit] для записи длиной [durationMs].
  */
 @SuppressLint("InlinedApi")
-suspend fun transcribeAudio(context: Context, prefs: Prefs, open: () -> ParcelFileDescriptor): AudioTranscription =
+suspend fun transcribeAudio(
+    context: Context,
+    prefs: Prefs,
+    durationMs: Long,
+    open: () -> ParcelFileDescriptor,
+): AudioTranscription =
     if (prefs.recognizer == MODEL) transcribeWithModel(context, prefs, open)
-    else withContext<AudioTranscription>(Dispatchers.Main.immediate) {
-        val component = fileSttComponent(prefs) ?: return@withContext AudioTranscription.NoEngine
-        suspendCancellableCoroutine { continuation ->
-            val main = Handler(Looper.getMainLooper())
-            var recognizer: SpeechRecognizer? = null
-            var descriptor: ParcelFileDescriptor? = null
-            var detectedLanguage = ""
-            var finished = false
+    else withTimeoutOrNull(answerLimit(durationMs)) { transcribeWithService(context, prefs, open) }
+        ?: AudioTranscription.Failed(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
 
-            fun close(cancel: Boolean) {
-                if (finished) return
-                finished = true
-                if (cancel) runCatching { recognizer?.cancel() }
-                runCatching { recognizer?.destroy() }
-                runCatching { descriptor?.close() }
-                recognizer = null
-                descriptor = null
+/** Десять минут на любую запись и вдесятеро дольше её самой: медленному телефону с большой моделью хватает. */
+internal fun answerLimit(durationMs: Long): Long = maxOf(10 * 60_000L, durationMs * 10)
+
+@SuppressLint("InlinedApi")
+private suspend fun transcribeWithService(
+    context: Context,
+    prefs: Prefs,
+    open: () -> ParcelFileDescriptor,
+): AudioTranscription = withContext<AudioTranscription>(Dispatchers.Main.immediate) {
+    val component = fileSttComponent(prefs) ?: return@withContext AudioTranscription.NoEngine
+    suspendCancellableCoroutine { continuation ->
+        val main = Handler(Looper.getMainLooper())
+        var recognizer: SpeechRecognizer? = null
+        var descriptor: ParcelFileDescriptor? = null
+        var detectedLanguage = ""
+        var finished = false
+
+        fun close(cancel: Boolean) {
+            if (finished) return
+            finished = true
+            if (cancel) runCatching { recognizer?.cancel() }
+            runCatching { recognizer?.destroy() }
+            runCatching { descriptor?.close() }
+            recognizer = null
+            descriptor = null
+        }
+
+        fun complete(result: AudioTranscription) {
+            close(cancel = false)
+            if (continuation.isActive) continuation.resume(result)
+        }
+
+        val listener = object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = Unit
+            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+
+            // Android 14+ вызывает этот callback, если движок поддержал запрос определения языка.
+            // Метод безопасно остаётся обычным лишним методом интерфейса на старых Android.
+            override fun onLanguageDetection(results: Bundle) {
+                detectedLanguage = results.getString(DETECTED_LANGUAGE).orEmpty()
             }
 
-            fun complete(result: AudioTranscription) {
-                close(cancel = false)
-                if (continuation.isActive) continuation.resume(result)
+            override fun onResults(results: Bundle?) {
+                val text = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                    .orEmpty()
+                val language = results?.getString(DETECTED_LANGUAGE)
+                    ?: results?.getString(STT_DETECTED_LANGUAGE)
+                    ?: detectedLanguage
+                if (text.isEmpty()) complete(AudioTranscription.Failed(SpeechRecognizer.ERROR_NO_MATCH))
+                else complete(AudioTranscription.Done(text, language))
             }
 
-            val listener = object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) = Unit
-                override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(rmsdB: Float) = Unit
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() = Unit
-                override fun onPartialResults(partialResults: Bundle?) = Unit
-                override fun onEvent(eventType: Int, params: Bundle?) = Unit
-
-                // Android 14+ вызывает этот callback, если движок поддержал запрос определения языка.
-                // Метод безопасно остаётся обычным лишним методом интерфейса на старых Android.
-                override fun onLanguageDetection(results: Bundle) {
-                    detectedLanguage = results.getString(DETECTED_LANGUAGE).orEmpty()
-                }
-
-                override fun onResults(results: Bundle?) {
-                    val text = results
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
-                        ?.trim()
-                        .orEmpty()
-                    val language = results?.getString(DETECTED_LANGUAGE)
-                        ?: results?.getString(STT_DETECTED_LANGUAGE)
-                        ?: detectedLanguage
-                    if (text.isEmpty()) complete(AudioTranscription.Failed(SpeechRecognizer.ERROR_NO_MATCH))
-                    else complete(AudioTranscription.Done(text, language))
-                }
-
-                override fun onError(error: Int) {
-                    complete(AudioTranscription.Failed(error))
-                }
-            }
-
-            try {
-                descriptor = open()
-                recognizer = SpeechRecognizer.createSpeechRecognizer(context, component).also {
-                    it.setRecognitionListener(listener)
-                }
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, descriptor)
-                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                    // Константа появилась в API 34, но ключ — часть пересылаемого Intent и безопасен
-                    // на старых версиях: там служба просто его не использует.
-                    putExtra(ENABLE_LANGUAGE_DETECTION, true)
-                }
-                recognizer?.startListening(intent)
-            } catch (_: Exception) {
-                complete(AudioTranscription.Failed(SpeechRecognizer.ERROR_CLIENT))
-            }
-
-            continuation.invokeOnCancellation {
-                main.post { close(cancel = true) }
+            override fun onError(error: Int) {
+                complete(AudioTranscription.Failed(error))
             }
         }
+
+        try {
+            descriptor = open()
+            recognizer = SpeechRecognizer.createSpeechRecognizer(context, component).also {
+                it.setRecognitionListener(listener)
+            }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, descriptor)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                // Константа появилась в API 34, но ключ — часть пересылаемого Intent и безопасен
+                // на старых версиях: там служба просто его не использует.
+                putExtra(ENABLE_LANGUAGE_DETECTION, true)
+            }
+            recognizer?.startListening(intent)
+        } catch (_: Exception) {
+            complete(AudioTranscription.Failed(SpeechRecognizer.ERROR_CLIENT))
+        }
+
+        continuation.invokeOnCancellation {
+            main.post { close(cancel = true) }
+        }
     }
+}
 
 /**
  * Расшифровка своей моделью. Запись сначала превращается в тот звук, который модель понимает

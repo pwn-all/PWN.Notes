@@ -46,6 +46,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.TextLayoutResult
@@ -76,7 +77,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -368,12 +368,12 @@ class AccessibilityTest {
             Box(Modifier.fillMaxSize()) { Box(Modifier.size(size)) { content() } }
         }
 
-    /** Стартовый экран — единственный вход к заметкам: кнопка обязана остаться целой и нажимаемой. */
+    /** Стартовый экран — единственный вход к заметкам: кнопка обязана остаться целой и нажимаемой, пусть и с прокруткой. */
     private fun startButtonReachable(size: DpSize) {
         var started = false
         show { LargeFontWindow(size) { StartScreen { started = true } } }
 
-        val button = compose.onNodeWithText(text(R.string.start_button))
+        val button = compose.onNodeWithText(text(R.string.start_button)).performScrollTo()
         val bounds = button.getBoundsInRoot()
         val clipped = clippedTexts()
         assertTrue("кнопка $bounds в окне $size, обрезано: $clipped", bounds.height >= 48.dp && bounds.bottom <= size.height)
@@ -387,7 +387,6 @@ class AccessibilityTest {
         startButtonReachable(DpSize(640.dp, 360.dp))
 
     @Test
-    @Ignore("Баг: стартовый экран не прокручивается — в окне 640×300 dp при шрифте 200 % кнопка входа сжата до 41 dp, подпись обрезана — StartScreen.kt:56,128")
     fun стартовый_экран_в_половине_экрана_при_крупном_шрифте_пускает_дальше() =
         startButtonReachable(DpSize(640.dp, 300.dp))
 

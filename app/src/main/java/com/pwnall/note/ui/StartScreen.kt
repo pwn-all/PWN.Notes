@@ -1,5 +1,7 @@
 package com.pwnall.note.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
@@ -54,8 +56,9 @@ fun StartScreen(onStart: () -> Unit) {
     // 420dp — это шапка с кнопкой плюс запас: если столько не остаётся, весь
     // свободный ход отдаём пейзажу, иначе на низких экранах текст ложится на горы.
     val roomy = maxHeight - maxWidth / SCENE_ASPECT > 420.dp
+    // Не меньше окна — свободное место делят веса, — а не поместилось (низкое окно, крупный шрифт) — прокручивается.
     Column(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(if (roomy) 24.dp else 12.dp))

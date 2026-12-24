@@ -16,6 +16,7 @@ import com.pwnall.note.ui.pressureWidth
 import com.pwnall.note.ui.moveBlock
 import com.pwnall.note.ui.typedRuns
 import com.pwnall.note.ui.numberOf
+import com.pwnall.note.ui.remindTimeOf
 import com.pwnall.note.ui.runMembers
 import com.pwnall.note.ui.Backspace
 import com.pwnall.note.ui.applyParagraphs
@@ -25,6 +26,10 @@ import com.pwnall.note.ui.withType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.TimeZone
 
 /** Поведение курсора в блочном редакторе: понижение уровня, склейка пустых строк, нумерация. */
 class EditorLogicTest {
@@ -65,6 +70,22 @@ class EditorLogicTest {
         // И наоборот: к полю присоединился сосед, о котором запомненное не знает.
         assertEquals(remembered, runMembers(listOf(a, b), listOf(a.id), remembered))
         assertEquals(listOf(a.id), runMembers(listOf(a), null, listOf(a.id)))
+    }
+
+    @Test
+    fun `напоминание ставится на выбранный день в поясе телефона`() {
+        val was = TimeZone.getDefault()
+        try {
+            // Дата из выбора — полночь UTC; к западу от Гринвича это ещё вчера, к востоку — уже утро.
+            val day = Instant.parse("2026-03-10T00:00:00Z").toEpochMilli()
+            for (zone in listOf("America/Los_Angeles", "UTC", "Asia/Tokyo")) {
+                TimeZone.setDefault(TimeZone.getTimeZone(zone))
+                val expected = LocalDateTime.of(2026, 3, 10, 9, 5).atZone(ZoneId.of(zone)).toInstant().toEpochMilli()
+                assertEquals(zone, expected, remindTimeOf(day, 9, 5))
+            }
+        } finally {
+            TimeZone.setDefault(was)
+        }
     }
 
     @Test

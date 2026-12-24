@@ -1,5 +1,6 @@
 package com.pwnall.note.ui
 
+import android.os.SystemClock
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -89,6 +90,9 @@ private fun signalLevel(state: FixState): SignalLevel = when {
     }
 }
 
+/** Насколько старую точку ещё считаем нынешним местом. */
+private const val LAST_FIX_MAX_AGE_NS = 2L * 60 * 1_000_000_000
+
 /** Точность у свежего решения обычно лучше — её и держим. */
 private fun better(current: Location?, candidate: Location): Boolean {
     if (current == null) return true
@@ -145,8 +149,11 @@ fun LocationPickerSheet(onPin: (Location) -> Unit, onCancel: () -> Unit) {
             .build()
 
         providers.forEach { provider ->
-            // Последняя известная точка показывается сразу, чтобы панель не была пустой.
-            runCatching { manager.getLastKnownLocation(provider) }.getOrNull()?.let {
+            // Последняя известная точка показывается сразу, чтобы панель не была пустой. Давняя — нет: это место,
+            // откуда человек уже уехал, а закрепить его можно было бы одним касанием.
+            runCatching { manager.getLastKnownLocation(provider) }.getOrNull()?.takeIf {
+                SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos < LAST_FIX_MAX_AGE_NS
+            }?.let {
                 if (better(state.location, it)) state = state.copy(location = it)
             }
             runCatching {

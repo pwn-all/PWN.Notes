@@ -109,14 +109,15 @@ data class Graph(val nodes: List<GraphNode>, val edges: List<Pair<Int, Int>>)
  * при случайном старте одна и та же заметка прыгала бы по экрану при каждом открытии,
  * а [Math.random] к тому же сделал бы раскладку непроверяемой юнит-тестом.
  *
- * shortcut: O(n²) на каждой итерации. На сотнях заметок это доли миллисекунды; если графы
+ * shortcut: O(n²) на каждой итерации. На сотнях заметок это доли секунды — не на главном потоке; если графы
  * вырастут до тысяч узлов, начинать надо с разбиения пространства (Barnes–Hut), а не
- * с уменьшения числа итераций.
+ * с уменьшения числа итераций. [onStep] зовётся перед каждой: устаревшую раскладку обрывают исключением.
  */
 fun layoutGraph(
     notes: List<NoteTitle>,
     links: List<NoteLink>,
     iterations: Int = 220,
+    onStep: () -> Unit = {},
 ): Graph {
     if (notes.isEmpty()) return Graph(emptyList(), emptyList())
     val index = notes.withIndex().associate { (i, n) -> n.id to i }
@@ -145,6 +146,7 @@ fun layoutGraph(
     val dx = FloatArray(size)
     val dy = FloatArray(size)
     repeat(iterations) {
+        onStep()
         java.util.Arrays.fill(dx, 0f)
         java.util.Arrays.fill(dy, 0f)
         for (i in 0 until size) {

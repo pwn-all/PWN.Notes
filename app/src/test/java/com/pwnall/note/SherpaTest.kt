@@ -308,4 +308,12 @@ class SherpaTest {
         assertEquals(4, quietCut(List(8) { loud }))
         assertEquals(1, quietCut(listOf(loud)))
     }
+
+    @Test
+    fun `служба расшифровки не держит очередь вечно`() {
+        // Короткой записи — десять минут, долгой — вдесятеро дольше её самой.
+        assertEquals(600_000L, answerLimit(0))
+        assertEquals(600_000L, answerLimit(5_000))
+        assertEquals(36_000_000L, answerLimit(3_600_000))
+    }
 }
