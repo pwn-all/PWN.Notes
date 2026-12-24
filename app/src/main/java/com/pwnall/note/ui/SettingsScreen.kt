@@ -100,6 +100,7 @@ import com.pwnall.note.exportMarkdown
 import com.pwnall.note.backupOf
 import com.pwnall.note.exportNotes
 import com.pwnall.note.exportPdf
+import com.pwnall.note.counted
 import com.pwnall.note.importBackup
 import com.pwnall.note.fileName
 import com.pwnall.note.isLockedBackup
@@ -1512,9 +1513,18 @@ internal fun importSummary(resources: android.content.res.Resources, report: com
     if (report.attachments > 0) lines += resources.getString(R.string.import_attachments, report.attachments)
     if (report.skipped > 0) lines += resources.getString(R.string.import_skipped, report.skipped)
     if (report.failed > 0) lines += resources.getString(R.string.import_failed, report.failed)
-    if (report.lost.isNotEmpty()) {
+    // Хранилище Obsidian — сотни файлов с одними и теми же свойствами: о них — по строке на весь ввоз, частые первыми.
+    val overall = listOfNotNull(
+        report.textless.takeIf { it.isNotEmpty() }?.let { "${it.singleOrNull() ?: it.counted()}: ${resources.getString(R.string.import_lost_textless)}" },
+        report.properties.groupingBy { it }.eachCount().takeIf { it.isNotEmpty() }?.let { keys ->
+            val names = keys.entries.sortedByDescending { it.value }.map { it.key }
+            resources.getString(R.string.import_lost_properties, names.counted(IMPORT_LOST_SHOWN))
+        },
+    )
+    if (report.lost.isNotEmpty() || overall.isNotEmpty()) {
         lines += ""
         lines += resources.getString(R.string.import_lost_title)
+        overall.forEach { lines += "• $it" }
         // Список ограничен: диалог должен помещаться на экране телефона.
         report.lost.take(IMPORT_LOST_SHOWN).forEach {
             lines += "• ${it.note.ifBlank { resources.getString(R.string.untitled) }}: ${resources.getString(it.what.text, it.what.name)}"
@@ -1525,7 +1535,7 @@ internal fun importSummary(resources: android.content.res.Resources, report: com
     return lines.joinToString("\n")
 }
 
-/** Сколько строк ведомости показываем в диалоге. */
+/** Сколько строк ведомости и имён свойств показываем в диалоге. */
 private const val IMPORT_LOST_SHOWN = 12
 
 /**

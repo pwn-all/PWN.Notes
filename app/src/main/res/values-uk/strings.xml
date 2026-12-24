@@ -471,6 +471,7 @@
     <string name="import_lost_formula">формула, перенесена як текст: %1$s</string>
     <string name="import_lost_relation">зв’язок, перенесений як текст: %1$s</string>
     <string name="import_lost_comments">коментарі</string>
+    <string name="import_lost_properties">властивості файлів Markdown: %1$s</string>
     <string name="archive_too_big">Архів завеликий для розпакування: понад 2 ГБ або 200 000 файлів.</string>
     <string name="model_archive_too_big">Архів завеликий для розпакування: понад 8 ГБ або 200 000 файлів.</string>
     <string name="reminder_neutral">Нагадування</string>

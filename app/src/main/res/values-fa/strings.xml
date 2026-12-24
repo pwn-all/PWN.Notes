@@ -471,6 +471,7 @@
     <string name="import_lost_formula">فرمول، به‌صورت متن درون‌ریزی شد: %1$s</string>
     <string name="import_lost_relation">رابطه، به‌صورت متن درون‌ریزی شد: %1$s</string>
     <string name="import_lost_comments">نظرها</string>
+    <string name="import_lost_properties">ویژگی‌های فایل‌های Markdown: %1$s</string>
     <string name="archive_too_big">این بایگانی برای بازکردن بیش از حد بزرگ است: بیش از ۲ گیگابایت یا ۲۰۰۰۰۰ فایل.</string>
     <string name="model_archive_too_big">این بایگانی برای بازکردن بیش از حد بزرگ است: بیش از ۸ گیگابایت یا ۲۰۰۰۰۰ فایل.</string>
     <string name="reminder_neutral">یادآوری</string>

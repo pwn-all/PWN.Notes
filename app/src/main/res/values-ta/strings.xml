@@ -471,6 +471,7 @@
     <string name="import_lost_formula">சூத்திரம், உரையாக இறக்குமதி செய்யப்பட்டது: %1$s</string>
     <string name="import_lost_relation">தொடர்பு, உரையாக இறக்குமதி செய்யப்பட்டது: %1$s</string>
     <string name="import_lost_comments">கருத்துகள்</string>
+    <string name="import_lost_properties">Markdown கோப்புகளின் பண்புகள்: %1$s</string>
     <string name="archive_too_big">காப்பகம் பிரித்தெடுக்க மிகப் பெரியது: 2 GB அல்லது 200,000 கோப்புகளுக்கு மேல்.</string>
     <string name="model_archive_too_big">காப்பகம் பிரித்தெடுக்க மிகப் பெரியது: 8 GB அல்லது 200,000 கோப்புகளுக்கு மேல்.</string>
     <string name="reminder_neutral">நினைவூட்டல்</string>

@@ -471,6 +471,7 @@
     <string name="import_lost_formula">rumus, diimpor sebagai teks: %1$s</string>
     <string name="import_lost_relation">relasi, diimpor sebagai teks: %1$s</string>
     <string name="import_lost_comments">komentar</string>
+    <string name="import_lost_properties">properti berkas Markdown: %1$s</string>
     <string name="archive_too_big">Arsip terlalu besar untuk diekstrak: lebih dari 2 GB atau 200.000 file.</string>
     <string name="model_archive_too_big">Arsip terlalu besar untuk diekstrak: lebih dari 8 GB atau 200.000 file.</string>
     <string name="reminder_neutral">Pengingat</string>

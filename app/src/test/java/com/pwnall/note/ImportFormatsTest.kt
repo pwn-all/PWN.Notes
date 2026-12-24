@@ -510,6 +510,9 @@ type_: 1"""
         assertEquals(2, sum.lost.size)
         assertTrue(!sum.clean)
         assertTrue(ImportReport(added = 1).clean)
+        val obsidian = ImportReport(added = 1, properties = listOf("created")) + ImportReport(added = 1, properties = listOf("created", "url"))
+        assertEquals(listOf("created", "created", "url"), obsidian.properties)
+        assertFalse(obsidian.clean)
     }
 
     @Test

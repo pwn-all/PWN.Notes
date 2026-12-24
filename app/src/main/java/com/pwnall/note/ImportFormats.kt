@@ -65,6 +65,10 @@ data class ImportReport(
     val failed: Int = 0,
     val attachments: Int = 0,
     val lost: List<LostItem> = emptyList(),
+    /** Свойства шапок Markdown, которых у нас нет, — из каждого файла свои. Их и [textless] отчёт называет одной строкой на весь ввоз. */
+    val properties: List<String> = emptyList(),
+    /** Файлы без текста: пустые или из одних свойств. */
+    val textless: List<String> = emptyList(),
 ) {
     operator fun plus(other: ImportReport) = ImportReport(
         added + other.added,
@@ -72,9 +76,11 @@ data class ImportReport(
         failed + other.failed,
         attachments + other.attachments,
         lost + other.lost,
+        properties + other.properties,
+        textless + other.textless,
     )
 
-    val clean: Boolean get() = skipped == 0 && failed == 0 && lost.isEmpty()
+    val clean: Boolean get() = skipped == 0 && failed == 0 && lost.isEmpty() && properties.isEmpty()
 }
 
 /**
@@ -248,15 +254,15 @@ private fun String.blockChunks(): List<String> {
 private fun plainLines(html: String, lost: (String) -> Unit = {}): String =
     spreadLinks(html).blockChunks().map { linksToPlain(keepInline(it, lost)) }.filter { it.isNotBlank() }.joinToString("\n")
 
-/** Несколько имён для отчёта: сколько их и первые три. */
-internal fun List<String>.counted(): String = "$size (${take(3).joinToString(", ")}${if (size > 3) "…" else ""})"
+/** Несколько имён для отчёта: сколько их и первые [shown]. */
+internal fun List<String>.counted(shown: Int = 3): String = "$size (${take(shown).joinToString(", ")}${if (size > shown) "…" else ""})"
 
 /** Ссылки заметки, которые не перенеслись, — одной строкой отчёта: у страницы Notion их бывают десятки. */
 private fun lostLinks(targets: List<String>): List<Loss> = targets.distinct().takeIf { it.isNotEmpty() }
     ?.let { listOf(Loss(R.string.import_lost_links, it.map { target -> target.take(LINK_NAMED) }.counted())) }.orEmpty()
 
-/** Сколько знаков адреса называет отчёт: `data:` и `javascript:` бывают в мегабайты. */
-private const val LINK_NAMED = 80
+/** Сколько знаков адреса или свойства называет отчёт: `data:` и `javascript:` бывают в мегабайты. */
+internal const val LINK_NAMED = 80
 
 /** Регулярка тега без учёта регистра: `<TABLE>` и `<table>` в чужом HTML — одно и то же. */
 internal fun tagRegex(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)

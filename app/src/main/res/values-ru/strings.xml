@@ -471,6 +471,7 @@
     <string name="import_lost_formula">формула, перенесена как текст: %1$s</string>
     <string name="import_lost_relation">связь, перенесена как текст: %1$s</string>
     <string name="import_lost_comments">комментарии</string>
+    <string name="import_lost_properties">свойства файлов Markdown: %1$s</string>
     <string name="archive_too_big">Архив слишком большой для распаковки: больше 2 ГБ или 200 000 файлов.</string>
     <string name="model_archive_too_big">Архив слишком большой для распаковки: больше 8 ГБ или 200 000 файлов.</string>
     <string name="reminder_neutral">Напоминание</string>

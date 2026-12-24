@@ -471,6 +471,7 @@
     <string name="import_lost_formula">公式，已作为文本导入：%1$s</string>
     <string name="import_lost_relation">关联，已作为文本导入：%1$s</string>
     <string name="import_lost_comments">评论</string>
+    <string name="import_lost_properties">Markdown 文件的属性：%1$s</string>
     <string name="archive_too_big">压缩包太大，无法解压：超过 2 GB 或 200,000 个文件。</string>
     <string name="model_archive_too_big">压缩包太大，无法解压：超过 8 GB 或 200,000 个文件。</string>
     <string name="reminder_neutral">提醒</string>

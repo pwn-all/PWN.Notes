@@ -471,6 +471,7 @@
     <string name="import_lost_formula">fórmula, importada como texto: %1$s</string>
     <string name="import_lost_relation">relação, importada como texto: %1$s</string>
     <string name="import_lost_comments">os comentários</string>
+    <string name="import_lost_properties">propriedades de arquivos Markdown: %1$s</string>
     <string name="archive_too_big">O arquivo compactado é grande demais para descompactar: mais de 2 GB ou 200.000 arquivos.</string>
     <string name="model_archive_too_big">O arquivo compactado é grande demais para descompactar: mais de 8 GB ou 200.000 arquivos.</string>
     <string name="reminder_neutral">Lembrete</string>

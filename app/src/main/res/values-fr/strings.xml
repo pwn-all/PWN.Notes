@@ -471,6 +471,7 @@
     <string name="import_lost_formula">formule, importée comme texte : %1$s</string>
     <string name="import_lost_relation">relation, importée comme texte : %1$s</string>
     <string name="import_lost_comments">les commentaires</string>
+    <string name="import_lost_properties">propriétés de fichiers Markdown : %1$s</string>
     <string name="archive_too_big">L’archive est trop volumineuse pour être décompressée : plus de 2 Go ou 200 000 fichiers.</string>
     <string name="model_archive_too_big">L’archive est trop volumineuse pour être décompressée : plus de 8 Go ou 200 000 fichiers.</string>
     <string name="reminder_neutral">Rappel</string>

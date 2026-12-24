@@ -471,6 +471,7 @@
     <string name="import_lost_formula">formül, metin olarak aktarıldı: %1$s</string>
     <string name="import_lost_relation">ilişki, metin olarak aktarıldı: %1$s</string>
     <string name="import_lost_comments">yorumlar</string>
+    <string name="import_lost_properties">Markdown dosyalarının özellikleri: %1$s</string>
     <string name="archive_too_big">Arşiv açmak için çok büyük: 2 GB veya 200.000 dosyadan fazla.</string>
     <string name="model_archive_too_big">Arşiv açmak için çok büyük: 8 GB veya 200.000 dosyadan fazla.</string>
     <string name="reminder_neutral">Hatırlatma</string>

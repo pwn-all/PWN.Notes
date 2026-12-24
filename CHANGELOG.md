@@ -19,6 +19,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - If the version history of a note is damaged, new versions are stored beside it. They were lost at the next lock.
 - The import report gives its reasons in the language of the app. They were in Russian in every language, as was the
   file name of an exported note without a title.
+- The import report names the properties of Obsidian notes that have no place here, and files without text. Both used
+  to disappear without a word.
 - An imported text file that starts with a line of dashes keeps everything up to the next one. It was taken for the
   properties of an Obsidian note.
 - Several values of a Notion property arrive as separate tags, not as one word.

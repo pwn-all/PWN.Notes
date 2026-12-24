@@ -114,6 +114,27 @@ class ImportDeviceTest {
         assertTrue(report.lost.toString(), report.lost.any { it.toString().contains("часть.zip") })
     }
 
+    /** В хранилище Obsidian сотни файлов с одними и теми же свойствами: отчёт говорит о них по строке на весь ввоз. */
+    @Test
+    fun свойства_и_файлы_без_текста_названы_по_строке_на_весь_ввоз() {
+        val files = (1..20).map { "Заметка $it.md" to "---\nurl: x\ncreated: 2024\n---\nтекст $it".toByteArray() }
+        val report = importFile(
+            "vault.zip",
+            zip(*files.toTypedArray(), "Одни свойства.md" to "---\ncreated: 2024\n---\n".toByteArray(), "Пусто.md" to ByteArray(0)),
+        )
+        assertEquals(20 to 2, report.added to report.skipped)
+
+        val lines = importSummary(context.resources, report).lines().filter { it.startsWith("• ") }
+
+        assertEquals(
+            listOf(
+                "• 2 (Одни свойства.md, Пусто.md): ${context.getString(R.string.import_lost_textless)}",
+                "• ${context.getString(R.string.import_lost_properties, "2 (created, url)")}",
+            ),
+            lines,
+        )
+    }
+
     /** Причины потерь — на языке приложения: раньше их писал по-русски сам разбор. */
     @Test
     fun отчёт_о_ввозе_переведён() {

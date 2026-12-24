@@ -211,9 +211,10 @@ private suspend fun importPlainText(intake: Intake, bytes: ByteArray, name: Stri
     val standard = parseStandardNotes(text)
     if (standard.isNotEmpty()) return writeAll(intake, standard)
     val note = parseMarkdownFile(text, name)
-        ?: return ImportReport(skipped = 1, lost = listOf(LostItem(name, Loss(R.string.import_lost_textless))))
-    return writeAll(intake, listOf(note))
+    return (if (note != null) writeAll(intake, listOf(note)) else textless(name)) + ImportReport(properties = droppedProperties(text))
 }
+
+private fun textless(name: String) = ImportReport(skipped = 1, textless = listOf(name))
 
 /** Заметка из файла с разметкой, сам он пришёл или в архиве: заголовок — из текста, а нет его — из имени; null — пусто. */
 internal fun parseMarkdownFile(text: String, name: String, attachment: ((String) -> String?)? = null): ImportedNote? {
@@ -395,7 +396,10 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
                     notes += standard
                     return@forEach
                 }
-                parseMarkdownFile(text, path.substringAfterLast('/'), attachment)?.let { notes += it.copy(folder = folder) }
+                val file = path.substringAfterLast('/')
+                val note = parseMarkdownFile(text, file, attachment)
+                if (note != null) notes += note.copy(folder = folder) else report += textless(file)
+                report += ImportReport(properties = droppedProperties(text))
             }
         } }.onFailure { report += unreadable(path) }
     }
@@ -442,6 +446,9 @@ private val YAML_TAGS = Regex("""(?mi)^tags?:[^\S\n]*+""")
 /** Примечание в конце строки. `#слово` — не оно: так в шапке пишут и сами метки. */
 private val YAML_NOTE = Regex("""(?m)(?:^|[^\S\n])#(?:[^\S\n].*)?$""")
 
+/** С этих знаков строка шапки не ключ, а продолжение, пункт, примечание или конец списка. */
+private const val YAML_INNER = " \t#-]}"
+
 /** Значения, которые метками не бывают: пустое и начало многострочного текста. */
 private val YAML_NOTHING = setOf("null", "~", "{}", "|", "|-", ">", ">-")
 
@@ -455,7 +462,7 @@ private fun splitFrontMatter(source: String): Pair<String, String> {
     if (lines[0].trimEnd() != "---") return "" to text
     val end = (1 until lines.size).firstOrNull { lines[it].trimEnd().let { line -> line == "---" || line == "..." } } ?: return "" to text
     val head = lines.subList(1, end)
-    val yaml = head.all { YAML_LINE.containsMatchIn(it) } && head.any { it.isNotBlank() && it[0] !in " \t#-]}" }
+    val yaml = head.all { YAML_LINE.containsMatchIn(it) } && head.any { it.isNotBlank() && it[0] !in YAML_INNER }
     if (!yaml) return "" to text
     return head.joinToString("\n") to lines.subList(end + 1, lines.size).joinToString("\n").trimStart('\n')
 }
@@ -474,6 +481,17 @@ internal fun frontMatterTag(source: String): String {
         else -> value.lineSequence().first().split(",", " #")
     }
     return items.map { it.trim().trim('"', '\'').removePrefix("#") }.filter { it !in YAML_NOTHING }.toTagField()
+}
+
+/** Ключи шапки, кроме меток: таких свойств у заметки нет, и отчёт их называет. Свойства без значения не в счёт — терять нечего. */
+internal fun droppedProperties(source: String): List<String> {
+    val head = splitFrontMatter(source).first.replace(YAML_NOTE, "").lines().filter { it.isNotBlank() }
+    return head.mapIndexedNotNull { i, line ->
+        val value = line.substringAfter(':').trim().trim('"', '\'', '[', ']', ' ')
+        val continued = head.getOrNull(i + 1)?.let { it[0] in " \t-" } == true
+        line.substringBefore(':').trim().trim('"', '\'').take(LINK_NAMED)
+            .takeIf { line[0] !in YAML_INNER && !YAML_TAGS.containsMatchIn(line) && (continued || value.isNotEmpty() && value !in YAML_NOTHING) }
+    }
 }
 
 /** Свои пометки macOS в архиве — `__MACOSX/` и `._имя` рядом с файлом: в них нет ничего из заметок. */

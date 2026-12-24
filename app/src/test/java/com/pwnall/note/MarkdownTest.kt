@@ -265,6 +265,17 @@ class MarkdownTest {
         assertNull(parseMarkdownFile("---\ntags: [дом]\n---\n", "Файл.md"))
     }
 
+    /** Свойство, которого у нас нет, терялось молча: ввоз Obsidian выглядел полным. */
+    @Test
+    fun `потерянные свойства шапки названы, а метки и пустые - нет`() {
+        val head = "aliases: [другое]\nTags: [дом]\ncreated: 2024-01-01 # дата\n\"о чём\": >-\n  длинная: строка\n" +
+            "status:\nurl: \"\"\nrelated:\n- \"[[A]]\"\nempty: []\nобъект: {\n  a: 1\n}\nrating: null"
+        assertEquals(listOf("aliases", "created", "о чём", "related", "объект"), droppedProperties("---\r\n${head.replace("\n", "\r\n")}\r\n---\r\nтекст"))
+        // Черта в начале обычного текста — не шапка, и терять нечего.
+        assertEquals(emptyList<String>(), droppedProperties("---\nИтог: всё сошлось\nи поехали\n---\nтекст"))
+        assertEquals(LINK_NAMED, droppedProperties("---\n${"я".repeat(1_000)}: 1\n---\n").single().length)
+    }
+
     @Test
     fun `шапка списком тоже читается`() {
         val text = "---\ntitle: X\ntags:\n  - работа\n  - дом\n---\nтело"

@@ -471,6 +471,7 @@
     <string name="import_lost_formula">สูตร นำเข้าเป็นข้อความ: %1$s</string>
     <string name="import_lost_relation">ความสัมพันธ์ นำเข้าเป็นข้อความ: %1$s</string>
     <string name="import_lost_comments">ความคิดเห็น</string>
+    <string name="import_lost_properties">คุณสมบัติของไฟล์ Markdown: %1$s</string>
     <string name="archive_too_big">ไฟล์บีบอัดใหญ่เกินกว่าจะแตกได้: เกิน 2 GB หรือ 200,000 ไฟล์</string>
     <string name="model_archive_too_big">ไฟล์บีบอัดใหญ่เกินกว่าจะแตกได้: เกิน 8 GB หรือ 200,000 ไฟล์</string>
     <string name="reminder_neutral">การเตือน</string>
