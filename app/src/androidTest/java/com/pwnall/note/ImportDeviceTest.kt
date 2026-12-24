@@ -334,6 +334,31 @@ class ImportDeviceTest {
         assertEquals(3, folders.size)
     }
 
+    /** Повтор — тот же заголовок, текст и вложения. Одноимённая заметка с другим текстом не пропадает, а без заголовка — узнаётся. */
+    @Test
+    fun повторный_ввоз_пропускает_только_те_же_заметки() {
+        fun keep(title: String, text: String, photo: Byte) = zip(
+            "Takeout/Keep/n.json" to
+                """{"title":"$title","textContent":"$text","attachments":[{"filePath":"p.png"}]}""".toByteArray(),
+            "Takeout/Keep/p.png" to ByteArray(3_000) { photo },
+        )
+        fun import(bytes: ByteArray) = importFile("keep.zip", bytes).let { it.added to it.skipped }
+
+        assertEquals(1 to 0, import(keep("Покупки", "молоко", 1)))
+        assertEquals(0 to 1, import(keep("Покупки", "молоко", 1)))
+        assertEquals(1 to 0, import(keep("Покупки", "хлеб", 1)))
+        // Без заголовка и слов заметки различает только снимок, и длина у этих двух одна.
+        assertEquals(1 to 0, import(keep("", "", 1)))
+        assertEquals(0 to 1, import(keep("", "", 1)))
+        assertEquals(1 to 0, import(keep("", "", 2)))
+        assertEquals(listOf("", "", "Покупки", "Покупки"), runBlocking { db.notes().all().first() }.map { it.title }.sorted())
+        assertEquals("вложения пропущенных остались лежать", 4, Vault.current!!.attachmentNames().size)
+
+        // Внутри одного архива неотличимые заметки остаются обе: терять их незачем.
+        val same = "# Список\nтекст".toByteArray()
+        assertEquals(2, importFile("two.zip", zip("a/Список.md" to same, "b/Список.md" to same)).added)
+    }
+
     @Test
     fun ввоз_не_стирает_вложений_соседнего_ввоза() = runBlocking {
         // Второй ввоз заканчивается, пока первый ещё пишет: чужих вложений без заметки он не трогает.

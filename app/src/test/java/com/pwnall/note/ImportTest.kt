@@ -1,5 +1,6 @@
 package com.pwnall.note
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -137,6 +138,24 @@ class ImportTest {
         val blocks = markdownToBlocks("первая\n\nвторая")
 
         assertEquals(2, blocks.size)
+    }
+
+    /** Повтор — заголовок и текст вместе: одноимённая заметка с другим текстом ввозится, без заголовка — узнаётся. */
+    @Test
+    fun `повтор ввоза узнаётся по заголовку и тексту`() = runBlocking {
+        val texts = mapOf("a" to "молоко", "b" to "хлеб", "c" to "без заголовка", "d" to "чужой текст")
+        val read = mutableListOf<String>()
+        val notes = listOf(NoteTitle("a", "Покупки"), NoteTitle("b", " покупки"), NoteTitle("c", ""), NoteTitle("d", "Другая"))
+        val repeats = Repeats(notes) { read += it; texts[it] }
+
+        assertEquals(listOf("a"), repeats.of("Покупки ", "молоко"))
+        assertEquals(listOf("b"), repeats.of("Покупки", "хлеб"))
+        assertEquals(emptyList<String>(), repeats.of("Покупки", "сыр"))
+        assertEquals(listOf("c"), repeats.of("", "без заголовка"))
+        assertEquals(emptyList<String>(), repeats.of("", "молоко"))
+        assertEquals(emptyList<String>(), repeats.of("Новая", "молоко"))
+        // Тексты — только у одноимённых и по одному разу.
+        assertEquals(listOf("a", "b", "c"), read)
     }
 
     @Test

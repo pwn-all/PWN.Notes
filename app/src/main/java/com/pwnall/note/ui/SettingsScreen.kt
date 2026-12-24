@@ -382,7 +382,7 @@ fun SettingsScreen(
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         exporting = true
         scope.launch {
-            val report = runCatching { importFiles(context, uris, vm.visibleTitles().map { it.title }) }
+            val report = runCatching { importFiles(context, uris) }
                 .getOrElse { com.pwnall.note.ImportReport(failed = uris.size) }
             exporting = false
             message = importSummary(resources, report)

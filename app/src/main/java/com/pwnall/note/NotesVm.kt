@@ -284,9 +284,6 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
     /** Заметка по токену из уведомления или с рабочего стола; null — не из этого пространства. */
     suspend fun noteIdOf(token: String): String? = session.noteIdOf(token)
 
-    /** Заголовки живых заметок: по ним разрешаются ссылки `[[…]]` и сверяются повторы при ввозе. */
-    suspend fun visibleTitles(): List<NoteTitle> = dao.titles()
-
     /** Похожие заметки: BM25 без единой модели. Считается по требованию, не на каждый кадр. */
     fun similar(target: Note): List<Similarity> =
         if (target.encrypted) emptyList() else similarNotes(target, notes.value)

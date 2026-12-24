@@ -16,6 +16,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Links to websites, mail and phone numbers survive an import from Evernote and Notion; the report names other links.
 - A Google Keep import brings each note once, not a second time from its web page, and leaves the Keep trash out. The
   report names what was in the trash.
+- An import skips a note only if you already have one with the same title, text and attachments. A different note with
+  the same title used to be left out, and notes without a title came twice.
 - A Joplin import keeps notebooks inside notebooks, tags and the state of to-dos.
 - `.csv` and `.json` files in an imported archive are attached to the note that links them, or named in the report.
 - An interrupted upgrade from 3.x, vault creation or model replacement leaves the old data in place. A storage set

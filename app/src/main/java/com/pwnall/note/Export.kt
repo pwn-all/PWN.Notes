@@ -437,7 +437,7 @@ suspend fun importBackup(
 }
 
 /** Размер и хэш лежащего вложения. null — его нет или блоки потеряны, как в [readable]: место свободно для целого. */
-private fun stored(vault: Vault, name: String): BackupFile? = try {
+internal fun stored(vault: Vault, name: String): BackupFile? = try {
     vault.openAttachment(name)?.use { source ->
         val hashing = Hashing(source)
         BackupFile(name, hashing.copyTo(NOWHERE), hashing.hex())

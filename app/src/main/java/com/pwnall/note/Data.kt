@@ -823,6 +823,10 @@ interface NoteDao {
     @Query("SELECT id, title FROM notes WHERE deletedAt = 0 AND title != ''")
     suspend fun titles(): List<NoteTitle>
 
+    /** Живые заметки, чей текст можно сравнить, — и без заголовка: среди них ввоз ищет повторы. */
+    @Query("SELECT id, title FROM notes WHERE deletedAt = 0 AND encrypted = 0")
+    suspend fun comparable(): List<NoteTitle>
+
     @Query("UPDATE notes SET folderId = '' WHERE folderId = :folderId")
     suspend fun detachFolder(folderId: String)
 }

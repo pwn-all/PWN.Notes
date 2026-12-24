@@ -114,11 +114,10 @@ class UnpackBudget(private val maxBytes: Long = UNPACK_MAX_BYTES) {
 }
 
 /**
- * Один ввозимый файл. Счёт распаковки — общий на все его уровни вложенности; заголовки, по
- * которым узнаётся повтор, — общие на весь заход (null — они берутся из базы), как и [files] — имена вложений,
- * которые он положил или взял готовыми.
+ * Один ввозимый файл. Счёт распаковки — общий на все его уровни вложенности; [files] — имена вложений, которые он
+ * положил или взял готовыми, — общие на весь заход.
  */
-private class Intake(val context: Context, val titles: MutableSet<String>?, val files: MutableSet<String>) {
+private class Intake(val context: Context, val files: MutableSet<String>) {
     val budget = UnpackBudget()
 
     /** Вложение из чужой выгрузки — в хранилище открытого пространства. */
@@ -141,11 +140,7 @@ private class Intake(val context: Context, val titles: MutableSet<String>?, val 
         ImportReport(failed = 1, lost = listOf(LostItem(name, context.getString(R.string.import_archive_too_big))))
 }
 
-/**
- * [shownTitles] — заголовки заметок, которые человек сейчас видит. Повтор узнаётся только по ним:
- * пропуск по заголовку скрытой заметки выдал бы, что она есть. null — по всем живым заметкам.
- */
-suspend fun importFiles(context: Context, sources: List<Uri>, shownTitles: Collection<String>? = null): ImportReport =
+suspend fun importFiles(context: Context, sources: List<Uri>): ImportReport =
     withContext(Dispatchers.IO) {
         val vault = Vault.current ?: throw LockedException()
         // Ввоз — работа сеанса: замок отменяет его и дожидается уборки ниже ([Vault.attach]), прежде чем
@@ -156,19 +151,18 @@ suspend fun importFiles(context: Context, sources: List<Uri>, shownTitles: Colle
         val owner = Any()
         val files: MutableSet<String> = ConcurrentHashMap.newKeySet()
         LiveMedia.hold(owner, files)
-        val titles = shownTitles?.mapTo(HashSet()) { it.trim().lowercase() }
         var report = ImportReport()
         try {
             sources.forEach { uri ->
                 // Остановленный ввоз не читает следующих файлов: их записи всё равно не лягут.
                 ensureActive()
                 val name = fileName(context, uri)
-                val intake = Intake(context, titles, files)
+                val intake = Intake(context, files)
                 report += runCatching { importOne(intake, uri, name) }
                     .getOrElse { if (it is ArchiveTooBig) intake.tooBig(name) else unreadable(name) }
             }
         } finally {
-            // Вложения ложатся на диск раньше заметок, и не всем находится заметка: повтор по заголовку
+            // Вложения ложатся на диск раньше заметок, и не всем находится заметка: повтор
             // пропущен, ресурс ни на что не сослался, чтение оборвалось, ввоз остановил замок. Такие
             // стираются сразу.
             withContext(NonCancellable) {
@@ -523,8 +517,31 @@ private fun InputStream.readCapped(): ByteArray? {
 // ------------------------------------------------------------------ запись в базу
 
 /**
+ * Живые заметки, среди которых ввоз ищет повтор: тот же заголовок и тот же текст. По одному заголовку пропала бы другая
+ * заметка — «Покупки» бывают у каждого. Текст — [text] — читается только у одноимённых [notes].
+ */
+internal class Repeats(notes: List<NoteTitle>, private val text: suspend (String) -> String?) {
+    private val named = notes.groupBy({ key(it.title) }, { it.id })
+    private val read = HashMap<String, Map<String?, List<String>>>()
+
+    private fun key(title: String) = title.trim().lowercase()
+
+    suspend fun of(title: String, plain: String): List<String> =
+        read.getOrPut(key(title)) { named[key(title)].orEmpty().groupBy { text(it) } }[plain].orEmpty()
+}
+
+/** Те же ли у заметок вложения — по содержимому: имена каждый ввоз даёт новые. Иначе пропала бы заметка-фото без слов. */
+private fun sameFiles(vault: Vault, mine: List<Block>, theirs: List<Block>): Boolean {
+    val here = mine.map { it.file }.filter { it.isNotBlank() }
+    val new = theirs.map { it.file }.filter { it.isNotBlank() }
+    return here.size == new.size && here.zip(new).all { (a, b) ->
+        a == b || vault.attachmentLength(a) == vault.attachmentLength(b) && stored(vault, a)?.matches(stored(vault, b)) == true
+    }
+}
+
+/**
  * Пишет разобранные заметки. Папки создаются по именам из исходного приложения, вложения, которые заметка
- * принесла с собой, кладутся в хранилище, а заметка с уже известным `sourceId` пропускается — повторный ввоз
+ * принесла с собой, кладутся в хранилище, а уже лежащая заметка ([Repeats]) пропускается — повторный ввоз
  * того же архива не должен плодить дубли.
  */
 private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportReport {
@@ -533,10 +550,8 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
     val db = vault.db
     val dao = db.notes()
     val folders = db.folders()
-    // Снимок заголовков до начала ввоза. Повторный ввоз того же архива не должен плодить дубли,
-    // а заметки, добавленные этим же заходом, в снимок не попадают — внутри одного архива
-    // одинаковые заголовки бывают у разных заметок.
-    val before = intake.titles?.toSet() ?: dao.titles().map { it.title.trim().lowercase() }.toSet()
+    // Снимок до начала ввоза: заметки из этого же архива в него не попадают и друг друга не вытесняют.
+    val before = Repeats(dao.comparable()) { db.note(it)?.plain }
     // Имя — внутри своей папки: «Входящие» бывают в нескольких блокнотах Joplin. Папка без папок над ней находится и
     // по одному имени, где бы она у человека ни лежала.
     val known = folders.list()
@@ -568,22 +583,24 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
             }
         }
 
-        // Повтор определяем по заголовку: стабильного идентификатора нет ни у Keep, ни у ENEX,
+        val blocks = imported.blocks.ifEmpty { listOf(Block()) }
+            .map { if (it.file.isBlank()) it else it.copy(sizeBytes = vault.attachmentLength(it.file) ?: 0L) }
+        val plain = plainOf(blocks)
+        // Повтор определяем по содержимому: стабильного идентификатора нет ни у Keep, ни у ENEX,
         // а у тех, у кого он есть, он всё равно чужой и в нашей базе не хранится.
-        if (imported.title.isNotBlank() && imported.title.trim().lowercase() in before) {
+        val twins = before.of(imported.title, plain).mapNotNull { db.note(it) }
+        if (twins.any { sameFiles(vault, decodeBlocks(it.body), blocks) }) {
             report += ImportReport(skipped = 1, lost = lost)
             return@forEach
         }
 
-        val blocks = imported.blocks.ifEmpty { listOf(Block()) }
-            .map { if (it.file.isBlank()) it else it.copy(sizeBytes = vault.attachmentLength(it.file) ?: 0L) }
         val media = blocks.map { it.file }.filter { it.isNotBlank() }.distinct()
         val now = System.currentTimeMillis()
         val note = Note(
             title = imported.title,
             body = blocks.encode(),
-            preview = plainOf(blocks).take(400),
-            plain = plainOf(blocks),
+            preview = plain.take(400),
+            plain = plain,
             tag = imported.tag,
             pinned = imported.pinned,
             archived = imported.archived,
@@ -593,8 +610,6 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
         )
         db.write(note.id, Seen()) { note }
         added += note
-        // Видимые заголовки взяты один раз, на входе: для следующего файла ввезённое сейчас — уже повтор.
-        intake.titles?.add(imported.title.trim().lowercase())
         report += ImportReport(added = 1, attachments = media.size, lost = lost)
     }
     db.relink(added)
