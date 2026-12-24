@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Проверки скриптов без сети: python3 scripts/test_scripts.py"""
+import contextlib
 import importlib.util
 import io
 import unittest
@@ -53,6 +54,30 @@ class Versions(unittest.TestCase):
         self.assertIsNone(self.latest(None, None, None))
         # Не ответил хоть один — не проверено: новая версия могла лежать там.
         self.assertIsNone(self.latest(["1.0"], OSError("нет сети"), None))
+
+
+class Models(unittest.TestCase):
+    def build(self, failure):
+        """Сборка единственной модели каталога, у которой архива нет, а файлы не отдали с ошибкой [failure]."""
+        script = load("build-models")
+        repo = next(repo for repo in script.LICENSES if "/" in repo)
+        with (
+            mock.patch.object(script, "stt_catalog", lambda: [(repo, "", 0, [])]),
+            mock.patch("urllib.request.urlopen", side_effect=failure),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            script.build_dictation([])
+        return out.getvalue()
+
+    def test_missing_repository_is_skipped(self):
+        for code in (401, 404):
+            self.assertIn("no files found", self.build(urllib.error.HTTPError("", code, "", None, None)))
+
+    def test_failed_request_stops_the_build(self):
+        # Сборка дальше стёрла бы готовый архив модели, которая никуда не делась.
+        for failure in (urllib.error.HTTPError("", 503, "", None, None), urllib.error.URLError("нет сети"), TimeoutError()):
+            with self.assertRaises(OSError):
+                self.build(failure)
 
 
 class Lockfile(unittest.TestCase):

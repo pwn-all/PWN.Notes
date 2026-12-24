@@ -35,6 +35,7 @@ import os
 import re
 import sys
 import tarfile
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -371,7 +372,11 @@ def build_dictation(results):
         folder = repo.split("/", 1)[1]
         try:
             rev, tree = api(repo)
-        except Exception:
+        except urllib.error.HTTPError as error:
+            # Репозитория нет — это 401: от закрытого Hugging Face его не отличает. Всё остальное — сбой, а не «файлов
+            # нет»: сборка пошла бы дальше без модели, и готовый архив стёрся бы ([main]).
+            if error.code not in (401, 404):
+                raise
             rev, tree = None, {}
         paths = pick([p for p in tree])
         if "tokens" in {role(p) for p in paths} and len(paths) > 1:
