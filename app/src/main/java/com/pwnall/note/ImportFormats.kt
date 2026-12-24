@@ -818,6 +818,9 @@ internal fun stripNotionId(name: String): String =
 internal fun notionId(path: String): String =
     NOTION_ID.find(path.replace("-", ""))?.groupValues?.get(1).orEmpty()
 
+/** Невидимое в странице: `<head>`, а без его тега — заголовок; стили и скрипты бывают и в тексте, у формул Notion. */
+private val UNSEEN = listOf("head", "title", "style", "script").map { tagRegex("<$it\\b[^>]*>") to tagRegex("</$it>") }
+
 /**
  * Страница Notion из HTML-выгрузки. Именно HTML, а не Markdown: Markdown-выгрузка Notion
  * беднее — в ней нет таблицы свойств, и по этой же причине её отвергает импортёр Obsidian.
@@ -852,7 +855,8 @@ fun parseNotionPage(html: String, fallbackTitle: String, attachmentName: (String
 
     val body = html.tagPairs(Regex("""<div class="page-body">"""), Regex("""</div>\s*</article>"""))
         .firstOrNull()?.inner ?: html
-    val (bodyBlocks, bodyLost) = htmlToBlocks(body, attachmentName = attachmentName)
+    val seen = UNSEEN.fold(body) { rest, (open, close) -> rest.replaceTagPairs(open, close) { "" } }
+    val (bodyBlocks, bodyLost) = htmlToBlocks(seen, attachmentName = attachmentName)
     blocks += bodyBlocks
     if (html.contains("class=\"comment", ignoreCase = true)) lost += "комментарии"
 

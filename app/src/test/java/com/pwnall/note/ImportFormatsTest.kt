@@ -417,6 +417,20 @@ type_: 1"""
         assertEquals("Запасное имя", note.title)
     }
 
+    @Test
+    fun `стили, скрипты и заголовок страницы в текст не идут`() {
+        val style = "<style type=\"text/css\">\np { color: red }\n</style>"
+        val pages = listOf(
+            "<html><HEAD lang=\"ru\"><title>Рецепт</title>$style</HEAD><body><header>Шапка</header><script>let a = 1 < 2;</script><p>Борщ</p></body></html>",
+            "<title>Рецепт</title>$style<header>Шапка</header><p>Борщ</p>",
+            "<title>Рецепт</title><article><div class=\"page-body\"><p>Шапка</p><figure>$style<div>Борщ</div></figure></div></article>",
+        )
+        pages.forEach { page ->
+            val note = parseNotionPage(page, "Файл.html") { null }
+            assertEquals(page, listOf("Рецепт", "Шапка", "Борщ"), listOf(note.title) + text(note))
+        }
+    }
+
     // ------------------------------------------------------------------ архив
 
     @Test
