@@ -78,7 +78,22 @@ class ModelPackTest {
         File(staging, "tokens.txt").writeText("новая")
         assertTrue(replaceModel(model, staging))
         assertEquals("новая", File(model, "tokens.txt").readText())
-        assertFalse(replacedDir(model).exists())
+        assertFalse(File(dir, "stt-model.old").exists())
+    }
+
+    @Test
+    fun замена_оборвана_между_переименованиями_прежняя_модель_возвращается() {
+        val model = File(dir, "ocr-model")
+        val old = File(dir, "ocr-model.old").apply { mkdirs() }
+        File(old, "rec.onnx").writeText("прежняя")
+        dropReplaced(model)
+        assertEquals("прежняя", File(model, "rec.onnx").readText())
+        assertFalse(old.exists())
+        // Новая уже встала — прежняя лишняя.
+        old.mkdirs()
+        dropReplaced(model)
+        assertEquals("прежняя", File(model, "rec.onnx").readText())
+        assertFalse(old.exists())
     }
 
     @Test

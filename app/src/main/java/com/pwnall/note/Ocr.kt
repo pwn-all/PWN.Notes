@@ -58,13 +58,13 @@ fun ocrInstalled(context: Context, prefs: Prefs): Boolean =
 /** Убирает недособранную модель: установку могли оборвать вместе с процессом. */
 fun dropStagedOcr(context: Context) {
     ocrStaged(context).deleteRecursively()
-    replacedDir(ocrDir(context)).deleteRecursively()
+    dropReplaced(ocrDir(context))
 }
 
 /** Убирает модель с диска. */
 fun removeOcr(context: Context) {
+    dropStagedModels(context)
     ocrDir(context).deleteRecursively()
-    dropStagedOcr(context)
 }
 
 /** Пороги поиска строк из `inference.yml` (DBPostProcess). Чего там нет — как у PP-OCRv5. */

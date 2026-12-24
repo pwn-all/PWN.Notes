@@ -430,7 +430,7 @@ private fun stagingDir(context: Context): File = stagedDir(context).apply {
  */
 fun dropStagedModel(context: Context) {
     stagedDir(context).deleteRecursively()
-    replacedDir(modelDir(context)).deleteRecursively()
+    dropReplaced(modelDir(context))
     // И распакованный архив модели ([installModelPack]): его тоже могли оборвать вместе с процессом.
     packDir(context).deleteRecursively()
 }
@@ -496,9 +496,10 @@ internal fun archiveInfo(context: Context, file: Uri): Pair<String, Long>? = run
 
 /** Убирает модель с диска: сотни мегабайт, которые незачем хранить после отказа от неё. */
 fun removeModel(context: Context) {
+    // Недособранное — первым (рядом может лежать и прежняя модель, [dropReplaced]) и только когда ничего не
+    // ставится: рабочие папки общие, и удаление стёрло бы то, что распаковывает установка другой модели.
+    dropStagedModels(context)
     modelDir(context).deleteRecursively()
-    // Заодно и недособранную: если распаковку прервали, она осталась лежать рядом.
-    dropStagedModel(context)
 }
 
 /** Разобранная речь. Язык знают только многоязычные модели, у остальных он пустой. */

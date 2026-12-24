@@ -169,13 +169,13 @@ private fun grammarHashes(dir: File): Map<String, String> = readHashes(dir)
 /** Убирает недособранную модель: установку могли оборвать вместе с процессом. */
 fun dropStagedGrammar(context: Context) {
     grammarStaged(context).deleteRecursively()
-    replacedDir(grammarDir(context)).deleteRecursively()
+    dropReplaced(grammarDir(context))
 }
 
 /** Убирает модель с диска — сотни мегабайт, которые незачем хранить после отказа от неё. */
 fun removeGrammar(context: Context) {
+    dropStagedModels(context)
     grammarDir(context).deleteRecursively()
-    dropStagedGrammar(context)
 }
 
 /** Одна правка: кусок `[start, end)` исходной строки заменить на [text]. */

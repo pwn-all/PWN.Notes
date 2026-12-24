@@ -73,7 +73,7 @@ fun dropStagedModels(context: Context) {
 /** Ставит собранную модель на место прежней. Прежняя стирается последней: не встала новая — остаётся она. */
 internal fun replaceModel(dir: File, staging: File): Boolean {
     val old = replacedDir(dir)
-    old.deleteRecursively()
+    dropReplaced(dir)
     dir.renameTo(old)
     val placed = staging.renameTo(dir)
     if (placed) old.deleteRecursively() else old.renameTo(dir)
@@ -81,7 +81,14 @@ internal fun replaceModel(dir: File, staging: File): Boolean {
 }
 
 /** Прежняя модель на время замены ([replaceModel]). */
-internal fun replacedDir(dir: File): File = File(dir.path + ".old")
+private fun replacedDir(dir: File): File = File(dir.path + ".old")
+
+/** Убирает прежнюю модель. Замену оборвали между двумя переименованиями — на месте нет никакой, и прежняя возвращается. */
+internal fun dropReplaced(dir: File) {
+    val old = replacedDir(dir)
+    if (!dir.exists()) old.renameTo(dir)
+    old.deleteRecursively()
+}
 
 /** Распакованный файл по пути из описания. Одинаковые имена в разных папках различает только полный путь. */
 private fun List<Unzipped>.at(path: String): Unzipped? =
