@@ -12,6 +12,7 @@ import android.security.keystore.KeyPermanentlyInvalidatedException
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.edit
 import androidx.core.content.getSystemService
+import androidx.lifecycle.Lifecycle
 import com.pwnall.note.vault.Container
 import com.pwnall.note.vault.LowerRef
 import com.pwnall.note.vault.SlotPayload
@@ -108,14 +109,22 @@ object Migration {
     private fun openLegacy(file: File): SQLiteDatabase =
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE) { }
 
-    /** Запускает перенос; за ходом следят через [state], а итог — открытое пространство в [Vault.flow]. */
+    /** Запускает перенос; за ходом следят через [state], а итог — открытое пространство в [Vault.flow]. [window] — как у [Vault.unlock]. */
     @Synchronized
-    fun start(context: Context, secret: CharArray, second: CharArray?, encryptedToSecond: Boolean, blocks: Int, dropPlaces: Boolean = false) {
+    fun start(
+        context: Context,
+        secret: CharArray,
+        second: CharArray?,
+        encryptedToSecond: Boolean,
+        blocks: Int,
+        dropPlaces: Boolean = false,
+        window: Lifecycle? = null,
+    ) {
         if (mutable.value is State.Running) return
         mutable.value = State.Running(0, 0)
         val app = context.applicationContext
         scope.launch {
-            val result = runCatching { run(app, secret, second, encryptedToSecond, blocks, dropPlaces) }
+            val result = runCatching { run(app, secret, second, encryptedToSecond, blocks, dropPlaces, window) }
             secret.fill('\u0000')
             second?.fill('\u0000')
             mutable.value = result.fold(
@@ -139,7 +148,15 @@ object Migration {
         }
     }
 
-    private suspend fun run(app: Context, secret: CharArray, second: CharArray?, encryptedToSecond: Boolean, blocks: Int, dropPlaces: Boolean) {
+    private suspend fun run(
+        app: Context,
+        secret: CharArray,
+        second: CharArray?,
+        encryptedToSecond: Boolean,
+        blocks: Int,
+        dropPlaces: Boolean,
+        window: Lifecycle?,
+    ) {
         require(Strength.acceptable(String(secret)))
         if (second != null) {
             require(Strength.acceptable(String(second)))
@@ -313,7 +330,7 @@ object Migration {
         runCatching { forgetLegacyRegistrations(app, ids) }
         // ---- стереть.
         wipeLegacy(app)
-        Vault.unlock(app, secret) ?: throw IOException("не открылось")
+        Vault.unlock(app, secret, window = window) ?: throw IOException("не открылось")
     }
 
     /** Перенос строится здесь и встаёт под рабочее имя только сверенным: своё недоделанное стирать можно. */

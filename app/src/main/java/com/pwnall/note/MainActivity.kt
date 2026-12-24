@@ -161,6 +161,9 @@ class MainActivity : FragmentActivity() {
     /** Настройки прочитаны с диска. До этого показывать нечего — см. [Prefs.warm]. */
     private val prefsReady = mutableStateOf(false)
 
+    /** Экран заметок ([App]) собран: при уходе запирает он сам — знает про отлучки за ответом и дописывает редактор. */
+    private var guarded = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -254,6 +257,10 @@ class MainActivity : FragmentActivity() {
                                     Text(stringResource(R.string.vault_save_failed), color = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.fillMaxWidth().padding(12.dp).liveStatus())
                                 }
+                                DisposableEffect(Unit) {
+                                    guarded = true
+                                    onDispose { guarded = false }
+                                }
                                 App(this@MainActivity, viewModel(key = open.id), open.slot, opened, fresh, shared)
                             }
                             Upgrade.State.Broken -> UpgradeFailed { Upgrade.start(this) }
@@ -273,6 +280,15 @@ class MainActivity : FragmentActivity() {
     override fun onPause() {
         Remind.windowShown(false)
         super.onPause()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Хранилище уже открыто, а экрана заметок ещё нет (собирается первый кадр, идёт [Upgrade]): запереть больше
+        // некому. Открытие, которое ещё не закончилось, проверяет окно само ([Vault.unlock]).
+        val session = Vault.current ?: return
+        if (guarded || !Prefs(this).appLock) return
+        lifecycleScope.launch { withContext(NonCancellable) { Vault.lock(session) } }
     }
 
     /** Приложение уже открыто, а нажали на другое уведомление — экран должен переехать. */

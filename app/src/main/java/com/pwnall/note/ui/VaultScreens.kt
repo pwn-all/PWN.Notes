@@ -277,10 +277,10 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
             // Не подошло как набрано, а похоже на код восстановления, переписанный от руки, — им же, но в точном виде.
             val result = runCatching {
                 counted(prefs, "vault") {
-                    Vault.unlock(context, typed, onlyIfLocked = true) != null ||
+                    Vault.unlock(context, typed, onlyIfLocked = true, window = activity.lifecycle) != null ||
                         PlainSecret.canonical(typed)?.let { code ->
                             try {
-                                Vault.unlock(context, code, onlyIfLocked = true) != null
+                                Vault.unlock(context, code, onlyIfLocked = true, window = activity.lifecycle) != null
                             } finally {
                                 code.fill('\u0000')
                             }
@@ -288,16 +288,15 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
                 }
             }
             typed.fill('\u0000')
-            // Ушли, пока выводился ключ: событие ухода застало хранилище ещё закрытым, и запереть открывшееся некому.
-            if (result.getOrNull() == true && prefs.appLock && !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                Vault.lock()
-            }
             busy = false
             when (val failure = result.exceptionOrNull()) {
-                null -> if (result.getOrNull() != true) {
-                    error = R.string.wrong_password
+                null -> {
+                    // И подошедший: ушли посреди входа — экран остаётся ждать, и пароль не должен стоять в поле.
                     secret = ""
-                    tries++
+                    if (result.getOrNull() != true) {
+                        error = R.string.wrong_password
+                        tries++
+                    }
                 }
                 // Пароль не проверялся — ни промаха, ни удачи; экран уходит вслед за открытым сеансом, сказать нечего.
                 is VaultAlreadyOpenException -> Unit

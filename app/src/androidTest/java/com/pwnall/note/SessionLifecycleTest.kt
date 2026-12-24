@@ -2,6 +2,7 @@ package com.pwnall.note
 
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -306,6 +307,34 @@ class SessionLifecycleTest {
         } finally {
             scenario.close()
             prefs.quickAccess = false
+        }
+    }
+
+    /** Ушли, пока выводился ключ: наблюдатель ухода застал хранилище закрытым, и открывшееся запирает само открытие. */
+    @Test fun открытое_для_ушедшего_окна_тут_же_запирается() {
+        val prefs = Prefs(context)
+        val lock = prefs.appLock
+        prefs.appLock = true
+        runBlocking { Vault.lock() }
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            var window: Lifecycle? = null
+            scenario.onActivity { window = it.lifecycle }
+            scenario.moveToState(Lifecycle.State.CREATED)
+            assertNotNull("пароль подошёл", runBlocking { Vault.unlock(context, TestVault.SECRET.toCharArray(), window = window) })
+            assertNull("хранилище осталось открытым в фоне", Vault.current)
+
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            assertNotNull(runBlocking { Vault.unlock(context, TestVault.SECRET.toCharArray(), window = window) })
+            assertNotNull("окно на месте — запирать нечего", Vault.current)
+            // Ушли сразу за входом: собрался экран заметок или ещё нет — хранилище запирается.
+            scenario.moveToState(Lifecycle.State.CREATED)
+            runBlocking { withTimeout(15_000) { Vault.flow.first { it == null } } }
+        } finally {
+            scenario.close()
+            runBlocking { Vault.lock() }
+            TestVault.ensure(context)
+            prefs.appLock = lock
         }
     }
 

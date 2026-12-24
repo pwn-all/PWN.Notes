@@ -98,6 +98,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pwnall.note.Prefs
 import com.pwnall.note.R
 import com.pwnall.note.Vault
@@ -134,6 +135,7 @@ fun VaultSetupScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { Prefs(context) }
+    val window = LocalLifecycleOwner.current.lifecycle
     var step by remember { mutableStateOf(SetupStep.Welcome) }
     var secure by remember { mutableStateOf<Boolean?>(null) }
     val draft = remember { SecretDraft() }
@@ -169,7 +171,7 @@ fun VaultSetupScreen() {
                     prefs.pinLock = pin
                     // Дальше сразу список заметок, без второго приветствия.
                     prefs.onboarded = true
-                    Vault.create(context, secret, blocks)
+                    Vault.create(context, secret, blocks, window)
                 }
                 secret.fill('\u0000')
                 // Убираем только запечатанное этим вызовом.

@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pwnall.note.Alarms
 import com.pwnall.note.Migration
 import com.pwnall.note.Prefs
@@ -121,6 +122,7 @@ fun MigrationScreen() {
     // Перенос идёт десятки секунд: резерв пишется целиком, Argon2id — дважды. Погасший экран запер бы
     // телефон посреди него, а прежний ключ Keystore для мест защищённых заметок открывается только на отпертом.
     val view = LocalView.current
+    val window = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(view, running) {
         view.keepScreenOn = running
         onDispose { view.keepScreenOn = false }
@@ -144,7 +146,7 @@ fun MigrationScreen() {
                 return@launch
             }
             prefs.pinLock = false
-            Migration.start(context, code.copyOf(), null, false, (reserve / Container.BLOCK).toInt(), dropPlaces)
+            Migration.start(context, code.copyOf(), null, false, (reserve / Container.BLOCK).toInt(), dropPlaces, window)
         }
     }
 
@@ -168,7 +170,7 @@ fun MigrationScreen() {
             }
             prefs.pinLock = pin
             preparing = false
-            Migration.start(context, secret, other, toSecond, (reserve / Container.BLOCK).toInt(), dropPlaces)
+            Migration.start(context, secret, other, toSecond, (reserve / Container.BLOCK).toInt(), dropPlaces, window)
         }
     }
 

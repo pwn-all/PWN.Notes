@@ -3,6 +3,7 @@ package com.pwnall.note
 import android.content.Context
 import android.os.storage.StorageManager
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import androidx.room.InvalidationTracker
 import androidx.room.withTransaction
 import com.pwnall.note.vault.Container
@@ -285,8 +286,11 @@ class Vault private constructor(
 
         fun exists(context: Context): Boolean = file(context).exists() && !needsMigration(context)
 
-        /** Новый контейнер и первое пространство под [secret]. Файл с таким именем уже есть — ошибка. */
-        suspend fun create(context: Context, secret: CharArray, blocks: Int): Vault = exclusive {
+        /**
+         * Новый контейнер и первое пространство под [secret]. Файл с таким именем уже есть — ошибка. [window] — как
+         * у [unlock].
+         */
+        suspend fun create(context: Context, secret: CharArray, blocks: Int, window: Lifecycle? = null): Vault = exclusive {
             require(Strength.acceptable(String(secret))) { "секрет короче восьми знаков" }
             check(!needsMigration(context)) { "сначала нужен перенос прежней базы" }
             closeCurrent()
@@ -336,7 +340,7 @@ class Vault private constructor(
                 build.delete()
                 file.delete()
                 throw e
-            }
+            }.also { closeIfLeft(context, window) }
         }
 
         /**
@@ -490,9 +494,15 @@ class Vault private constructor(
         /**
          * Null — не тот секрет. Повреждённый контейнер — [IOException]. [onlyIfLocked] — вход с экрана входа:
          * сеанс, который другое окно открыло, пока этот вход ждал мьютекса, не закрывается —
-         * [VaultAlreadyOpenException] раньше вывода ключа.
+         * [VaultAlreadyOpenException] раньше вывода ключа. [window] — окно, для которого открывают: ушли из него, пока
+         * выводился ключ, — открытое тут же запирается ([closeIfLeft]).
          */
-        suspend fun unlock(context: Context, secret: CharArray, onlyIfLocked: Boolean = false): Vault? = exclusive {
+        suspend fun unlock(
+            context: Context,
+            secret: CharArray,
+            onlyIfLocked: Boolean = false,
+            window: Lifecycle? = null,
+        ): Vault? = exclusive {
             // Внутри мьютекса: между проверкой снаружи и closeCurrent сеанс успел бы открыться.
             if (onlyIfLocked && state.value != null) throw VaultAlreadyOpenException()
             closeCurrent()
@@ -504,7 +514,7 @@ class Vault private constructor(
                     container.close()
                     return@exclusive null
                 }
-                openFound(context, container, found.second)
+                openFound(context, container, found.second).also { closeIfLeft(context, window) }
             } catch (e: Throwable) {
                 container.close()
                 throw e
@@ -541,7 +551,7 @@ class Vault private constructor(
                     if (state.value != null) return@exclusive null
                     // Дальше контейнер и ключи — у openFound: при сбое он стирает и закрывает их сам.
                     transferred = true
-                    openFound(context, container, found)
+                    openFound(context, container, found).also { closeIfLeft(context, activity.lifecycle) }
                 }
             } finally {
                 // В том числе отмена в ожидании мьютекса и чужой сеанс: до openFound дело не дошло.
@@ -550,6 +560,16 @@ class Vault private constructor(
                     opened?.close()
                 }
             }
+        }
+
+        /**
+         * Ушли, пока хранилище открывалось: событие ухода застало его ещё закрытым, и с замком при уходе оно осталось
+         * бы открытым без присмотра. Здесь, а не у вызвавшего: его корутина уходит вместе с окном, а открытие — нет.
+         */
+        private suspend fun closeIfLeft(context: Context, window: Lifecycle?) {
+            if (window == null || !Prefs(context).appLock) return
+            // На главном потоке: уход, случившийся позже этой проверки, видит сеанс уже открытым.
+            if (withContext(Dispatchers.Main) { !window.currentState.isAtLeast(Lifecycle.State.STARTED) }) closeCurrent()
         }
 
         /** Быстрый вход не открыть: флаг снимается, чтобы экран входа не предлагал отпечаток впустую. */
