@@ -7,7 +7,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Ignore
 import org.junit.Test
 import kotlin.random.Random
 
@@ -55,7 +54,6 @@ class ImportRobustnessTest {
     }
 
     @Test
-    @Ignore("Баг: закрывающая скобка срезается и у адреса с парными скобками — Links.kt:85")
     fun `адрес со скобками в конце не теряет закрывающую скобку`() {
         val url = "https://en.wikipedia.org/wiki/Mercury_(planet)"
         assertEquals(LinkTarget(url, external = true), linkAt(url, 5))
@@ -69,7 +67,6 @@ class ImportRobustnessTest {
     // ------------------------------------------------------------------ Markdown
 
     @Test
-    @Ignore("Баг: ссылки через метку подставляются во всём тексте до разбора оград и переписывают код — Import.kt:489")
     fun `определения ссылок внутри ограды кода остаются кодом`() {
         assertEquals(
             listOf(listOf(BlockType.CODE to "[a]: http://x\nsee [a]"), listOf(BlockType.CODE to "[section]\nkey=1")),
@@ -79,7 +76,6 @@ class ImportRobustnessTest {
     }
 
     @Test
-    @Ignore("Баг: BOM в начале файла не снимается, и первая строка не узнаётся — Import.kt:80, Import.kt:539, Import.kt:262")
     fun `метка порядка байтов не мешает заголовку и шапке`() {
         val front = "\uFEFF---\ntags: [a]\n---\nx"
         assertEquals(
@@ -90,7 +86,6 @@ class ImportRobustnessTest {
     }
 
     @Test
-    @Ignore("Баг: ~~x~~ из Bear разбирается как одиночная тильда подчёркивания — ImportFormats.kt:489")
     fun `зачёркивание Bear двумя тильдами остаётся зачёркиванием`() {
         assertEquals("<s>strike</s>", markdownToBlocks(bearToMarkdown("~~strike~~").first).single().html)
     }
@@ -140,7 +135,6 @@ class ImportRobustnessTest {
     }
 
     @Test
-    @Ignore("Баг: код и таблица узнаются только отдельным куском, соседний тег en-note оставляет их текстом с меткой — ImportFormats.kt:165, ImportFormats.kt:172")
     fun `код и таблица у самого края en-note не теряются`() {
         assertEquals(
             listOf(
@@ -153,7 +147,6 @@ class ImportRobustnessTest {
     }
 
     @Test
-    @Ignore("Баг: stripNotionId удаляет все дефисы имени, а не только в идентификаторе — ImportFormats.kt:507")
     fun `дефис в имени страницы Notion не пропадает`() {
         assertEquals("Re-design", stripNotionId("Re-design 0123456789abcdef0123456789abcdef"))
     }

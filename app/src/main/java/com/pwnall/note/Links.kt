@@ -81,11 +81,19 @@ fun linkAt(text: String, offset: Int): LinkTarget? {
     }
     WEB_LINK.findAll(text).forEach { match ->
         if (offset in match.range.first..match.range.last + 1) {
-            // Знаки препинания в конце предложения к адресу не относятся.
-            return LinkTarget(match.value.trimEnd('.', ',', ';', ':', ')', '»'), external = true)
+            return LinkTarget(match.value.withoutTrailingMarks(), external = true)
         }
     }
     return null
+}
+
+/**
+ * Адрес без знаков препинания в конце предложения. Закрывающая скобка — такой знак, только если её пары
+ * в самом адресе нет: в `…/Mercury_(planet)` она часть адреса, а в `(см. https://a.b)` — фразы.
+ */
+private fun String.withoutTrailingMarks(): String {
+    var extra = count { it == ')' } - count { it == '(' }
+    return dropLastWhile { it in ".,;:»" || it == ')' && extra-- > 0 }
 }
 
 /** Узел графа: заметка и её место на холсте. Координаты в долях от 0 до 1. */

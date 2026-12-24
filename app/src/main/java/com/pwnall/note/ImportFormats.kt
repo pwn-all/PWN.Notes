@@ -101,6 +101,9 @@ private const val MARK_TABLE = '\uE000'
 private const val MARK_CODE = '\uE001'
 private const val MARK_NEWLINE = '\uE002'
 
+/** Вынутый кусок — отдельной строкой: рядом с текстом или тегом `<en-note>` он остался бы внутри чужой строки. */
+private fun ownBlock(marked: String) = "<div>$marked</div>"
+
 /** Наш inline-набор в чужом HTML: жирный, курсив и код — у чужих он `code` или `tt`, у нас `tt`. */
 private val KEPT_TAG = Regex("<(/?)(?:(b|strong)|(i|em)|code|tt)[^>]*>", RegexOption.IGNORE_CASE)
 
@@ -200,14 +203,14 @@ internal fun htmlToBlocks(html: String, attachmentName: (String) -> String? = { 
         }.filter { it.isNotEmpty() }.toList()
         // Ячейка — текст, и `<br>` в нём ещё будет: в JSON он едет как \u003c, иначе нарезка по
         // блочным тегам разрезала бы саму таблицу.
-        if (rows.isEmpty()) "" else "$MARK_TABLE${json.encodeToString(rows).replace("<", "\\u003c")}$MARK_TABLE"
+        if (rows.isEmpty()) "" else ownBlock("$MARK_TABLE${json.encodeToString(rows).replace("<", "\\u003c")}$MARK_TABLE")
     }
 
     // Блоки кода — тоже до общей нарезки: переводы строк внутри них значимы. Сущности раскрываются
     // уже после нарезки: `&lt;div&gt;` в коде — текст, а не блочный тег.
     rest = rest.replaceTagPairs(tagRegex("<pre[^>]*>"), tagRegex("</pre>")) { m ->
         val code = stripTags(m.inner)
-        "$MARK_CODE${code.replace("\n", MARK_NEWLINE.toString())}$MARK_CODE"
+        ownBlock("$MARK_CODE${code.replace("\n", MARK_NEWLINE.toString())}$MARK_CODE")
     }
 
     // Нарезка — по [tagHead]: хвост без «>» блочных тегов не содержит и едет в последний кусок.
@@ -592,7 +595,8 @@ fun bearToMarkdown(text: String): Pair<String, List<String>> {
     var out = text
     // Подчёркивание Bear теперь не теряется: в нашей разметке оно пишется тем же тегом,
     // что и в любом Markdown, — а одиночная тильда у нас занята нижним индексом.
-    out = out.replace(Regex("~([^~\n]+)~"), "<u>$1</u>")
+    // Двойная — зачёркивание, как у всех: её половина подчёркиванием не становится.
+    out = out.replace(Regex("(?<!~)~([^~\n]+)~(?!~)"), "<u>$1</u>")
     if (Regex("""!\[[^\[\]]*]\([^)\[]*\)<!-- \{""").containsMatchIn(out)) {
         lost += "заданный размер картинок"
         out = out.replace(Regex("""<!-- \{[^}]*\} -->"""), "")
@@ -610,7 +614,7 @@ fun bearTags(text: String): String =
 private val NOTION_ID = Regex("([0-9a-f]{32})(?:\\.|$)")
 
 internal fun stripNotionId(name: String): String =
-    name.replace("-", "").replace(Regex("[ -]?[0-9a-f]{32}(\\.|$)"), "$1")
+    name.replace(Regex("[ -]?[0-9a-f]{8}(?:-?[0-9a-f]{4}){3}-?[0-9a-f]{12}(\\.|$)"), "$1")
 
 internal fun notionId(path: String): String =
     NOTION_ID.find(path.replace("-", ""))?.groupValues?.get(1).orEmpty()

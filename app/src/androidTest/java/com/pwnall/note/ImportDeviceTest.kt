@@ -185,7 +185,6 @@ class ImportDeviceTest {
     }
 
     @Test
-    @Ignore("Баг: BOM остаётся в тексте, и первая строка не считается заголовком — Import.kt:80")
     fun Markdown_с_BOM_получает_заголовок_из_первой_строки() {
         val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
         importFile("bom.md", bom + "# Заголовок\nтекст".toByteArray())
