@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 /** Хранилище, отложенное прерванным переносом: о нём спрашивают, пока человек не решил, и ни с чем другим не путают. */
 class SetAsideTest {
@@ -21,5 +22,14 @@ class SetAsideTest {
         // Отложилось ещё одно — о прежнем решении оно ничего не знает.
         folder.newFile("vault.set-aside-1800000000000")
         assertEquals(2, asked("vault.set-aside-1700000000000").size)
+    }
+
+    /** Уборка стирает из notes.xml всё, чего нет в списке: забытый в нём ключ — стёртое решение или стёртый секрет. */
+    @Test fun `уборка прежних настроек знает каждый общий ключ новых`() {
+        // Рабочий каталог юнит-тестов — модуль `app`. Общие ключи — те, что Prefs читает прямо из notes.xml.
+        val source = File("src/main/java/com/pwnall/note/Security.kt").readText()
+        val keys = Regex("""\bsp\.get\w+\("([^"]+)"""").findAll(source).map { it.groupValues[1] }.toSet()
+        val attempts = "attempts_\$kind"
+        assertEquals(keys - attempts + setOf("attempts_vault", "attempts_note"), Migration.KEPT)
     }
 }

@@ -425,7 +425,9 @@ object Migration {
     /** Общие ключи новой версии ([Prefs]): стирание, доделанное уже при открытом хранилище, не тронет и счёт промахов. */
     // Все глобальные ключи Prefs (notes.xml), а не только те, что были при переносе: уборка идёт на каждом старте,
     // пока лежит хоть один старый файл, и стёрла бы, например, запечатанный секрет обычного режима — а с ним заметки.
-    private val KEPT = setOf("onboarded", "data_version", "quick_access", "attempts_vault", "attempts_note", "plain_secret", "pin_lock")
+    internal val KEPT = setOf(
+        "onboarded", "data_version", "set_aside_kept", "quick_access", "attempts_vault", "attempts_note", "plain_secret", "pin_lock",
+    )
 
     /** Настройки из notes.xml — в запись PREFS первого пространства; замок переезжает как был. */
     private fun legacyPrefs(sp: android.content.SharedPreferences, bgPhoto: String?): Map<String, String> {
