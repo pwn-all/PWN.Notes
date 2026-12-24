@@ -473,6 +473,9 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
     val handler = object : DefaultHandler() {
         private val text = StringBuilder()
         private var inNote = false
+
+        /** Глубина внутри `<task>` и `<reminder>`: название и даты там свои, а не заметки. */
+        private var inTask = 0
         private var title = ""
         private var content = ""
         private var created = 0L
@@ -489,12 +492,13 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
             when (qName.lowercase()) {
                 "note" -> {
                     inNote = true
+                    inTask = 0
                     title = ""; content = ""; created = 0; updated = 0
                     tags.clear(); lost = mutableListOf(); resources = mutableMapOf()
                 }
                 "resource" -> { resourceData = null; resourceMime = ""; resourceFile = "" }
-                "task" -> lost += "задача Evernote"
-                "reminder" -> lost += "напоминание Evernote"
+                "task" -> { inTask++; lost += "задача Evernote" }
+                "reminder" -> { inTask++; lost += "напоминание Evernote" }
             }
         }
 
@@ -505,10 +509,11 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
         override fun endElement(uri: String?, local: String?, qName: String) {
             val value = text.toString()
             when (qName.lowercase()) {
-                "title" -> if (inNote && title.isEmpty()) title = value.trim()
+                "task", "reminder" -> inTask--
+                "title" -> if (inNote && inTask == 0 && title.isEmpty()) title = value.trim()
                 "content" -> if (inNote) content = value
-                "created" -> created = parseEnexDate(value.trim())
-                "updated" -> updated = parseEnexDate(value.trim())
+                "created" -> if (inTask == 0) created = parseEnexDate(value.trim())
+                "updated" -> if (inTask == 0) updated = parseEnexDate(value.trim())
                 "tag" -> if (value.isNotBlank()) tags += value.trim()
                 "data" -> resourceData = value
                 "mime" -> resourceMime = value.trim()

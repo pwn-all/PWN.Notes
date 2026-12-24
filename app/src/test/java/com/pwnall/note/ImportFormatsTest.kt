@@ -171,6 +171,19 @@ class ImportFormatsTest {
     }
 
     @Test
+    fun `enex - название и даты задачи не становятся заметкиными`() {
+        val task = """<task><title>дело</title><created>20240501T000000Z</created><updated>20240502T000000Z</updated>
+            <reminder><created>20240503T000000Z</created><updated>20240504T000000Z</updated></reminder></task>"""
+        val note = parseEnex(
+            """<en-export><note><title></title><content><![CDATA[<en-note><div>текст</div></en-note>]]></content>
+            <created>20190115T101500Z</created><updated>20190116T101500Z</updated>$task</note></en-export>""".toByteArray(),
+        ).single()
+        assertEquals("", note.title)
+        assertEquals(parseEnexDate("20190115T101500Z"), note.createdAt)
+        assertEquals(parseEnexDate("20190116T101500Z"), note.updatedAt)
+    }
+
+    @Test
     fun `enex - тело разбирается в блоки`() {
         val note = parseEnex(enex.toByteArray()).first()
         assertEquals(listOf(BlockType.TEXT, BlockType.CHECK), note.blocks.map { it.type })
