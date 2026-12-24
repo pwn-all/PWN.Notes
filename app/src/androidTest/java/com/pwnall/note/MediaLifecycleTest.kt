@@ -14,6 +14,7 @@ import com.pwnall.note.ui.saveMedia
 import com.pwnall.note.ui.saveMediaStream
 import com.pwnall.note.ui.savedHere
 import com.pwnall.note.ui.sealedLimit
+import com.pwnall.note.vault.Space
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import org.junit.After
@@ -917,6 +918,26 @@ class MediaLifecycleTest {
         assertNull(importBackup(context, stray.toByteArray().inputStream(), null))
         assertNull(vault.prefs["dictation_language"])
         assertEquals(before, names().toSet())
+    }
+
+    /** Место кончилось посреди восстановления: это не «копия не читается», и повтор её вернёт. */
+    @Test
+    fun восстановление_без_места_называет_место() {
+        val backup = ByteArrayOutputStream()
+        val a = file(ByteArray(100_000) { it.toByte() })
+        runBlocking {
+            save("n", null, image(a))
+            exportNotes(backup, listOf(note("n")), password = null) { vault.openAttachment(it) }
+        }
+        db.clearAllTables()
+        vault.deleteAttachments(listOf(a))
+        fun restore() = runBlocking { runCatching { importBackup(context, backup.toByteArray().inputStream(), null) } }
+
+        val failure = TestVault.full { restore() }.exceptionOrNull()
+
+        assertTrue("$failure", failure is Space.NoSpaceException)
+        assertEquals(1, restore().getOrThrow())
+        assertTrue(exists(a))
     }
 
     /** Копия приносит вид, но не правила замка и напоминаний, а связи между её заметками строятся заново. */

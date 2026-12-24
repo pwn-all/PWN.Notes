@@ -111,29 +111,17 @@ class AudioRecorderTest {
 
     /** Место на телефоне кончилось: запись остаётся на полосе, и «Сохранить» забирает её, когда место нашлось. */
     @Test fun full_storage_keeps_the_recording_until_there_is_room() {
-        val vault = Vault.current!!
-        val room = vault.space.diskRoom
-        val filler = mutableListOf<String>()
-        try {
-            vault.space.diskRoom = { 0 }
-            var size = 1 shl 20
-            while (size >= 4096) {
-                val name = "filler-${filler.size}.bin"
-                runCatching { vault.putAttachment(name, size.toLong(), ByteArray(size).inputStream()) }
-                    .onSuccess { filler += name }
-                    .onFailure { size /= 2 }
-            }
+        val space = Vault.current!!.space
+        val room = space.diskRoom
+        TestVault.full {
             stop = true
             pump(10_000) { stuck.get() || done.get() != null || cancelled.get() }
             assertTrue("запись не осталась на полосе", stuck.get())
             assertFalse(cancelled.get())
 
-            vault.space.diskRoom = room
+            space.diskRoom = room
             compose.onNodeWithContentDescription(context.getString(R.string.save)).performClick()
             assertSaved()
-        } finally {
-            vault.space.diskRoom = room
-            vault.deleteAttachments(filler)
         }
     }
 

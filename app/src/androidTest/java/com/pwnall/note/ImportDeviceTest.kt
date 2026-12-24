@@ -114,6 +114,30 @@ class ImportDeviceTest {
         assertTrue(report.lost.toString(), report.lost.any { it.toString().contains("часть.zip") })
     }
 
+    /** Кончилось место, а не «файл не прочитался»: человек освободит его, а не станет искать ошибку в архиве. */
+    @Test
+    fun без_места_отчёт_называет_место_и_то_что_ввезено() {
+        val export = zip(
+            "Часть.zip" to zip("Внутри.md" to "текст".toByteArray()),
+            "Снаружи.md" to "![](a.bin)".toByteArray(),
+            "a.bin" to ByteArray(100_000),
+        )
+        val resources = (1..2).joinToString("") {
+            val data = java.util.Base64.getEncoder().encodeToString(ByteArray(100_000 + it))
+            "<resource><data encoding=\"base64\">$data</data><mime>image/png</mime></resource>"
+        }
+        val evernote = enex("", "<note><title>Evernote</title><content><![CDATA[<en-note>текст</en-note>]]></content>$resources</note>")
+
+        val (zipped, single) = TestVault.full { importFile("export.zip", export) to importFile("a.enex", evernote) }
+
+        val full = Loss(R.string.vault_reserve_full)
+        assertEquals(1 to 1, zipped.added to zipped.failed)
+        assertEquals(listOf(LostItem("export.zip", full)), zipped.lost)
+        assertEquals(1, single.added)
+        assertEquals(listOf(LostItem("Evernote", full)), single.lost.filter { it.what == full })
+        assertEquals(listOf("Evernote", "Внутри"), titles())
+    }
+
     /** В хранилище Obsidian сотни файлов с одними и теми же свойствами: отчёт говорит о них по строке на весь ввоз. */
     @Test
     fun свойства_и_файлы_без_текста_названы_по_строке_на_весь_ввоз() {

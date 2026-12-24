@@ -369,6 +369,8 @@ fun SettingsScreen(
                 // Предел распаковки — не «копия не читается»: человеку говорится настоящая причина.
                 restored.exceptionOrNull() is com.pwnall.note.ArchiveTooBig ->
                     resources.getString(R.string.archive_too_big)
+                restored.exceptionOrNull() is com.pwnall.note.vault.Space.NoSpaceException ->
+                    resources.getString(R.string.vault_reserve_full)
                 added == null -> resources.getString(R.string.restore_failed)
                 else -> listOfNotNull(
                     resources.getString(R.string.restore_done, added),

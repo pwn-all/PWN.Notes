@@ -3,6 +3,7 @@ package com.pwnall.note
 import android.content.Context
 import android.net.Uri
 import com.pwnall.note.ui.savedHere
+import com.pwnall.note.vault.Space
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -155,7 +156,7 @@ suspend fun importFiles(context: Context, sources: List<Uri>): ImportReport =
                 val name = fileName(context, uri)
                 val intake = Intake(context, files)
                 report += runCatching { importOne(intake, uri, name) }
-                    .getOrElse { if (it is ArchiveTooBig) tooBig(name) else unreadable(name) }
+                    .getOrElse { unreadable(name, it) }
             }
         } finally {
             // Вложения ложатся на диск раньше заметок, и не всем находится заметка: повтор
@@ -170,15 +171,23 @@ suspend fun importFiles(context: Context, sources: List<Uri>): ImportReport =
         }
         // Окно на рабочем столе показывает заголовки: новые заметки должны появиться и там.
         Widget.refresh(context)
-        checkpoint(context)
+        // Не записалось — об этом говорит полоса над экраном ([Persist.error]), а отчёт о ввозе не пропадает.
+        vault.persist.flush()
         report
     }
 
-/** Файл, который не прочитался или прочитался не до конца: в отчёт — сорванным, со своим именем. */
-private fun unreadable(name: String) = ImportReport(failed = 1, lost = listOf(LostItem(name, Loss(R.string.import_lost_unreadable))))
-
-/** Архив больше предела распаковки: в отчёт — сорванным и с настоящей причиной. */
-private fun tooBig(name: String) = ImportReport(failed = 1, lost = listOf(LostItem(name, Loss(R.string.import_archive_too_big))))
+/**
+ * Файл, который не ввёзся или ввёзся не до конца: в отчёт — сорванным, со своим именем и настоящей причиной. Предел
+ * распаковки и кончившееся место — не «битый файл».
+ */
+private fun unreadable(name: String, error: Throwable? = null): ImportReport {
+    val reason = when (error) {
+        is ArchiveTooBig -> R.string.import_archive_too_big
+        is Space.NoSpaceException -> R.string.vault_reserve_full
+        else -> R.string.import_lost_unreadable
+    }
+    return ImportReport(failed = 1, lost = listOf(LostItem(name, Loss(reason))))
+}
 
 private suspend fun importOne(intake: Intake, uri: Uri, name: String): ImportReport {
     val bytes = intake.context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -330,9 +339,9 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
     for ((inner, data) in nested) {
         try {
             report += importZip(intake, data, inner, depth + 1)
-        } catch (_: ArchiveTooBig) {
+        } catch (e: ArchiveTooBig) {
             // Предел кончился посреди частей: ввезённое до него остаётся и числится в отчёте.
-            report += tooBig(inner.substringAfterLast('/'))
+            report += unreadable(inner.substringAfterLast('/'), e)
             break
         } catch (e: CancellationException) {
             throw e
@@ -346,11 +355,17 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
     val stored = mutableMapOf<String, String>()
     entries.forEach { (path, data) ->
         if (!isAttachment(path, entries) || data.isEmpty()) return@forEach
-        val name = "imp-${UUID.randomUUID()}.${mediaExtension(path.substringAfterLast('.', "bin"))}"
-        intake.store(name, data)
+        val file = "imp-${UUID.randomUUID()}.${mediaExtension(path.substringAfterLast('.', "bin"))}"
+        try {
+            intake.store(file, data)
+        } catch (e: Space.NoSpaceException) {
+            // Без вложений заметки архива не кладём: повтор, когда место найдётся, ввезёт их целиком. А вложенные архивы
+            // выше уже ввезены и числятся в отчёте.
+            return report + unreadable(name.substringAfterLast('/'), e)
+        }
         // Ссылаться на вложение могут и по полному пути, и по одному имени.
-        stored[path] = name
-        stored.putIfAbsent(path.substringAfterLast('/'), name)
+        stored[path] = file
+        stored.putIfAbsent(path.substringAfterLast('/'), file)
     }
 
     val notes = mutableListOf<ImportedNote>()
@@ -631,7 +646,11 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
             runCatching {
                 require(validMediaName(name))
                 intake.store(name, data)
-            }.onFailure { lost += LostItem(label, Loss(R.string.import_lost_unsaved, name)) }
+            }.onFailure {
+                val what = if (it is Space.NoSpaceException) Loss(R.string.vault_reserve_full) else Loss(R.string.import_lost_unsaved, name)
+                // Место кончилось для всех вложений заметки сразу: причина — один раз.
+                if (lost.none { item -> item.what == what }) lost += LostItem(label, what)
+            }
         }
 
         val blocks = imported.blocks.ifEmpty { listOf(Block()) }

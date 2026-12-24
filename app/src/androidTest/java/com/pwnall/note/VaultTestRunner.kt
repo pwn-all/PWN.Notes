@@ -51,6 +51,27 @@ object TestVault {
         compose.waitUntil(60_000) { locking.isCompleted }
     }
 
+    /** [block] с хранилищем, занятым до последних блоков, — и телефон места под рост больше не даёт. */
+    fun <T> full(block: () -> T): T {
+        val vault = Vault.current!!
+        val room = vault.space.diskRoom
+        val filler = mutableListOf<String>()
+        try {
+            vault.space.diskRoom = { 0 }
+            var size = 1 shl 20
+            while (size >= 4096) {
+                val name = "filler-${filler.size}.bin"
+                runCatching { vault.putAttachment(name, size.toLong(), ByteArray(size).inputStream()) }
+                    .onSuccess { filler += name }
+                    .onFailure { size /= 2 }
+            }
+            return block()
+        } finally {
+            vault.space.diskRoom = room
+            vault.deleteAttachments(filler)
+        }
+    }
+
     /** Закрыть и открыть заново тем же паролем: так тест проверяет, что доехало до диска. */
     fun reopen(context: Context) = runBlocking {
         Vault.lock()

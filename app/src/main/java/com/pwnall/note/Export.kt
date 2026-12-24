@@ -324,7 +324,8 @@ private fun openBackup(source: InputStream, password: String?): InputStream? {
  * у кого здесь не прочлась история: без него человек решил бы, что в копии их нет, и мог бы стереть последнюю целую.
  *
  * Возвращает, сколько заметок добавилось, или null, если архив не читается (обычно — пароль) или это не копия.
- * Архив больше предела распаковки — [ArchiveTooBig]: это не пароль, и человеку говорится иначе.
+ * Архив больше предела распаковки — [ArchiveTooBig], кончилось место — [Space.NoSpaceException]: это не пароль, и
+ * человеку говорится иначе.
  */
 suspend fun importBackup(
     context: Context,
@@ -435,8 +436,9 @@ suspend fun importBackup(
     // пространстве: [dropFiles] стирает в открытом сейчас, а оно могло смениться.
     withContext(NonCancellable) { mediaLock.withLock { if (Vault.current === vault) dropFiles(context, written) } }
     Widget.refresh(context)
-    checkpoint(context)
-    (restored.exceptionOrNull() as? ArchiveTooBig)?.let { throw it }
+    // Не записалось — об этом говорит полоса над экраном ([Persist.error]): заметки уже здесь, и копия прочиталась.
+    vault.persist.flush()
+    restored.exceptionOrNull()?.takeIf { it is ArchiveTooBig || it is Space.NoSpaceException }?.let { throw it }
     if (kept.isNotEmpty()) onKept(kept)
     if (restored.isSuccess && lostFolders.isNotEmpty()) onFolders(lostFolders)
     if (restored.isSuccess && lostNotes > 0) onNotes(lostNotes)
