@@ -71,11 +71,11 @@ def latest(group, artifact, allow_pre):
 
 def key(version):
     """Числовое сравнение с оглядкой на суффиксы: 1.10.0 > 1.9.0, 1.0 > 1.0-rc01."""
-    parts = re.split(r"[.\-]", version)
-    out = []
-    for p in parts:
-        out.append((0, int(p)) if p.isdigit() else (1, 0))
-    return (out, 0 if PRERELEASE.search(version) else 1)
+    pre = PRERELEASE.search(version)
+    release, suffix = (version[:pre.start()], version[pre.start():].lower()) if pre else (version, "")
+    # Суффикс — после номера выпуска целиком: внутри него «1.0-rc01» была бы длиннее, а значит, новее «1.0».
+    numbers = [(0, int(p)) if p.isdigit() else (1, 0) for p in re.split(r"[.\-]", release)]
+    return (numbers, 0 if pre else 1, [(1, int(p)) if p.isdigit() else (0, p) for p in re.findall(r"\d+|[a-z]+", suffix)])
 
 
 def fetch_json(url):

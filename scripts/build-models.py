@@ -10,8 +10,8 @@
     app/src/main/java/com/pwnall/note/ModelZips.kt  какие архивы приложение знает в лицо
 
 В корне архива — model.json (формат 1): вид модели, имя, языки, лицензия, автор, источник и файлы модели с
-размером и SHA-256; рядом сами файлы — без изменений, их хэши сверены с каталогом или с LFS HuggingFace, —
-LICENSE и README. Приложение по model.json узнаёт, куда ставить модель, и сверяет каждый файл; по SHA-256 всего
+размером и SHA-256; рядом сами файлы — без изменений, их хэши сверены с каталогом, а где каталог знает только
+архив — с LFS HuggingFace (мелкие файлы таких моделей лежат мимо LFS и не сверяются), — LICENSE и README. Приложение по model.json узнаёт, куда ставить модель, и сверяет каждый файл; по SHA-256 всего
 архива — что он из каталога. Свою модель человек может упаковать так же. Хэш архива внутри него быть не может
 (он от этого изменился бы) — он в ModelZips.kt и в SHA256SUMS. Архив воспроизводим: одинаковые файлы дают
 байт в байт одинаковый zip.
@@ -380,6 +380,10 @@ def build_dictation(results):
                 continue
             source = hf_source(repo, rev)
             got = [(p, hf_file(repo, rev, tree, p, None)) for p in paths]
+            # Где в каталоге хэш архива, а не файлов, сверять здесь не с чем: остаётся LFS ([hf_file]).
+            foreign = [p for p, (_, digest) in got if digest not in hashes] if archive_mb == 0 else []
+            if foreign:
+                sys.exit(f"{repo}: {', '.join(foreign)} not in SherpaCatalog.kt")
             entries = [(p.rsplit("/", 1)[-1], digest) for p, (_, digest) in got]
             members = [(p.rsplit("/", 1)[-1], cached) for p, (cached, _) in got]
         elif archive_mb > 0:
