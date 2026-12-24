@@ -774,6 +774,21 @@ class MediaLifecycleTest {
         assertSealed("n", key, photo)
     }
 
+    /** Картинка лежит в архиве, а в PDF рядом её нет: об этом говорится, как и при выгрузке одного PDF. */
+    @Test
+    fun PDF_в_архиве_сообщает_о_картинках_которых_в_нём_нет() = runBlocking {
+        val broken = file(ByteArray(3_000) { 7 })
+        save("n", null, text("текст"), image(broken))
+        val archive = ByteArrayOutputStream()
+
+        assertEquals(1, exportNoteZip(context, archive, note("n"), key = null, pdf = true))
+        assertTrue("media/$broken" in readZip(archive.toByteArray()))
+        assertEquals(0, exportNoteZip(context, ByteArrayOutputStream(), note("n"), key = null, pdf = false))
+        // Нет и в папке — это та же картинка, а не вторая.
+        vault.deleteAttachments(listOf(broken))
+        assertEquals(1, exportNoteZip(context, ByteArrayOutputStream(), note("n"), key = null, pdf = true))
+    }
+
     /** Не копия — мусор или чужой zip без описи заметок: ошибка, а не «восстановлено 0», и не меняется ничего. */
     @Test
     fun восстановление_не_копии_ошибка_и_ничего_не_меняет() = runBlocking {

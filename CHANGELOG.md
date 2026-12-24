@@ -43,7 +43,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Text on a note's own background is readable in both themes, including tables, links, footnotes and similar notes.
 - A template can stop being one, or be deleted, on the templates screen.
 - The PDF of a protected note has its pictures. A PDF with too many pictures for the memory of the phone is written with
-  as many as fit, and the message names the rest. An export over an existing file no longer leaves the end of the old one.
+  as many as fit, and the message reports the rest, also for a PDF in an archive with files. An export over an existing
+  file no longer leaves the end of the old one.
 - Importing the same archive again no longer brings back folders you removed.
 - Archived notes and templates stay off the widget. A new note is created in the open folder.
 - Players, cameras, recognisers and models are released when nobody uses them.

@@ -1176,8 +1176,8 @@ suspend fun exportNoteMarkdown(
  * `media` рядом — ссылки `media/...` из Markdown в нём открываются как есть.
  *
  * Вложения защищённой заметки зашифрованы её [key]; в архив они ложатся открытыми и без
- * суффикса `.enc`, иначе снаружи их не открыть. Возвращает, сколько вложений прочитать не
- * вышло, — как [exportNoteMarkdown], чтобы вызывающий сказал об этом человеку.
+ * суффикса `.enc`, иначе снаружи их не открыть. Возвращает, скольких вложений не хватает — в
+ * папке или картинкой в самом PDF, — чтобы вызывающий сказал об этом человеку.
  */
 suspend fun exportNoteZip(
     context: Context,
@@ -1187,17 +1187,17 @@ suspend fun exportNoteZip(
     pdf: Boolean,
 ): Int = withContext(Dispatchers.IO) {
     val blocks = decodeBlocks(note.body)
-    var missed = 0
+    val missed = HashSet<String>()
     ZipOutputStream(target.buffered()).use { zip ->
         zip.putNextEntry(ZipEntry(noteFileName(note, if (pdf) ".pdf" else ".md")))
         // Картинки PDF читаются по здешним именам, а ссылки Markdown ведут на имена в архиве.
-        if (pdf) exportPdf(context, zip, listOf(note), key)
+        if (pdf) exportPdf(context, zip, listOf(note), key) { missed += it }
         else zip.write(noteToMarkdown(note, blocks.map { it.copy(file = outsideName(it.file)) }).toByteArray())
         zip.closeEntry()
         blocks.map { it.file }.filter { it.isNotBlank() }.distinct().forEach { name ->
             val bytes = com.pwnall.note.ui.readMedia(context, name, key)
             if (bytes == null) {
-                missed++
+                missed += name
                 return@forEach
             }
             zip.putNextEntry(ZipEntry("media/" + outsideName(name)))
@@ -1205,7 +1205,7 @@ suspend fun exportNoteZip(
             zip.closeEntry()
         }
     }
-    missed
+    missed.size
 }
 
 /** Имя файла для выгрузки одной заметки: заголовок плюс нужное расширение. */
