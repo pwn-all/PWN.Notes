@@ -629,11 +629,11 @@ interface RevisionDao {
 
     /**
      * Зашифрованные версии с неизвестными файлами у заметок без защиты: соль стёрта вместе с защитой,
-     * открыть их нечем — и файлов у них нет.
+     * открыть их нечем — и файлов у них нет. Заметки, чья запись не прочлась, здесь нет: защищена ли она, неизвестно.
      */
     @Query(
         "UPDATE revisions SET media = '' WHERE media IS NULL AND substr(body, 1, 1) <> '[' " +
-            "AND noteId NOT IN (SELECT id FROM notes WHERE encrypted = 1)"
+            "AND noteId IN (SELECT id FROM notes WHERE encrypted = 0)"
     )
     suspend fun releaseUnreadable()
 

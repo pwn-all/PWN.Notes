@@ -999,6 +999,8 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
      * записи, убранные из заметок без версии, — и временные файлы, пережившие свой процесс.
      */
     suspend fun tidyMedia(now: Long = System.currentTimeMillis()): Unit = mediaLock.withLock {
+        // Перенос 3.x кладёт версии как есть, а зашифрованная с неизвестными файлами держит в хранилище все .enc.
+        db.revisions().releaseUnreadable()
         // Версии, которые перенос не дочитал (сбой посреди него), — пробуем ещё раз.
         if (db.revisions().anyUnknownPlain()) runCatching { Upgrade.readHistory(getApplication()) }
         sweepMedia(getApplication(), now)

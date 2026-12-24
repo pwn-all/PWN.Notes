@@ -494,6 +494,30 @@ class MediaLifecycleTest {
     }
 
     /**
+     * Такую версию приносит и перенос 3.x, а с ним — ничьи `.enc`: первая же уборка отпускает и их. Но не когда не прочлась
+     * сама заметка: была ли она защищена, неизвестно, и файлы её версий ещё могут понадобиться.
+     */
+    @Test
+    fun ничьё_зашифрованное_вложение_после_переноса_уходит_с_уборкой() = runBlocking {
+        val key = Crypto.noteKey("старый", newSalt())
+        val dead = Crypto.encrypt(key, listOf(text("x")).encode().toByteArray()).b64()
+        val orphan = file(photo, key)
+        age(orphan, 2 * MEDIA_GRACE_MS)
+        db.notes().put(Note(id = "p", body = listOf(text("x")).encode()))
+        db.revisions().put(Revision(noteId = "p", title = "", body = dead, at = 1))
+        db.revisions().put(Revision(noteId = "lost", title = "", body = dead, at = 1))
+
+        vm.tidyMedia()
+        assertNull(history("lost").single().media)
+        assertTrue("версия непрочитанной заметки держит .enc", exists(orphan))
+
+        db.revisions().forget("lost")
+        vm.tidyMedia()
+        assertEquals("", history("p").single().media)
+        assertFalse(exists(orphan))
+    }
+
+    /**
      * Версия прежнего выпуска под давно сменённым ключом (защиту снимали и ставили заново): открыть её
      * нечем. После открытия заметки она больше ничего не держит — тело остаётся, файл уходит с уборкой.
      */
