@@ -533,12 +533,7 @@ fun SettingsScreen(
                             onChange = { vm.hideInRecents = it },
                         )
                         Divider()
-                        SettingSwitch(
-                            title = stringResource(R.string.app_lock),
-                            help = stringResource(R.string.app_lock_desc),
-                            checked = vm.appLock,
-                            onChange = { vm.appLock = it },
-                        )
+                        AppLockSwitch(vm)
                     }
                 }
                 SettingsPage.Spaces -> SpacesSection(vm, activity)
@@ -1215,6 +1210,23 @@ private fun weakDevice(context: Context, resources: Resources): String? {
         },
         if (noLock) resources.getString(R.string.device_warning_no_lock) else null,
     ).joinToString("\n\n").ifEmpty { null }
+}
+
+/**
+ * Замок при уходе. В обычном режиме запирать нечем: секрет знает телефон, и хранилище тут же открылось бы само, —
+ * поэтому сначала пароль, а замок включается вместе с ним.
+ */
+@Composable
+private fun AppLockSwitch(vm: NotesVm) {
+    var plain by remember { mutableStateOf(Vault.current?.level == 0 && vm.prefs.plainSecret != null) }
+    var protect by remember { mutableStateOf(false) }
+    SettingSwitch(
+        title = stringResource(R.string.app_lock),
+        help = stringResource(R.string.app_lock_desc),
+        checked = vm.appLock && !plain,
+        onChange = { if (it && plain) protect = true else vm.appLock = it },
+    )
+    if (protect) ChangePasswordDialog(onProtected = { vm.appLock = true; plain = false }) { protect = false }
 }
 
 /** Разовое предупреждение над настройками безопасности: закрыли — больше не показывается. */

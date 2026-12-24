@@ -537,6 +537,7 @@ fun SpacesSection(vm: NotesVm, activity: FragmentActivity) {
     var quickAsk by remember { mutableStateOf(false) }
     var changePassword by remember { mutableStateOf(false) }
     var addSpace by remember { mutableStateOf(false) }
+    var protectFirst by remember { mutableStateOf(false) }
     var deleteAsk by remember { mutableStateOf(false) }
     var growAsk by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -604,7 +605,8 @@ fun SpacesSection(vm: NotesVm, activity: FragmentActivity) {
             title = stringResource(R.string.space_add),
             // Что такое пространство и где в них работать — одним окном за «?».
             help = stringResource(R.string.space_add_desc) + "\n\n" + stringResource(R.string.space_hint),
-            onClick = { addSpace = true },
+            // Без пароля у первого пространства второе не открыть: приложение входит само и пароля не спрашивает.
+            onClick = { if (plainMode) protectFirst = true else addSpace = true },
         )
         Divider()
         SettingRow(
@@ -681,7 +683,16 @@ fun SpacesSection(vm: NotesVm, activity: FragmentActivity) {
         }
     }
 
-    if (changePassword) ChangePasswordDialog(onProtected = { vm.appLock = true; plainMode = false }) { changePassword = false }
+    if (changePassword || protectFirst) ChangePasswordDialog(
+        onProtected = {
+            vm.appLock = true
+            plainMode = false
+            addSpace = protectFirst
+        },
+    ) {
+        changePassword = false
+        protectFirst = false
+    }
 
     recoveryShown?.let { code -> RecoveryCodeDialog(code) { recoveryShown = null } }
 
@@ -767,7 +778,7 @@ private fun RecoveryCodeDialog(code: String, onDismiss: () -> Unit) {
 
 /** Смена пароля пространства: нынешний, новый с повтором и шкалой. */
 @Composable
-private fun ChangePasswordDialog(onProtected: () -> Unit, onDismiss: () -> Unit) {
+internal fun ChangePasswordDialog(onProtected: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { Prefs(context) }
@@ -832,10 +843,13 @@ private fun ChangePasswordDialog(onProtected: () -> Unit, onDismiss: () -> Unit)
         // итог — ошибку или успех — человек должен увидеть.
         onDismissRequest = { if (!busy) onDismiss() },
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        title = { Text(stringResource(R.string.space_change_password)) },
+        title = { Text(stringResource(if (plain == null) R.string.space_change_password else R.string.setup_secret_title)) },
         text = {
             GuardScreen(secure = true, noOverlay = true)
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (plain != null) {
+                    Text(stringResource(R.string.setup_mode_secure_desc), fontSize = 14.sp, modifier = Modifier.padding(bottom = 16.dp))
+                }
                 if (plain == null || plainLost) {
                     PasswordField(
                         current,

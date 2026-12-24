@@ -111,6 +111,46 @@ class PlainModeSecurityTest {
         assertFalse(has(text(R.string.unlock)))
     }
 
+    private fun openSettings(page: Int) {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(30_000) { compose.onAllNodes(hasContentDescription(text(R.string.settings))).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription(text(R.string.settings)).performClick()
+        compose.waitUntil(15_000) { has(text(page)) }
+        compose.onNodeWithText(text(page)).performClick()
+    }
+
+    private fun setPassword() {
+        compose.waitUntil(15_000) { has(text(R.string.setup_secret_title)) }
+        compose.onNode(hasText(text(R.string.new_password)) and hasSetTextAction()).performTextInput(NEW_SECRET)
+        compose.onNode(hasText(text(R.string.confirm_password)) and hasSetTextAction()).performTextInput(NEW_SECRET)
+        compose.onNodeWithText(text(R.string.save)).performClick()
+    }
+
+    /** Запирать нечем, пока вход сам: переключатель сначала ведёт к паролю и включается только вместе с ним. */
+    @Test fun замок_при_уходе_сначала_просит_пароль() {
+        openSettings(R.string.security)
+        compose.onNodeWithText(text(R.string.app_lock)).performClick()
+        compose.waitUntil(15_000) { has(text(R.string.setup_secret_title)) }
+        assertFalse("замок включился без пароля", Prefs(context).appLock)
+        compose.onNodeWithText(text(R.string.cancel)).performClick()
+        assertFalse(Prefs(context).appLock)
+
+        compose.onNodeWithText(text(R.string.app_lock)).performClick()
+        setPassword()
+        compose.waitUntil(30_000) { Prefs(context).plainSecret == null && Prefs(context).appLock }
+    }
+
+    /** Второе пространство из обычного режима не открыть — сначала пароль первому, потом окно второго. */
+    @Test fun новое_пространство_сначала_просит_пароль_первому() {
+        openSettings(R.string.spaces)
+        compose.waitUntil(15_000) { has(text(R.string.space_add)) }
+        compose.onNodeWithText(text(R.string.space_add)).performClick()
+        setPassword()
+        compose.waitUntil(30_000) { has(text(R.string.other_spaces_all_entered)) }
+        assertNull(Prefs(context).plainSecret)
+        assertTrue(Prefs(context).appLock)
+    }
+
     /** Ключ не отдаётся: хранилище не трогается, человек видит, что делать, и «Повторить» открывает, когда ключ вернулся. */
     @Test fun ключ_не_отдаётся_хранилище_цело_и_повтор_открывает() {
         PlainSecret.lookup = { null }
@@ -151,4 +191,7 @@ class PlainModeSecurityTest {
         return saved.toString()
     }
 
+    private companion object {
+        const val NEW_SECRET = "S3cret-new-pass"
+    }
 }
