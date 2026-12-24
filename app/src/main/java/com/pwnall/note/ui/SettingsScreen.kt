@@ -350,12 +350,15 @@ fun SettingsScreen(
         scope.launch {
             var kept = emptyList<String>()
             var folders = emptyList<String>()
+            var damaged = 0
             val restored = runCatching {
                 // Поток открывается и закрывается тоже на диске, а не только читается:
                 // держать это на главном потоке незачем.
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use {
-                        importBackup(context, it, password, onFolders = { names -> folders = names }) { names -> kept = names }
+                        importBackup(context, it, password, onFolders = { names -> folders = names }, onNotes = { count -> damaged = count }) {
+                            names -> kept = names
+                        }
                     }
                 }
             }
@@ -368,6 +371,7 @@ fun SettingsScreen(
                 added == null -> resources.getString(R.string.restore_failed)
                 else -> listOfNotNull(
                     resources.getString(R.string.restore_done, added),
+                    damaged.takeIf { it > 0 }?.let { resources.getString(R.string.restore_notes_damaged, it) },
                     folders.takeIf { it.isNotEmpty() }?.let { resources.getString(R.string.restore_folders_damaged, listed(it)) },
                     kept.takeIf { it.isNotEmpty() }?.let { resources.getString(R.string.restore_kept, listed(it)) },
                 ).joinToString("\n\n")

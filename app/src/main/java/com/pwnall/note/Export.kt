@@ -314,7 +314,8 @@ private fun openBackup(source: InputStream, password: String?): InputStream? {
  * чья бы заметка на него ни ссылалась.
  *
  * Папка, чья запись здесь не прочлась, не восстанавливается, как и такая же заметка: поверх этой записи ничего не
- * пишется ([Persist]), и папка исчезла бы с замком. Имена получает [onFolders].
+ * пишется ([Persist]), и папка исчезла бы с замком. Имена папок получает [onFolders], число заметок — [onNotes]: без него
+ * человек решил бы, что в копии их нет, и мог бы стереть последнюю целую.
  *
  * Возвращает, сколько заметок добавилось, или null, если архив не читается (обычно — пароль) или это не копия.
  * Архив больше предела распаковки — [ArchiveTooBig]: это не пароль, и человеку говорится иначе.
@@ -324,6 +325,7 @@ suspend fun importBackup(
     source: InputStream,
     password: String?,
     onFolders: (List<String>) -> Unit = {},
+    onNotes: (Int) -> Unit = {},
     onKept: (List<String>) -> Unit = {},
 ): Int? = withContext(Dispatchers.IO) {
     val vault = Vault.current ?: throw LockedException()
@@ -331,6 +333,7 @@ suspend fun importBackup(
     val written = HashSet<String>()
     var kept = emptyList<String>()
     val lostFolders = mutableListOf<String>()
+    var lostNotes = 0
     val restored = runCatching {
         val plain = ZipTail(openBackup(source.buffered(), password) ?: return@runCatching null)
         fun sameSpace() = check(Vault.current === vault) { "пространство сменилось" }
@@ -398,7 +401,8 @@ suspend fun importBackup(
         val damaged = vault.unreadableRecords
         val added = db.withTransaction {
             val known = db.notes().allIds().toSet()
-            val fresh = listed.filter { it.id !in known && Records.note(it.id) !in damaged && validRecordId(it.id) }
+            val (lost, fresh) = listed.filter { it.id !in known && validRecordId(it.id) }.partition { Records.note(it.id) in damaged }
+            lostNotes = lost.size
             fresh.forEach { note -> db.write(note.id, Seen()) { note } }
             val ids = fresh.mapTo(HashSet()) { it.id }
             // История — только у добавленных заметок; номера версий здесь свои, чужие могли бы совпасть.
@@ -428,6 +432,7 @@ suspend fun importBackup(
     (restored.exceptionOrNull() as? ArchiveTooBig)?.let { throw it }
     if (kept.isNotEmpty()) onKept(kept)
     if (restored.isSuccess && lostFolders.isNotEmpty()) onFolders(lostFolders)
+    if (restored.isSuccess && lostNotes > 0) onNotes(lostNotes)
     restored.getOrNull()
 }
 

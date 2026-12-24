@@ -615,6 +615,7 @@
     <string name="export_damaged">Registros danificados que não estão na cópia: %1$d</string>
     <string name="restore_kept">Já havia aqui um arquivo com o mesmo nome e outro conteúdo, e ele foi mantido. Uma nota restaurada pode mostrar o errado: %1$s</string>
     <string name="restore_folders_damaged">Estas pastas estão danificadas aqui e não foram restauradas: %1$s</string>
+    <string name="restore_notes_damaged">Notas danificadas aqui que não foram restauradas: %1$d. Continuam na cópia; guarde o arquivo.</string>
     <string name="set_aside_title">Ficou um armazenamento antigo</string>
     <string name="set_aside_msg">Quando suas notas foram para o armazenamento criptografado, já havia outro no lugar, e ele foi posto de lado. O app não consegue abri-lo, mas ele pode ter notas que faltam aqui. Tamanho: %1$s. Se você o mantiver, não vamos perguntar de novo.</string>
 </resources>

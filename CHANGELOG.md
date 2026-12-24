@@ -12,6 +12,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   partly broken is imported as far as it can be read, and the report names what is missing.
 - A backup, Markdown export or sync with an unreadable attachment goes through and names it. Restore, import and sync
   replace an attachment whose data is lost, also when the note itself is the same on both phones.
+- Restoring a backup says how many of its notes were skipped because their record on this phone is damaged.
 - Links to websites, mail and phone numbers survive an import from Evernote and Notion; the report names other links.
 - A Joplin import keeps notebooks inside notebooks, tags and the state of to-dos.
 - `.csv` and `.json` files in an imported archive are attached to the note that links them, or named in the report.

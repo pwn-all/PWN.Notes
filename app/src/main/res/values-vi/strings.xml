@@ -615,6 +615,7 @@
     <string name="export_damaged">Bản ghi hỏng không có trong bản sao lưu: %1$d</string>
     <string name="restore_kept">Ở đây đã có tệp cùng tên nhưng khác nội dung và tệp đó được giữ lại. Ghi chú khôi phục có thể hiện nhầm tệp: %1$s</string>
     <string name="restore_folders_damaged">Các thư mục này bị hỏng ở đây và không được khôi phục: %1$s</string>
+    <string name="restore_notes_damaged">Ghi chú bị hỏng ở đây và không được khôi phục: %1$d. Chúng vẫn còn trong bản sao lưu, hãy giữ lại tệp.</string>
     <string name="set_aside_title">Còn một kho lưu trữ cũ</string>
     <string name="set_aside_msg">Khi chuyển ghi chú sang kho mã hoá, ở đó đã có một kho khác và nó được để riêng. Ứng dụng không mở được kho đó, nhưng trong đó có thể có ghi chú không có ở đây. Kích thước: %1$s. Nếu giữ lại, bạn sẽ không bị hỏi nữa.</string>
 </resources>

@@ -615,6 +615,7 @@
     <string name="export_damaged">백업에 없는 손상된 기록: %1$d</string>
     <string name="restore_kept">이름은 같지만 내용이 다른 파일이 이미 있어 그대로 두었습니다. 복원한 메모에 잘못된 파일이 보일 수 있습니다: %1$s</string>
     <string name="restore_folders_damaged">다음 폴더는 여기에서 손상되어 복원하지 않았습니다: %1$s</string>
+    <string name="restore_notes_damaged">여기에서 손상되어 복원하지 않은 메모: %1$d. 백업에는 아직 있으니 파일을 보관하세요.</string>
     <string name="set_aside_title">이전 저장소가 남아 있습니다</string>
     <string name="set_aside_msg">메모를 암호화된 저장소로 옮길 때 그 자리에 다른 저장소가 있어 따로 치워 두었습니다. 앱에서 열 수는 없지만 여기 없는 메모가 들어 있을 수 있습니다. 크기: %1$s. 유지하면 다시 묻지 않습니다.</string>
 </resources>

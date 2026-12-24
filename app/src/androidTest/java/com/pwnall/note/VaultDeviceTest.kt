@@ -245,6 +245,29 @@ class VaultDeviceTest {
         }
     }
 
+    /** Заметка, чья запись здесь не прочлась, тоже не восстанавливается — и об этом говорится: в копии она есть. */
+    @Test fun note_with_a_damaged_record_is_not_restored_but_counted() = runBlocking {
+        db.notes().put(Note(id = "damaged-note", title = "Lost here"))
+        db.notes().put(Note(id = "kept-note", title = "Still here"))
+        assertTrue(Vault.current!!.persist.flush())
+        val copy = java.io.ByteArrayOutputStream()
+        exportNotes(copy, backupOf(Vault.current!!), password = null) { Vault.current!!.openAttachment(it) }
+        val session = Vault.current!!
+        session.space.entry(Records.note("damaged-note"))!!.blocks.forEach { session.container.randomizeBlock(it) }
+        TestVault.reopen(context)
+        try {
+            assertEquals(setOf(Records.note("damaged-note")), Vault.current!!.unreadableRecords)
+            var left = 0
+            assertEquals(0, importBackup(context, copy.toByteArray().inputStream(), null, onNotes = { left = it }))
+            // Целая здесь пропущена как известная — в число повреждённых она не входит.
+            assertEquals(1, left)
+            assertNull(db.note("damaged-note"))
+        } finally {
+            Vault.current!!.space.del(Records.note("damaged-note"))
+            TestVault.reopen(context)
+        }
+    }
+
     @Test fun lost_attachment_is_reported_at_opening() = runBlocking {
         val session = Vault.current!!
         assertFalse(session.damaged)

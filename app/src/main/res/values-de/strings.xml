@@ -615,6 +615,7 @@
     <string name="export_damaged">Beschädigte Einträge, die in der Sicherung fehlen: %1$d</string>
     <string name="restore_kept">Eine Datei mit gleichem Namen, aber anderem Inhalt war schon da und wurde behalten. Eine wiederhergestellte Notiz zeigt vielleicht die falsche: %1$s</string>
     <string name="restore_folders_damaged">Diese Ordner sind hier beschädigt und wurden nicht wiederhergestellt: %1$s</string>
+    <string name="restore_notes_damaged">Notizen, die hier beschädigt sind und nicht wiederhergestellt wurden: %1$d. In der Sicherung sind sie noch, behalte die Datei.</string>
     <string name="set_aside_title">Ein älterer Speicher ist noch da</string>
     <string name="set_aside_msg">Beim Umzug deiner Notizen in den verschlüsselten Speicher lag dort schon ein anderer; er wurde beiseitegelegt. Die App kann ihn nicht öffnen, aber er enthält vielleicht Notizen, die hier fehlen. Größe: %1$s. Wenn du ihn behältst, wird nicht noch einmal gefragt.</string>
 </resources>
