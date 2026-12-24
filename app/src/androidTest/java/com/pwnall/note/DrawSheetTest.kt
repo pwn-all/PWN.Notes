@@ -2,6 +2,7 @@ package com.pwnall.note
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -26,6 +27,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -37,7 +42,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +68,24 @@ class DrawSheetTest {
         compose.setContent {
             NotesTheme { DrawSheet(initial, onDone = { got = it }, onCancel = { cancelled = true }) }
         }
+    }
+
+    @Test
+    fun уход_из_приложения_отдаёт_нарисованное() {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                NotesTheme { DrawSheet(Sketch(), onDone = { got = it }, onCancel = { cancelled = true }) }
+            }
+        }
+        tap()
+
+        compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+
+        assertEquals(1, compose.runOnIdle { got }?.strokes?.size)
+        assertFalse(cancelled)
     }
 
     private fun tool(id: Int) = compose.onNodeWithContentDescription(text(id))
@@ -393,7 +415,6 @@ class DrawSheetTest {
         assertTrue(paintedMiddle(raster(Sketch(strokes = listOf(dot)))))
     }
 
-    @Ignore("Баг: штрих из одной точки не попадает в PNG — у Path только moveTo, кружка нет — DrawScreen.kt:752")
     @Test
     fun точка_из_одной_пары_координат_видна_на_картинке() {
         // На холсте такой штрих рисуется кружком, и в картинке он должен остаться.

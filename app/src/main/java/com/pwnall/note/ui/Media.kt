@@ -86,7 +86,9 @@ import com.pwnall.note.Prefs
 import com.pwnall.note.OcrEngine
 import com.pwnall.note.openOcr
 import com.pwnall.note.Crypto
+import com.pwnall.note.MAX_ENTRY_BYTES
 import com.pwnall.note.R
+import com.pwnall.note.UnpackBudget
 import com.pwnall.note.asDuration
 import com.pwnall.note.asListDate
 import com.pwnall.note.asSize
@@ -175,7 +177,7 @@ internal fun saveMediaOrToast(context: Context, bytes: ByteArray, extension: Str
 }
 
 /** Почему вложение не легло — тостом на главном потоке: запись идёт из IO. Всегда null. */
-private fun saveFailed(context: Context, error: Exception): String? {
+internal fun saveFailed(context: Context, error: Exception): String? {
     val message = if (error is Space.NoSpaceException) R.string.vault_reserve_full else R.string.export_failed
     ContextCompat.getMainExecutor(context).execute { Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
     return null
@@ -248,10 +250,42 @@ internal fun decodeSampled(bytes: ByteArray, maxSide: Int): Bitmap? {
 }
 
 suspend fun importImage(context: Context, uri: Uri, key: SecretKey?): Block? = withContext(Dispatchers.IO) {
-    val raw = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-        ?: return@withContext null
+    val raw = try {
+        picked(context, uri).use { UnpackBudget(MAX_ENTRY_BYTES).counted(it).readBytes() }
+    } catch (e: Exception) {
+        saveFailed(context, e)
+        return@withContext null
+    }
     importImage(context, raw, key)
 }
+
+/**
+ * Любой файл вложением: потоком через зашифрованный временный файл — длина заранее неизвестна, а большой
+ * файл в память не поместился бы. null — не легло, и человеку сказано почему.
+ */
+internal suspend fun importFile(context: Context, uri: Uri, key: SecretKey?): Block? = withContext(Dispatchers.IO) {
+    try {
+        val name = fileLabel(context, uri)
+        EphemeralFile(context).use { buffer ->
+            picked(context, uri).use { from ->
+                buffer.outputStream().use { UnpackBudget().counted(from).copyTo(it) }
+            }
+            Block(
+                type = BlockType.FILE,
+                html = name,
+                file = saveMediaStream(context, buffer.inputStream(), buffer.size, name.substringAfterLast('.', "bin"), key),
+                sizeBytes = buffer.size,
+                createdAt = System.currentTimeMillis(),
+            )
+        }
+    } catch (e: Exception) {
+        saveFailed(context, e)
+        null
+    }
+}
+
+private fun picked(context: Context, uri: Uri): InputStream =
+    context.contentResolver.openInputStream(uri) ?: throw IOException("no stream")
 
 /** Снимок из зашифрованного временного файла — камеры своей или чужой. */
 suspend fun importImage(context: Context, shot: EphemeralFile, key: SecretKey?): Block? = withContext(Dispatchers.IO) {
@@ -270,7 +304,10 @@ internal fun reencodedJpeg(raw: ByteArray): ByteArray? = decodeSampled(raw, 2048
 
 private fun importImage(context: Context, raw: ByteArray, key: SecretKey?): Block? {
     // shortcut: re-encode to max 2048px JPEG — keeps note attachments a sane size, drops nothing visible.
-    val jpeg = reencodedJpeg(raw) ?: return null
+    val jpeg = reencodedJpeg(raw) ?: run {
+        saveFailed(context, IOException("not an image"))
+        return null
+    }
     return Block(
         type = BlockType.IMAGE,
         file = saveMediaOrToast(context, jpeg, "jpg", key) ?: return null,

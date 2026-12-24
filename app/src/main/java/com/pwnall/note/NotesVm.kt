@@ -19,6 +19,7 @@ import com.pwnall.note.ui.ocrReadable
 import com.pwnall.note.ui.readAttachment
 import com.pwnall.note.ui.readMedia
 import com.pwnall.note.ui.reencodedJpeg
+import com.pwnall.note.ui.saveFailed
 import com.pwnall.note.ui.saveMedia
 import com.pwnall.note.ui.saveMediaStream
 import com.pwnall.note.ui.savedHere
@@ -46,6 +47,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import javax.crypto.SecretKey
 import kotlin.coroutines.ContinuationInterceptor
@@ -477,12 +479,13 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         // в другом окне сочли бы их брошенными.
         val owner = Any()
         val held = mutableSetOf<String>()
+        var lost: Throwable? = null
         text.split('\n').forEach { line -> blocks += Block(html = escapeHtmlText(line)) }
         try {
             withContext(Dispatchers.IO) { streams.forEach { uri ->
                 // Замок ждёт отменённую запись ([Vault.attach]): копии, которые всё равно пропадут, его не держат.
                 ensureActive()
-                val input = runCatching { openShared(app, uri) }.getOrNull() ?: return@forEach
+                val input = runCatching { openShared(app, uri) }.onFailure { lost = it }.getOrNull() ?: return@forEach
                 val mime = runCatching { app.contentResolver.getType(uri) }.getOrNull().orEmpty()
                 val image = mime.startsWith("image/")
                 val extension = mediaExtension(mime.substringAfterLast('/', "bin"))
@@ -510,7 +513,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                             }
                         }
                     }
-                }.getOrNull() ?: return@forEach
+                }.onFailure { lost = it }.getOrNull() ?: return@forEach
                 // Оборвалось посреди (кончилось место, чужой поток сломался) — обрезок не нужен никому.
                 val (name, size) = saved
                 held += name
@@ -522,6 +525,8 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                     createdAt = System.currentTimeMillis(),
                 )
             } }
+            // Из присланного дошло не всё: молчать нельзя — человек стёр бы исходник.
+            lost?.let { saveFailed(app, it as? Exception ?: IOException(it)) }
             val body = blocks.ifEmpty { listOf(Block()) }
             val note = Note(
                 title = subject.take(120),

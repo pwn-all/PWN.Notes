@@ -371,6 +371,8 @@ fun EditorScreen(
             dictation.release()
         }
     }
+    // Экран в фоне с композиции не снимается, и заметка читалась бы вслух на запертом телефоне.
+    OnBackground { speaker.stop() }
 
     /** Заметку удалили — уходя, её не пересохраняем, иначе она вернулась бы из корзины. */
     var deleted by remember { mutableStateOf(false) }
@@ -1166,27 +1168,9 @@ fun EditorScreen(
 
     // Любой файл вложением: читаем через системный выбор, кладём рядом с остальными вложениями.
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val added: Block? = withContext(Dispatchers.IO) {
-                val bytes = runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                }.getOrNull() ?: return@withContext null
-                val name = fileLabel(context, uri)
-                val file = saveMediaOrToast(context, bytes, name.substringAfterLast('.', "bin"), key)
-                    ?: return@withContext null
-                Block(
-                    type = BlockType.FILE,
-                    html = name,
-                    file = file,
-                    sizeBytes = bytes.size.toLong(),
-                    createdAt = System.currentTimeMillis(),
-                )
-            }
-            // Через insertMedia, а не в конец списка: в разметке вложение живёт строкой
-            // `media/…`, и без неё первая же правка текста выбросила бы файл из заметки.
-            if (added != null) insertMedia(added, key)
-        }
+        // Через insertMedia, а не в конец списка: в разметке вложение живёт строкой
+        // `media/…`, и без неё первая же правка текста выбросила бы файл из заметки.
+        if (uri != null) scope.launch { importFile(context, uri, key)?.let { insertMedia(it, key) } }
     }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch { importImage(context, uri, key)?.let { insertMedia(it, key) } }
@@ -1601,6 +1585,8 @@ fun EditorScreen(
                             screen.keepScreenOn = true
                             onDispose { screen.keepScreenOn = false }
                         }
+                        // Микрофон не слушает того, кто ушёл из приложения.
+                        OnBackground { dictation.stop(); stopping = true }
                         DictationBar(
                             hearing = dictation.hearing,
                             finishing = stopping,
@@ -2648,33 +2634,43 @@ fun EditorScreen(
                     val target = drawingOf
                     drawing = null
                     drawingOf = null
-                    scope.launch {
+                    fun reopen() {
+                        drawing = drawn
+                        drawingOf = target
+                    }
+                    // Мимо области экрана и под воротами сеанса, как запись с микрофона: лист закрывает и уход из
+                    // приложения, а следом за ним — замок.
+                    val job = vm.hold {
                         // Картинка и штрихи едут вместе: PNG — чтобы вложение открывалось где угодно,
                         // штрихи — чтобы рисунок можно было открыть и дорисовать.
-                        val png = withContext(Dispatchers.IO) { rasterizeSketch(drawn) } ?: return@launch
-                        val saved = withContext(Dispatchers.IO) { saveMediaOrToast(context, png, "png", key) } ?: run {
-                            // Не легло (хранилище полно или заперто, тост уже показан) — рисунок не пропадает:
-                            // лист открывается снова с теми же штрихами.
-                            drawing = drawn
-                            drawingOf = target
-                            return@launch
+                        val png = withContext(Dispatchers.IO) { rasterizeSketch(drawn) } ?: return@hold
+                        val saved = withContext(Dispatchers.IO) { saveMediaOrToast(context, png, "png", key) }
+                        val file = saved?.let { settle(Block(file = it), key)?.file }
+                        // Не легло (хранилище полно или заперто, тост уже показан) — рисунок не пропадает:
+                        // лист открывается снова с теми же штрихами.
+                        if (file == null) {
+                            reopen()
+                            return@hold
                         }
-                        val file = settle(Block(file = saved), key).file
-                        val at = blocks.indexOfFirst { it.id == target }
-                        if (at >= 0) {
-                            blocks[at] = blocks[at].copy(file = file, sizeBytes = png.size.toLong(), sketch = drawn)
-                        } else {
-                            insertMedia(
-                                Block(
-                                    type = BlockType.IMAGE,
-                                    file = file,
-                                    sizeBytes = png.size.toLong(),
-                                    createdAt = System.currentTimeMillis(),
-                                    sketch = drawn,
+                        vm.held {
+                            val at = blocks.indexOfFirst { it.id == target }
+                            if (at >= 0) {
+                                blocks[at] = blocks[at].copy(file = file, sizeBytes = png.size.toLong(), sketch = drawn)
+                            } else {
+                                insertMedia(
+                                    Block(
+                                        type = BlockType.IMAGE,
+                                        file = file,
+                                        sizeBytes = png.size.toLong(),
+                                        createdAt = System.currentTimeMillis(),
+                                        sketch = drawn,
+                                    )
                                 )
-                            )
+                            }
+                            flush()
                         }
                     }
+                    if (job == null) reopen()
                 },
                 onCancel = { drawing = null; drawingOf = null },
             )
@@ -3304,6 +3300,18 @@ fun EditorScreen(
 @Composable
 private fun Separately(content: @Composable () -> Unit) = content()
 
+/** Ушли из приложения. Композиция в фоне стоит на месте, поэтому `onDispose` закрытого замком экрана ждать нельзя. */
+@Composable
+internal fun OnBackground(work: () -> Unit) {
+    val now by rememberUpdatedState(work)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) now() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+}
+
 /** Повторное нажатие того же типа возвращает строку в обычный текст. Заголовок — всегда вся строка. */
 internal fun Block.withType(type: BlockType): Block =
     copy(type = if (this.type == type) BlockType.TEXT else type, done = false)
@@ -3642,7 +3650,7 @@ private fun SheetItem(
 private fun Long?.orZero(): Long = this ?: 0
 
 /** Имя файла так, как его показывает система: без него вложение — безымянный набор байтов. */
-private fun fileLabel(context: android.content.Context, uri: android.net.Uri): String {
+internal fun fileLabel(context: android.content.Context, uri: android.net.Uri): String {
     val shown = runCatching {
         context.contentResolver.query(uri, null, null, null, null)?.use { row ->
             val column = row.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)

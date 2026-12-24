@@ -177,6 +177,12 @@ fun DrawSheet(initial: Sketch, onDone: (Sketch) -> Unit, onCancel: () -> Unit) {
         )
     }
 
+    // Уход из приложения закрывает заметку под замком, и рисунок пропал бы вместе с ней: сохраняем как есть.
+    OnBackground {
+        keep()
+        if (strokes.isEmpty()) onCancel() else finish()
+    }
+
     Dialog(
         onDismissRequest = { if (strokes.isEmpty()) onCancel() else confirmCancel = true },
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -773,7 +779,8 @@ fun rasterizeSketch(sketch: Sketch): ByteArray? {
     }
     val clear = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
     sketch.strokes.forEach { stroke ->
-        val points = stroke.offsets()
+        // Одна точка — след из двух одинаковых: линию без длины Path и Canvas не рисуют.
+        val points = stroke.offsets().let { if (it.size == 1) it + it else it }
         if (points.isEmpty()) return@forEach
         paint.color = stroke.color
         paint.xfermode = if (stroke.eraser) clear else null
