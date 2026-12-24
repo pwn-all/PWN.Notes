@@ -575,16 +575,19 @@ class Vault private constructor(
          * Null — не тот секрет. Повреждённый контейнер — [IOException]. [onlyIfLocked] — вход с экрана входа:
          * сеанс, который другое окно открыло, пока этот вход ждал мьютекса, не закрывается —
          * [VaultAlreadyOpenException] раньше вывода ключа. [window] — окно, для которого открывают: ушли из него, пока
-         * выводился ключ, — открытое тут же запирается ([closeIfLeft]).
+         * выводился ключ, — открытое тут же запирается ([closeIfLeft]). [auto] — вход сам, без человека: после
+         * несостоявшегося удаления — [IOException], иначе о нём ([deleteFailed]) никто не узнал бы.
          */
         suspend fun unlock(
             context: Context,
             secret: CharArray,
             onlyIfLocked: Boolean = false,
             window: Lifecycle? = null,
+            auto: Boolean = false,
         ): Vault? = exclusive {
-            // Внутри мьютекса: между проверкой снаружи и closeCurrent сеанс успел бы открыться.
+            // Внутри мьютекса: между проверкой снаружи и closeCurrent сеанс успел бы открыться, а удаление — не выйти.
             if (onlyIfLocked && state.value != null) throw VaultAlreadyOpenException()
+            if (auto && undeleted.value) throw IOException("пространство не удалено")
             closeCurrent()
             val container = Container.open(file(context)) ?: throw IOException("не контейнер")
             try {

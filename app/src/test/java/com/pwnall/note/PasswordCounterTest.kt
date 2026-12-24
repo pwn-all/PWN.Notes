@@ -44,7 +44,7 @@ class PasswordCounterTest {
                 // Перенос открывает то, что сам только что записал.
                 "Migration.kt" to """Vault.unlock(app, secret, window = window) ?: throw IOException("не открылось")""",
                 // Обычный режим: секрет хранит телефон, человек ничего не набирал.
-                "VaultScreens.kt" to "Vault.unlock(context, it, onlyIfLocked = true) != null }",
+                "VaultScreens.kt" to "Vault.unlock(context, it, onlyIfLocked = true, auto = !retried) != null }",
             ),
             uncounted.sortedBy { it.first },
         )

@@ -242,6 +242,7 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
     // Keystore бывает и на время, а пароля, которым войти вместо него, человек не знает.
     var auto by remember { mutableStateOf(prefs.plainSecret != null) }
     var plainFailed by remember { mutableStateOf(false) }
+    var retried by remember { mutableStateOf(false) }
     // Секрет цел, но не открывает ничего: повторять незачем, нужен пароль — или начать заново, если его нет.
     var plainEnded by remember { mutableStateOf(Vault.plainEnded) }
     if (auto) {
@@ -249,15 +250,14 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
             val plain = withContext(Dispatchers.IO) { prefs.plainSecret?.let(PlainSecret::open) }
             // null — секрета или контейнера сейчас не прочесть; false — прочитано, и секрет не подошёл.
             val opened = plain?.let {
-                runCatching { Vault.unlock(context, it, onlyIfLocked = true) != null }
+                runCatching { Vault.unlock(context, it, onlyIfLocked = true, auto = !retried) != null }
                     .getOrElse { e -> if (e is VaultAlreadyOpenException) true else null }
             }
             plain?.fill('\u0000')
             if (opened != true) {
-                if (opened == false) {
-                    withContext(Dispatchers.IO) { Vault.dropStalePlain(context) }
-                    plainEnded = true
-                }
+                if (opened == false) withContext(Dispatchers.IO) { Vault.dropStalePlain(context) }
+                // Заново: экран появляется раньше, чем кончится удаление, а оно могло и не выйти.
+                plainEnded = opened == false || Vault.plainEnded
                 plainFailed = !plainEnded
                 auto = false
             }
@@ -382,22 +382,25 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
             )
         }
         if (plainFailed) {
-            Text(
-                stringResource(R.string.vault_plain_failed),
-                color = MaterialTheme.colorScheme.error,
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.liveStatus(),
-            )
-            // Ключ Keystore пропал насовсем — остаётся код восстановления: он входит в поле пароля ниже.
-            Text(
-                stringResource(R.string.vault_plain_failed_code),
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            // Сам вход остановило несостоявшееся удаление: о нём сказано выше, а Keystore ещё ни при чём.
+            if (!deleteFailed || retried) {
+                Text(
+                    stringResource(R.string.vault_plain_failed),
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.liveStatus(),
+                )
+                // Ключ Keystore пропал насовсем — остаётся код восстановления: он входит в поле пароля ниже.
+                Text(
+                    stringResource(R.string.vault_plain_failed_code),
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             Button(
-                onClick = { plainFailed = false; auto = true },
+                onClick = { plainFailed = false; retried = true; auto = true },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp).heightIn(min = BUTTON_HEIGHT),
             ) { Text(stringResource(R.string.upgrade_retry)) }
         }

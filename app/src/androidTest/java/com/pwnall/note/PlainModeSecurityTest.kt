@@ -235,6 +235,23 @@ class PlainModeSecurityTest {
         compose.waitUntil(30_000) { compose.onAllNodes(hasContentDescription(text(R.string.new_note))).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** Удаление не вышло: экран не входит сам, пока человек о нём не прочёл, а «Повторить» открывает уцелевшее. */
+    @Test fun несостоявшееся_удаление_видно_и_в_режиме_без_пароля() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(30_000) { compose.onAllNodes(hasContentDescription(text(R.string.new_note))).fetchSemanticsNodes().isNotEmpty() }
+        // Тем же путём, что сбой записи на диск: файл закрыт под открытым сеансом.
+        Vault.current!!.container.close()
+        runBlocking { assertTrue(runCatching { Vault.deleteSpace(context) }.isFailure) }
+        compose.waitUntil(30_000) { has(text(R.string.space_delete_failed)) && has(text(R.string.upgrade_retry)) }
+        assertNull(Vault.current)
+        assertFalse("режим без пароля не кончился", has(context.getString(R.string.vault_plain_ended, text(R.string.vault_forgot))))
+        assertFalse(has(text(R.string.vault_plain_failed)))
+
+        compose.onNodeWithText(text(R.string.upgrade_retry)).performClick()
+        compose.waitUntil(30_000) { compose.onAllNodes(hasContentDescription(text(R.string.new_note))).fetchSemanticsNodes().isNotEmpty() }
+        assertFalse(Vault.deleteFailed.value)
+    }
+
     /** Набранный пароль и ПИН не уходят в сохранённое состояние окна: его хранит система, а не приложение. */
     @Test fun сохранённое_состояние_окна_не_несёт_набранного_секрета() {
         PlainSecret.lookup = { null }

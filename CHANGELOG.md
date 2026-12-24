@@ -37,7 +37,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   the mode with a password.
 - New PINs need 8 digits, as the texts always said. Shorter ones keep working.
 - "Lock when leaving" and a second space ask for a password first if there is none.
-- If a space could not be deleted because of a storage error, the lock screen says so. It looked deleted before.
+- If a space could not be deleted because of a storage error, the lock screen says so, also in the mode without a
+  password. It looked deleted before.
 - Wrong guesses while adding a space or changing a password count like those on the lock screen, with the same pauses.
 - The reminder card shows the time and title, never the text of the note.
 - Restoring a backup brings back looks and habits only, not the lock or the choice of recogniser. The place of a
