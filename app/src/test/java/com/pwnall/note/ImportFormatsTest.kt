@@ -39,6 +39,31 @@ class ImportFormatsTest {
         assertEquals("fun main() {\n    println(1)\n}", blocks.single().html.htmlToPlainText())
     }
 
+    /** Строки кода записывают и тегами: `<br>` или `<div>` на каждую. Прежде такие строки слипались в одну. */
+    @Test
+    fun `блок кода сохраняет строки, разделённые тегами`() {
+        val cases = mapOf(
+            "a<br>b<br/>c" to "a\nb\nc",
+            "a<br><br>  b" to "a\n\n  b",
+            "<code>if (a &lt; b)<br>\treturn</code>" to "if (a < b)\n\treturn",
+            "<div>a</div><div>  b</div><div><br></div><div>c</div>" to "a\n  b\n\nc",
+            "<p>a<br></p><p>b</p>" to "a\nb",
+            "<ol><li>a</li><li>b</li></ol>" to "a\nb",
+            // Перевод строки между тегами — вёрстка: строка от него одна, а не две.
+            "\n  <div>a</div>\n  <div>b</div>\n" to "a\nb",
+            "<div>a</div>\n<div><br></div>\n<div>b</div>" to "a\n\nb",
+            "<div>a</div>\n\n<div>b</div>" to "a\n\nb",
+            // Как было: строки делит сам текст.
+            "a\n\n  b\n" to "a\n\n  b\n",
+            "<span>a</span>\n<span>b</span>" to "a\nb",
+            "&lt;br&gt;&lt;div&gt;" to "<br><div>",
+        )
+        cases.forEach { (html, code) ->
+            val block = htmlToBlocks("<pre>$html</pre>").first.single()
+            assertEquals(html, BlockType.CODE to code, block.type to block.html.htmlToPlainText())
+        }
+    }
+
     @Test
     fun `чек-бокс Evernote читается вместе с состоянием`() {
         val html = """<div><en-todo checked="true"/>готово</div><div><en-todo/>нет</div>"""

@@ -264,6 +264,41 @@ private fun String.blockChunks(): List<Chunk> = buildList {
     add(Chunk(tag, name, substring(at)))
 }
 
+/**
+ * Текст блока кода. Строки в нём делят и переводы строк, и `<br>`, и блочные теги — `<div>` на каждую строку. Пробелы и
+ * перевод строки между двумя блочными тегами — вёрстка: новую строку там даёт уже сам тег.
+ */
+private fun codeText(html: String): String {
+    val out = StringBuilder()
+    // Только что был блочный тег: у следующего текста своя строка.
+    var edge = true
+    fun newLine() {
+        if (edge && out.isNotEmpty() && out.last() != '\n') out.append('\n')
+        edge = false
+    }
+    html.blockChunks().forEach { part ->
+        if (part.name == "br") {
+            newLine()
+            out.append('\n')
+        } else if (part.tag.isNotEmpty()) {
+            edge = true
+        }
+        val text = stripTags(part.html)
+        val margin = text.takeWhile { it in " \t\r\n" }
+        val breaks = margin.count { it == '\n' }
+        if (!edge || margin.length < text.length) {
+            if (breaks > 0) edge = false
+            newLine()
+            out.append(text)
+        } else if (breaks > 1) {
+            newLine()
+            out.append("\n".repeat(breaks - 1))
+            edge = true
+        }
+    }
+    return out.toString()
+}
+
 /** Ячейка таблицы, свойство или заголовок страницы: разметки у них нет, и адрес ссылки встаёт рядом с её текстом. */
 private fun plainLines(html: String, lost: (String) -> Unit = {}): String =
     spreadLinks(html).blockChunks().map { linksToPlain(keepInline(it.html, lost)) }.filter { it.isNotBlank() }.joinToString("\n")
@@ -376,7 +411,7 @@ internal fun htmlToBlocks(
     // Блоки кода — тоже до общей нарезки: переводы строк внутри них значимы. Сущности раскрываются
     // уже после нарезки: `&lt;div&gt;` в коде — текст, а не блочный тег.
     rest = rest.replaceTagPairs(tagRegex("<pre[^>]*>"), tagRegex("</pre>")) { m ->
-        val code = stripTags(m.inner)
+        val code = codeText(m.inner)
         ownBlock("$MARK_CODE${code.replace("\n", MARK_NEWLINE.toString())}$MARK_CODE")
     }
 

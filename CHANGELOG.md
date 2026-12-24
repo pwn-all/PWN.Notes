@@ -52,7 +52,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A Standard Notes import keeps the marks "pinned" and "archived" and leaves the trash out. The report names what was in
   the trash. Before, all of them arrived as plain notes.
 - Code in imported notes stays as it was. From Bear, `cp ~/a ~/b` lost its tildes and `#include` became a tag; from
-  Obsidian and others, an example of a link inside code was replaced by the link itself.
+  Obsidian and others, an example of a link inside code was replaced by the link itself. Lines of code that a web page
+  or Evernote separates with tags instead of line breaks stay separate.
 - The service files a Mac adds to a zip (`__MACOSX`, `._name`) no longer arrive as notes.
 - `.csv` and `.json` files in an imported archive are attached to the note that links them, or named in the report.
 - The upgrade from 3.x also takes over attachments with a backslash in their name. It left them out without a word and
