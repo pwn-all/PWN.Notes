@@ -752,13 +752,33 @@ private suspend fun printToCache(context: Context, html: String, out: EphemeralF
 private const val PDF_IMAGE_SIDE = 1400
 
 /**
+ * Сколько знаков страницы можно занять картинками. Страница — одна строка, и знак её на пике стоит шести байт: четыре в
+ * выросшем вдвое буфере и два в копии из него. Двенадцатая часть кучи — это половина её на пике; сотни снимков без
+ * предела кончали память, и PDF не выходил вовсе.
+ */
+private fun pictureRoom(): Long = Runtime.getRuntime().maxMemory() / 12
+
+/**
  * Заметки одной страницей разметки. Инлайновый HTML блоков проходит [printableHtml]: блок
  * бывает чужим — из ввоза, копии или синхронизации. Картинки вкладываются прямо в страницу
  * как `data:`, потому что за пределами приложения путь к файлу вложения ничего не значит: [image] отдаёт её по имени,
- * а не прочлась — имя получает [onMissing].
+ * а не прочлась или уже не вошла в [room] знаков — имя получает [onMissing].
  */
-internal fun notesToPrintHtml(notes: List<Note>, onMissing: (String) -> Unit, image: (String) -> String?): String {
+internal fun notesToPrintHtml(
+    notes: List<Note>,
+    onMissing: (String) -> Unit,
+    room: Long = pictureRoom(),
+    image: (String) -> String?,
+): String {
     val out = StringBuilder()
+    var left = room
+    fun fitting(name: String): String? {
+        // Место кончилось — остальные картинки и не читаются.
+        if (left <= 0) return null
+        val data = image(name) ?: return null
+        left -= data.length
+        return data.takeIf { left >= 0 }
+    }
     out.append("<!doctype html><html><head><meta charset=\"utf-8\">")
     out.append("<style>")
     out.append("@page{margin:14mm}")
@@ -776,7 +796,7 @@ internal fun notesToPrintHtml(notes: List<Note>, onMissing: (String) -> Unit, im
     out.append(".check{list-style:none;margin-left:-16pt}")
     out.append(".note{page-break-after:always}.note:last-child{page-break-after:auto}")
     out.append("</style></head><body>")
-    notes.forEach { note -> noteToPrintHtml(note, out, onMissing, image) }
+    notes.forEach { note -> noteToPrintHtml(note, out, onMissing, ::fitting) }
     out.append("</body></html>")
     return out.toString()
 }

@@ -28,6 +28,22 @@ class UntrustedHtmlTest {
         assertTrue(html, "<p>акт.pdf</p>" in html)
     }
 
+    /** Страница печати лежит в памяти целиком: сотни снимков её кончали, и PDF не выходил вовсе. */
+    @Test
+    fun `картинки сверх предела в печать не идут и названы, а текст остаётся`() {
+        val notes = (1..4).map { Note(body = listOf(Block(html = "текст $it"), Block(type = BlockType.IMAGE, file = "$it.jpg")).encode()) }
+        val missing = mutableListOf<String>()
+        val read = mutableListOf<String>()
+        val html = notesToPrintHtml(notes, { missing += it }, room = 250) { name -> read += name; "data:".padEnd(100, 'A') }
+        assertEquals(2, Regex("<img src=\"data:").findAll(html).count())
+        assertEquals(listOf("3.jpg", "4.jpg"), missing)
+        assertTrue(html, (1..4).all { "<p>текст $it</p>" in html })
+        // После первой не вошедшей остальные не читаются: каждая — это расшифровка и сжатие впустую.
+        assertEquals(listOf("1.jpg", "2.jpg", "3.jpg"), read)
+        // Предел по умолчанию — от кучи: обычную заметку он не трогает.
+        assertEquals(4, Regex("<img ").findAll(notesToPrintHtml(notes, { missing += it }) { "data:" }).count())
+    }
+
     @Test
     fun `разметка редактора печатается как есть`() {
         val html = "<b>b</b> <i>i</i> <u>u</u> <tt>m</tt> x<sup>2</sup>y<sub>3</sub><br>" +

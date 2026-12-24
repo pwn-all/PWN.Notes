@@ -34,7 +34,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Crafted or very long text no longer freezes the preview or an import.
 - Text on a note's own background is readable in both themes, including tables, links, footnotes and similar notes.
 - A template can stop being one, or be deleted, on the templates screen.
-- The PDF of a protected note has its pictures. An export over an existing file no longer leaves the end of the old one.
+- The PDF of a protected note has its pictures. A PDF with too many pictures for the memory of the phone is written with
+  as many as fit, and the message names the rest. An export over an existing file no longer leaves the end of the old one.
 - Archived notes and templates stay off the widget. A new note is created in the open folder.
 - Players, cameras, recognisers and models are released when nobody uses them.
 - Libraries updated: Activity 1.13.1, ZXing 3.6.0, sherpa-onnx 2.0.4. The build tools use Bouncy Castle 1.87
