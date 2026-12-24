@@ -360,6 +360,21 @@ class ImportDeviceTest {
     }
 
     @Test
+    fun повторный_ввоз_не_возвращает_убранных_папок() = runBlocking {
+        val archive = zip("Работа/Отчёт.md" to "# Отчёт\nтекст".toByteArray())
+        assertEquals(1, importFile("vault.zip", archive).added)
+        val folder = db.folders().list().single()
+        db.notes().detachFolder(folder.id)
+        db.folders().delete(folder)
+
+        assertEquals(1, importFile("vault.zip", archive).skipped)
+        assertEquals(emptyList<Folder>(), db.folders().list())
+        // Папка появляется вместе с заметкой, которая в неё ляжет.
+        assertEquals(1, importFile("vault.zip", zip("Работа/Отчёт.md" to "# Отчёт\nдругое".toByteArray())).added)
+        assertEquals("Работа", db.folders().list().single().name)
+    }
+
+    @Test
     fun ввоз_не_стирает_вложений_соседнего_ввоза() = runBlocking {
         // Второй ввоз заканчивается, пока первый ещё пишет: чужих вложений без заметки он не трогает.
         val first = (0 until 40).flatMap { n ->

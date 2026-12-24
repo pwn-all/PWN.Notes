@@ -575,14 +575,6 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
             }.onFailure { lost += LostItem(label, "вложение $name не записалось") }
         }
 
-        val path = (imported.parents + imported.folder).filter { it.isNotBlank() }
-        val folderId = path.fold("") { parent, name ->
-            folderIds.getOrPut(parent to name) {
-                known.lastOrNull { path.size == 1 && it.name == name }?.id
-                    ?: Folder(name = name, parentId = parent).also { folders.put(it) }.id
-            }
-        }
-
         val blocks = imported.blocks.ifEmpty { listOf(Block()) }
             .map { if (it.file.isBlank()) it else it.copy(sizeBytes = vault.attachmentLength(it.file) ?: 0L) }
         val plain = plainOf(blocks)
@@ -592,6 +584,15 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
         if (twins.any { sameFiles(vault, decodeBlocks(it.body), blocks) }) {
             report += ImportReport(skipped = 1, lost = lost)
             return@forEach
+        }
+
+        // Папка — только под заметку, которая в неё ляжет: повторный ввоз не возвращает разобранных человеком папок.
+        val path = (imported.parents + imported.folder).filter { it.isNotBlank() }
+        val folderId = path.fold("") { parent, name ->
+            folderIds.getOrPut(parent to name) {
+                known.lastOrNull { path.size == 1 && it.name == name }?.id
+                    ?: Folder(name = name, parentId = parent).also { folders.put(it) }.id
+            }
         }
 
         val media = blocks.map { it.file }.filter { it.isNotBlank() }.distinct()
