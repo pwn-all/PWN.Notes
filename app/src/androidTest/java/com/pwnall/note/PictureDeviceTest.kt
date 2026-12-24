@@ -19,6 +19,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** Картинка по дороге в заметку и на экран — настоящими разбором и сжатием Android. */
 @RunWith(AndroidJUnit4::class)
@@ -88,5 +90,27 @@ class PictureDeviceTest {
         } finally {
             file.delete()
         }
+    }
+
+    /** Каждое из тысяч значений — весь сегмент. На компьютере такое стирание незаметно, на телефоне — минуты на снимок. */
+    @Test(timeout = 20_000)
+    fun место_записанное_тысячи_раз_стирается_за_один_проход() {
+        val entries = 2_600
+        val tiff = ByteBuffer.allocate(65_500).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("II".toByteArray()).putShort(0x2A).putInt(8)
+            putShort(1).putShort(0x8825.toShort()).putShort(4).putInt(1).putInt(26).putInt(0)
+            putShort(entries.toShort())
+            val values = position() + entries * 12 + 4
+            repeat(entries) { putShort(1).putShort(1).putInt(capacity() - values).putInt(values) }
+            while (hasRemaining()) put(7)
+        }.array()
+        val segment = ByteBuffer.allocate(10 + tiff.size)
+            .putShort(0xFFE1.toShort()).putShort((8 + tiff.size).toShort()).put("Exif\u0000\u0000".toByteArray()).put(tiff).array()
+        val photo = ByteArrayOutputStream().apply {
+            write(byteArrayOf(-1, 0xD8.toByte()))
+            repeat(300) { write(segment) }
+            write(byteArrayOf(-1, 0xD9.toByte()))
+        }.toByteArray()
+        assertEquals(0, stripExifLocation(photo).count { it == 7.toByte() })
     }
 }

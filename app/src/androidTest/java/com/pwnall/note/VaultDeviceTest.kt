@@ -224,6 +224,30 @@ class VaultDeviceTest {
         }
     }
 
+    /** Имя лежащего вложения в чужой копии повторено тысячи раз без данных: оно читается один раз, а не на каждую запись. */
+    @Test(timeout = 60_000) fun repeated_attachment_name_in_a_backup_is_read_once() {
+        val vault = Vault.current!!
+        val name = "repeated.bin"
+        val size = 8 shl 20
+        vault.putAttachment(name, size.toLong(), ByteArray(size).inputStream())
+        try {
+            val copy = java.io.ByteArrayOutputStream()
+            // Своими руками: ZipOutputStream одного имени дважды не пишет, а разборщик читает.
+            repeat(20_000) {
+                val path = "media/$name".toByteArray()
+                val header = java.nio.ByteBuffer.allocate(30 + path.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                header.putInt(0x04034B50).putShort(10).putShort(0).putShort(0).putInt(0).putInt(0).putInt(0).putInt(0)
+                header.putShort(path.size.toShort()).putShort(0).put(path)
+                copy.write(header.array())
+            }
+            // Описи заметок нет — это не копия, но прочитана она до конца.
+            assertNull(runBlocking { importBackup(context, copy.toByteArray().inputStream(), null) })
+            assertTrue(vault.attachmentReads(name))
+        } finally {
+            vault.deleteAttachments(listOf(name))
+        }
+    }
+
     /** Папка, чья запись не прочлась, не «восстанавливается» в базу, из которой её никто не запишет: об этом говорится. */
     @Test fun folder_with_a_damaged_record_is_not_restored_but_named() = runBlocking {
         db.folders().put(Folder(id = "damaged-folder", name = "Работа"))

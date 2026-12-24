@@ -101,7 +101,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A picture with a transparent background stays transparent. It used to turn black.
 - A mirrored photo, as some front cameras store it, is attached the right way round.
 - A reminder that came due while the phone was off, or while the app was force-stopped, is shown at the next start.
-- Crafted or very long text no longer freezes the preview or an import.
+- Crafted or very long text, a crafted picture or a crafted backup no longer freezes the preview, an import or a
+  restore.
 - Text on a note's own background is readable in both themes, including tables, links, footnotes and similar notes.
 - A template can stop being one, or be deleted, on the templates screen.
 - A file too large for a protected note is refused with a message that names the limit of the phone. The app used to

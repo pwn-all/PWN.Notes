@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.random.Random
 
 /** Место съёмки снимается прямо в байтах JPEG: GPS-подкаталог обнуляется, XMP с местом гасится, поворот остаётся. */
 class ExifTest {
@@ -106,6 +107,48 @@ class ExifTest {
             putShort(1).putShort(0x8825.toShort()).putShort(4).putInt(1).putInt(0x7FFFFFFE).putInt(0)
         }
         assertArrayEquals(crafted, stripExifLocation(crafted.copyOf()))
+    }
+
+    @Test
+    fun `место стирается и там, где запись о нём накрыта чужим значением`() {
+        // Значение первой записи — сама вторая запись. Прежде она стиралась раньше, чем читалась, и её значение оставалось.
+        val crafted = exifJpeg(100) {
+            putShort(0x2A).putInt(8)
+            putShort(2)
+            putShort(0x0112).putShort(3).putInt(1).putShort(6).putShort(0)
+            putShort(0x8825.toShort()).putShort(4).putInt(1).putInt(38)
+            putInt(0)
+            putShort(2)
+            putShort(1).putShort(1).putInt(12).putInt(52)
+            putShort(2).putShort(5).putInt(3).putInt(68)
+            putInt(0)
+            while (hasRemaining()) put(7)
+        }
+        val tiff = ByteBuffer.wrap(stripExifLocation(crafted), 12, 100).slice().order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals("поворот", 6, tiff.getShort(8 + 2 + 8).toInt())
+        assertEquals("место", listOf<Byte>(0), (38 until 92).map { tiff.get(it) }.distinct())
+        assertEquals("лишнего не стёрто", listOf<Byte>(7), (92 until 100).map { tiff.get(it) }.distinct())
+    }
+
+    @Test
+    fun `испорченный снимок не роняет разбор и не меняет длины`() {
+        val sources = listOf(jpeg(), jpeg(fill = 2))
+        for (seed in 1..3) {
+            val random = Random(seed)
+            repeat(20_000) {
+                val bad = sources.random(random).copyOf()
+                repeat(1 + random.nextInt(6)) {
+                    // Чаще — у края: так портятся длины и смещения.
+                    val byte = listOf(0, 1, 0x7F, 0xFF, random.nextInt(256)).random(random)
+                    bad[random.nextInt(bad.size)] = byte.toByte()
+                }
+                val shown = "зерно $seed, снимок ${bad.toList()}"
+                val stripped = runCatching { stripExifLocation(bad.copyOf()) }.getOrElse { throw AssertionError(shown, it) }
+                assertEquals(shown, bad.size, stripped.size)
+                val oriented = runCatching { withOrientation(bad.copyOf(), 90) }.getOrElse { throw AssertionError(shown, it) }
+                assertTrue(shown, oriented.size <= bad.size + 36)
+            }
+        }
     }
 
     @Test

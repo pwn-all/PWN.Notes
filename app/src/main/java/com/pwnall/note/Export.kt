@@ -371,7 +371,8 @@ suspend fun importBackup(
                         held += name
                         val hashing = Hashing(zip)
                         // Вложение с тем же именем уже лежит и читается: его не трогаем, а тот ли это файл — сверяется ниже.
-                        val mine = stored(vault, name)
+                        // Читается оно один раз: имя в чужом архиве повторяется сколько угодно, и данных за ним может не быть.
+                        val mine = here[name] ?: stored(vault, name)
                         val size = if (mine != null) {
                             here[name] = mine
                             hashing.copyTo(NOWHERE)

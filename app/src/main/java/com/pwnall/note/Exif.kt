@@ -139,6 +139,9 @@ private fun stripGps(bytes: ByteArray, tiff: Int, end: Int) {
         val gps = buffer.getInt(entry + 8)
         if (gps < 0 || gps > buffer.limit() - 2) return
         val entries = buffer.getShort(gps).toInt() and 0xFFFF
+        // Края стираемых кусков: +1 в начале, −1 в конце. В чужом снимке тысячи значений лежат друг на друге по всему
+        // сегменту, и стирать каждое отдельно — работа в тысячи размеров файла.
+        val edges = IntArray(buffer.limit() + 1)
         for (i in 0 until entries) {
             val at = gps + 2 + i * 12
             if (at + 12 > buffer.limit()) break
@@ -148,12 +151,18 @@ private fun stripGps(bytes: ByteArray, tiff: Int, end: Int) {
             if (size > 4) {
                 val offset = buffer.getInt(at + 8)
                 if (offset >= 0 && offset + size <= buffer.limit()) {
-                    for (z in 0 until size.toInt()) buffer.put(offset + z, 0)
+                    edges[offset]++
+                    edges[offset + size.toInt()]--
                 }
             }
         }
-        val tail = minOf(buffer.limit(), gps + 2 + entries * 12 + 4)
-        for (z in gps until tail) buffer.put(z, 0)
+        edges[gps]++
+        edges[minOf(buffer.limit(), gps + 2 + entries * 12 + 4)]--
+        var open = 0
+        for (z in 0 until buffer.limit()) {
+            open += edges[z]
+            if (open > 0) buffer.put(z, 0)
+        }
         return
     }
 }

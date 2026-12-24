@@ -255,6 +255,7 @@ private suspend fun importJex(intake: Intake, bytes: ByteArray, name: String): I
     val entries = readTar(bytes) { broken = unreadable(name) }
     val names = mutableMapOf<String, String>()
     entries.filterKeys { it.contains("resources/") }.forEach { (path, data) ->
+        currentCoroutineContext().ensureActive()
         val id = path.substringAfterLast('/')
         val stored = "imp-${UUID.randomUUID()}.${mediaExtension(id.substringAfterLast('.', "bin"))}"
         intake.store(stored, data)
@@ -354,6 +355,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
 
     val stored = mutableMapOf<String, String>()
     entries.forEach { (path, data) ->
+        currentCoroutineContext().ensureActive()
         if (!isAttachment(path, entries) || data.isEmpty()) return@forEach
         val file = "imp-${UUID.randomUUID()}.${mediaExtension(path.substringAfterLast('.', "bin"))}"
         try {
@@ -604,12 +606,16 @@ internal class Repeats(notes: List<NoteTitle>, private val text: suspend (String
         read.getOrPut(key(title)) { named[key(title)].orEmpty().groupBy { text(it) } }[plain].orEmpty()
 }
 
-/** Те же ли у заметок вложения — по содержимому: имена каждый ввоз даёт новые. Иначе пропала бы заметка-фото без слов. */
-private fun sameFiles(vault: Vault, mine: List<Block>, theirs: List<Block>): Boolean {
+/**
+ * Те же ли у заметок вложения — по содержимому: имена каждый ввоз даёт новые. Иначе пропала бы заметка-фото без слов.
+ * Заметок без слов бывают сотни, и сверяются они каждая с каждой: файл читается один раз, его хэш помнит [sums].
+ */
+private fun sameFiles(vault: Vault, sums: MutableMap<String, BackupFile?>, mine: List<Block>, theirs: List<Block>): Boolean {
     val here = mine.map { it.file }.filter { it.isNotBlank() }
     val new = theirs.map { it.file }.filter { it.isNotBlank() }
+    fun sum(name: String) = sums.getOrPut(name) { stored(vault, name) }
     return here.size == new.size && here.zip(new).all { (a, b) ->
-        a == b || vault.attachmentLength(a) == vault.attachmentLength(b) && stored(vault, a)?.matches(stored(vault, b)) == true
+        a == b || vault.attachmentLength(a) == vault.attachmentLength(b) && sum(a)?.matches(sum(b)) == true
     }
 }
 
@@ -633,6 +639,7 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
 
     var report = ImportReport()
     val added = mutableListOf<Note>()
+    val sums = HashMap<String, BackupFile?>()
     notes.forEach { imported ->
         val lost = mutableListOf<LostItem>()
         val label = imported.title
@@ -659,7 +666,7 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
         // Повтор определяем по содержимому: стабильного идентификатора нет ни у Keep, ни у ENEX,
         // а у тех, у кого он есть, он всё равно чужой и в нашей базе не хранится.
         val twins = before.of(imported.title, plain).mapNotNull { db.note(it) }
-        if (twins.any { sameFiles(vault, decodeBlocks(it.body), blocks) }) {
+        if (twins.any { sameFiles(vault, sums, decodeBlocks(it.body), blocks) }) {
             report += ImportReport(skipped = 1, lost = lost)
             return@forEach
         }
