@@ -47,6 +47,8 @@ sherpa-onnx = { module = "com.k2fsa.sherpa.onnx:sherpa-onnx", version.ref = "she
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
 # Argon2id для ключей хранилища: в JCE его нет, а чистая Java работает и на телефоне, и в JVM-тестах.
 bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+# Та же версия — инструментам сборки: AGP подписывает APK через bcprov и bcpkix 1.80.2.
+bouncycastle-bom = { module = "org.bouncycastle:bc-jdk18on-bom", version.ref = "bouncycastle" }
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
 # Ядро хранилища: без версии — его собирает vault/ через includeBuild в settings.gradle.kts.
 vault = { module = "com.pwnall:vault" }

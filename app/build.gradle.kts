@@ -276,4 +276,7 @@ dependencies {
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
+
+    // То же, что в корневом build.gradle.kts: lint собирает свой classpath отдельно.
+    "androidLintTool"(platform(libs.bouncycastle.bom))
 }
