@@ -80,6 +80,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A template can stop being one, or be deleted, on the templates screen.
 - A file too large for a protected note is refused with a message that names the limit of the phone. The app used to
   crash. The same goes for protecting a note that has such a file, and a long recording is saved before the limit.
+- In a table, `0.125` is a fraction in every phone language. In German it was read as 125, and `0,125` in English.
 - Exporting a note with its files works for files larger than the memory of the phone.
 - An export names an attached file as you see it in the note, not by a random name. A file shared to the app keeps its
   name.

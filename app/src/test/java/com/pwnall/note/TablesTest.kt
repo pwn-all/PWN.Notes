@@ -43,6 +43,10 @@ class TablesTest {
         assertEquals(BigDecimal("1000"), numberValue("1.000", Locale.GERMANY))
         assertEquals(BigDecimal("1.5"), numberValue("1,5", Locale.US))
         assertEquals(BigDecimal("1.5"), numberValue("1.5", Locale.GERMANY))
+        // Тысяч с нуля не пишут: это дробь на любом языке.
+        assertEquals(BigDecimal("0.125"), numberValue("0,125", Locale.US))
+        assertEquals(BigDecimal("-0.125"), numberValue("-0.125", Locale.GERMANY))
+        assertEquals(BigDecimal("-100000"), numberValue("-100.000", Locale.GERMANY))
     }
 
     @Test fun exponents_and_endless_digits_are_text_not_numbers() {

@@ -80,8 +80,8 @@ fun checkedValue(value: String): Boolean =
 /**
  * Число из ячейки так, как его набирают: пробелы и апострофы между разрядами, запятая или точка. Есть и запятая, и
  * точка — дробная та, что последняя; знак повторяется — это разряды (`1,000,000`). Один знак решает язык [locale]:
- * в английском `1,000` — тысяча, в русском — единица. Без экспоненты и не длиннее [NUMBER_CHARS]: `1e999999999`
- * сумма строила бы миллиард цифр. null — не число.
+ * в английском `1,000` — тысяча, в русском — единица, а `0,125` — дробь в любом. Без экспоненты и не длиннее
+ * [NUMBER_CHARS]: `1e999999999` сумма строила бы миллиард цифр. null — не число.
  */
 fun numberValue(value: String, locale: Locale = Locale.getDefault()): BigDecimal? {
     val compact = value.filterNot { it.isWhitespace() || it == '\'' }
@@ -95,7 +95,9 @@ fun numberValue(value: String, locale: Locale = Locale.getDefault()): BigDecimal
             val mark = if (commas == 1) ',' else '.'
             val symbols = DecimalFormatSymbols.getInstance(locale)
             val grouping = mark != symbols.decimalSeparator && mark == symbols.groupingSeparator &&
-                compact.length - compact.indexOf(mark) - 1 == 3
+                compact.length - compact.indexOf(mark) - 1 == 3 &&
+                // Разряды с нуля не начинают.
+                !compact.trimStart('+', '-').startsWith('0')
             mark.takeUnless { grouping }
         }
     }
