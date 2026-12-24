@@ -6,6 +6,8 @@ import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import androidx.annotation.VisibleForTesting
 import java.security.KeyStore
+import java.security.KeyStoreException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -33,13 +35,15 @@ object QuickAccess {
      * именем заменил бы прежний — и включённый быстрый вход перестал бы открываться (F-29). Поэтому отсутствие
      * перепроверяется [RECHECKS] раза, как у [PlainSecret]; любой сбой — ничего не заводить. Блокирует до 0,2 с.
      */
-    fun ensureKey(): Boolean = runCatching {
+    fun ensureKey(): Boolean = runCatching { !absent() || key(create = true) != null }.getOrDefault(false)
+
+    private fun absent(): Boolean {
         repeat(RECHECKS) { attempt ->
-            if (present()) return true
+            if (present()) return false
             if (attempt < RECHECKS - 1) Thread.sleep(RECHECK_MS)
         }
-        key(create = true) != null
-    }.getOrDefault(false)
+        return true
+    }
 
     /** Есть ли ключ. Подменяют только тесты: промах Keystore иначе не воспроизвести. */
     @VisibleForTesting
@@ -94,33 +98,44 @@ object QuickAccess {
         }
     }.getOrNull()
 
-    private fun initEncrypt(): Cipher =
-        Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key(create = true)) }
+    private fun initEncrypt(): Cipher {
+        check(ensureKey()) { "ключ не завёлся" }
+        return Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key(create = false) ?: throw missed()) }
+    }
+
+    /** Ключ есть или мог быть, но сейчас его не отдали: пробуют снова, ничего не сбрасывая. */
+    private fun missed() = KeyStoreException("ключ не отдан")
 
     /**
-     * Шифр для входа: его отдают в `BiometricPrompt.CryptoObject`. Null — ключа нет или он
+     * Шифр для входа: его отдают в `BiometricPrompt.CryptoObject`. Null — ключа точно нет или он
      * инвалидирован (новый отпечаток): область уже не открыть ничем, ключ пересоздаётся, остаётся
-     * вход паролем.
+     * вход паролем. Прочий сбой Keystore — исключение: он проходит сам, и быстрый вход остаётся включён.
      *
      * shortcut: область занимает одно поколение, второе всегда случайное — так биометрию
      * спрашивают один раз. Сорванная запись области стоит лишь быстрого входа, пароль остаётся.
      */
     fun decryptCipher(container: Container): Cipher? {
-        val secret = runCatching { key(create = false) }.getOrNull() ?: return null
+        val secret = key(create = false) ?: if (absent()) return null else throw missed()
         val area = container.readQuick(0)
-        return runCatching {
+        return try {
             Cipher.getInstance("AES/GCM/NoPadding").apply {
                 init(Cipher.DECRYPT_MODE, secret, GCMParameterSpec(TAG_BITS, area, 0, VaultCrypto.NONCE))
             }
-        }.onFailure { if (it is KeyPermanentlyInvalidatedException) reset() }.getOrNull()
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            reset()
+            null
+        }
     }
 
-    /** После подтверждения биометрией: payload пространства из области; null — область не привязана. */
+    /** После подтверждения биометрией: payload пространства из области; null — область не привязана. Сбой Keystore — исключение. */
     fun unwrap(container: Container, authed: Cipher): SlotPayload? {
         val area = container.readQuick(0)
         authed.updateAAD(AAD)
-        val plain = runCatching { authed.doFinal(area, VaultCrypto.NONCE, area.size - VaultCrypto.NONCE) }.getOrNull()
-            ?: return null
+        val plain = try {
+            authed.doFinal(area, VaultCrypto.NONCE, area.size - VaultCrypto.NONCE)
+        } catch (_: AEADBadTagException) {
+            return null
+        }
         val payload = SlotPayload.decode(plain)
         plain.wipe()
         return payload

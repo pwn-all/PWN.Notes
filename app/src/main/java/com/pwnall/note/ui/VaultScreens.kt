@@ -103,6 +103,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.security.GeneralSecurityException
+import java.security.ProviderException
 
 /**
  * Черновик нового секрета — ПИН из цифр или пароль, с повтором: один на все экраны, где его
@@ -318,6 +320,8 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
                     error = R.string.vault_quick_not_set
                     quick = false
                 }
+                // Keystore не ответил: привязка цела, и отпечаток предложат снова.
+                is GeneralSecurityException, is ProviderException -> error = R.string.recovery_unavailable
                 // Контейнер не открылся как контейнер — поломка, как и у входа паролем.
                 else -> error = R.string.vault_damaged
             }

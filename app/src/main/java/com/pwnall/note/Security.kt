@@ -8,6 +8,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.annotation.VisibleForTesting
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -150,10 +151,23 @@ object Crypto {
  */
 object BioKey {
     private const val ALIAS = "notes_bio_key"
+    private const val RECHECKS = 3
+    private const val RECHECK_MS = 100L
 
-    private fun lookup(): SecretKey? {
+    /** Ключ, если он есть; не заводит. Подменяют только тесты: промах Keystore иначе не воспроизвести. */
+    @VisibleForTesting
+    internal var lookup: () -> SecretKey? = {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        return (store.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+        (store.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+    }
+
+    /** keystore2 на своём сбое отвечает «такого нет», поэтому промах перепроверяется, как у [QuickAccess]. */
+    private fun find(): SecretKey? {
+        repeat(RECHECKS) { attempt ->
+            lookup()?.let { return it }
+            if (attempt < RECHECKS - 1) Thread.sleep(RECHECK_MS)
+        }
+        return null
     }
 
     /** Новый ключ — только для новой обёртки: заведённый на месте живого, он сделал бы мусором все прежние. */
@@ -185,10 +199,11 @@ object BioKey {
     /**
      * Шифр для новой обёртки. Ключ, инвалидированный новым отпечатком, заводится заново: иначе «открывать по
      * отпечатку» не включалось бы до очистки данных приложения. Прежние обёртки он и так уже не откроет.
+     * Блокирует до 0,2 с — звать не с главного потока.
      */
     fun encryptCipher(): Cipher? = runCatching {
         try {
-            Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, lookup() ?: generate()) }
+            Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, find() ?: generate()) }
         } catch (_: KeyPermanentlyInvalidatedException) {
             KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(ALIAS)
             Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, generate()) }

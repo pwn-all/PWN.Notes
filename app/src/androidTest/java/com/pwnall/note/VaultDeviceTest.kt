@@ -224,6 +224,23 @@ class VaultDeviceTest {
         }
     }
 
+    @Test fun lost_attachment_is_reported_at_opening() = runBlocking {
+        val session = Vault.current!!
+        assertFalse(session.damaged)
+        session.putAttachment("lost.bin", 7, "fixture".byteInputStream())
+        session.space.entry(Records.attachment("lost.bin"))!!.blocks.forEach { session.container.randomizeBlock(it) }
+        TestVault.reopen(context)
+        try {
+            // Заметки целы, а вложения не прочесть: узнать об этом можно только из скраба при открытии.
+            assertTrue(Vault.current!!.unreadableRecords.isEmpty())
+            assertTrue(Vault.current!!.damaged)
+        } finally {
+            Vault.current!!.deleteAttachments(listOf("lost.bin"))
+            TestVault.reopen(context)
+        }
+        assertFalse(Vault.current!!.damaged)
+    }
+
     /** Ищет [needle] в содержимом всех файлов под [root]; контейнер и зашифрованные временные файлы его содержать не должны. */
     private fun anyFileContains(root: File, needle: ByteArray): Boolean = root.walkTopDown().filter { it.isFile }.any { file ->
         val bytes = runCatching { file.readBytes() }.getOrNull() ?: return@any false

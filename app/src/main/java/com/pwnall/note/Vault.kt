@@ -105,6 +105,9 @@ class Vault private constructor(
     val unreadableRecords: Set<String>,
     prefsLoaded: Map<String, String>,
 ) {
+    /** Есть записи, которых уже не прочесть: заметки не загрузились или скраб при открытии нашёл пропавшее вложение. */
+    val damaged: Boolean = unreadableRecords.isNotEmpty() || space.openingScrub.lostRecords.isNotEmpty()
+
     /** Каждое открытие получает новый ключ композиции, даже для того же пространства. */
     val id: String = java.util.UUID.randomUUID().toString()
 
@@ -515,7 +518,8 @@ class Vault private constructor(
          * другое окно: тот не закрывается, как и у [unlock] с `onlyIfLocked`. Область не привязана или
          * ключа Keystore больше нет (новый отпечаток) — [QuickAccessUnavailableException], и флаг
          * [Prefs.quickAccess] снят: экран входа больше не предлагает отпечаток сам. Файл не
-         * открылся, это не контейнер или пространство повреждено — [IOException].
+         * открылся, это не контейнер или пространство повреждено — [IOException]; Keystore не ответил —
+         * его исключение, а флаг остаётся.
          */
         suspend fun unlockQuick(context: Context, activity: FragmentActivity): Vault? {
             var opened: Container? = null

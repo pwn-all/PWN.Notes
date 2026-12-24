@@ -239,10 +239,10 @@ class MainActivity : FragmentActivity() {
                             // столбец: экраны ниже его уже не повторят.
                             Upgrade.State.Ready -> Column(
                                 Modifier.fillMaxSize().then(
-                                    if (open.unreadableRecords.isNotEmpty() || saveFailure != null) Modifier.statusBarsPadding() else Modifier
+                                    if (open.damaged || saveFailure != null) Modifier.statusBarsPadding() else Modifier
                                 )
                             ) {
-                                if (open.unreadableRecords.isNotEmpty()) {
+                                if (open.damaged) {
                                     Text(stringResource(R.string.vault_records_damaged), color = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.fillMaxWidth().padding(12.dp).liveStatus())
                                 }
@@ -626,7 +626,7 @@ private fun App(
                     )
                     var wrapped: String? = null
                     if (bio) {
-                        val cipher = BioKey.encryptCipher()
+                        val cipher = withContext(Dispatchers.IO) { BioKey.encryptCipher() }
                         val authed = cipher?.let { bioCipher(activity, activity.getString(R.string.confirm_identity), it) }
                         // Ключ под отпечаток не завернулся (телефон заперли посреди запроса) — заметка
                         // всё равно создаётся, открывается паролем.
