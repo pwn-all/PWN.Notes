@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.pwnall.note.ui.htmlToPlain
 import com.pwnall.note.ui.savedHere
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -201,7 +202,7 @@ private suspend fun importBytes(intake: Intake, bytes: ByteArray, name: String):
             var broken = ImportReport()
             writeAll(intake, parseEnex(bytes, name.substringBeforeLast('.')) { broken = unreadable(name) }) + broken
         }
-        lower.endsWith(".jex") -> importJex(intake, bytes)
+        lower.endsWith(".jex") -> importJex(intake, bytes, name)
         lower.endsWith(".zip") || lower.endsWith(".bear2bk") || lower.endsWith(".textpack") ->
             importZip(intake, bytes)
         lower.endsWith(".json") -> importJson(intake, bytes, name)
@@ -239,8 +240,10 @@ private suspend fun importJson(intake: Intake, bytes: ByteArray, name: String): 
 // ------------------------------------------------------------------ Joplin JEX
 
 /** `.jex` — это обычный tar, внутри которого по файлу на объект и папка `resources`. */
-private suspend fun importJex(intake: Intake, bytes: ByteArray): ImportReport {
-    val entries = readTar(bytes)
+private suspend fun importJex(intake: Intake, bytes: ByteArray, name: String): ImportReport {
+    // Оборванный файл отдаёт целые записи до обрыва, но чистым такой ввоз не считается — как и ENEX.
+    var broken = ImportReport()
+    val entries = readTar(bytes) { broken = unreadable(name) }
     val names = mutableMapOf<String, String>()
     entries.filterKeys { it.contains("resources/") }.forEach { (path, data) ->
         val id = path.substringAfterLast('/')
@@ -251,7 +254,7 @@ private suspend fun importJex(intake: Intake, bytes: ByteArray): ImportReport {
     // Ссылки Joplin на вложения — вида `:/32-hex`.
     val notes = entries.filterKeys { it.endsWith(".md") && !it.contains("resources/") }
         .values.mapNotNull { data -> parseJoplinItem(data.decodeToString()) { ref -> names[ref.removePrefix(":/")] } }
-    return writeAll(intake, notes) + unclaimed(names, notes)
+    return writeAll(intake, notes) + unclaimed(names, notes) + broken
 }
 
 /** Вложения архива, на которые не сослалась ни одна заметка: они стираются, и отчёт об этом говорит. */
@@ -265,12 +268,17 @@ private fun unclaimed(stored: Map<String, String>, notes: List<ImportedNote>): I
 
 /**
  * Минимальный читатель tar (формат ustar). Нужен ровно для `.jex`, поэтому ни сжатия,
- * ни длинных имён GNU он не знает: Joplin их и не пишет.
+ * ни длинных имён GNU он не знает: Joplin их и не пишет. [onTruncated] — файл кончился раньше архива.
  */
-internal fun readTar(bytes: ByteArray): Map<String, ByteArray> {
+internal fun readTar(bytes: ByteArray, onTruncated: () -> Unit = {}): Map<String, ByteArray> {
     val out = LinkedHashMap<String, ByteArray>()
     var offset = 0
-    while (offset + 512 <= bytes.size) {
+    while (true) {
+        // Целый архив кончается нулевым блоком: не дошли до него — файл оборван, хотя бы и ровно между записями.
+        if (offset + 512 > bytes.size) {
+            onTruncated()
+            break
+        }
         val header = bytes.copyOfRange(offset, offset + 512)
         if (header.all { it == 0.toByte() }) break
         val name = String(header, 0, 100).trimEnd('\u0000', ' ')
@@ -278,7 +286,11 @@ internal fun readTar(bytes: ByteArray): Map<String, ByteArray> {
         val size = sizeField.takeIf { it.isNotEmpty() }?.toLongOrNull(8) ?: 0L
         val type = header[156].toInt().toChar()
         offset += 512
-        if (size > 0 && offset + size <= bytes.size) {
+        if (offset + size > bytes.size) {
+            onTruncated()
+            break
+        }
+        if (size > 0) {
             // '0' и '\u0000' — обычный файл; каталоги и ссылки пропускаем.
             if (type == '0' || type == '\u0000') {
                 out[name] = bytes.copyOfRange(offset, offset + size.toInt())
@@ -316,6 +328,11 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0):
             // Предел кончился посреди частей: ввезённое до него остаётся и числится в отчёте.
             report += intake.tooBig(inner.substringAfterLast('/'))
             break
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Архив под паролем или битый — как и прочий битый файл, соседей не отменяет.
+            report += unreadable(inner)
         }
     }
     if (entries.isEmpty()) return report

@@ -274,10 +274,15 @@ class ParserFuzzTest {
         val files = mapOf("note.md" to "первая".toByteArray(), "resources/0123.png" to ByteArray(700) { it.toByte() })
         val tar = tar(files)
         assertEquals(files.mapValues { it.value.toList() }, readTar(tar).mapValues { it.value.toList() })
-        for (cut in tar.indices) {
-            readTar(tar.copyOf(cut)).forEach { (name, data) ->
+        // Последний нулевой блок — запас: конец архива виден и без него.
+        val end = tar.size - 512
+        for (cut in 0..tar.size) {
+            var truncated = false
+            readTar(tar.copyOf(cut)) { truncated = true }.forEach { (name, data) ->
                 assertEquals("обрезано на $cut", files[name]?.toList(), data.toList())
             }
+            // Оборванный файл отдаёт целое до обрыва, но за целый не сходит.
+            assertEquals("обрезано на $cut", cut < end, truncated)
         }
     }
 

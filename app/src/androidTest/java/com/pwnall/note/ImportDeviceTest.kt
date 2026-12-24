@@ -218,6 +218,24 @@ class ImportDeviceTest {
         assertTrue("$report", report.lost.any { "лишнее.png" in it.what })
     }
 
+    /** Архив под паролем или битый лежит в хранилище Obsidian просто вложением: соседей он не отменяет. */
+    @Test
+    fun нечитаемый_архив_внутри_архива_не_отменяет_соседей() {
+        // Флаг «зашифровано» в заголовке записи: такой zip система читать отказывается.
+        val locked = zip("a.md" to "# A".toByteArray()).also { it[6] = (it[6].toInt() or 1).toByte() }
+        val report = importFile(
+            "vault.zip",
+            zip(
+                "files/под паролем.zip" to locked,
+                "part.zip" to zip("Внутри.md" to "# Внутри\nтекст".toByteArray()),
+                "Рядом.md" to "# Рядом\nтекст".toByteArray(),
+            ),
+        )
+        assertEquals(listOf("Внутри", "Рядом"), titles())
+        assertEquals(1, report.failed)
+        assertTrue("$report", report.lost.any { "под паролем.zip" in it.note })
+    }
+
     @Test
     fun ENEX_в_архиве_приносит_вложения_как_и_сам_по_себе() {
         val photo = byteArrayOf(1, 2, 3)
