@@ -893,7 +893,8 @@ fun decodeAudio(source: java.io.FileDescriptor): FloatArray? {
             }
         }
         resample(join(chunks), rate, MODEL_RATE).takeIf { it.isNotEmpty() }
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
+        // И нехватка памяти: защищённая запись лежит в ней рядом, целиком.
         null
     } finally {
         runCatching { codec?.stop() }

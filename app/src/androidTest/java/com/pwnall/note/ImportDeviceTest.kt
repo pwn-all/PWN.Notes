@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.pwnall.note.ui.importImage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -13,6 +14,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -74,6 +76,40 @@ class ImportDeviceTest {
     private fun titles() = runBlocking { db.notes().titles().map { it.title }.sorted() }
 
     private fun media() = Vault.current!!.attachmentNames()
+
+    // ------------------------------------------------------------------ нехватка памяти
+
+    /** Работа, когда свободно около [LEFT] байт кучи: остальное занято. */
+    private fun <T> starved(work: () -> T): T {
+        val runtime = Runtime.getRuntime()
+        val ballast = ArrayList<ByteArray>()
+        runtime.gc()
+        while (runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory() > LEFT) ballast += ByteArray(1 shl 20)
+        return work().also { ballast.clear() }
+    }
+
+    /** Нехватка памяти — не Exception: обработчик её пропускал, и приложение падало. */
+    @Test
+    fun снимок_которому_не_хватило_памяти_не_ложится_и_не_роняет() {
+        val file = File(context.cacheDir, "huge.jpg")
+        try {
+            java.io.RandomAccessFile(file, "rw").use { it.setLength(2 * LEFT) }
+            assertNull(starved { runBlocking { importImage(context, Uri.fromFile(file), null) } })
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** Часть архива, которой не хватило памяти, названа, а остальное ввезено. */
+    @Test
+    fun вложенный_архив_больше_памяти_не_отменяет_соседей() {
+        val inner = zip("нули.bin" to ByteArray((2 * LEFT).toInt()))
+        val report = starved { importFile("export.zip", zip("часть.zip" to inner, "заметка.md" to "текст".toByteArray())) }
+
+        assertEquals(1, report.added)
+        assertEquals(listOf("заметка"), titles())
+        assertTrue(report.lost.toString(), report.lost.any { it.toString().contains("часть.zip") })
+    }
 
     // ------------------------------------------------------------------ ENEX на разборщике Android
 
@@ -417,5 +453,9 @@ class ImportDeviceTest {
         val tags = "работа, проекты, заказчики, 2025"
         importFile("tags.zip", zip("Метки.md" to "---\ntags: [$tags]\n---\nтекст".toByteArray()))
         assertEquals(tags, runBlocking { db.notes().all().first() }.single().tag)
+    }
+
+    private companion object {
+        const val LEFT = 24L shl 20
     }
 }

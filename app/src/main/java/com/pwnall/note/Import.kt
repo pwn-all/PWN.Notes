@@ -335,8 +335,8 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
             break
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            // Битый архив — как и прочий битый файл, соседей не отменяет.
+        } catch (_: Throwable) {
+            // Битый архив — как и прочий битый файл, соседей не отменяет. И тот, что не поместился в память, тоже.
             report += unreadable(inner)
         }
     }

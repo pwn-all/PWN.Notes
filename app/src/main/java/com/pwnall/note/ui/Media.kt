@@ -221,8 +221,14 @@ internal fun saveFailed(context: Context, error: Throwable): String? {
 }
 
 @Suppress("UNUSED_PARAMETER")
-fun readMedia(context: Context, name: String, key: SecretKey?): ByteArray? = try {
-    mediaBytes(name, key)
+fun readMedia(context: Context, name: String, key: SecretKey?): ByteArray? = unlessStarved { mediaBytes(name, key) }
+
+/**
+ * Файл или картинка целиком в памяти: не поместились — null, как и нечитаемые. Без них экран, ввоз и чтение текста
+ * обходятся, а [OutOfMemoryError] мимо `catch (e: Exception)` ронял бы приложение.
+ */
+private inline fun <T> unlessStarved(work: () -> T?): T? = try {
+    work()
 } catch (_: OutOfMemoryError) {
     null
 }
@@ -302,7 +308,7 @@ internal fun fit(
 }
 
 /** Картинка из байтов, ужатая до пределов ([fit]) и уже повёрнутая и отражённая по EXIF. */
-internal fun decodeFitted(bytes: ByteArray, maxPixels: Int, maxWidth: Int = Int.MAX_VALUE, maxSide: Int = Int.MAX_VALUE): Bitmap? {
+internal fun decodeFitted(bytes: ByteArray, maxPixels: Int, maxWidth: Int = Int.MAX_VALUE, maxSide: Int = Int.MAX_VALUE): Bitmap? = unlessStarved {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0) return null
@@ -328,14 +334,13 @@ internal fun decodeFitted(bytes: ByteArray, maxPixels: Int, maxWidth: Int = Int.
     val fitted = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, upright, true)
     // Прочитанный снимок больше не нужен: держать в памяти два кадра по десятку мегабайт незачем.
     if (fitted !== bitmap) bitmap.recycle()
-    return fitted
+    fitted
 }
 
 suspend fun importImage(context: Context, uri: Uri, key: SecretKey?): Block? = withContext(Dispatchers.IO) {
-    val raw = try {
-        picked(context, uri).use { UnpackBudget(MAX_ENTRY_BYTES).counted(it).readBytes() }
-    } catch (e: Exception) {
-        saveFailed(context, e)
+    // Не одни исключения: снимок в десятки мегабайт кончается и нехваткой памяти.
+    val raw = runCatching { picked(context, uri).use { UnpackBudget(MAX_ENTRY_BYTES).counted(it).readBytes() } }.getOrElse {
+        saveFailed(context, it)
         return@withContext null
     }
     importImage(context, raw, key)
@@ -382,14 +387,14 @@ suspend fun importImage(context: Context, shot: EphemeralFile, key: SecretKey?):
  * Снимок заново, до [PHOTO_PIXELS] точек: заметке хватает, а метаданные (и место съёмки) не переходят. Расширение и
  * байты: JPEG, а у картинки с прозрачными точками — PNG, в JPEG они стали бы чёрными. null — это не картинка.
  */
-internal fun reencoded(raw: ByteArray): Pair<String, ByteArray>? {
+internal fun reencoded(raw: ByteArray): Pair<String, ByteArray>? = unlessStarved {
     val bitmap = decodeFitted(raw, PHOTO_PIXELS) ?: return null
     val clear = bitmap.hasClearPixels()
     val out = ByteArrayOutputStream()
     val written = bitmap.compress(if (clear) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 88, out)
     bitmap.recycle()
     // Сторон длиннее 65500 точек JPEG не вмещает: пустой файл вместо снимка не нужен.
-    return if (written) (if (clear) "png" else "jpg") to out.toByteArray() else null
+    if (written) (if (clear) "png" else "jpg") to out.toByteArray() else null
 }
 
 /** [Bitmap.hasAlpha] — о формате, а не о точках: у обычного скриншота в PNG он тоже true, а PNG в разы больше JPEG. */
@@ -548,7 +553,7 @@ internal fun readAttachment(context: Context, ocr: OcrEngine, block: Block, key:
         val fd = ProxyFd.read(context, source)
         val pdf = try {
             PdfRenderer(fd)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             fd.close()
             throw e
         }

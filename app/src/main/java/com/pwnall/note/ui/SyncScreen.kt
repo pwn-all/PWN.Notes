@@ -304,8 +304,11 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
     /** Пакет собран: расшифровать, сверить хэши заметок и вложений, показать план миграции. */
     fun onPayload(blob: ByteArray, key: KeyPair) = scope.launch {
         val received = withContext(Dispatchers.Default) {
-            openPackage(blob, key)?.let { readPackage(it) }
-                ?.takeIf { it.payload.version != SYNC_VERSION || verifyPackage(it) }
+            // Пакет с телефона побольше сюда может и не поместиться: это отказ, а не падение.
+            runCatching {
+                openPackage(blob, key)?.let { readPackage(it) }
+                    ?.takeIf { it.payload.version != SYNC_VERSION || verifyPackage(it) }
+            }.getOrNull()
         }
         step = when {
             received == null -> Step.Done(resources.getString(R.string.sync_broken), ok = false)
