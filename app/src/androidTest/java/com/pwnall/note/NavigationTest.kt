@@ -32,7 +32,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -174,7 +173,6 @@ class NavigationTest {
         assertFalse("приветствие показано повторно", has(start))
     }
 
-    @Ignore("Баг: вход с виджета минует приветствие, не отмечая его пройденным — MainActivity.kt:218")
     @Test
     fun вход_с_виджета_при_первом_запуске_не_возвращает_приветствие() {
         prefs.edit { putBoolean("onboarded", false) }

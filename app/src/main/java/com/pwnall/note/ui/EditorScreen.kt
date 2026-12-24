@@ -606,7 +606,7 @@ fun EditorScreen(
                 deleted = true
                 // Нынешнее состояние, а не последнее сохранённое: снимок фона, выбранный только что,
                 // иначе не попал бы в `media` и ушёл бы с уборкой, пока заметка лежит в корзине.
-                vm.delete(buildNote() ?: current)
+                vm.discard(buildNote() ?: current)
             } else if (!persist()) {
                 return@launch
             }

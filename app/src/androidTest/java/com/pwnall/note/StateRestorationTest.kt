@@ -32,7 +32,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -203,7 +202,6 @@ class StateRestorationTest {
      * запись делает гонку неизбежной; на эмуляторе она случается и без неё.
      */
     @Test
-    @Ignore("Баг: новый редактор читает строку до записи набранного — поле пустое, а «Назад» уносит заметку пустой в корзину — EditorScreen.kt:365,387,525")
     fun пересоздание_при_медленной_записи_не_теряет_заголовок() {
         launch()
         newPlainNote("Рецепт")

@@ -127,6 +127,25 @@ class NotesVmRulesTest {
     }
 
     @Test
+    fun пустышка_уходит_без_следа_а_заметка_с_прошлым_в_корзину() = runBlocking {
+        val blank = Note(body = listOf(Block()).encode())
+        db.notes().put(blank)
+        vm.discard(blank).join()
+        assertNull(db.notes().byId(blank.id))
+        // Заметку с ярлыка ещё не записывали вовсе: в корзине ей взяться неоткуда.
+        val unsaved = Note()
+        vm.discard(unsaved).join()
+        assertNull(db.notes().byId(unsaved.id))
+
+        // Опустошённая раньше: её текст ещё в истории.
+        val emptied = Note(body = listOf(Block()).encode())
+        db.notes().put(emptied)
+        db.revisions().put(Revision(noteId = emptied.id, title = "было", body = "[]", at = 5, media = ""))
+        vm.discard(emptied).join()
+        assertTrue(db.notes().byId(emptied.id)!!.deletedAt > 0)
+    }
+
+    @Test
     fun виджет_не_показывает_архив_и_шаблоны() = runBlocking {
         val shown = Note(title = "обычная")
         listOf(shown, Note(title = "архив", archived = true), Note(title = "шаблон", template = true)).forEach { db.notes().put(it) }

@@ -1,5 +1,6 @@
 package com.pwnall.note
 
+import com.pwnall.note.ui.LocalNoImeLearning
 import android.os.SystemClock
 import android.app.ActivityManager
 import android.os.Build
@@ -311,8 +312,9 @@ private fun sharedFrom(intent: Intent?): SharedContent? {
         Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtraCompat<android.net.Uri>(Intent.EXTRA_STREAM))
         else -> intent.getParcelableArrayListExtraCompat<android.net.Uri>(Intent.EXTRA_STREAM).orEmpty()
     }
-    val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-    val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
+    // Текст с оформлением — CharSequence, а не String: getStringExtra молча отдал бы null.
+    val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+    val subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString().orEmpty()
     if (text.isBlank() && subject.isBlank() && streams.isEmpty()) return null
     return SharedContent(subject, text, streams)
 }
@@ -391,6 +393,8 @@ private fun App(
     LaunchedEffect(fresh.value) {
         val start = fresh.value ?: return@LaunchedEffect
         fresh.value = null
+        // Вошли мимо приветствия: в следующий раз оно уже ни к чему.
+        prefs.onboarded = true
         stack = listOf(
             Screen.Notes,
             Screen.Editor(java.util.UUID.randomUUID().toString(), null, start.takeIf { it != QuickStart.NOTE }),
@@ -454,7 +458,8 @@ private fun App(
         // Keys of open encrypted notes never survive a trip to the background. С замком закрывается
         // и хранилище: ключи пространства обнуляются, база в памяти исчезает, экран входа — следующий кадр.
         fun closeSecrets() {
-            if (vm.appLock) {
+            // Настройка, а не копия этой вьюмодели: замок могли включить в другом окне.
+            if (vm.prefs.appLock) {
                 stack = listOf(Screen.Notes)
                 val session = Vault.current
                 activity.lifecycleScope.launch {
@@ -592,7 +597,7 @@ private fun App(
                 onUse = { template ->
                     scope.launch {
                         val note = vm.newFromTemplate(template)
-                        replace(Screen.Editor(note.id, null))
+                        replace(if (note.encrypted) Screen.Unlock(note.id) else Screen.Editor(note.id, null))
                     }
                 },
             ) { pop() }
@@ -642,7 +647,7 @@ private fun App(
             is Screen.Editor -> key(screen.noteId) {
                 // Расшифрованная заметка: ни снимков экрана и миниатюры в «Недавних», ни обучения клавиатуры.
                 GuardScreen(secure = screen.key != null)
-                NoImeLearning(screen.key != null) {
+                NoImeLearning(screen.key != null || LocalNoImeLearning.current) {
                     EditorScreen(
                         vm,
                         screen.noteId,
@@ -720,13 +725,16 @@ private fun App(
     // Верхний экран рисуется всегда из одного и того же места — и в одну панель, и в две. Иначе смена ширины
     // (телефон повернули боком, вернувшись из камеры) пересоздавала бы редактор: снимок, которого он ждал,
     // выбрасывался, а ответ камеры приходил новому редактору, который о нём не знает.
-    Row(Modifier.fillMaxSize()) {
-        if (split) {
-            Box(Modifier.weight(LIST_PANE_WEIGHT)) { Pane(Screen.Notes) }
-            VerticalDivider()
-        }
-        Box(Modifier.weight(if (split) 1f - LIST_PANE_WEIGHT else 1f)) {
-            if (split && top == Screen.Notes) NoNoteChosen() else Pane(top)
+    // В секретном пространстве клавиатура не учится нигде (RFC 12.2), а не только в защищённой заметке.
+    NoImeLearning(remember(space) { (Vault.current?.level ?: 0) > 0 }) {
+        Row(Modifier.fillMaxSize()) {
+            if (split) {
+                Box(Modifier.weight(LIST_PANE_WEIGHT)) { Pane(Screen.Notes) }
+                VerticalDivider()
+            }
+            Box(Modifier.weight(if (split) 1f - LIST_PANE_WEIGHT else 1f)) {
+                if (split && top == Screen.Notes) NoNoteChosen() else Pane(top)
+            }
         }
     }
 }

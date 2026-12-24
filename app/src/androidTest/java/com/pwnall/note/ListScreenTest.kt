@@ -42,7 +42,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -590,7 +589,6 @@ class ListScreenTest {
 
     // ------------------------------------------------------------------ создание в контексте
 
-    @Ignore("Баг: новая заметка создаётся в корне и пропадает из открытой папки — MainActivity.kt:323")
     @Test
     fun новая_заметка_остаётся_в_открытой_папке() {
         folder("work", "Работа")
@@ -609,7 +607,6 @@ class ListScreenTest {
         awaitCard("Новая в папке")
     }
 
-    @Ignore("Баг: копия из шаблона теряет encrypted и salt, шифротекст становится открытым телом — NotesVm.kt:270")
     @Test
     fun копия_защищённого_шаблона_остаётся_защищённой() {
         // Одна итерация PBKDF2 вместо боевых: ключ нужен быстро, стойкость здесь ни при чём.

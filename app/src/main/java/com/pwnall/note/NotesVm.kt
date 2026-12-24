@@ -458,12 +458,16 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
 
     /**
      * Новая заметка из шаблона: копируется тело и фон, но не признак шаблона и не история.
-     * Файлы общие с шаблоном — удаление заметки уносит только те, на которые никто не ссылается.
+     * Файлы общие с шаблоном — удаление заметки уносит только те, на которые никто не ссылается. Защищённый шаблон
+     * даёт защищённую копию под тем же паролем; вход по отпечатку включают заново.
      */
     suspend fun newFromTemplate(template: Note): Note = inVm {
         val copy = Note(
             title = template.title,
             body = template.body,
+            encrypted = template.encrypted,
+            hint = template.hint,
+            salt = template.salt,
             preview = template.preview,
             plain = template.plain,
             attached = template.attached,
@@ -1014,6 +1018,15 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
             // напоминаний — это Keystore и перезапись файла, не для главного потока.
             withContext(Dispatchers.IO) { Remind.cancelNotes(getApplication(), listOf(note.id)) }
         }
+    }
+
+    /** Пустышка от случайного «+»: ничего, кроме неё самой, нет — стираем без следа. Есть что вернуть — в корзину. */
+    fun discard(note: Note) = viewModelScope.launch {
+        val bare = db.history(note.id).isEmpty() && listOfNotNull(note, db.note(note.id)).all {
+            it.media.isBlank() && it.tag.isBlank() && it.prevId.isBlank() && it.nextId.isBlank() &&
+                it.remindAt == 0L && it.placeRadius <= 0f
+        }
+        if (bare) erase(listOf(note.id)) else delete(note).join()
     }
 
     fun restore(note: Note) = viewModelScope.launch {
