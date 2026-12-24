@@ -69,7 +69,6 @@ object Records {
     const val FOLDER = 3
     const val ATTACHMENT = 4
     const val PREFS = 5
-    const val MIGRATION = 6
 
     fun note(id: String) = "n:$id"
     fun revisions(noteId: String) = "r:$noteId"
@@ -89,7 +88,6 @@ object Records {
     fun folder(id: String) = "f:$id"
     fun attachment(name: String) = "a:$name"
     const val PREFS_ID = "prefs"
-    const val MIGRATION_ID = "migration"
 
     fun isAttachment(id: String) = id.startsWith("a:")
     fun attachmentName(id: String) = id.removePrefix("a:")
