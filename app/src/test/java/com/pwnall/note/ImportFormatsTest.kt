@@ -374,6 +374,62 @@ class ImportFormatsTest {
         assertTrue(note.lost.isEmpty())
     }
 
+    /** Заметка целиком, как её пишет Evernote 10: атрибуты, блок кода, шифр, картинка в таблице и адреса в двух местах. */
+    @Test
+    fun `enex - атрибуты, код, шифр и картинка в таблице не пропадают молча`() {
+        val png = java.util.Base64.getMimeEncoder().encodeToString(ByteArray(120) { it.toByte() })
+        val hash = md5Hex(ByteArray(120) { it.toByte() })
+        fun note(attributes: String) = parseEnex(
+            ("""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export4.dtd">
+<en-export export-date="20260112T090807Z" application="Evernote" version="10.101.2">
+  <note>
+    <title>Сервер</title>
+    <created>20230510T101500Z</created>
+    <updated>20240611T121314Z</updated>
+    <note-attributes>
+      <latitude>59.93</latitude>
+      <longitude>30.31</longitude>
+      <author>me@example.org</author>
+      <source>desktop.win</source>
+      $attributes
+    </note-attributes>
+    <content>
+      <![CDATA[<?xml version="1.0" encoding="UTF-8" standalone="no"?><!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd"><en-note><div>До</div>""" +
+                """<div style="--en-codeblock:true;--en-codeblockLanguage:python;box-sizing: border-box; padding: 8px;"><div>def f():</div><div>    return 1</div><div><br/></div><div>f()</div></div>""" +
+                """<div>Пароль: <en-crypt hint="как обычно" cipher="AES" length="128">RU5DMCR2SQ/8U0qVD+xGDzmnMy6oAqeGr8h/g31V3E8g</en-crypt></div>""" +
+                """<table><tr><td><en-media hash="$hash" type="image/png"/></td><td>схема</td></tr></table></en-note>]]>
+    </content>
+    <resource>
+      <data encoding="base64">$png</data>
+      <mime>image/png</mime>
+      <resource-attributes>
+        <source-url>https://example.org/pic.png</source-url>
+        <file-name>схема.png?width=120&amp;crop=1</file-name>
+      </resource-attributes>
+    </resource>
+  </note>
+</en-export>""").toByteArray(),
+        ).single()
+        val plain = note("")
+        assertEquals(
+            listOf("TEXT До", "CODE def f():\n    return 1\n\nf()", "TEXT Пароль:", "TABLE ", "IMAGE "),
+            lines(plain.blocks),
+        )
+        assertEquals("python", plain.blocks[1].lang)
+        assertEquals("$hash.png", plain.blocks.last().file)
+        assertEquals(listOf(Loss(R.string.import_lost_encrypted)), plain.lost)
+        assertEquals(parseEnexDate("20240611T121314Z"), plain.updatedAt)
+        assertTrue(Loss(R.string.import_lost_source) in note("<source-url>https://example.org/</source-url>").lost)
+        val reminder = Loss(R.string.import_lost_reminder)
+        assertTrue(reminder in note("<reminder-order>20220119T194010Z</reminder-order><reminder-time>20260301T080000Z</reminder-time>").lost)
+        assertTrue(reminder in note("<reminder-order>1642621210467</reminder-order>").lost)
+        assertFalse(reminder in note("<reminder-order>0</reminder-order>").lost)
+        assertFalse(
+            reminder in note("<reminder-time>20260301T080000Z</reminder-time><reminder-done-time>20260302T080000Z</reminder-done-time>").lost
+        )
+    }
+
     @Test
     fun `enex - битый xml не роняет разбор`() {
         assertTrue(parseEnex("<en-export><note><title>обрыв".toByteArray()).isEmpty())

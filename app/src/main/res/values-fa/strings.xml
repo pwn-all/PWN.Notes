@@ -455,6 +455,7 @@
     <string name="import_lost_outside">مسیر آن به بیرون از بایگانی می‌رود، درون‌ریزی نشد</string>
     <string name="import_lost_unclaimed">فایل‌هایی که هیچ یادداشتی به آن‌ها اشاره نمی‌کند: %1$s</string>
     <string name="import_lost_trashed">در سطل زباله بود، درون‌ریزی نشد</string>
+    <string name="import_lost_encrypted">متن رمزگذاری‌شده، درون‌ریزی نشد</string>
     <string name="import_lost_unsaved">پیوست ذخیره نشد: %1$s</string>
     <string name="import_lost_attachment">پیوست: %1$s</string>
     <string name="import_lost_links">پیوندهایی که اینجا به جایی نمی‌رسند: %1$s</string>

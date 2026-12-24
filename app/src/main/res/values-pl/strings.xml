@@ -455,6 +455,7 @@
     <string name="import_lost_outside">ścieżka prowadzi poza archiwum, nie zaimportowano</string>
     <string name="import_lost_unclaimed">pliki, do których nie odwołuje się żadna notatka: %1$s</string>
     <string name="import_lost_trashed">była w koszu, nie zaimportowano</string>
+    <string name="import_lost_encrypted">zaszyfrowany tekst, nie zaimportowano</string>
     <string name="import_lost_unsaved">nie zapisano załącznika: %1$s</string>
     <string name="import_lost_attachment">załącznik: %1$s</string>
     <string name="import_lost_links">linki, które tu donikąd nie prowadzą: %1$s</string>

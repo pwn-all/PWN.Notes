@@ -455,6 +455,7 @@
     <string name="import_lost_outside">o caminho sai do arquivo compactado, não importado</string>
     <string name="import_lost_unclaimed">arquivos aos quais nenhuma nota se refere: %1$s</string>
     <string name="import_lost_trashed">estava na lixeira, não importada</string>
+    <string name="import_lost_encrypted">texto criptografado, não importado</string>
     <string name="import_lost_unsaved">anexo não salvo: %1$s</string>
     <string name="import_lost_attachment">anexo: %1$s</string>
     <string name="import_lost_links">links que aqui não levam a lugar nenhum: %1$s</string>

@@ -455,6 +455,7 @@
     <string name="import_lost_outside">yolu arşivin dışına çıkıyor, içe aktarılmadı</string>
     <string name="import_lost_unclaimed">hiçbir notun başvurmadığı dosyalar: %1$s</string>
     <string name="import_lost_trashed">çöp kutusundaydı, içe aktarılmadı</string>
+    <string name="import_lost_encrypted">şifrelenmiş metin, içe aktarılmadı</string>
     <string name="import_lost_unsaved">ek kaydedilemedi: %1$s</string>
     <string name="import_lost_attachment">ek: %1$s</string>
     <string name="import_lost_links">burada hiçbir yere gitmeyen bağlantılar: %1$s</string>

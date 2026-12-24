@@ -40,6 +40,8 @@ data class ImportedNote(
     val archived: Boolean = false,
     /** Лежала в корзине исходного приложения: не ввозится, а называется в отчёте. */
     val trashed: Boolean = false,
+    /** Зашифрована исходным приложением: текста её у нас нет — тоже только называется. */
+    val encrypted: Boolean = false,
     /** Имя папки в исходном приложении: блокнот Evernote или Joplin, папка архива. */
     val folder: String = "",
     /** Папки над ней, от верхней: блокноты Joplin вложены друг в друга. */
@@ -605,7 +607,9 @@ internal fun htmlToBlocks(
             refs.forEach { ref ->
                 val file = attachmentName(ref)
                 if (file == null) {
-                    lost += Loss(R.string.import_lost_attachment, ref.substringAfterLast('/').take(LINK_NAMED))
+                    // Картинка прямо в адресе (`data:image/png;base64,…`) имени не имеет: называется её вид.
+                    val name = if (ref.startsWith("data:")) ref.substringBefore(',') else ref.substringAfterLast('/')
+                    lost += Loss(R.string.import_lost_attachment, name.take(LINK_NAMED))
                 } else {
                     placed += file
                     blocks += attachmentBlock(file, label(ref))
@@ -636,6 +640,19 @@ private val ENEX_DATE = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").with
 
 internal fun parseEnexDate(value: String): Long =
     runCatching { Instant.from(ENEX_DATE.parse(value)).toEpochMilli() }.getOrDefault(0L)
+
+/** Зашифрованный кусок заметки: внутри — шифр в base64, а не текст. */
+private val CRYPT_OPEN = tagRegex("<en-crypt\\b[^>]*>")
+private val CRYPT_CLOSE = tagRegex("</en-crypt>")
+
+/** Язык в стиле блока кода Evernote. */
+private val EN_CODE_LANG = tagRegex("--en-(?:codeblock|syntax)Language:([^;\"]+)")
+
+/** Блок кода Evernote — `div` с пометкой в стиле, со строками-`div` внутри — тем же `pre`, что и у всех. */
+private fun codeBlocksToPre(enml: String): String =
+    enml.replaceElements("div", { "en-codeblock:true" in it }) { tag, inner ->
+        "<pre class=\"language-${EN_CODE_LANG.find(tag)?.groupValues?.get(1).orEmpty()}\">$inner</pre>"
+    }
 
 /** Сколько знаков после `<!ENTITY` смотрим, чтобы узнать внешнюю сущность. Дальше — считаем своей. */
 private const val ENTITY_DECL_WINDOW = 256
@@ -676,9 +693,9 @@ private fun declaresEntity(xml: ByteArray): Boolean {
  * Разбор `.enex`. Формат Evernote: XML по DTD `evernote-export4`, тело в ENML, вложения
  * лежат тут же в base64 и склеиваются с телом по MD5 своих байтов.
  *
- * Что теряется и почему — записывается в [ImportedNote.lost]: подветка `<task>` и `<reminder>`
- * нам некуда положить (у нас одно напоминание на заметку), а вложенность тегов в самом формате
- * отсутствует — Evernote отдаёт их плоским списком.
+ * Что теряется и почему — записывается в [ImportedNote.lost]: задачи и напоминания нам некуда положить (у нас одно
+ * напоминание на заметку), а вложенность тегов в самом формате отсутствует — Evernote отдаёт их плоским списком.
+ * Место съёмки, автор и программа, которой написана заметка, не переносятся намеренно.
  *
  * [broken] зовётся, если файл не разобрался до конца: заметки до обрыва возвращаются, но ввоз
  * такого файла чистым не считается.
@@ -695,6 +712,11 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
 
         /** Глубина внутри `<task>` и `<reminder>`: название и даты там свои, а не заметки. */
         private var inTask = 0
+
+        /** Внутри `<note-attributes>`: `<source-url>` есть и у вложения — адрес картинки на странице. */
+        private var inAttributes = false
+        private var reminder = false
+        private var reminded = false
         private var title = ""
         private var content = ""
         private var created = 0L
@@ -712,9 +734,11 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
                 "note" -> {
                     inNote = true
                     inTask = 0
+                    inAttributes = false; reminder = false; reminded = false
                     title = ""; content = ""; created = 0; updated = 0
                     tags.clear(); lost = mutableListOf(); resources = mutableMapOf()
                 }
+                "note-attributes" -> inAttributes = true
                 "resource" -> { resourceData = null; resourceMime = ""; resourceFile = "" }
                 "task" -> { inTask++; lost += Loss(R.string.import_lost_task) }
                 "reminder" -> { inTask++; lost += Loss(R.string.import_lost_reminder) }
@@ -729,6 +753,12 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
             val value = text.toString()
             when (qName.lowercase()) {
                 "task", "reminder" -> inTask--
+                "note-attributes" -> inAttributes = false
+                "source-url" -> if (inAttributes && value.isNotBlank()) lost += Loss(R.string.import_lost_source)
+                // Напоминание бывает и без времени: тогда у него есть только место в списке.
+                "reminder-time" -> if (value.isNotBlank()) reminder = true
+                "reminder-order" -> if ((value.trim().toLongOrNull() ?: 0) != 0L) reminder = true
+                "reminder-done-time" -> reminded = value.isNotBlank()
                 "title" -> if (inNote && inTask == 0 && title.isEmpty()) title = value.trim()
                 "content" -> if (inNote) content = value
                 "created" -> if (inTask == 0) created = parseEnexDate(value.trim())
@@ -736,7 +766,8 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
                 "tag" -> if (value.isNotBlank()) tags += value.trim()
                 "data" -> resourceData = value
                 "mime" -> resourceMime = value.trim()
-                "file-name" -> resourceFile = value.trim()
+                // У картинки с веб-страницы имя бывает с хвостом адреса: `a.png?width=120`.
+                "file-name" -> resourceFile = value.trim().substringBefore('?')
                 "resource" -> {
                     val raw = resourceData
                     if (raw != null) {
@@ -759,7 +790,15 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
                 }
                 "note" -> {
                     inNote = false
-                    val (blocks, mediaLost) = htmlToBlocks(content, { ref -> labels[ref].orEmpty() }) { ref -> names[ref] }
+                    if (reminder && !reminded) lost += Loss(R.string.import_lost_reminder)
+                    val open = content.replaceTagPairs(CRYPT_OPEN, CRYPT_CLOSE) {
+                        lost += Loss(R.string.import_lost_encrypted)
+                        ""
+                    }
+                    val (body, mediaLost) = htmlToBlocks(codeBlocksToPre(open), { ref -> labels[ref].orEmpty() }) { ref -> names[ref] }
+                    // Вложение, у которого своей строки в тексте нет — картинка в ячейке таблицы, — встаёт в конец.
+                    val placed = body.mapTo(HashSet()) { it.file }
+                    val blocks = body + names.filterValues { it !in placed }.map { (hash, name) -> attachmentBlock(name, labels[hash].orEmpty()) }
                     notes += ImportedNote(
                         title = title,
                         blocks = blocks,

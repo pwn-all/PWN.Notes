@@ -455,6 +455,7 @@
     <string name="import_lost_outside">het pad leidt buiten het archief, niet geïmporteerd</string>
     <string name="import_lost_unclaimed">bestanden waar geen notitie naar verwijst: %1$s</string>
     <string name="import_lost_trashed">stond in de prullenbak, niet geïmporteerd</string>
+    <string name="import_lost_encrypted">versleutelde tekst, niet geïmporteerd</string>
     <string name="import_lost_unsaved">bijlage niet opgeslagen: %1$s</string>
     <string name="import_lost_attachment">bijlage: %1$s</string>
     <string name="import_lost_links">links die hier nergens naartoe leiden: %1$s</string>

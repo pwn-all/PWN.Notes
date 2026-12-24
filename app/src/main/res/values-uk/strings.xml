@@ -455,6 +455,7 @@
     <string name="import_lost_outside">шлях веде за межі архіву — не імпортовано</string>
     <string name="import_lost_unclaimed">файли, на які не посилається жодна нотатка: %1$s</string>
     <string name="import_lost_trashed">була в кошику — не імпортована</string>
+    <string name="import_lost_encrypted">зашифрований текст — не імпортовано</string>
     <string name="import_lost_unsaved">вкладення не записалося: %1$s</string>
     <string name="import_lost_attachment">вкладення: %1$s</string>
     <string name="import_lost_links">посилання, яким тут нікуди вести: %1$s</string>

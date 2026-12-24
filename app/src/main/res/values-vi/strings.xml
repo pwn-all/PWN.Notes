@@ -455,6 +455,7 @@
     <string name="import_lost_outside">đường dẫn ra ngoài tệp nén, không nhập</string>
     <string name="import_lost_unclaimed">tệp không có ghi chú nào nhắc đến: %1$s</string>
     <string name="import_lost_trashed">nằm trong thùng rác, không nhập</string>
+    <string name="import_lost_encrypted">văn bản đã mã hóa, không nhập</string>
     <string name="import_lost_unsaved">chưa lưu được tệp đính kèm: %1$s</string>
     <string name="import_lost_attachment">tệp đính kèm: %1$s</string>
     <string name="import_lost_links">liên kết không dẫn đến đâu ở đây: %1$s</string>

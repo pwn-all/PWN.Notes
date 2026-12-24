@@ -455,6 +455,7 @@
     <string name="import_lost_outside">దీని మార్గం ఆర్కైవ్ బయటకు వెళ్తోంది, దిగుమతి కాలేదు</string>
     <string name="import_lost_unclaimed">ఏ నోట్‌లోనూ ప్రస్తావన లేని ఫైళ్లు: %1$s</string>
     <string name="import_lost_trashed">చెత్తబుట్టలో ఉంది, దిగుమతి కాలేదు</string>
+    <string name="import_lost_encrypted">గుప్తీకరించిన వచనం, దిగుమతి కాలేదు</string>
     <string name="import_lost_unsaved">సేవ్ కాని జోడింపు: %1$s</string>
     <string name="import_lost_attachment">జోడింపు: %1$s</string>
     <string name="import_lost_links">ఇక్కడ ఎక్కడికీ దారితీయని లింక్‌లు: %1$s</string>

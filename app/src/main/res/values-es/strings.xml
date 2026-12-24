@@ -455,6 +455,7 @@
     <string name="import_lost_outside">su ruta sale del archivo comprimido, no importado</string>
     <string name="import_lost_unclaimed">archivos a los que no remite ninguna nota: %1$s</string>
     <string name="import_lost_trashed">estaba en la papelera, no importada</string>
+    <string name="import_lost_encrypted">texto cifrado, no importado</string>
     <string name="import_lost_unsaved">adjunto no guardado: %1$s</string>
     <string name="import_lost_attachment">adjunto: %1$s</string>
     <string name="import_lost_links">enlaces que aquí no llevan a ninguna parte: %1$s</string>

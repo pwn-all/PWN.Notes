@@ -455,6 +455,7 @@
     <string name="import_lost_outside">パスがアーカイブの外を指すため、取り込みませんでした</string>
     <string name="import_lost_unclaimed">どのメモからも参照されていないファイル: %1$s</string>
     <string name="import_lost_trashed">ゴミ箱にあったため、取り込みませんでした</string>
+    <string name="import_lost_encrypted">暗号化された文章のため、取り込みませんでした</string>
     <string name="import_lost_unsaved">保存できなかった添付: %1$s</string>
     <string name="import_lost_attachment">添付: %1$s</string>
     <string name="import_lost_links">ここでは行き先のないリンク: %1$s</string>

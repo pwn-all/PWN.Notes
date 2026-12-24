@@ -388,11 +388,6 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
                 val info = parseTextBundleInfo(entries["$bundle/info.json"]?.decodeToString().orEmpty())
                 val title = bundle.substringAfterLast('/').removeSuffix(".textbundle")
                 val (markdown, lost) = bearToMarkdown(data.decodeToString())
-                // Зашифрованная приезжает без текста: пустая заметка под её именем сошла бы за ввезённую.
-                if (info.encrypted && markdown.isBlank()) {
-                    report += unreadable(title)
-                    return@forEach
-                }
                 notes += ImportedNote(
                     title = title,
                     blocks = markdownToBlocks(markdown, attachment),
@@ -402,6 +397,8 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
                     pinned = info.pinned,
                     archived = info.archived,
                     trashed = info.trashed,
+                    // Зашифрованная приезжает без текста: пустая заметка под её именем сошла бы за ввезённую.
+                    encrypted = info.encrypted && markdown.isBlank(),
                     lost = lost,
                 )
             }
@@ -679,6 +676,10 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
             report += ImportReport(skipped = 1, lost = listOf(LostItem(label, Loss(R.string.import_lost_trashed))))
             return@forEach
         }
+        if (imported.encrypted) {
+            report += ImportReport(failed = 1, lost = listOf(LostItem(label, Loss(R.string.import_lost_encrypted))))
+            return@forEach
+        }
         imported.lost.forEach { lost += LostItem(label, it) }
 
         imported.attachments.forEach { (name, data) ->
@@ -724,7 +725,7 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
             archived = imported.archived,
             folderId = folderId,
             media = media.joinToString(" "),
-            updatedAt = imported.updatedAt.takeIf { it > 0 } ?: now,
+            updatedAt = listOf(imported.updatedAt, imported.createdAt).firstOrNull { it > 0 } ?: now,
         )
         db.write(note.id, Seen()) { note }
         added += note

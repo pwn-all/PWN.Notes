@@ -455,6 +455,7 @@
     <string name="import_lost_outside">son chemin sort de l’archive, non importé</string>
     <string name="import_lost_unclaimed">fichiers auxquels aucune note ne renvoie : %1$s</string>
     <string name="import_lost_trashed">était dans la corbeille, non importée</string>
+    <string name="import_lost_encrypted">texte chiffré, non importé</string>
     <string name="import_lost_unsaved">pièce jointe non enregistrée : %1$s</string>
     <string name="import_lost_attachment">pièce jointe : %1$s</string>
     <string name="import_lost_links">liens qui ne mènent nulle part ici : %1$s</string>

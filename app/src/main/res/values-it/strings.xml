@@ -455,6 +455,7 @@
     <string name="import_lost_outside">il percorso esce dall’archivio, non importato</string>
     <string name="import_lost_unclaimed">file a cui nessuna nota rimanda: %1$s</string>
     <string name="import_lost_trashed">era nel cestino, non importata</string>
+    <string name="import_lost_encrypted">testo cifrato, non importato</string>
     <string name="import_lost_unsaved">allegato non salvato: %1$s</string>
     <string name="import_lost_attachment">allegato: %1$s</string>
     <string name="import_lost_links">link che qui non portano da nessuna parte: %1$s</string>

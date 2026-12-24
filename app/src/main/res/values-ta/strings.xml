@@ -455,6 +455,7 @@
     <string name="import_lost_outside">பாதை காப்பகத்துக்கு வெளியே செல்கிறது, இறக்குமதி செய்யப்படவில்லை</string>
     <string name="import_lost_unclaimed">எந்தக் குறிப்பும் சுட்டாத கோப்புகள்: %1$s</string>
     <string name="import_lost_trashed">குப்பையில் இருந்தது, இறக்குமதி செய்யப்படவில்லை</string>
+    <string name="import_lost_encrypted">குறியாக்கப்பட்ட உரை, இறக்குமதி செய்யப்படவில்லை</string>
     <string name="import_lost_unsaved">சேமிக்கப்படாத இணைப்பு: %1$s</string>
     <string name="import_lost_attachment">இணைப்பு: %1$s</string>
     <string name="import_lost_links">இங்கே எங்கும் செல்லாத இணைய இணைப்புகள்: %1$s</string>

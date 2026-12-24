@@ -455,6 +455,7 @@
     <string name="import_lost_outside">এর পথ আর্কাইভের বাইরে যায়, আমদানি হয়নি</string>
     <string name="import_lost_unclaimed">যেসব ফাইলের উল্লেখ কোনো নোটে নেই: %1$s</string>
     <string name="import_lost_trashed">আবর্জনায় ছিল, আমদানি হয়নি</string>
+    <string name="import_lost_encrypted">এনক্রিপ্ট করা লেখা, আমদানি হয়নি</string>
     <string name="import_lost_unsaved">সংযুক্তি সংরক্ষণ হয়নি: %1$s</string>
     <string name="import_lost_attachment">সংযুক্তি: %1$s</string>
     <string name="import_lost_links">যেসব লিংক এখানে কোথাও নিয়ে যায় না: %1$s</string>

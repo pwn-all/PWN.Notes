@@ -455,6 +455,7 @@
     <string name="import_lost_outside">इसका पथ संग्रह से बाहर जाता है, आयात नहीं हुआ</string>
     <string name="import_lost_unclaimed">फ़ाइलें जिनका किसी नोट में ज़िक्र नहीं: %1$s</string>
     <string name="import_lost_trashed">रद्दी में था, आयात नहीं हुआ</string>
+    <string name="import_lost_encrypted">एन्क्रिप्ट किया हुआ पाठ, आयात नहीं हुआ</string>
     <string name="import_lost_unsaved">अनुलग्नक सहेजा नहीं गया: %1$s</string>
     <string name="import_lost_attachment">अनुलग्नक: %1$s</string>
     <string name="import_lost_links">लिंक जो यहाँ कहीं नहीं ले जाते: %1$s</string>

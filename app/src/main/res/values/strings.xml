@@ -476,6 +476,7 @@
     <string name="import_lost_outside">its path leads outside the archive, not imported</string>
     <string name="import_lost_unclaimed">files no note refers to: %1$s</string>
     <string name="import_lost_trashed">was in the trash, not imported</string>
+    <string name="import_lost_encrypted">encrypted text, not imported</string>
     <string name="import_lost_unsaved">attachment not stored: %1$s</string>
     <string name="import_lost_attachment">attachment: %1$s</string>
     <string name="import_lost_links">links that lead nowhere here: %1$s</string>

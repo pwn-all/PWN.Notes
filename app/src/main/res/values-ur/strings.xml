@@ -455,6 +455,7 @@
     <string name="import_lost_outside">اس کا راستہ آرکائیو سے باہر جاتا ہے، درآمد نہیں ہوا</string>
     <string name="import_lost_unclaimed">فائلیں جن کا کسی نوٹ میں ذکر نہیں: %1$s</string>
     <string name="import_lost_trashed">ردی میں تھا، درآمد نہیں ہوا</string>
+    <string name="import_lost_encrypted">خفیہ کردہ متن، درآمد نہیں ہوا</string>
     <string name="import_lost_unsaved">منسلکہ محفوظ نہ ہو سکا: %1$s</string>
     <string name="import_lost_attachment">منسلکہ: %1$s</string>
     <string name="import_lost_links">لنک جو یہاں کہیں نہیں لے جاتے: %1$s</string>

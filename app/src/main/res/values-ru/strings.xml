@@ -455,6 +455,7 @@
     <string name="import_lost_outside">путь ведёт за пределы архива — не ввезено</string>
     <string name="import_lost_unclaimed">файлы, на которые не ссылается ни одна заметка: %1$s</string>
     <string name="import_lost_trashed">лежала в корзине — не ввезена</string>
+    <string name="import_lost_encrypted">зашифрованный текст — не ввезён</string>
     <string name="import_lost_unsaved">вложение не записалось: %1$s</string>
     <string name="import_lost_attachment">вложение: %1$s</string>
     <string name="import_lost_links">ссылки, которым здесь некуда вести: %1$s</string>

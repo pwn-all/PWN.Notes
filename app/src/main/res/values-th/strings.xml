@@ -455,6 +455,7 @@
     <string name="import_lost_outside">เส้นทางออกนอกไฟล์บีบอัด จึงไม่ได้นำเข้า</string>
     <string name="import_lost_unclaimed">ไฟล์ที่ไม่มีโน้ตใดอ้างถึง: %1$s</string>
     <string name="import_lost_trashed">อยู่ในถังขยะ จึงไม่ได้นำเข้า</string>
+    <string name="import_lost_encrypted">ข้อความที่เข้ารหัสไว้ จึงไม่ได้นำเข้า</string>
     <string name="import_lost_unsaved">บันทึกไฟล์แนบไม่ได้: %1$s</string>
     <string name="import_lost_attachment">ไฟล์แนบ: %1$s</string>
     <string name="import_lost_links">ลิงก์ที่ไม่นำไปที่ใดในแอปนี้: %1$s</string>

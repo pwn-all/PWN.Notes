@@ -455,6 +455,7 @@
     <string name="import_lost_outside">경로가 압축 파일 밖을 가리켜 가져오지 않음</string>
     <string name="import_lost_unclaimed">어떤 메모도 참조하지 않는 파일: %1$s</string>
     <string name="import_lost_trashed">휴지통에 있어 가져오지 않음</string>
+    <string name="import_lost_encrypted">암호화된 글이라 가져오지 않음</string>
     <string name="import_lost_unsaved">저장하지 못한 첨부: %1$s</string>
     <string name="import_lost_attachment">첨부: %1$s</string>
     <string name="import_lost_links">여기서는 갈 곳이 없는 링크: %1$s</string>

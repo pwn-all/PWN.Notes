@@ -455,6 +455,7 @@
     <string name="import_lost_outside">der Pfad führt aus dem Archiv hinaus, nicht importiert</string>
     <string name="import_lost_unclaimed">Dateien, auf die keine Notiz verweist: %1$s</string>
     <string name="import_lost_trashed">lag im Papierkorb, nicht importiert</string>
+    <string name="import_lost_encrypted">verschlüsselter Text, nicht importiert</string>
     <string name="import_lost_unsaved">Anhang nicht gespeichert: %1$s</string>
     <string name="import_lost_attachment">Anhang: %1$s</string>
     <string name="import_lost_links">Links, die hier ins Leere führen: %1$s</string>

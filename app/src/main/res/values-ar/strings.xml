@@ -455,6 +455,7 @@
     <string name="import_lost_outside">مساره يؤدي إلى خارج الأرشيف، لم يُستورد</string>
     <string name="import_lost_unclaimed">ملفات لا تشير إليها أي ملاحظة: %1$s</string>
     <string name="import_lost_trashed">كانت في المحذوفات، لم تُستورد</string>
+    <string name="import_lost_encrypted">نص مشفَّر، لم يُستورد</string>
     <string name="import_lost_unsaved">لم يُحفظ المرفق: %1$s</string>
     <string name="import_lost_attachment">مرفق: %1$s</string>
     <string name="import_lost_links">روابط لا تؤدي إلى أي مكان هنا: %1$s</string>

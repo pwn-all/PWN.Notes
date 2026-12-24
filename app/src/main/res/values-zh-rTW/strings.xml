@@ -455,6 +455,7 @@
     <string name="import_lost_outside">路徑指向壓縮檔之外，未匯入</string>
     <string name="import_lost_unclaimed">沒有筆記引用的檔案：%1$s</string>
     <string name="import_lost_trashed">原在回收筒中，未匯入</string>
+    <string name="import_lost_encrypted">加密文字，未匯入</string>
     <string name="import_lost_unsaved">附件未能儲存：%1$s</string>
     <string name="import_lost_attachment">附件：%1$s</string>
     <string name="import_lost_links">在這裡無處可去的連結：%1$s</string>

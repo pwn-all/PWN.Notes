@@ -122,7 +122,7 @@ class ImportDeviceTest {
         assertEquals(false to true, notes.getValue("Старая").let { it.pinned to it.archived })
         assertEquals(Triple(2, 1, 1), Triple(report.added, report.skipped, report.failed))
         assertEquals(
-            setOf(LostItem("Мусор", Loss(R.string.import_lost_trashed)), LostItem("Тайна", Loss(R.string.import_lost_unreadable))),
+            setOf(LostItem("Мусор", Loss(R.string.import_lost_trashed)), LostItem("Тайна", Loss(R.string.import_lost_encrypted))),
             report.lost.toSet(),
         )
     }
