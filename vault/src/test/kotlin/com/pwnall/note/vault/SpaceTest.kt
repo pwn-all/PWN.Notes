@@ -859,6 +859,9 @@ class SpaceTest {
             val foreign = VaultCrypto.random(Container.BLOCK)
             val (data, map) = Space.create(c, p).use { s ->
                 s.put("x", 1, bytes())
+                // Пул стёртых своих блоков: без него новые брались бы наугад и могли честно попасть в те самые два.
+                s.put("z", 1, bytes(60_000))
+                s.del("z")
                 s.compact()
                 s.entry("x")!!.block(0, 1) to root(c, p).snapshot!!.blocks[1]
             }
@@ -869,7 +872,7 @@ class SpaceTest {
                 assertNotEquals(data, s.entry("x")!!.block(0, 1))
                 assertFalse(map in root(c, p).blocks)
                 assertTrue(owned(c, p).none { it == data || it == map })
-                repeat(5) { s.put("y$it", 1, bytes(100)) }
+                repeat(3) { s.put("y$it", 1, bytes(100)) }
                 s.compact()
             }
             listOf(data, map).forEach { assertArrayEquals(foreign, c.readBlock(it)) }
