@@ -207,9 +207,10 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
         val shown = mine()
         val frames = withContext(Dispatchers.IO) {
             // Только файлы заметок, которые мы и показываем: брошенный файл уборка может стереть,
-            // а отправитель, увидев его в описи, его не пришлёт.
+            // а отправитель, увидев его в описи, его не пришлёт. По той же причине без потерянного: целое приедет.
+            // shortcut: потери — только найденные при открытии; читать ради описи все вложения долго.
             val vault = Vault.current
-            val have = mediaNames(shown).filter { vault?.hasAttachment(it) == true }
+            val have = mediaNames(shown).filter { vault?.hasAttachment(it) == true && !vault.attachmentKnownLost(it) }
             FrameStream(packStream(json.encodeToString(manifestOf(shown, device, key.public, have)).toByteArray(), null))
         }
         step = Step.Offer(key, frames)
@@ -255,16 +256,18 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
             return
         }
         val vault = Vault.current
-        val plan = withContext(Dispatchers.IO) { planSend(mine(), manifest) { name -> vault?.attachmentLength(name) } }
+        val sending = withContext(Dispatchers.IO) { planSend(mine(), manifest) { name -> vault?.attachmentLength(name) } }
         val tooBig = Step.Done(resources.getString(R.string.sync_too_big), ok = false)
         // Прикидка до сборки: пакет, сжатие и шифр держат в памяти по копии, и то, что в кадры не влезет (или
         // получатель не развернёт, [PACKAGE_LIMIT]), уронило бы приложение нехваткой памяти, так и не дойдя
         // до проверки ниже. Фото и звук не сжимаются — сжатый пакет лишь немногим меньше этой суммы.
-        val estimate = plan.files.sumOf { it.size } + plan.notes.sumOf { it.body.length.toLong() + it.title.length }
-        if (plan.notes.isNotEmpty() && (estimate > PACKAGE_LIMIT || !fitsFrames(estimate.coerceAtLeast(1)))) {
+        val estimate = sending.files.sumOf { it.size } + sending.notes.sumOf { it.body.length.toLong() + it.title.length }
+        if (sending.notes.isNotEmpty() && (estimate > PACKAGE_LIMIT || !fitsFrames(estimate.coerceAtLeast(1)))) {
             step = tooBig
             return
         }
+        // Одно потерянное вложение не держит остальное. После прикидки: чтобы узнать, его надо прочесть.
+        val plan = withContext(Dispatchers.IO) { sending.withoutLost { vault?.attachmentReads(it) == true } }
         val blob = withContext(Dispatchers.IO) {
             try {
                 // Точно — по собранному: больше [PACKAGE_LIMIT] получатель не развернёт и скажет «Коды не сошлись».
@@ -521,6 +524,7 @@ private fun SendPlanStep(ready: Step.Ready, onShow: () -> Unit) {
         PlanRow(stringResource(R.string.sync_same), ready.plan.same)
         PlanRow(stringResource(R.string.sync_attachments), ready.plan.files.size)
     }
+    leftOut(LocalResources.current, ready.plan.lost, ready.plan.notes)?.let { Hint(it) }
     val frames = ready.frames
     if (ready.plan.notes.isEmpty() || frames == null) {
         Hint(stringResource(R.string.sync_nothing_to_send))

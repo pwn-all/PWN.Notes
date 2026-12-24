@@ -126,8 +126,8 @@ private class Intake(val context: Context, val titles: MutableSet<String>?, val 
         // Раньше записи: уборка в другом окне не должна застать файл ничьим.
         files += name
         // Имя у вложения из ENEX — хэш содержимого: лежащее вложение с тем же размером — то же самое,
-        // и переписывать его незачем.
-        if (vault.attachmentLength(name) == data.size.toLong()) return
+        // и переписывать его незачем. Если читается: потерявшее блоки ввоз возвращает.
+        if (vault.attachmentLength(name) == data.size.toLong() && vault.attachmentReads(name)) return
         // Место съёмки из чужой выгрузки дальше не едет — ни в копию, ни в синхронизацию.
         val clean = stripExifLocation(data)
         // Put заменяет запись одним коммитом; удаление перед ним оставляло миг, в который вложения нет вовсе.

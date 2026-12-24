@@ -613,6 +613,7 @@
     <string name="export_missing">Nie dało się odczytać i nie ma w kopii: %1$s</string>
     <string name="export_damaged">Uszkodzone rekordy, których nie ma w kopii: %1$d</string>
     <string name="restore_kept">Plik o tej samej nazwie, ale innej treści, już tu był i został zachowany. Przywrócona notatka może pokazać niewłaściwy: %1$s</string>
+    <string name="restore_folders_damaged">Te foldery są tutaj uszkodzone i nie zostały przywrócone: %1$s</string>
     <string name="set_aside_title">Został starszy magazyn</string>
     <string name="set_aside_msg">Podczas przenoszenia notatek do zaszyfrowanego magazynu był tam już inny i został odłożony. Aplikacja nie może go otworzyć, ale mogą w nim być notatki, których tu nie ma. Rozmiar: %1$s. Jeśli go zachowasz, pytanie już się nie pojawi.</string>
 </resources>

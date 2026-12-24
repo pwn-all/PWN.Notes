@@ -613,6 +613,7 @@
     <string name="export_missing">Illisible et absent de la sauvegarde : %1$s</string>
     <string name="export_damaged">Enregistrements endommagés absents de la sauvegarde : %1$d</string>
     <string name="restore_kept">Un fichier de même nom mais de contenu différent existait déjà ici et a été gardé. Une note restaurée peut afficher le mauvais : %1$s</string>
+    <string name="restore_folders_damaged">Ces dossiers sont endommagés ici et n’ont pas été restaurés : %1$s</string>
     <string name="set_aside_title">Un ancien stockage a été gardé</string>
     <string name="set_aside_msg">Lors du transfert de vos notes vers le stockage chiffré, un autre s\'y trouvait déjà et a été mis de côté. L\'application ne peut pas l\'ouvrir, mais il contient peut-être des notes absentes ici. Taille : %1$s. Si vous le gardez, la question ne sera plus posée.</string>
 </resources>

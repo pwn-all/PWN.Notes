@@ -613,6 +613,7 @@
     <string name="export_missing">Tidak terbaca dan tidak ada di cadangan: %1$s</string>
     <string name="export_damaged">Rekaman rusak yang tidak ada di cadangan: %1$d</string>
     <string name="restore_kept">Berkas dengan nama sama tetapi isi berbeda sudah ada di sini dan dipertahankan. Catatan yang dipulihkan mungkin menampilkan berkas yang salah: %1$s</string>
+    <string name="restore_folders_damaged">Folder ini rusak di sini dan tidak dipulihkan: %1$s</string>
     <string name="set_aside_title">Penyimpanan lama masih ada</string>
     <string name="set_aside_msg">Saat catatanmu dipindahkan ke penyimpanan terenkripsi, sudah ada penyimpanan lain di sana dan itu disisihkan. Aplikasi tidak bisa membukanya, tetapi mungkin ada catatan yang tidak ada di sini. Ukuran: %1$s. Jika disimpan, kamu tidak akan ditanya lagi.</string>
 </resources>

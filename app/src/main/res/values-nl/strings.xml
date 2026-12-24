@@ -613,6 +613,7 @@
     <string name="export_missing">Niet leesbaar en niet in de back-up: %1$s</string>
     <string name="export_damaged">Beschadigde records die niet in de back-up zitten: %1$d</string>
     <string name="restore_kept">Er stond hier al een bestand met dezelfde naam maar andere inhoud; dat is behouden. Een herstelde notitie kan het verkeerde tonen: %1$s</string>
+    <string name="restore_folders_damaged">Deze mappen zijn hier beschadigd en niet hersteld: %1$s</string>
     <string name="set_aside_title">Er is nog een oudere opslag</string>
     <string name="set_aside_msg">Toen je notities naar de versleutelde opslag gingen, stond daar al een andere; die is apart gezet. De app kan die niet openen, maar er kunnen notities in staan die hier ontbreken. Grootte: %1$s. Als je die behoudt, wordt dit niet meer gevraagd.</string>
 </resources>

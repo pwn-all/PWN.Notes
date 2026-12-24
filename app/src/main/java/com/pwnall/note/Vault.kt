@@ -207,7 +207,14 @@ class Vault private constructor(
 
     fun attachmentLength(name: String): Long? = space.entry(Records.attachment(name))?.length
 
+    /** Имя есть в индексе. Прочтётся ли вложение, это не обещает: блоки бывают потеряны (RFC 7.3) — [attachmentReads]. */
     fun hasAttachment(name: String): Boolean = space.entry(Records.attachment(name)) != null
+
+    /** Вложение есть и читается до конца. Читает его целиком: зовут там, где потерянное надо заменить или не обещать. */
+    fun attachmentReads(name: String): Boolean = readable(name, ::openAttachment)
+
+    /** Среди потерь, найденных при открытии. Большие вложения скраб проверяет не за один раз, зато ответ — сразу. */
+    fun attachmentKnownLost(name: String): Boolean = Records.attachment(name) in space.openingScrub.lostRecords
 
     fun attachmentNames(): List<String> =
         space.entries().filter { it.type == Records.ATTACHMENT }.map { Records.attachmentName(it.id) }

@@ -224,6 +224,27 @@ class VaultDeviceTest {
         }
     }
 
+    /** Папка, чья запись не прочлась, не «восстанавливается» в базу, из которой её никто не запишет: об этом говорится. */
+    @Test fun folder_with_a_damaged_record_is_not_restored_but_named() = runBlocking {
+        db.folders().put(Folder(id = "damaged-folder", name = "Работа"))
+        assertTrue(Vault.current!!.persist.flush())
+        val copy = java.io.ByteArrayOutputStream()
+        exportNotes(copy, backupOf(Vault.current!!), password = null) { Vault.current!!.openAttachment(it) }
+        val session = Vault.current!!
+        session.space.entry(Records.folder("damaged-folder"))!!.blocks.forEach { session.container.randomizeBlock(it) }
+        TestVault.reopen(context)
+        try {
+            assertEquals(setOf(Records.folder("damaged-folder")), Vault.current!!.unreadableRecords)
+            val left = mutableListOf<String>()
+            assertNotNull(importBackup(context, copy.toByteArray().inputStream(), null, onFolders = { left += it }))
+            assertEquals(listOf("Работа"), left)
+            assertNull(db.folders().byId("damaged-folder"))
+        } finally {
+            Vault.current!!.space.del(Records.folder("damaged-folder"))
+            TestVault.reopen(context)
+        }
+    }
+
     @Test fun lost_attachment_is_reported_at_opening() = runBlocking {
         val session = Vault.current!!
         assertFalse(session.damaged)

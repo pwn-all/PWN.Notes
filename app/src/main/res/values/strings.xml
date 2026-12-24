@@ -636,6 +636,7 @@
     <string name="export_missing">Could not be read and is not in the backup: %1$s</string>
     <string name="export_damaged">Damaged records that are not in the backup: %1$d</string>
     <string name="restore_kept">A file with the same name but other content was already here and was kept. A restored note may show the wrong one: %1$s</string>
+    <string name="restore_folders_damaged">These folders are damaged here and were not restored: %1$s</string>
     <string name="set_aside_title">An older storage was kept</string>
     <string name="set_aside_msg">When your notes were moved into the encrypted storage, another storage was already there and was set aside. The app cannot open it, but it may hold notes that are missing here. Size: %1$s. If you keep it, you will not be asked again.</string>
 </resources>

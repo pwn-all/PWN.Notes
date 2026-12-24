@@ -613,6 +613,7 @@
     <string name="export_missing">無法讀取，未包含在備份中：%1$s</string>
     <string name="export_damaged">未包含在備份中的損壞記錄：%1$d</string>
     <string name="restore_kept">這裡已有同名但內容不同的檔案，已保留原檔案。還原的筆記可能顯示錯誤的檔案：%1$s</string>
+    <string name="restore_folders_damaged">以下資料夾在此處已損壞，未還原：%1$s</string>
     <string name="set_aside_title">留有舊的儲存庫</string>
     <string name="set_aside_msg">把筆記移入加密儲存庫時，那裡已有另一個儲存庫，已將它放到一旁。應用程式無法開啟它，但其中可能有這裡沒有的筆記。大小：%1$s。如果保留，之後不會再詢問。</string>
 </resources>

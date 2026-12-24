@@ -1135,9 +1135,9 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                 // Имя вложения приезжает из чужого пакета: сверка пакета уже отбросила пути в нём.
                 // Имя вложения однозначно задаёт его байты, поэтому то, что уже лежит, не
                 // переписываем: чужой пакет не должен подменять наши файлы, а разошлось — сверка
-                // ниже это заметит.
+                // ниже это заметит. Кроме потерявшего здесь свои блоки: заменять нечего, присланное его возвращает.
                 received.files.forEach { (name, bytes) ->
-                    if (!validMediaName(name) || session.hasAttachment(name)) return@forEach
+                    if (!validMediaName(name) || session.attachmentReads(name)) return@forEach
                     session.putAttachment(name, bytes.size.toLong(), bytes.inputStream())
                     savedHere[name] = System.currentTimeMillis()
                 }

@@ -884,6 +884,24 @@ class MediaLifecycleTest {
         assertEquals(emptyList<String>(), kept)
     }
 
+    /** Вложение числится, а блоки потеряны (RFC 7.3): целая копия его возвращает, есть здесь его заметка или нет. */
+    @Test
+    fun потерянное_вложение_возвращается_из_копии() = runBlocking {
+        val name = file(photo)
+        save("n", null, image(name))
+        val backup = ByteArrayOutputStream()
+        exportNotes(backup, listOf(note("n")), password = null) { vault.openAttachment(it) }
+        vault.space.entry(Records.attachment(name))!!.blocks.forEach { vault.container.randomizeBlock(it) }
+        assertTrue(vault.hasAttachment(name))
+        assertFalse(vault.attachmentReads(name))
+
+        val kept = mutableListOf<String>()
+        assertEquals(0, importBackup(context, backup.toByteArray().inputStream(), null) { kept += it })
+
+        assertArrayEquals(photo, vault.openAttachment(name)!!.use { it.readBytes() })
+        assertEquals(emptyList<String>(), kept)
+    }
+
     /**
      * Уборка после восстановления стирает только записанное им самим: вложение, которое тем временем положило
      * другое окно (в заметку ещё не попало), остаётся, а ненужное из копии — уходит.

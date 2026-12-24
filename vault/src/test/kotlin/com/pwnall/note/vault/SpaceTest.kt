@@ -81,6 +81,12 @@ class SpaceTest {
                 assertNotNull(s.entry("lost"))
                 assertThrows(Space.LostRecordException::class.java) { s.get("lost") }
                 assertArrayEquals(bytes(30), s.get("good"))
+                // Целое содержимое — из копии или с другого телефона — встаёт на место потерянного.
+                s.put("lost", 1, bytes(20))
+            }
+            Space.open(c, p)!!.use { s ->
+                assertTrue(s.openingScrub.lostRecords.isEmpty())
+                assertArrayEquals(bytes(20), s.get("lost"))
             }
         }
     }

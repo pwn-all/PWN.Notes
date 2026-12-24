@@ -212,7 +212,15 @@ data class SendPlan(
     val same: Int = 0,
     /** Вложения отправляемых заметок, которых у получателя ещё нет: имя и размер. */
     val files: List<Outgoing> = emptyList(),
-)
+    /** Вложения, которые здесь лишь числятся ([withoutLost]): блоки потеряны, отправить нечего. */
+    val lost: List<String> = emptyList(),
+) {
+    /** Тот же план без потерянных вложений; [reads] — прочлось ли до конца. Заметки с ними едут, как и с пропавшими. */
+    fun withoutLost(reads: (String) -> Boolean): SendPlan {
+        val (whole, torn) = files.partition { reads(it.name) }
+        return copy(files = whole, lost = torn.map { it.name })
+    }
+}
 
 /** Вложение к отправке: имя и размер в хранилище. */
 @Immutable

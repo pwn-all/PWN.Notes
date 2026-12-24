@@ -348,12 +348,13 @@ fun SettingsScreen(
         exporting = true
         scope.launch {
             var kept = emptyList<String>()
+            var folders = emptyList<String>()
             val restored = runCatching {
                 // Поток открывается и закрывается тоже на диске, а не только читается:
                 // держать это на главном потоке незачем.
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use {
-                        importBackup(context, it, password) { names -> kept = names }
+                        importBackup(context, it, password, onFolders = { names -> folders = names }) { names -> kept = names }
                     }
                 }
             }
@@ -364,8 +365,11 @@ fun SettingsScreen(
                 restored.exceptionOrNull() is com.pwnall.note.ArchiveTooBig ->
                     resources.getString(R.string.archive_too_big)
                 added == null -> resources.getString(R.string.restore_failed)
-                else -> resources.getString(R.string.restore_done, added) +
-                    if (kept.isEmpty()) "" else "\n\n" + resources.getString(R.string.restore_kept, listed(kept))
+                else -> listOfNotNull(
+                    resources.getString(R.string.restore_done, added),
+                    folders.takeIf { it.isNotEmpty() }?.let { resources.getString(R.string.restore_folders_damaged, listed(it)) },
+                    kept.takeIf { it.isNotEmpty() }?.let { resources.getString(R.string.restore_kept, listed(it)) },
+                ).joinToString("\n\n")
             }
         }
     }
@@ -389,14 +393,16 @@ fun SettingsScreen(
         exporting = true
         val list = exportable()
         scope.launch {
+            var missing = emptyList<String>()
             val count = runCatching {
-                writeDocument(context, uri) { exportMarkdown(it, list, attachment) }
+                writeDocument(context, uri) { exportMarkdown(it, list, attachment) { names -> missing = names } }
             }.getOrNull()
             exporting = false
             message = if (count == null) {
                 resources.getString(R.string.export_failed)
             } else {
-                resources.getString(R.string.export_markdown_done, count)
+                listOfNotNull(resources.getString(R.string.export_markdown_done, count), leftOut(resources, missing, list))
+                    .joinToString("\n\n")
             }
         }
     }
@@ -1245,6 +1251,11 @@ private fun listed(names: List<String>): String =
     names.take(LISTED).joinToString(", ") + if (names.size > LISTED) " … (${names.size})" else ""
 
 private const val LISTED = 10
+
+/** «Вложений не вошло: N» и какие это — для выгрузок, где файл названий не держит. */
+internal fun leftOut(resources: Resources, names: List<String>, notes: List<Note>): String? =
+    if (names.isEmpty()) null
+    else resources.getString(R.string.export_note_attachments, names.size) + "\n" + listed(names.map { named(it, notes) })
 
 /** Имя вложения с заголовком заметки, где оно лежит, — если такая есть и заголовок у неё есть. */
 private fun named(file: String, notes: List<Note>): String =

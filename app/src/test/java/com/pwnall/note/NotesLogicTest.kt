@@ -275,6 +275,30 @@ class ExportTest {
         }
     }
 
+    /** И выгрузка в Markdown: одно потерянное вложение не срывает её, а называется. Имя с пробелами — одно имя. */
+    @Test
+    fun `markdown export skips a lost attachment and names it`() = runBlocking {
+        val files = listOf("lost.jpg", "gone.jpg", "Скан 12.03 стр 1", "whole.jpg")
+        val note = Note(title = "Отпуск", body = files.map { Block(type = BlockType.FILE, file = it) }.encode(), media = files.joinToString(" "))
+        val out = ByteArrayOutputStream()
+        var missing = emptyList<String>()
+
+        val count = exportMarkdown(out, listOf(note), { name ->
+            when (name) {
+                "lost.jpg" -> object : java.io.InputStream() {
+                    private var left = 100_000
+                    override fun read(): Int = if (left-- > 0) 7 else throw Space.LostRecordException("a:$name")
+                }
+                "gone.jpg" -> null
+                else -> name.byteInputStream()
+            }
+        }) { missing = it }
+
+        assertEquals(1, count)
+        assertEquals(listOf("lost.jpg", "gone.jpg"), missing)
+        assertEquals(setOf("Отпуск.md", "media/Скан 12.03 стр 1", "media/whole.jpg"), unzip(out.toByteArray()).keys)
+    }
+
     /** Замок посреди выгрузки — не «вложения пропали»: копия срывается, а не выходит пустой и «удачной». */
     @Test
     fun `export fails when the storage closes meanwhile`() {

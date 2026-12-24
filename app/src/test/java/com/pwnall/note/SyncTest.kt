@@ -215,6 +215,19 @@ class SyncMediaTest {
         assertEquals(emptyList<String>(), plan.files.map { it.name })
     }
 
+    /** Имя в индексе есть, а блоки потеряны: размер известен, байт нет — и весь проход из-за него срываться не должен. */
+    @Test
+    fun `вложение с потерянными блоками остаётся, остальное едет`() {
+        val plan = planSend(listOf(note), manifest(), sizeOf).withoutLost { it != "photo.jpg" }
+
+        assertEquals(listOf("photo.jpg"), plan.lost)
+        assertEquals(listOf("audio.m4a.enc"), plan.files.map { it.name })
+        val sent = packageOf(plan.notes, "мой телефон", plan.files.map { it.name }) { name ->
+            if (name == "photo.jpg") throw com.pwnall.note.vault.Space.LostRecordException("a:$name") else read(name)
+        }
+        assertEquals(listOf("m"), readPackage(sent)!!.payload.notes.map { it.id })
+    }
+
     @Test
     fun `подмена байта во вложении не проходит сверку`() {
         val raw = packageOf(listOf(note), "мой телефон", listOf("photo.jpg"), read)

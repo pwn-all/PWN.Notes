@@ -613,6 +613,7 @@
     <string name="export_missing">Non leggibile e assente dal backup: %1$s</string>
     <string name="export_damaged">Record danneggiati assenti dal backup: %1$d</string>
     <string name="restore_kept">Qui c\'era già un file con lo stesso nome ma contenuto diverso, ed è rimasto. Una nota ripristinata può mostrare quello sbagliato: %1$s</string>
+    <string name="restore_folders_damaged">Queste cartelle qui sono danneggiate e non sono state ripristinate: %1$s</string>
     <string name="set_aside_title">È rimasto un archivio precedente</string>
     <string name="set_aside_msg">Quando le note sono passate nell\'archivio cifrato, al suo posto ce n\'era già un altro, che è stato messo da parte. L\'app non può aprirlo, ma può contenere note che qui mancano. Dimensione: %1$s. Se lo mantieni, non verrà più chiesto.</string>
 </resources>
