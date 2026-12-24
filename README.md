@@ -95,7 +95,7 @@ its original license (Apache-2.0, MIT, CC-BY-4.0 or CC-BY-SA-4.0); see the table
 
 Native code is limited to a ~10 KB bridge to the ONNX Runtime that ships with sherpa-onnx, used for spell
 checking and text recognition. Every dependency is pinned by SHA-256 in `gradle/verification-metadata.xml`, and
-every compiler and lint warning fails the build.
+every compiler and lint warning fails the build, except for the compiler's note on an unused return value.
 
 ## Build
 

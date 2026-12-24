@@ -12,7 +12,8 @@ security guarantee matters more than any feature — please report those private
 - **No network.** The app must keep working without the `INTERNET` permission; `./gradlew :app:checkNoNetwork`
   enforces it. No analytics, ads or telemetry.
 - **Warnings are errors.** Every Kotlin and lint warning fails the build — fix the cause instead of suppressing it,
-  and prefer current APIs over deprecated ones.
+  and prefer current APIs over deprecated ones. One exception: an unused return value is only printed, so read the
+  compiler output and check that the ignored result does not matter.
 - **Pinned dependencies.** Every artifact is pinned by SHA-256 in `gradle/verification-metadata.xml`; a new or
   updated dependency needs its hashes there (`./gradlew --write-verification-metadata sha256 assembleDebug`), and the
   diff deserves a careful look.
