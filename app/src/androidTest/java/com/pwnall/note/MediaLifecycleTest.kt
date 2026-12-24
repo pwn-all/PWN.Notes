@@ -782,6 +782,26 @@ class MediaLifecycleTest {
         return saveMediaStream(context, zeros, length, "bin", null)
     }
 
+    /** Версия, на которую не хватило памяти, не мёртвая: защиту не меняют, и ни она, ни её снимок не пропадают. */
+    @Test
+    fun нехватка_памяти_на_версии_не_стирает_её_снимка() = runBlocking {
+        val key = Crypto.noteKey("пароль", newSalt())
+        val old = file(photo, key)
+        save("n", key, image(old))
+        save("n", key, text("без снимка"))
+        val before = note("n") to history("n")
+        val starved = object : SecretKey by key {
+            override fun getEncoded(): ByteArray = throw OutOfMemoryError()
+        }
+        val salt = newSalt()
+
+        val failure = runCatching { vm.rekey(before.first, "", listOf(text("без снимка")), starved, Crypto.noteKey("новый", salt), salt, "") }
+
+        assertTrue("$failure", failure.exceptionOrNull() is OutOfMemoryError)
+        assertEquals(before, note("n") to history("n"))
+        assertTrue(exists(old))
+    }
+
     /** Наибольшее вложение, которое берёт защищённая заметка, проходит всю её жизнь: иначе предел обманывал бы. */
     @Test
     fun вложение_в_самый_предел_закрывается_меняет_пароль_и_открывается_обратно() = runBlocking {

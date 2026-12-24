@@ -727,7 +727,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         val pushed = stored?.let {
             Revision(noteId = it.id, title = it.title, body = it.body, at = it.updatedAt, media = it.media)
         }
-        val history = (db.history(target.id) + listOfNotNull(pushed)).map { it to blocksOf(it, from) }
+        val history = (db.history(target.id) + listOfNotNull(pushed)).map { it to blocksOf(it.body, from) }
         val names = blocks.map { it.file } + target.bgPhoto + history.flatMap { (revision, old) -> filesOf(revision, old) }
         val moved = mutableMapOf<String, String>()
         moveOrUndo(names, from, to, moved)
@@ -856,11 +856,8 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         // Обычно догонять нечего — и расшифровывать всю историю при каждом открытии незачем.
         if (!needsSeal(noteId)) return@withContext
         val stored = db.note(noteId)?.takeIf { it.encrypted }
-        val current = stored?.let { note ->
-            runCatching { Crypto.decrypt(key, note.body.unb64()) }.getOrNull()
-                ?.let { runCatching { json.decodeFromString<List<Block>>(it.decodeToString()) }.getOrNull() }
-        }
-        val history = db.history(noteId).map { it to blocksOf(it, key) }
+        val current = stored?.let { blocksOf(it.body, key) }
+        val history = db.history(noteId).map { it to blocksOf(it.body, key) }
         val names = current.orEmpty().map { it.file } + stored?.bgPhoto.orEmpty() +
             history.flatMap { (revision, old) -> filesOf(revision, old) }
         // `.enc` уже под этим ключом: перешифровывать большие файлы при каждом открытии незачем.
@@ -907,13 +904,15 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Блоки версии, открытые ключом [key]. Открытый текст узнаётся по `[` — так начинается JSON
-     * блоков, а в base64 этого знака нет. null — версию не открыть ничем: её ключ давно сменён.
+     * Блоки тела [body], открытого ключом [key]. Открытый текст узнаётся по `[` — так начинается JSON блоков, а в base64
+     * этого знака нет. null — не открыть ничем: ключ другой. Нехватка памяти — не этот ответ, а исключение, как у
+     * [Crypto.decrypt]: иначе смена защиты оставила бы версию под прежним ключом и стёрла её файлы.
      */
-    private fun blocksOf(revision: Revision, key: SecretKey?): List<Block>? {
-        val text = if (revision.body.startsWith("[")) revision.body
-            else key?.let { runCatching { Crypto.decrypt(it, revision.body.unb64()) }.getOrNull() }?.decodeToString()
-        return text?.let { runCatching { json.decodeFromString<List<Block>>(it) }.getOrNull() }
+    private fun blocksOf(body: String, key: SecretKey?): List<Block>? = try {
+        (if (body.startsWith("[")) body else key?.let { Crypto.decrypt(it, body.unb64()) }?.decodeToString())
+            ?.let { json.decodeFromString<List<Block>>(it) }
+    } catch (_: Exception) {
+        null
     }
 
     /** Файлы открытой версии: вложения блоков и то, что записано у неё в `media` (там и снимок фона). */
