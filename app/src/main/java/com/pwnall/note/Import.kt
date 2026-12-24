@@ -377,6 +377,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
     }
 
     val notes = mutableListOf<ImportedNote>()
+    val contents = notionContents(entries.keys)
     entries.forEach { (path, data) ->
         // Замок ждёт ввоза: остановленный не разбирает архив до конца.
         currentCoroutineContext().ensureActive()
@@ -409,7 +410,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
                 parseKeep(data.decodeToString(), attachment)?.let { notes += it }
             }
             PAGE_FILES.any { lower.endsWith(it) } -> {
-                if (path.substringAfterLast('/').startsWith("index.") || isKeepTwin(path, entries)) return@forEach
+                if (path in contents || isKeepTwin(path, entries)) return@forEach
                 notes += parseNotionPage(data.decodeToString(), path.substringAfterLast('/'), attachment)
                     .inside(path.substringBeforeLast('/', "").split('/').map(::stripNotionId))
             }
@@ -459,6 +460,15 @@ private val PAGE_FILES = listOf(".html", ".htm")
 
 /** Файлы архива, которые ввоз разбирает как заметки. */
 private val NOTE_FILES = PAGE_FILES + listOf(".md", ".markdown", ".txt", ".enex")
+
+/**
+ * Оглавления выгрузки Notion — `index.html`, где только ссылки на страницы: у тех в имени номер. В архиве без таких
+ * страниц `index.html` — обычная страница, и ввозится она как все.
+ */
+internal fun notionContents(paths: Set<String>): Set<String> {
+    val pages = paths.filter { path -> PAGE_FILES.any { path.endsWith(it, ignoreCase = true) } }
+    return if (pages.any { notionId(it).isNotEmpty() }) pages.filterTo(HashSet()) { it.substringAfterLast('/').startsWith("index.") } else emptySet()
+}
 
 /** Папка Google Keep в архиве Takeout. */
 private fun inKeep(path: String) = path.contains("Keep", ignoreCase = true)

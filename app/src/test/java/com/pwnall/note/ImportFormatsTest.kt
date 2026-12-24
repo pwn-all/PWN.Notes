@@ -962,6 +962,13 @@ type_: 1"""
     }
 
     @Test
+    fun `оглавление Notion не ввозится, а index-html чужого архива - обычная страница`() {
+        val page = "Export/Дом 0123456789abcdef0123456789abcdef.html"
+        assertEquals(setOf("Export/index.html"), notionContents(setOf("Export/index.html", page, "Export/index.md")))
+        assertEquals(emptySet<String>(), notionContents(setOf("Сайт/index.html", "Сайт/о нас.html", "0123456789abcdef0123456789abcdef.png")))
+    }
+
+    @Test
     fun `заметка из корзины Keep помечена`() {
         assertTrue(parseKeep("""{"title":"Старое","isTrashed":true}""") { null }!!.trashed)
         assertFalse(parseKeep("""{"title":"Живая","isTrashed":false}""") { null }!!.trashed)
