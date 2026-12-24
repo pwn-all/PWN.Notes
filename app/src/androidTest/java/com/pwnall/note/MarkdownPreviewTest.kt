@@ -21,6 +21,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -255,21 +256,10 @@ class MarkdownPreviewTest {
         }
     }
 
-    /** Кнопка режима в панели заметки; на ней написан режим, в котором редактор сейчас. */
-    private fun switchMode(current: Int) {
-        // «Меню» зовётся и ручка под заголовком, но она во всю ширину, а уголок панели — кнопка.
-        val corner = compose.onAllNodesWithContentDescription(text(R.string.menu)).fetchSemanticsNodes()
-            .minBy { it.boundsInRoot.width }
-        compose.onNode(SemanticsMatcher("уголок панели") { it.id == corner.id }).performClick()
-        // Кнопка режима — в конце шторки и может не влезть в экран: жмём действием, а не пальцем.
-        compose.onNodeWithText(text(current)).performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitForIdle()
-    }
-
     @Test
     fun разметка_и_просмотр_не_теряют_содержимого_заметки() {
         openNewNote()
-        switchMode(R.string.mode_visual)
+        compose.switchMode(R.string.mode_visual)
         val field = compose.onNode(hasSetTextAction() and !hasContentDescription(text(R.string.note_title_field)))
         // «*» вместо «-»: разметка, собранная заново из блоков, отличается от набранной — видно,
         // что её действительно пересобрали, а не оставили в поле как была.
@@ -280,8 +270,8 @@ class MarkdownPreviewTest {
         listOf("☐", "дело", "a", "b", "1", "2").forEach { assertTrue(it, shown(it)) }
 
         compose.onNodeWithContentDescription(text(R.string.mode_preview)).performClick()
-        switchMode(R.string.mode_markdown)
-        switchMode(R.string.mode_visual)
+        compose.switchMode(R.string.mode_markdown)
+        compose.switchMode(R.string.mode_visual)
 
         // Разметка собрана заново из блоков — и совпадает с тем, что из набранного и получается.
         val expected = blocksToMarkdown(markdownToNoteBlocks(typed, emptyList())).trimEnd('\n')
@@ -305,7 +295,7 @@ class MarkdownPreviewTest {
                 bgOpacity = 1f,
             ),
         )
-        switchMode(R.string.mode_visual)
+        compose.switchMode(R.string.mode_visual)
         compose.onNodeWithContentDescription(text(R.string.mode_preview)).performClick()
         for (shown in listOf("сделано", "примечание")) {
             val layout = mutableListOf<TextLayoutResult>()
@@ -323,7 +313,7 @@ class MarkdownPreviewTest {
         onView(isAssignableFrom(EditText::class.java)).perform(click())
         compose.onNodeWithContentDescription(text(R.string.align_center)).performSemanticsAction(SemanticsActions.OnClick)
 
-        switchMode(R.string.mode_visual)
+        compose.switchMode(R.string.mode_visual)
         compose.onNodeWithText(text(R.string.mode_markdown_align_lost)).assertExists()
         // Глаз просмотра есть только вне визуального режима.
         compose.onAllNodesWithContentDescription(text(R.string.mode_preview)).assertCountEquals(0)
@@ -331,4 +321,16 @@ class MarkdownPreviewTest {
         compose.onNodeWithText(text(R.string.mode_markdown)).performClick()
         compose.onAllNodesWithContentDescription(text(R.string.mode_preview)).assertCountEquals(1)
     }
+}
+
+/** Кнопка режима в панели заметки; на ней написан режим, в котором редактор сейчас. */
+internal fun ComposeTestRule.switchMode(current: Int) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    // «Меню» зовётся и ручка под заголовком, но она во всю ширину, а уголок панели — кнопка.
+    val corner = onAllNodesWithContentDescription(context.getString(R.string.menu)).fetchSemanticsNodes()
+        .minBy { it.boundsInRoot.width }
+    onNode(SemanticsMatcher("уголок панели") { it.id == corner.id }).performClick()
+    // Кнопка режима — в конце шторки и может не влезть в экран: жмём действием, а не пальцем.
+    onNodeWithText(context.getString(current)).performSemanticsAction(SemanticsActions.OnClick)
+    waitForIdle()
 }

@@ -1,0 +1,250 @@
+package com.pwnall.note
+
+import android.Manifest
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.system.Os
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.pwnall.note.ui.EditorScreen
+import com.pwnall.note.ui.NotesTheme
+import com.pwnall.note.ui.readMedia
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import kotlin.concurrent.thread
+
+/**
+ * Снимок, рисунок и выбранный файл ложатся в заметку не сразу: их пережимают, шифруют и копируют. Уход из заметки и
+ * другой режим за это время ничего из них не теряют. Камеру и системный выбор файла играет сам тест ([results]).
+ */
+@RunWith(AndroidJUnit4::class)
+class EditorArrivalsTest {
+    @get:Rule val compose = createComposeRule()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context: Context = instrumentation.targetContext
+    private val db = Vault.db()
+
+    /** Файл из медленного облака: чтение ждёт, пока его не запишут ([deliver]). */
+    private val slow = File(context.cacheDir, "slow.bin")
+    private val content = ByteArray(5_000) { (it * 7).toByte() }
+
+    private var closed by mutableStateOf(false)
+
+    /** Сколько раз заметка лежит в стопке экранов: столько же «назад» её и закрывают. */
+    private var stacked = 1
+    private lateinit var back: OnBackPressedDispatcher
+    private var request = 0
+    private var asked: Any? = null
+    private val results = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                request = requestCode
+                asked = input
+            }
+        }
+    }
+
+    private fun text(id: Int) = context.getString(id)
+
+    private fun open(vararg body: Block) {
+        val vm = NotesVm(ApplicationProvider.getApplicationContext<Application>())
+        runBlocking {
+            vm.startup.join()
+            db.notes().put(Note(id = "n", title = "", body = body.toList().encode()))
+        }
+        compose.setContent {
+            back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides results) {
+                NotesTheme { if (!closed) EditorScreen(vm, "n", null, onSettings = {}, onRekey = {}) { closed = --stacked == 0 } }
+            }
+        }
+    }
+
+    @After fun erase() {
+        // Экран дописывает своё, уходя: стирать — после него.
+        closed = true
+        compose.waitForIdle()
+        slow.delete()
+        runBlocking { db.clearAllTables() }
+        Vault.current!!.run { deleteAttachments(attachmentNames()) }
+    }
+
+    /** Нажатие действием, а не касанием: кнопка бывает за краем ряда инструментов. */
+    private fun tap(what: SemanticsMatcher) {
+        val button = what and hasClickAction()
+        compose.waitUntil(15_000) { compose.onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(button).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    private fun stored() = runBlocking { db.notes().byId("n")!! }
+
+    private fun arrived(type: BlockType) = decodeBlocks(stored().body).singleOrNull { it.type == type }
+
+    private fun answer(data: Uri? = null) =
+        results.activityResultRegistry.dispatchResult(request, Activity.RESULT_OK, data?.let { Intent().setData(it) })
+
+    /** Снимок сделан: чужая камера записала его по нашей ссылке, но ответ её до заметки ещё не дошёл. */
+    private fun shoot() {
+        assumeTrue("камеры нет", context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.CAMERA)
+        tap(hasContentDescription(text(R.string.add_photo)))
+        tap(hasText(text(R.string.take_photo)))
+        val shot = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF336699.toInt()) }
+        context.contentResolver.openOutputStream(asked as Uri)!!.use { shot.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+    }
+
+    private fun pickSlowFile() {
+        slow.delete()
+        Os.mkfifo(slow.path, 0b110_000_000)
+        tap(hasContentDescription(text(R.string.add_photo)))
+        tap(hasText(text(R.string.attach_file)))
+        compose.runOnUiThread { answer(Uri.fromFile(slow)) }
+        compose.waitForIdle()
+    }
+
+    private fun deliver() = thread(isDaemon = true) { slow.outputStream().use { it.write(content) } }
+
+    @Test fun снимок_камеры_переживает_уход_сразу_после_съёмки() {
+        open()
+        shoot()
+        compose.runOnUiThread {
+            answer()
+            back.onBackPressed()
+        }
+        compose.waitUntil(30_000) { closed }
+
+        assertEquals("заметка со снимком ушла в корзину как пустая", 0L, stored().deletedAt)
+        val shot = arrived(BlockType.IMAGE)
+        assertNotNull("снимка в заметке нет", shot)
+        assertNotNull(readMedia(context, shot!!.file, null))
+    }
+
+    /** Переход по ссылке, настройки и замок снимают экран без вопросов. */
+    @Test fun снимок_камеры_ложится_в_заметку_и_без_экрана() {
+        open(Block(html = "текст"))
+        shoot()
+        compose.runOnUiThread {
+            answer()
+            closed = true
+        }
+        compose.waitUntil(30_000) { arrived(BlockType.IMAGE) != null }
+        assertEquals("текст", decodeBlocks(stored().body).first().html)
+    }
+
+    @Test fun рисунок_в_новой_заметке_переживает_уход_сразу_после_готово() {
+        open()
+        tap(hasContentDescription(text(R.string.draw)))
+        compose.onNode(isDialog()).performTouchInput { click(center) }
+        val done = compose.onNodeWithContentDescription(text(R.string.done)).fetchSemanticsNode()
+            .config[SemanticsActions.OnClick].action!!
+        compose.runOnUiThread {
+            assertTrue(done())
+            back.onBackPressed()
+        }
+        compose.waitUntil(30_000) { closed }
+
+        assertEquals("заметка с рисунком ушла в корзину как пустая", 0L, stored().deletedAt)
+        assertEquals(1, arrived(BlockType.IMAGE)?.sketch?.strokes?.size)
+    }
+
+    @Test fun уход_ждёт_выбранный_файл() {
+        open(Block(html = "текст"))
+        pickSlowFile()
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitForIdle()
+        assertFalse("ушли, не дождавшись файла", closed)
+
+        deliver()
+        compose.waitUntil(30_000) { closed }
+        assertArrayEquals(content, readMedia(context, arrived(BlockType.FILE)!!.file, null))
+    }
+
+    /** Чужое облако бывает и не ответит никогда: держать человека в заметке оно не должно. */
+    @Test fun второе_назад_уходит_без_файла() {
+        open(Block(html = "текст"))
+        pickSlowFile()
+        try {
+            repeat(2) {
+                compose.runOnUiThread { back.onBackPressed() }
+                compose.waitForIdle()
+            }
+            compose.waitUntil(15_000) { closed }
+            assertEquals(listOf("текст"), decodeBlocks(stored().body).map { it.html })
+        } finally {
+            deliver().join(10_000)
+        }
+    }
+
+    /** Заметка со ссылкой на саму себя открыта поверх себя же: экран тот же, и с него уходят дважды. */
+    @Test fun из_заметки_открытой_поверх_себя_уходят_дважды() {
+        stacked = 2
+        open(Block(html = "[[сюда же]]"))
+        compose.waitUntil(15_000) { compose.onAllNodes(hasContentDescription(text(R.string.add_photo))).fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitUntil(15_000) { stacked == 1 }
+        compose.waitForIdle()
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitUntil(15_000) { closed }
+    }
+
+    @Test fun файл_пришедший_в_просмотре_переживает_правку_разметки() {
+        open(Block(html = "текст"))
+        compose.waitUntil(15_000) { compose.onAllNodes(hasContentDescription(text(R.string.add_photo))).fetchSemanticsNodes().isNotEmpty() }
+        compose.switchMode(R.string.mode_visual)
+        pickSlowFile()
+        compose.onNodeWithContentDescription(text(R.string.mode_preview)).performClick()
+        deliver()
+        compose.waitUntil(30_000) { arrived(BlockType.FILE) != null }
+
+        compose.onNodeWithContentDescription(text(R.string.mode_preview)).performClick()
+        compose.onNode(hasSetTextAction() and !hasContentDescription(text(R.string.note_title_field))).performTextInput("\nещё")
+        compose.waitForIdle()
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitUntil(15_000) { closed }
+
+        assertTrue(decodeBlocks(stored().body).any { it.html == "ещё" })
+        assertNotNull("правка разметки стёрла файл", arrived(BlockType.FILE))
+    }
+}

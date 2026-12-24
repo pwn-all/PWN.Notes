@@ -10,6 +10,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - The app asks before you leave a note whose last changes could not be stored, for example on a full disk.
 - Protecting or deleting a note while a recording or dictation runs finishes and stores it first. The recording used to
   be lost. If the storage is full, the recording stays on the screen until it can be saved.
+- Leaving a note waits for a photo, drawing or picked file that is still being stored. Going back right after taking a
+  photo used to lose it. A second "back" leaves at once, for a file that never arrives.
 - A recording, picture or file that arrives while you look at the preview of a note stays in it when you go on typing in
   Markdown. The next letter used to remove it.
 - Markdown mode, imports and exports no longer drop marks, line breaks or attachments at the edges. An archive that is

@@ -111,6 +111,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -365,7 +366,17 @@ internal suspend fun importFile(context: Context, uri: Uri, key: SecretKey?): Bl
         EphemeralFile(context).use { buffer ->
             picked(context, uri).use { from ->
                 val budget = if (key != null) UnpackBudget(sealedLimit()) else UnpackBudget()
-                buffer.outputStream().use { budget.counted(from).copyTo(it) }
+                val counted = budget.counted(from)
+                val chunk = ByteArray(1 shl 16)
+                buffer.outputStream().use { out ->
+                    while (true) {
+                        // Из заметки ушли — качать гигабайты дальше незачем.
+                        ensureActive()
+                        val read = counted.read(chunk)
+                        if (read < 0) break
+                        out.write(chunk, 0, read)
+                    }
+                }
             }
             Block(
                 type = BlockType.FILE,
@@ -375,6 +386,8 @@ internal suspend fun importFile(context: Context, uri: Uri, key: SecretKey?): Bl
                 createdAt = System.currentTimeMillis(),
             )
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         saveFailed(context, if (key != null && e is ArchiveTooBig) TooBigToSeal() else e)
         null

@@ -591,6 +591,9 @@ fun EditorScreen(
     }
 
     fun exit() {
+        // Второй уход поверх первого закрыл бы и экран под заметкой.
+        if (files.exiting) return
+        files.exiting = true
         // Клавиатура принадлежит окну, а не экрану: без этого она переживает уход из заметки
         // и висит над списком, забирая нажатия.
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
@@ -603,8 +606,8 @@ fun EditorScreen(
             // Удаляется только та пустая заметка, которую пустой и открыли: иначе каждое
             // случайное нажатие «+» оставляло бы пустышку. Заметку, у которой текст стёрли
             // руками, не трогаем — это правка, а не отказ от заметки.
-            // Идущая запись — уже содержимое: уход её сохраняет ([AudioRecorderBar]), и заметке есть куда.
-            if (current != null && empty && bornEmpty && !recording) {
+            // Идущая запись, снимок и рисунок — уже содержимое: они дописывают себя сами ([keep]), и заметке есть куда.
+            if (current != null && empty && bornEmpty && !recording && files.arriving == 0) {
                 deleted = true
                 // Нынешнее состояние, а не последнее сохранённое: снимок фона, выбранный только что,
                 // иначе не попал бы в `media` и ушёл бы с уборкой, пока заметка лежит в корзине.
@@ -614,8 +617,11 @@ fun EditorScreen(
             } else if (!vm.flushSaves()) {
                 // Диск правку не принял: она только в памяти, и молча уйти — всё равно что обещать, что она записана.
                 files.leaveUnsaved = true
+                files.exiting = false
                 return@launch
             }
+            // Ссылка заметки на саму себя кладёт её в стопку дважды, а экран у них один: с него уходят и во второй раз.
+            files.exiting = false
             onBack()
         }
     }
@@ -743,20 +749,6 @@ fun EditorScreen(
             Backspace.None -> Unit
         }
     }
-
-    // Жест «назад» легко сделать нечаянно, а уход останавливает запись: пока она идёт, сначала спрашиваем.
-    var askLeave by remember { mutableStateOf(false) }
-
-    fun leave() {
-        when {
-            // Уйти посреди смены защиты — значит оборвать её, думая, что заметка уже закрыта.
-            converting || files.finishing -> Unit
-            recording -> askLeave = true
-            else -> exit()
-        }
-    }
-
-    BackHandler { leave() }
 
     fun refocus() {
         lastFocused?.let { view ->
@@ -1032,16 +1024,32 @@ fun EditorScreen(
     }
 
     /**
-     * [then] — когда всё, что ещё идёт в заметку, в ней легло: запись звука, последние слова диктовки, снимок и рисунок.
-     * Смена ключа и корзина прошли бы мимо них, а второй копии звука нет. Запись не легла (кончилось место) — [then]
-     * не будет: она осталась на своей полосе ([EditorFiles.finishing] снят).
+     * Вложение, второй копии которого нет, — запись, снимок, рисунок — в заметку, и сразу в базу: ждать паузы в наборе
+     * бывает уже некому, заметку закрыли или заперли.
      */
-    fun afterFinishing(then: () -> Unit) {
+    fun keep(block: Block, savedWith: SecretKey?) {
+        val alone = note?.withOnly(block, savedWith)
+        // Защиту сменили в другом окне, и экран уже закрыт ([reload]).
+        if (deleted) {
+            alone?.let { vm.save(it) }
+            return
+        }
+        insertMedia(block, savedWith)
+        flush(alone)
+    }
+
+    /**
+     * [then] — когда всё, что ещё идёт в заметку, в ней легло: запись звука, последние слова диктовки, снимок, рисунок и
+     * выбранный файл. Смена ключа, корзина и уход прошли бы мимо них. Запись или рисунок
+     * не легли (кончилось место) — [then] не будет ([stay]). [leaving] — ждём, чтобы уйти.
+     */
+    fun afterFinishing(leaving: Boolean = false, then: () -> Unit) {
         fun busy() = recording || dictating || files.arriving > 0
         if (!busy()) {
             then()
             return
         }
+        files.leaving = leaving
         files.finishing = true
         scope.launch {
             snapshotFlow { files.finishing && busy() }.first { !it }
@@ -1049,6 +1057,32 @@ fun EditorScreen(
             files.finishing = false
         }
     }
+
+    /** Запись или рисунок не легли и ждут человека: ни уход, ни смена ключа, ни корзина без него дальше не идут. */
+    fun stay() {
+        files.finishing = false
+        // Планшет: выбор другой заметки в списке отменён, иначе он просил бы уйти снова и снова.
+        outside.onStay()
+    }
+
+    fun goAway() = afterFinishing(leaving = true) { exit() }
+
+    // Жест «назад» легко сделать нечаянно, а уход останавливает запись: пока она идёт, сначала спрашиваем.
+    var askLeave by remember { mutableStateOf(false) }
+
+    fun leave() {
+        when {
+            // Уйти посреди смены защиты — значит оборвать её, думая, что заметка уже закрыта.
+            converting -> Unit
+            // Файл из чужого облака бывает и не придёт: второе «назад» уходит без него ([pick] об этом скажет), а
+            // начатую защиту или удаление — отменяет.
+            files.finishing -> if (files.leaving) exit() else files.finishing = false
+            recording -> askLeave = true
+            else -> goAway()
+        }
+    }
+
+    BackHandler { leave() }
 
     /**
      * Меняет защиту заметки ([NotesVm.rekey]): тело, вложения и история переходят под новый ключ,
@@ -1167,37 +1201,55 @@ fun EditorScreen(
     val ocr = remember { EditorOcr(context, vm.prefs, blocks, scope, { snapshotFlow { converting }.first { !it } }) { liveKey } }
 
 
+    /**
+     * Выбранное в системном окне: [read] копирует к нам, [put] кладёт в заметку. Копирование — в области экрана: гигабайты
+     * из чужого облака не должны держать замок, а исходник остаётся у человека. Но оборвалось — говорим, а не молчим.
+     */
+    fun pick(uri: Uri?, read: suspend (Uri) -> Block?, put: suspend (Block) -> Unit) {
+        if (uri != null) scope.launch {
+            try {
+                files.arrive { read(uri)?.let { put(it) } }
+            } catch (e: CancellationException) {
+                saveFailed(context, e)
+                throw e
+            }
+        }
+    }
+
     // Любой файл вложением: читаем через системный выбор, кладём рядом с остальными вложениями.
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         // Через insertMedia, а не в конец списка: в разметке вложение живёт строкой
         // `media/…`, и без неё первая же правка текста выбросила бы файл из заметки.
-        if (uri != null) scope.launch { importFile(context, uri, key)?.let { insertMedia(it, key) } }
+        pick(uri, { importFile(context, it, key) }) { insertMedia(it, key) }
     }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { importImage(context, uri, key)?.let { insertMedia(it, key) } }
+        pick(uri, { importImage(context, it, key) }) { insertMedia(it, key) }
     }
     var backgroundDialog by remember { mutableStateOf(false) }
     // Снимок фона ложится вложением, как картинка: у защищённой заметки — зашифрованным. Прежний
     // снимок держит версия истории, пока она жива; потом его стирает обрезка истории или уборка.
-    val pickBackground =rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            val saved = importImage(context, uri, key) ?: return@launch
-            settle(saved, key)?.let { note = note?.copy(bgPhoto = it.file) }
-        }
+    val pickBackground = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        pick(uri, { importImage(context, it, key) }) { saved -> settle(saved, key)?.let { note = note?.copy(bgPhoto = it.file) } }
     }
     /** Снимок камеры лёг в [shot] — у чужой камеры по ссылке [uri]: пережимаем его в заметку. */
     fun adoptShot(ok: Boolean, shot: EphemeralFile?, uri: Uri?) {
-        scope.launch {
+        // Мимо области экрана и под воротами сеанса, как рисунок: второй копии у снимка нет, а уйти из заметки или запереть
+        // приложение успевают, пока он пережимается.
+        val job = vm.hold { files.arrive {
             try {
-                if (ok && shot != null) files.arrive { importImage(context, shot, key)?.let { insertMedia(it, key) } }
+                if (ok && shot != null) importImage(context, shot, key)?.let { vm.held { keep(it, key) } }
             } finally {
                 // Снимок камеры — полный оригинал с геометкой. В заметку он уже лёг пережатым, а в
                 // защищённую — ещё и зашифрованным; временный файл был под ключом из памяти и стирается.
                 // Ссылка — та, что пришла с ответом камеры, а не из files: пока снимок пережимался, могли
                 // снять ещё раз, и там уже ссылка нового снимка.
                 VaultProvider.revoke(uri)
-                withContext(NonCancellable + Dispatchers.IO) { shot?.close() }
+                withContext(Dispatchers.IO) { shot?.close() }
             }
+        } }
+        if (job == null) {
+            VaultProvider.revoke(uri)
+            shot?.close()
         }
     }
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -1323,7 +1375,7 @@ fun EditorScreen(
     // эффекта прямо здесь раздували бы метод.
     OutsideRequests(
         loaded, converting || files.finishing, outside, vm.trashed(noteId),
-        exit = ::exit,
+        exit = ::goAway,
         onTrashed = {
             if (!deleted) afterFinishing {
                 // Последнее набранное доезжает в корзину вместе с заметкой ([NotesVm.put] отметку не снимает).
@@ -1555,17 +1607,9 @@ fun EditorScreen(
                             stop = files.finishing,
                             onDone = {
                                 recording = false
-                                val alone = note?.withOnly(it, key)
-                                // Защиту сменили в другом окне, и экран уже закрыт ([reload]).
-                                if (deleted) alone?.let { copy -> vm.save(copy) }
-                                else {
-                                    insertMedia(it, key)
-                                    // Запись могла закончиться уходом из заметки или из приложения: ждать паузы в
-                                    // наборе некому — сохраняем сразу.
-                                    flush(alone)
-                                }
+                                keep(it, key)
                             },
-                            onStuck = { files.finishing = false },
+                            onStuck = ::stay,
                             onCancel = { recording = false },
                         )
                     }
@@ -2653,6 +2697,7 @@ fun EditorScreen(
                     drawing = null
                     drawingOf = null
                     fun reopen() {
+                        stay()
                         drawing = drawn
                         drawingOf = target
                     }
@@ -2672,20 +2717,21 @@ fun EditorScreen(
                         }
                         vm.held {
                             val at = blocks.indexOfFirst { it.id == target }
-                            if (at >= 0) {
+                            if (at >= 0 && !deleted) {
                                 blocks[at] = blocks[at].copy(file = file, sizeBytes = png.size.toLong(), sketch = drawn, transcript = "")
+                                flush()
                             } else {
-                                insertMedia(
+                                keep(
                                     Block(
                                         type = BlockType.IMAGE,
                                         file = file,
                                         sizeBytes = png.size.toLong(),
                                         createdAt = System.currentTimeMillis(),
                                         sketch = drawn,
-                                    )
+                                    ),
+                                    files.keyNow,
                                 )
                             }
-                            flush()
                         }
                     } }
                     if (job == null) reopen()
@@ -3285,7 +3331,7 @@ fun EditorScreen(
                 onDismiss = { askLeave = false },
             ) {
                 askLeave = false
-                afterFinishing { exit() }
+                goAway()
             }
         }
 
@@ -3977,10 +4023,16 @@ private class EditorFiles(key: SecretKey?) {
     /** Вложения, доехавшие посреди смены защиты, — с ключом, под которым их сохранили. */
     val late = mutableStateListOf<Pair<Block, SecretKey?>>()
 
-    /** Заметка дожидается записи, диктовки и снимков, прежде чем сменить ключ или уйти в корзину: микрофон — стоп. */
+    /** Заметка дожидается записи, диктовки и вложений, прежде чем сменить ключ, уйти в корзину или закрыться: микрофон — стоп. */
     var finishing by mutableStateOf(false)
 
-    /** Сколько снимков и рисунков сейчас ложится в заметку. */
+    /** [finishing] — чтобы уйти: второе «назад» уходит, не дожидаясь. */
+    var leaving = false
+
+    /** Заметка уже сохраняется, чтобы закрыться. */
+    var exiting = false
+
+    /** Сколько снимков, рисунков и выбранных файлов сейчас ложится в заметку. */
     var arriving by mutableIntStateOf(0)
         private set
 
