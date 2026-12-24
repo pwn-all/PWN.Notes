@@ -478,7 +478,7 @@ type_: 1"""
     fun `bear - код остаётся как был и меток не даёт`() {
         val code = listOf(
             "```", "cp ~/a ~/b", "#include <stdio.h>", "![](a.png)<!-- {\"width\":3} -->", "```",
-            "`cp ~/a ~/b` и ``x ` ~y~ #z``", "\\`~не код~ #метка",
+            "~~~ sh", "cp ~/a ~/b", "```", "#нет", "~~~~", "`cp ~/a ~/b` и ``x ` ~y~ #z``", "\\`~не код~ #метка",
         )
         val (out, lost) = bearToMarkdown((code + "~под `~чертой~` тоже~").joinToString("\n"))
         assertEquals(code.dropLast(1) + "\\`<u>не код</u> #метка" + "<u>под `~чертой~` тоже</u>", out.split('\n'))

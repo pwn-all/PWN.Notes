@@ -225,7 +225,14 @@ class MarkdownTest {
             assertEquals(info, listOf(BlockType.CODE to "# не заголовок\n__init__", BlockType.TEXT to "После <i>кода</i>"), blocks.map { it.type to it.html })
             assertEquals(info, lang, blocks[0].lang)
         }
+        // Ограда из тильд — такая же, и закрывает её только свой знак не короче.
+        assertEquals(
+            listOf(Triple(BlockType.CODE, "kotlin", "# раз\n```\n~~\n~~~\n[a]: http://x"), Triple(BlockType.TEXT, "", "После <i>кода</i>")),
+            markdownToBlocks("~~~~ kt title=`a`\n# раз\n```\n~~\n~~~\n[a]: http://x\n~~~~~\nПосле *кода*").map { Triple(it.type, it.lang, it.html) },
+        )
+        assertEquals(listOf("а\n~~~", "б"), markdownToBlocks("```\nа\n~~~\n```\nб").map { it.html })
         // Закрытый в той же строке — не ограда.
+        assertEquals(listOf(BlockType.TEXT, BlockType.TEXT), markdownToBlocks("~~~снято~~~ и\nдальше").map { it.type })
         assertEquals(listOf("<tt>код</tt> и слова", "дальше"), markdownToBlocks("```код``` и слова\nдальше").map { it.html })
     }
 

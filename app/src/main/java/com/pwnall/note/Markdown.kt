@@ -204,7 +204,7 @@ private fun markdownLine(type: BlockType, prefix: String, html: String): String 
     val text = inlineToMarkdown(html)
     // Определение ссылки само по себе — просто строка, но рядом со ссылкой на ту же метку оно пропало бы.
     if (markdownToBlocks(prefix + text).singleOrNull()?.type == type && linkDefinition(prefix + text) == null) return prefix + text
-    return prefix + text.replaceFirst(Regex("""^(\s*\d*)(?=[-+*_#>|`\[=.)])"""), """$1\\""")
+    return prefix + text.replaceFirst(Regex("""^(\s*\d*)(?=[-+*_#>|`~\[=.)])"""), """$1\\""")
 }
 
 /**
