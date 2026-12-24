@@ -782,13 +782,81 @@ class MediaLifecycleTest {
         val stray = ByteArrayOutputStream()
         ZipOutputStream(stray).use { zip ->
             zip.putNextEntry(ZipEntry("prefs.json"))
-            zip.write("""{"restore_probe":"1"}""".toByteArray())
+            zip.write("""{"dictation_language":"xx"}""".toByteArray())
             zip.putNextEntry(ZipEntry("media/stray.jpg"))
             zip.write(photo)
         }
         assertNull(importBackup(context, stray.toByteArray().inputStream(), null))
-        assertNull(vault.prefs["restore_probe"])
+        assertNull(vault.prefs["dictation_language"])
         assertEquals(before, names().toSet())
+    }
+
+    /** Копия приносит вид, но не правила замка и напоминаний, а связи между её заметками строятся заново. */
+    @Test
+    fun восстановление_приносит_вид_и_связи_но_не_замок() = runBlocking {
+        val keys = listOf("app_lock", "background_reminders", "dictation_language")
+        val before = keys.associateWith { vault.prefs[it] }
+        keys.forEach { vault.prefs[it] = null }
+        val backup = ByteArrayOutputStream()
+        exportNotes(
+            backup,
+            BackupContent(
+                notes = listOf(
+                    Note(id = "from", title = "Откуда", body = listOf(text("см. [[Куда]]")).encode()),
+                    Note(id = "to", title = "Куда"),
+                    Note(id = "x".repeat(20_000)),
+                ),
+                prefs = mapOf("app_lock" to "false", "background_reminders" to "true", "dictation_language" to "xx"),
+            ),
+            password = null,
+        ) { null }
+        try {
+            assertEquals(2, importBackup(context, backup.toByteArray().inputStream(), null))
+            assertEquals(listOf(null, null, "xx"), keys.map { vault.prefs[it] })
+            assertEquals(listOf("from"), db.links().backlinks("to"))
+            assertTrue(vault.persist.flush())
+        } finally {
+            before.forEach { (key, value) -> vault.prefs[key] = value }
+        }
+    }
+
+    /** Открытая копия, оборванная после описи заметок, — ошибка, а не «восстановлено» без истории и вложений. */
+    @Test
+    fun обрезанная_копия_не_восстанавливается() = runBlocking {
+        val backup = ByteArrayOutputStream()
+        ZipOutputStream(backup).use { zip ->
+            zip.putNextEntry(ZipEntry("notes.json"))
+            zip.write(json.encodeToString(listOf(Note(id = "cut"))).toByteArray())
+            zip.closeEntry()
+            zip.flush()
+            val cut = backup.size()
+            zip.putNextEntry(ZipEntry("revisions.json"))
+            zip.write("[]".toByteArray())
+            zip.closeEntry()
+            assertNull(importBackup(context, backup.toByteArray().copyOf(cut).inputStream(), null))
+        }
+        assertNull(db.notes().byId("cut"))
+        // Целая копия прежних выпусков описи не имеет — и восстанавливается.
+        assertEquals(1, importBackup(context, backup.toByteArray().inputStream(), null))
+    }
+
+    /** Размер и хэш вложения сверяются с описью: испорченное вложение — не восстановление. */
+    @Test
+    fun вложение_не_по_описи_не_восстанавливается() = runBlocking {
+        val backup = ByteArrayOutputStream()
+        ZipOutputStream(backup).use { zip ->
+            fun entry(name: String, bytes: ByteArray) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+            entry("notes.json", json.encodeToString(listOf(Note(id = "n", media = "a.jpg"))).toByteArray())
+            entry("media/a.jpg", other)
+            entry("manifest.json", json.encodeToString(BackupManifest(notes = 1, files = listOf(BackupFile("a.jpg", 3, "00")))).toByteArray())
+        }
+        assertNull(importBackup(context, backup.toByteArray().inputStream(), null))
+        assertNull(db.notes().byId("n"))
+        assertFalse(exists("a.jpg"))
     }
 
     /**
@@ -876,6 +944,22 @@ class MediaLifecycleTest {
         assertTrue(note("n").deletedAt > 0)
         assertEquals(mine, note("n").media)
         assertTrue(exists(mine))
+    }
+
+    /** Пока человек смотрел на план, заметку правили в другом окне: решение было не о ней — правка остаётся. */
+    @Test
+    fun синхронизация_не_затирает_правку_сделанную_после_плана() = runBlocking {
+        save("n", null, text("было"), revision = false)
+        val incoming = note("n").copy(body = listOf(text("чужая")).encode(), updatedAt = note("n").updatedAt + 10)
+        val pkg = readPackage(packageOf(listOf(incoming), "отправитель", emptyList()) { error(it) })!!
+        val plan = planApply(listOf(note("n")), pkg.payload, MergeMode.INCOMING) { it }
+        save("n", null, text("правка в другом окне"), revision = false)
+
+        val skipped = HashSet<String>()
+        vm.applySync(plan, pkg, skipped)
+
+        assertEquals("правка в другом окне", open(note("n").body, null).single().html)
+        assertEquals(setOf("n"), skipped)
     }
 
     /** Наша версия новее — присланная не легла, и её файл лежать не остаётся. */

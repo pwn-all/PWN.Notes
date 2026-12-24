@@ -256,15 +256,17 @@ private const val PACKAGE_HEADER = 4
  * а треть лишних байт — это треть лишнего времени под камерой.
  */
 fun packageOf(notes: List<Note>, device: String, files: List<String>, read: (String) -> ByteArray): ByteArray {
+    // Напоминания остаются на своём телефоне ([accepted]) — незачем и отдавать места и время тому, кто их не возьмёт.
+    val sent = notes.map { it.copy(remindAt = 0, placeLat = 0.0, placeLon = 0.0, placeRadius = 0f) }
     // Два прохода по вложениям, а не один: описи нужны их длины и хэши, а она идёт в пакете
     // раньше самих байтов. Зато в куче живёт одно вложение за раз, а не все сразу и не втроём
     // (список байтов, буфер потока и его копия) — на десятке фотографий это разница в разы.
     val entries = files.map { name -> read(name).let { SyncFile(name, it.size, hashOf(it)) } }
-    val hashes = notes.map { it.contentHash() }
+    val hashes = sent.map { it.contentHash() }
     val head = json.encodeToString(
         SyncPayload(
             device = device,
-            notes = notes,
+            notes = sent,
             hashes = hashes,
             files = entries,
             digest = digestOf(hashes + entries.map { it.hash }),
@@ -356,6 +358,8 @@ data class ApplyPlan(
     val same: Int = 0,
     /** Из [updated]: защиту поставят, снимут или сменят соль либо подсказку. */
     val protection: Int = 0,
+    /** Наши версии, против которых решалось [updated]: сменилась такая до записи — решение уже не о ней. */
+    val replaced: List<Note> = emptyList(),
 ) {
     /** Всё, что уйдёт в базу одной пачкой. */
     val writes: List<Note> get() = added + updated + copies
@@ -378,6 +382,7 @@ fun planApply(
     val added = mutableListOf<Note>()
     val updated = mutableListOf<Note>()
     val copies = mutableListOf<Note>()
+    val replaced = mutableListOf<Note>()
     var kept = 0
     var same = 0
     var protection = 0
@@ -388,8 +393,8 @@ fun planApply(
         val incoming = note.accepted(current, now)
         when {
             // Чужая корзина — не приказ: синхронизация ничего не удаляет. Отправитель шлёт только живые
-            // заметки, так что это подделанный пакет.
-            note.deletedAt != 0L -> kept++
+            // заметки, так что это подделанный пакет. Негодный id — тоже: такую запись хранилище не примет.
+            note.deletedAt != 0L || !validRecordId(note.id) -> kept++
             current == null -> added += incoming
             current.contentHash() == incoming.contentHash() -> same++
             mode == MergeMode.BOTH -> copies += note.accepted(null, now).copy(
@@ -405,6 +410,7 @@ fun planApply(
                 iterationsOf(incoming.salt) < iterationsOf(current.salt) -> kept++
             mode == MergeMode.INCOMING || incoming.updatedAt > current.updatedAt -> {
                 updated += incoming
+                replaced += current
                 if (incoming.encrypted != current.encrypted || incoming.salt != current.salt ||
                     incoming.hint != current.hint
                 ) {
@@ -414,7 +420,7 @@ fun planApply(
             else -> kept++
         }
     }
-    return ApplyPlan(added, updated, copies, kept, same, protection)
+    return ApplyPlan(added, updated, copies, kept, same, protection, replaced)
 }
 
 /** Итерации PBKDF2 по соли заметки. Нечитаемая соль — ноль: слабее любой настоящей. */
@@ -423,9 +429,12 @@ private fun iterationsOf(salt: String): Int = runCatching { Crypto.kdfOf(salt).f
 /**
  * Присланная заметка в том виде, в каком её можно записать поверх [current] (null — новая).
  *
- * Ключ под отпечаток и напоминания остаются на своём телефоне: ключа у нас нет, а чужой будильник
+ * Ключ под отпечаток и напоминания остаются на своём телефоне: чужого ключа у нас нет, а чужой будильник
  * или геозона заводились бы здесь, так и не показавшись в плане. Сменилась защита — геометку не
- * берём и свою: напоминание ставят заново.
+ * берём и свою: напоминание ставят заново. Свой ключ под отпечаток годится, пока соль та же.
+ *
+ * Папки не едут, поэтому папка всегда своя, а у новой заметки — корень. Архив, избранное и признак шаблона —
+ * тоже свои: в [contentHash] их нет, и в плане такая перемена не показалась бы.
  *
  * Дата из будущего выигрывала бы «свежую по времени» всегда и навсегда — она становится «сейчас».
  * Открытой заметке соль не нужна; свою, если осталась, не трогаем — иначе запись ушла бы в ветку смены
@@ -434,8 +443,14 @@ private fun iterationsOf(salt: String): Int = runCatching { Crypto.kdfOf(salt).f
 private fun Note.accepted(current: Note?, now: Long): Note {
     val place = current?.takeIf { it.encrypted == encrypted }
     val open = current?.takeIf { !it.encrypted }
+    val keyed = current?.takeIf { encrypted && it.encrypted && it.salt == salt }
     return copy(
-        bioUnlock = false,
+        bioUnlock = keyed?.bioUnlock ?: false,
+        bioWrapped = keyed?.bioWrapped.orEmpty(),
+        folderId = current?.folderId.orEmpty(),
+        archived = current?.archived ?: archived,
+        favorite = current?.favorite ?: favorite,
+        template = current?.template ?: template,
         salt = if (encrypted) salt else open?.salt.orEmpty(),
         hint = if (encrypted) hint else open?.hint.orEmpty(),
         updatedAt = if (updatedAt > now + CLOCK_SKEW_MS) now else updatedAt,

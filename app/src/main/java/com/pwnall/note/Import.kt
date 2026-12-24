@@ -476,6 +476,7 @@ private suspend fun writeAll(
     val folderIds = folders.list().associate { it.name to it.id }.toMutableMap()
 
     var report = ImportReport()
+    val added = mutableListOf<Note>()
     notes.forEach { imported ->
         val lost = mutableListOf<LostItem>()
         val label = imported.title.ifBlank { "без заголовка" }
@@ -528,10 +529,12 @@ private suspend fun writeAll(
             updatedAt = imported.updatedAt.takeIf { it > 0 } ?: now,
         )
         dao.put(note)
+        added += note
         // Видимые заголовки взяты один раз, на входе: для следующего файла ввезённое сейчас — уже повтор.
         intake.titles?.add(imported.title.trim().lowercase())
         report += ImportReport(added = 1, attachments = attachments, lost = lost)
     }
+    db.relink(added)
     return report
 }
 

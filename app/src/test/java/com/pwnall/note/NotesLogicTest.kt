@@ -196,6 +196,53 @@ class ExportTest {
         assertTrue(verifyBackup(out.toByteArray().inputStream(), null, manifest))
     }
 
+    /** Копия бывает чужой: замок, скрытие, напоминания снаружи и движок речи из неё не приходят. */
+    @Test
+    fun `восстановление берёт из настроек только вид и только незаданное`() {
+        val copy = mapOf(
+            "app_lock" to "false", "hide_recents" to "false", "background_reminders" to "true",
+            "reminder_title" to "true", "widget" to "true", "recognizer" to "com.other/.Speech",
+            "speech_warned" to "dictate", "stt_model" to "../../x", "grid_view" to "true", "tool_rows" to "3",
+        )
+        assertEquals(mapOf("grid_view" to "true"), restorable(copy, mapOf("tool_rows" to "1")))
+    }
+
+    /** Человеку обещано, что место напоминания защищённой заметки в копию не попадёт. */
+    @Test
+    fun `место напоминания защищённой заметки в копию не едет, а открытой - едет`() = runBlocking {
+        val here = listOf(
+            Note(id = "open", placeLat = 25.5, placeLon = 55.5, placeRadius = 150f),
+            Note(id = "locked", encrypted = true, salt = "c2FsdA==", placeLat = 41.25, placeLon = 44.75, placeRadius = 150f),
+        )
+        val out = ByteArrayOutputStream()
+        exportNotes(out, here, password = null, attachment = attachment)
+
+        val written = unzip(out.toByteArray()).getValue("notes.json").decodeToString()
+        assertEquals(here[0], json.decodeFromString<List<Note>>(written)[0])
+        assertFalse(written.contains("41.25") || written.contains("44.75"))
+    }
+
+    /** Открытая копия, оборванная ровно между записями, читается без ошибок — но конца архива в ней нет. */
+    @Test
+    fun `обрезанный zip отличается от целого`() = runBlocking {
+        val out = ByteArrayOutputStream()
+        exportNotes(out, notes, password = null, attachment = attachment)
+        val whole = out.toByteArray()
+        fun complete(bytes: ByteArray): Boolean {
+            val tail = ZipTail(bytes.inputStream().buffered())
+            ZipInputStream(tail).let { zip -> while (zip.nextEntry != null) zip.readBytes() }
+            drain(tail)
+            return tail.complete
+        }
+        assertTrue(complete(whole))
+        // Начала записей в архиве: обрыв перед любой из них даёт zip, который читается молча.
+        val starts = (1 until whole.size - 4).filter { at ->
+            whole[at] == 'P'.code.toByte() && whole[at + 1] == 'K'.code.toByte() && whole[at + 2].toInt() in 1..3 && whole[at + 3].toInt() in 2..4
+        }
+        assertTrue(starts.size >= 5)
+        starts.forEach { assertFalse("обрыв на $it принят за целую копию", complete(whole.copyOf(it))) }
+    }
+
     @Test
     fun `export of an unreadable attachment fails instead of a silent partial copy`() {
         val result = runCatching { runBlocking { exportNotes(ByteArrayOutputStream(), notes, password = null) { null } } }

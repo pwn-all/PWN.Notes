@@ -92,17 +92,68 @@ class SyncIncomingTest {
 
     @Test
     fun `напоминания остаются своими`() {
-        val plan = planOf(
-            listOf(mine),
-            mine.copy(preview = "другое", remindAt = 9_999, placeLat = 1.0, placeRadius = 100f, updatedAt = 2_000),
-            Note(id = "n", remindAt = 9_999, placeLat = 1.0, placeLon = 2.0, placeRadius = 100f),
+        // Прежние выпуски напоминания присылали — пакет собран мимо [packageOf], который их уже не кладёт.
+        val payload = SyncPayload(
+            notes = listOf(
+                mine.copy(preview = "другое", remindAt = 9_999, placeLat = 1.0, placeRadius = 100f, updatedAt = 2_000),
+                Note(id = "n", remindAt = 9_999, placeLat = 1.0, placeLon = 2.0, placeRadius = 100f),
+            ),
         )
+        val plan = planApply(listOf(mine), payload, MergeMode.NEWER) { it }
 
         assertEquals(5_000L, plan.updated.single().remindAt)
         assertEquals(0f, plan.updated.single().placeRadius)
         assertEquals(0L, plan.added.single().remindAt)
         assertEquals(0.0, plan.added.single().placeLat, 0.0)
         assertEquals(0f, plan.added.single().placeRadius)
+    }
+
+    /** Место напоминания обещано не отдавать: в пакете его нет ни у защищённой заметки, ни у открытой. */
+    @Test
+    fun `напоминания не уходят с телефона`() {
+        val note = Note(id = "p", encrypted = true, salt = newSalt, remindAt = 9_999, placeLat = 41.25, placeLon = 44.75, placeRadius = 100f)
+        val sent = readPackage(packageOf(listOf(note, note.copy(id = "o", encrypted = false)), "мой", emptyList()) { error(it) })!!
+
+        assertTrue(verifyPackage(sent))
+        sent.payload.notes.forEach {
+            assertEquals(0L, it.remindAt)
+            assertEquals(listOf(0.0, 0.0, 0.0), listOf(it.placeLat, it.placeLon, it.placeRadius.toDouble()))
+        }
+    }
+
+    /** Папки не едут, а архив и избранное в плане не показать: правка текста с другого телефона их не трогает. */
+    @Test
+    fun `папка, архив, избранное и шаблон остаются своими`() {
+        val here = mine.copy(folderId = "моя", favorite = true)
+        val plan = planOf(
+            listOf(here),
+            mine.copy(preview = "правка", folderId = "чужая", archived = true, template = true, updatedAt = 2_000),
+            Note(id = "n", folderId = "чужая"),
+        )
+
+        val updated = plan.updated.single()
+        assertEquals(here.copy(preview = "правка", updatedAt = 2_000), updated)
+        assertEquals("", plan.added.single().folderId)
+        assertEquals("", planOf(listOf(here), mine.copy(preview = "правка", folderId = "чужая"), mode = MergeMode.BOTH).copies.single().folderId)
+    }
+
+    /** Слишком длинное имя записи хранилище отвергает со всей пачкой: до замка не сохранилось бы больше ничего. */
+    @Test
+    fun `негодный id не принимается`() {
+        val plan = planOf(emptyList(), Note(id = "x".repeat(20_000)), Note(id = ""), Note(id = "n"))
+
+        assertEquals(listOf("n"), plan.added.map { it.id })
+        assertEquals(2, plan.kept)
+    }
+
+    @Test
+    fun `ключ под отпечаток остаётся, пока соль та же`() {
+        val here = Note(id = "p", encrypted = true, salt = newSalt, bioUnlock = true, updatedAt = 1_000).copy(bioWrapped = "iv:ключ")
+        val same = planOf(listOf(here), here.copy(body = "шифр", bioUnlock = false, bioWrapped = "", updatedAt = 2_000)).updated.single()
+        assertEquals(true to "iv:ключ", same.bioUnlock to same.bioWrapped)
+
+        val changed = planOf(listOf(here), here.copy(salt = "$PBKDF2_ITERATIONS:AAAAAAAAAAAAAAAAAAAAAA==", updatedAt = 2_000)).updated.single()
+        assertEquals(false to "", changed.bioUnlock to changed.bioWrapped)
     }
 
     @Test

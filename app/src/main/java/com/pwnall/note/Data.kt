@@ -428,15 +428,17 @@ suspend fun dropFiles(context: Context, names: Collection<String>): List<String>
 
 /**
  * Вложение из потока неизвестной длины (запись архива): сначала в зашифрованный временный файл,
- * чтобы узнать длину, потом в хранилище блоками. Открытой копии на диске нет.
+ * чтобы узнать длину, потом в хранилище блоками. Открытой копии на диске нет. Возвращает длину.
  */
-fun putAttachmentStreamed(context: Context, name: String, source: java.io.InputStream) {
+fun putAttachmentStreamed(context: Context, name: String, source: java.io.InputStream): Long {
     val vault = Vault.current ?: throw LockedException()
-    EphemeralFile(context).use { buffer ->
+    val size = EphemeralFile(context).use { buffer ->
         buffer.outputStream().use { source.copyTo(it) }
         vault.putAttachment(name, buffer.size, buffer.inputStream())
+        buffer.size
     }
     com.pwnall.note.ui.savedHere[name] = System.currentTimeMillis()
+    return size
 }
 
 /**
@@ -504,6 +506,12 @@ data class Revision(
      */
     val media: String? = null,
 )
+
+/**
+ * Заметка в том виде, в каком она вправе покинуть телефон. Место напоминания защищённой заметки видно без её
+ * пароля, а человеку обещано, что в копии и синхронизацию оно не попадёт.
+ */
+fun Note.portable(): Note = if (encrypted) copy(placeLat = 0.0, placeLon = 0.0, placeRadius = 0f) else this
 
 /** Версия с началом тела: id, длина тела в знаках и первые знаки. */
 data class RevisionPrefix(val id: Long, val size: Int, val head: String)
@@ -876,6 +884,23 @@ suspend fun Db.fired(id: String, at: Long) = withTransaction {
     if (notes().remindDone(id, at) > 0) alerts().put(Alert(id, at, place = false))
 }
 
+/**
+ * Перестраивает исходящие связи [notes] по их тексту — когда вся пачка уже записана: ссылки бывают и друг на
+ * друга. У защищённой заметки тело зашифровано, поэтому ссылок из неё не бывает — старые связи просто снимаются.
+ */
+suspend fun Db.relink(notes: List<Note>) {
+    var titles: List<NoteTitle>? = null
+    for (note in notes) {
+        links().clearFrom(note.id)
+        if (note.encrypted) continue
+        val targets = wikiTargets(decodeBlocks(note.body))
+        if (targets.isEmpty()) continue
+        val known = titles ?: notes().titles().also { titles = it }
+        val links = resolveLinks(note.id, targets, known)
+        if (links.isNotEmpty()) links().put(links)
+    }
+}
+
 /** История заметки ([RevisionDao.byNote]) — и с версиями больше окна курсора, дочитанными кусками. */
 suspend fun Db.history(noteId: String): List<Revision> = withTransaction {
     val revisions = revisions()
@@ -1047,6 +1072,12 @@ fun decodeBlocks(raw: String): List<Block> =
 fun validMediaName(name: String): Boolean =
     name.isNotEmpty() && name != "." && name != ".." && name.none { it == '/' || it == '\\' || it == '\u0000' } &&
         name.length <= 255
+
+/**
+ * Годится ли id заметки или папки из копии или пакета синхронизации как имя записи. Свои id — UUID; длинное имя
+ * хранилище отвергает вместе со всей пачкой изменений, и до замка не записалось бы больше ничего.
+ */
+fun validRecordId(id: String): Boolean = id.isNotEmpty() && id.length <= 255
 
 /**
  * Что показывать в списке. Пустой фильтр — обычный список: корень всех папок, без архива.

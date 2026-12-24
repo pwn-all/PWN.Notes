@@ -347,7 +347,10 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         }
         // Обёртка ключа под отпечаток живёт в строке и правкой не меняется: редактор о ней не знает.
         dao.put(if (old != null && note.bioWrapped.isEmpty()) note.copy(bioWrapped = old.bioWrapped) else note)
-        if (changed) reindex(note)
+        // Связи — по тексту этой заметки. Если заметку с таким заголовком только что создали, ссылки на неё из
+        // других начнут находиться лишь после их сохранения: полный пересчёт при каждом переименовании обошёлся
+        // бы дороже, чем стоит эта точность.
+        if (changed) db.relink(listOf(note))
         Widget.refresh(getApplication())
         // Переименовали заметку с напоминанием: подпись для запертого телефона — с новым заголовком. Старый могли
         // сменить как раз затем, чтобы его не было видно на экране блокировки.
@@ -375,23 +378,6 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         val beyond = db.revisions().beyond(noteId, REVISIONS)
         if (beyond.isNotEmpty()) db.revisions().trim(noteId, REVISIONS)
         return beyond.flatMap(::namesOf)
-    }
-
-    /**
-     * Перестраивает связи заметки по её тексту. У защищённой заметки тело зашифровано,
-     * поэтому ссылок из неё не бывает — старые связи просто снимаются.
-     *
-     * Заодно чинится обратная сторона: если заметку с таким заголовком только что создали,
-     * ссылки на неё из других заметок начнут находиться лишь после их сохранения. Полный
-     * пересчёт при каждом переименовании обошёлся бы дороже, чем стоит эта точность.
-     */
-    private suspend fun reindex(note: Note) {
-        db.links().clearFrom(note.id)
-        if (note.encrypted) return
-        val targets = wikiTargets(decodeBlocks(note.body))
-        if (targets.isEmpty()) return
-        val links = resolveLinks(note.id, targets, visibleTitles())
-        if (links.isNotEmpty()) db.links().put(links)
     }
 
     /** Кто ссылается на эту заметку. */
@@ -758,7 +744,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         // Заметка уже под новым ключом. Дальше — уборка: её сбой (полный диск) не должен выглядеть
         // для редактора неудачей смены ключа, иначе он продолжил бы писать под старым.
         bestEffort {
-            reindex(updated)
+            db.relink(listOf(updated))
             Widget.refresh(getApplication())
             // Вместе со старыми именами — всё, что этот процесс записал и что никто не держит:
             // картинку, вставленную и убранную между двумя версиями, иначе не нашёл бы никто, и после
@@ -1057,11 +1043,9 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         owner: Any,
         skipped: MutableCollection<String>?,
     ): Boolean = runCatching {
-        // Строку с тем же id, которой план не видел — она в корзине, — не перезаписываем: присланная
-        // версия остаётся непринятой, как когда наша свежее. Иначе синхронизация вернула бы заметку из корзины.
-        val unseen = plan.added.filter { db.note(it.id) != null }.map { it.id }.toSet()
-        val (writes, refused) = plan.writes.partition { it.id !in unseen }
-        skipped?.addAll(refused.map { it.id })
+        val damaged = session.unreadableRecords
+        val seen = plan.replaced.associateBy { it.id }
+        val writes = mutableListOf<Note>()
         // Файлы, которые после записи, возможно, никто не держит: присланные для непринятых заметок и
         // файлы версий, которые сменили защиту и уже не открываются.
         val dropped = received.files.keys.toMutableList()
@@ -1090,8 +1074,17 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                 }
             }
             db.withTransaction {
-                writes.forEach { note ->
+                plan.writes.forEach { note ->
                     val old = db.note(note.id)
+                    // Решение принималось по нашей версии, какой её видел план. Строки, которой он не видел (она в
+                    // корзине), и строки, которую с тех пор правили в другом окне, не касаемся: присланная версия
+                    // остаётся непринятой, как когда наша свежее. Не прочитавшаяся при открытии запись тоже есть:
+                    // поверх неё [Persist] ничего не запишет, и «принятая» заметка исчезла бы с замком.
+                    if (old != seen[note.id] || Records.note(note.id) in damaged) {
+                        skipped?.add(note.id)
+                        return@forEach
+                    }
+                    writes += note
                     when {
                         old == null -> Unit
                         old.salt == note.salt || old.encrypted && note.encrypted -> {
@@ -1128,13 +1121,12 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                             }
                         }
                     }
-                    // Присланная версия защищённой заметки идёт со своим паролем и своей солью: старый ключ
-                    // под отпечаток к ней уже не подойдёт, поэтому он снимается (у присланной его нет).
                     if (old != null && old.placeRadius > 0f && note.placeRadius == 0f) unwatch += note.id
                     if (note.encrypted && old?.encrypted == false) quiet += note.id
                     if (old != null && old.title != note.title && !note.encrypted) renamed += note
                     dao.put(note.copy(remindAt = remindAtOver(old, note.remindAt)))
                 }
+                db.relink(writes)
             }
             // Геозоны и очередь — вместе с записью, тоже без отмены: замок посреди оставил бы геозону и её
             // запись в очереди, а синхронизация напоминаний у заметки без места их уже не видит. У защищённой
