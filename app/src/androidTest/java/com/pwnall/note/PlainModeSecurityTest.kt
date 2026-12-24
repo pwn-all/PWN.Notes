@@ -58,7 +58,7 @@ class PlainModeSecurityTest {
     @After fun restore() {
         scenario?.close()
         PlainSecret.lookup = realLookup
-        runBlocking { Vault.lock() }
+        TestVault.lock(compose)
         wipe()
         TestVault.ensure(context)
         notes().edit().putBoolean("onboarded", true).commit()

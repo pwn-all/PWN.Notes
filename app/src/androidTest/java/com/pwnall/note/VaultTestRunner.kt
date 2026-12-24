@@ -1,7 +1,11 @@
 package com.pwnall.note
 
 import android.content.Context
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.test.runner.AndroidJUnitRunner
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -36,6 +40,15 @@ object TestVault {
             // Замок при уходе в фон по умолчанию включён; прежние тесты ходят в фон и обратно без него.
             if (Vault.current!!.prefs["app_lock"] == null) Prefs(context).appLock = false
         }
+    }
+
+    /**
+     * Замок после теста экрана. Упавший тест бросает действие экрана на полпути, а очередь за [Vault] оно отпускает
+     * только на часах Compose, которых без теста никто не крутит: `runBlocking { Vault.lock() }` ждал бы вечно.
+     */
+    fun lock(compose: ComposeTestRule) {
+        val locking = CoroutineScope(Dispatchers.IO).launch { Vault.lock() }
+        compose.waitUntil(60_000) { locking.isCompleted }
     }
 
     /** Закрыть и открыть заново тем же паролем: так тест проверяет, что доехало до диска. */

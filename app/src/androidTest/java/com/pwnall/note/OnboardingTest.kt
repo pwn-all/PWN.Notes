@@ -43,7 +43,7 @@ class OnboardingTest {
 
     @After fun restore() {
         scenario?.close()
-        runBlocking { Vault.lock() }
+        TestVault.lock(compose)
         wipe()
         TestVault.ensure(context)
         context.getSharedPreferences("notes", Context.MODE_PRIVATE).edit().putBoolean("onboarded", true).commit()

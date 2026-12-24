@@ -58,7 +58,7 @@ class VaultScreenTest {
         scenario?.close()
         // ON_STOP закрывает сеанс асинхронно. Дождаться закрытия, прежде чем открывать базу
         // для следующего тестового класса, который берёт её прямо в конструкторе.
-        runBlocking { Vault.lock() }
+        TestVault.lock(compose)
         TestVault.ensure(context)
         Prefs(context).appLock = false
     }
@@ -277,9 +277,10 @@ class VaultScreenTest {
         refused(R.string.password_in_use)
         assertEquals("2", misses())
 
-        // Пятый промах: пауза идёт и в открытых заново окнах, а нажать нечего.
+        // Седьмой промах: пауза идёт и в открытых заново окнах, а нажать нечего. Пять минут, а не первые полминуты:
+        // часы у паузы настоящие, и на медленном эмуляторе та кончалась раньше, чем тест доходил до проверки.
         press(R.string.cancel)
-        repeat(3) { Attempts.failed(Prefs(context), "vault") }
+        repeat(5) { Attempts.failed(Prefs(context), "vault") }
         open(R.string.space_add)
         new("third-space-secret")
         press(R.string.other_spaces_all_entered)
@@ -290,7 +291,7 @@ class VaultScreenTest {
         new("whatever-secret-1")
         compose.onNodeWithText(text(R.string.save)).assertIsNotEnabled()
         press(R.string.cancel)
-        assertEquals("5", misses())
+        assertEquals("7", misses())
 
         // Пауза кончилась: верный нынешний пароль снимает счёт, хотя новый и занят.
         Attempts.succeeded(Prefs(context), "vault")

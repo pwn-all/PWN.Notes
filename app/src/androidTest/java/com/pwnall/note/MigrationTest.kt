@@ -124,7 +124,7 @@ class MigrationTest {
 
     @After fun restore() = runBlocking {
         held.forEach { it.cancel() }
-        Vault.lock()
+        TestVault.lock(compose)
         // Ключ мест стирает только удачный перенос.
         runCatching { keyStore().deleteEntry("notes_place") }
         File(context.filesDir, "background.jpg").delete()
