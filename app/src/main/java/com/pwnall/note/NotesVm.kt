@@ -800,8 +800,9 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
             // Вместе со старыми именами — всё, что этот процесс записал и что никто не держит:
             // картинку, вставленную и убранную между двумя версиями, иначе не нашёл бы никто, и после
             // защиты она так и лежала бы открытой до следующего запуска. Мёртвые версии — под давно
-            // сменённым ключом.
-            val dropped = dropFiles(getApplication(), moved.keys + trimmed + earlier + deadFiles(history), own = true)
+            // сменённым ключом. Чьё записано этим процессом, неизвестно, и повреждённая рядом заметка своё сохранит.
+            val dropped = dropFiles(getApplication(), moved.keys + trimmed + deadFiles(history), own = true) +
+                dropFiles(getApplication(), earlier)
             dropped.forEach { savedHere.remove(it) }
             sweepMedia(getApplication(), System.currentTimeMillis())
             // Прежние блоки — открытое тело, прежняя соль — должны уйти из контейнера.

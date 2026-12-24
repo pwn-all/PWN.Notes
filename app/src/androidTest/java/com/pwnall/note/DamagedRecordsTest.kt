@@ -48,15 +48,18 @@ class DamagedRecordsTest {
         }
     }
 
-    /** Портит записи целиком или один блок [only] и открывает хранилище заново — как после потери блоков. */
-    private suspend fun damage(vararg records: String, only: Int? = null) {
+    /**
+     * Портит записи целиком или один блок [only] и открывает хранилище заново — как после потери блоков. [restart] —
+     * вместе с приложением; без него процесс прежний и помнит, что записал сам ([savedHere]).
+     */
+    private suspend fun damage(vararg records: String, only: Int? = null, restart: Boolean = true) {
         assertTrue(vault.persist.flush())
         records.forEach { id ->
             val entry = vault.space.entry(id)!!
             val chunks = only?.let { listOf(it) } ?: (0 until entry.chunks)
             chunks.forEach { chunk -> repeat(entry.replicas) { vault.container.randomizeBlock(entry.block(chunk, it)) } }
         }
-        savedHere.clear()
+        if (restart) savedHere.clear()
         TestVault.reopen(context)
         assertEquals(records.toSet(), vault.unreadableRecords)
     }
@@ -67,6 +70,12 @@ class DamagedRecordsTest {
         val trashed = db.note(id)!!.copy(deletedAt = System.currentTimeMillis())
         db.notes().put(trashed)
         vm().purge(trashed).join()
+    }
+
+    private suspend fun protect(id: String) {
+        val note = db.note(id)!!
+        val salt = "1:" + Crypto.newSalt().b64()
+        vm().rekey(note, note.title, decodeBlocks(note.body), null, Crypto.noteKey("пароль", salt), salt, "")
     }
 
     private fun left() = vault.attachmentNames().toSet()
@@ -131,17 +140,30 @@ class DamagedRecordsTest {
         save("n", old)
         save("n", now)
         damage(Records.revisions("n"))
-        val vm = vm()
-        val note = db.note("n")!!
-        val salt = "1:" + Crypto.newSalt().b64()
 
-        vm.rekey(note, note.title, decodeBlocks(note.body), null, Crypto.noteKey("пароль", salt), salt, "")
+        protect("n")
 
         assertTrue(left().toString(), left().all { it.endsWith(".enc") })
         assertEquals(left(), backupOf(vault).attachments.toSet())
         assertTrue(vault.unreadableRecords.isEmpty())
         TestVault.reopen(context)
         assertTrue(db.history("n").none { it.body.startsWith("[") })
+    }
+
+    /** Снимок повреждённой положен этим же процессом до замка. Своим для защищаемой заметки он от этого не становится. */
+    @Test
+    fun защита_соседней_заметки_не_стирает_вложений_повреждённой() = runBlocking {
+        val (hers, mine) = photo(3) to photo(5)
+        save("damaged", hers)
+        save("n", mine)
+        db.revisions().forget("damaged")
+        damage(Records.note("damaged"), restart = false)
+        assertTrue(savedHere.keys.containsAll(listOf(hers, mine)))
+
+        protect("n")
+
+        assertTrue(vault.hasAttachment(hers))
+        assertTrue(left().toString(), (left() - hers).single().endsWith(".enc"))
     }
 
     @Test
