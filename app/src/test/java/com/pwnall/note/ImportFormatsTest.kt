@@ -756,6 +756,18 @@ type_: 1"""
     }
 
     @Test
+    fun `папка с text md - заметка TextBundle, только если об этом сказано`() {
+        val entries = listOf(
+            "Bear.bear2bk/Дом.textbundle/text.md", "Bear.bear2bk/Дом.textbundle/info.json", "Ulysses/Лист.TextBundle/text.txt",
+            "Другое/text.markdown", "Другое/info.json", "Хранилище/text.md", "text.md", "info.json",
+        ).associateWith { ByteArray(0) }
+        assertEquals(
+            listOf("Bear.bear2bk/Дом.textbundle", null, "Ulysses/Лист.TextBundle", "Другое", null, null, null, null),
+            entries.keys.map { bundleOf(it, entries) },
+        )
+    }
+
+    @Test
     fun `bear - тильда это подчёркивание, а не зачёркивание`() {
         val (out, lost) = bearToMarkdown("текст ~важно~ дальше")
         // Тильда Bear — это подчёркивание, и у нас оно теперь есть: терять нечего.

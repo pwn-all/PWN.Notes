@@ -101,6 +101,24 @@ class UnpackLimitsTest {
         assertFalse(broken)
     }
 
+    /** Дата файла Obsidian — единственная дата заметки. Первый день 1980 года пишут вместо неё, а будущей не бывает. */
+    @Test
+    fun `время изменения файла известно, если архив его знает`() {
+        val at = 1_700_000_000_000
+        val zip = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                mapOf("a.md" to at, "пусто.md" to 315_532_800_000 - 12 * 3_600_000, "будущее.md" to System.currentTimeMillis() + 86_400_000).forEach { (name, time) ->
+                    zip.putNextEntry(ZipEntry(name).apply { setTime(time) })
+                    zip.write(1)
+                    zip.closeEntry()
+                }
+            }
+        }.toByteArray()
+        val times = HashMap<String, Long>()
+        assertEquals(3, readZip(zip, times = times).size)
+        assertEquals(mapOf("a.md" to at), times)
+    }
+
     /** Проводник Windows пишет имена и в кодировке DOS: такая запись пропадает не молча и соседей не отменяет. */
     @Test
     fun `имя не в UTF-8 и испорченные данные называются, а соседи читаются`() {

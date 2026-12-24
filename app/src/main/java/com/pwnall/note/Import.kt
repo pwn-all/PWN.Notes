@@ -328,7 +328,8 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
     val unsafe = mutableListOf<String>()
     // Оборванный архив отдаёт целые записи до обрыва, но чистым такой ввоз не считается — как и ENEX.
     var broken: ImportReport? = null
-    val unpacked = readZip(bytes, intake.budget, oversized, unsafe) { broken = unreadable(name) }
+    val times = HashMap<String, Long>()
+    val unpacked = readZip(bytes, intake.budget, oversized, unsafe, times) { broken = unreadable(name) }
     // Запись больше предела не ввозится вовсе — и не молча: обрезок вместо файла был бы битым вложением.
     var report = ImportReport(
         lost = oversized.map { LostItem(it.substringAfterLast('/'), Loss(R.string.import_lost_too_big)) } +
@@ -379,28 +380,26 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
         currentCoroutineContext().ensureActive()
         val lower = path.lowercase()
         val attachment = { ref: String -> attachmentFor(stored, path, ref) }
-        val folder = path.substringBeforeLast('/', "").substringAfterLast('/')
+        val bundle = bundleOf(path, entries)
         // Один битый файл архива не отменяет ввоз остальных: он уходит в отчёт, соседи ввозятся.
         runCatching<Unit> { when {
-            // Bear: каждая заметка — папка `.textbundle` с text.md и info.json рядом.
-            lower.endsWith("/text.md") || lower.endsWith("/text.markdown") -> {
-                val bundle = path.substringBeforeLast('/')
+            // Bear, Ulysses: каждая заметка — папка `.textbundle` с text.md и info.json рядом.
+            bundle != null -> {
                 val info = parseTextBundleInfo(entries["$bundle/info.json"]?.decodeToString().orEmpty())
-                val title = bundle.substringAfterLast('/').removeSuffix(".textbundle")
                 val (markdown, lost) = bearToMarkdown(data.decodeToString())
                 notes += ImportedNote(
-                    title = title,
+                    title = bundle.substringAfterLast('/').removeSuffix(".textbundle"),
                     blocks = markdownToBlocks(markdown, attachment),
                     tag = bearTags(markdown),
                     createdAt = info.createdAt,
-                    updatedAt = info.updatedAt,
+                    updatedAt = info.updatedAt.takeIf { it > 0 } ?: times[path] ?: 0,
                     pinned = info.pinned,
                     archived = info.archived,
                     trashed = info.trashed,
                     // Зашифрованная приезжает без текста: пустая заметка под её именем сошла бы за ввезённую.
                     encrypted = info.encrypted && markdown.isBlank(),
                     lost = lost,
-                )
+                ).inside(bundle.substringBeforeLast('/', "").split('/').filterNot { it.endsWith(".bear2bk") })
             }
             lower.endsWith(".enex") ->
                 notes += parseEnex(data, path.substringAfterLast('/').substringBeforeLast('.')) { report += unreadable(path) }
@@ -410,7 +409,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
             lower.endsWith(".html") || lower.endsWith(".htm") -> {
                 if (path.substringAfterLast('/').startsWith("index.") || isKeepTwin(path, entries)) return@forEach
                 notes += parseNotionPage(data.decodeToString(), path.substringAfterLast('/'), attachment)
-                    .let { if (folder.isNotBlank()) it.copy(folder = stripNotionId(folder)) else it }
+                    .inside(path.substringBeforeLast('/', "").split('/').map(::stripNotionId))
             }
             lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".txt") -> {
                 val text = data.decodeToString()
@@ -422,13 +421,37 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
                 }
                 val file = path.substringAfterLast('/')
                 val note = parseMarkdownFile(text, file, attachment)
-                if (note != null) notes += note.copy(folder = folder) else report += textless(file)
+                if (note != null) {
+                    // Дата файла Obsidian и есть дата заметки: другой у него нет.
+                    notes += note.copy(updatedAt = times[path] ?: 0).inside(path.substringBeforeLast('/', "").split('/'))
+                } else {
+                    report += textless(file)
+                }
                 report += ImportReport(properties = droppedProperties(text))
             }
         } }.onFailure { report += unreadable(path) }
     }
     return writeAll(intake, notes) + report + unclaimed(name, stored, notes)
 }
+
+/** Заметка в папках [path] архива, от верхней. */
+private fun ImportedNote.inside(path: List<String>): ImportedNote {
+    val folders = path.filter { it.isNotBlank() }
+    return copy(folder = folders.lastOrNull().orEmpty(), parents = folders.dropLast(1))
+}
+
+/** Имена текста внутри папки TextBundle. */
+private val BUNDLE_TEXTS = listOf("text.md", "text.markdown", "text.txt")
+
+/**
+ * Папка TextBundle, чей текст — файл [path]; null — обычный файл. Одного имени `text.md` мало: у заметки «text» из
+ * хранилища Obsidian ни окончания `.textbundle` у папки, ни `info.json` рядом нет.
+ */
+internal fun bundleOf(path: String, entries: Map<String, ByteArray>): String? =
+    path.substringBeforeLast('/', "").takeIf {
+        path.substringAfterLast('/').lowercase() in BUNDLE_TEXTS &&
+            (it.endsWith(".textbundle", ignoreCase = true) || it.isNotEmpty() && "$it/info.json" in entries)
+    }
 
 /** Файлы архива, которые ввоз разбирает как заметки. */
 private val NOTE_FILES = listOf(".md", ".markdown", ".txt", ".html", ".htm", ".enex")
@@ -445,7 +468,7 @@ internal fun isAttachment(path: String, entries: Map<String, ByteArray>): Boolea
     if (NOTE_FILES.any { lower.endsWith(it) }) return false
     if (!lower.endsWith(".json")) return true
     val bundle = path.removeSuffix("info.json")
-    if (bundle.endsWith("/") && (bundle + "text.md" in entries || bundle + "text.markdown" in entries)) return false
+    if (bundle.endsWith("/") && BUNDLE_TEXTS.any { bundle + it in entries }) return false
     return !inKeep(path) || parseKeep(entries.getValue(path).decodeToString()) { null } == null
 }
 
@@ -530,6 +553,9 @@ private fun zipCount(bytes: ByteArray): Int? {
     return at(end + 10) or (at(end + 11) shl 8)
 }
 
+/** 2 января 1980 года. Раньше даты в архиве не бывает: первым днём помечают запись, у которой её нет. */
+private const val ZIP_FIRST_DAY = 315_619_200_000
+
 /** Имя записи — в UTF-8, есть о том отметка в архиве или нет. Имя, записанное иначе, прочлось бы чужими буквами. */
 private fun ZipArchiveEntry.readsName(): Boolean =
     nameSource == ZipArchiveEntry.NameSource.UNICODE_EXTRA_FIELD ||
@@ -537,7 +563,8 @@ private fun ZipArchiveEntry.readsName(): Boolean =
 
 /**
  * [oversized] — записи больше [MAX_ENTRY_BYTES], [unsafe] — с путём за пределы архива: в итог они не попадают, их
- * имена — сюда. [onBroken] — прочиталось не всё: архив оборван, повреждён или под паролем.
+ * имена — сюда. [times] — когда файлы изменены, у кого это известно. [onBroken] — прочиталось не всё: архив оборван,
+ * повреждён или под паролем.
  *
  * Не `java.util.zip`: копию Bear тот обрывает на первой же записи. Размеры в ней стоят после данных и по восемь байт,
  * а он ждёт там по четыре, пока файл не больше 4 ГБ.
@@ -547,6 +574,7 @@ internal fun readZip(
     budget: UnpackBudget = UnpackBudget(),
     oversized: MutableList<String>? = null,
     unsafe: MutableList<String>? = null,
+    times: MutableMap<String, Long>? = null,
     onBroken: () -> Unit = {},
 ): Map<String, ByteArray> {
     val out = LinkedHashMap<String, ByteArray>()
@@ -577,6 +605,7 @@ internal fun readZip(
                     oversized?.add(entry.name)
                 } else {
                     out[entry.name] = read
+                    if (entry.time in ZIP_FIRST_DAY..System.currentTimeMillis()) times?.put(entry.name, entry.time)
                     sums += entry to CRC32().apply { update(read) }.value
                 }
             }
@@ -648,6 +677,8 @@ private fun sameFiles(vault: Vault, sums: MutableMap<String, BackupFile?>, mine:
     }
 }
 
+private const val MAX_FOLDER_DEPTH = 64
+
 /**
  * Пишет разобранные заметки. Папки создаются по именам из исходного приложения, вложения, которые заметка
  * принесла с собой, кладутся в хранилище, а уже лежащая заметка ([Repeats]) пропускается — повторный ввоз
@@ -705,7 +736,8 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
         }
 
         // Папка — только под заметку, которая в неё ляжет: повторный ввоз не возвращает разобранных человеком папок.
-        val path = (imported.parents + imported.folder).filter { it.isNotBlank() }
+        // Глубже [MAX_FOLDER_DEPTH] не кладём: список папок обходит их вглубь, и тысяча уровней из чужого файла его уронила бы.
+        val path = (imported.parents + imported.folder).filter { it.isNotBlank() }.take(MAX_FOLDER_DEPTH)
         val folderId = path.fold("") { parent, name ->
             folderIds.getOrPut(parent to name) {
                 known.lastOrNull { path.size == 1 && it.name == name }?.id

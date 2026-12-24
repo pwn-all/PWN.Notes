@@ -529,6 +529,27 @@ class ImportDeviceTest {
         assertEquals(2, importFile("two.zip", zip("a/Список.md" to same, "b/Список.md" to same)).added)
     }
 
+    /** Папки, дата файла и заметка «text» из хранилища Obsidian; дерево глубже предела список папок не роняет. */
+    @Test
+    fun хранилище_obsidian_сохраняет_папки_и_дату() = runBlocking {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            listOf("Дом/Ремонт/Смета.md", "Работа/Ремонт/text.md", "x/".repeat(3_000) + "Дно.md").forEach { name ->
+                zip.putNextEntry(ZipEntry(name).apply { time = 1_700_000_000_000 })
+                zip.write("текст #1".toByteArray())
+                zip.closeEntry()
+            }
+        }
+        assertEquals(3, importFile("vault.zip", out.toByteArray()).added)
+        val folders = db.folders().list().associateBy { it.id }
+        fun path(id: String): List<String> = folders[id]?.let { path(it.parentId) + it.name }.orEmpty()
+        val notes = db.notes().all().first().associateBy { it.title }
+        assertEquals(listOf("Дом", "Ремонт"), path(notes.getValue("Смета").folderId))
+        assertEquals(listOf("Работа", "Ремонт"), path(notes.getValue("text").folderId))
+        assertEquals(1_700_000_000_000, notes.getValue("Смета").updatedAt)
+        assertEquals(64, path(notes.getValue("Дно").folderId).size)
+    }
+
     @Test
     fun повторный_ввоз_не_возвращает_убранных_папок() = runBlocking {
         val archive = zip("Работа/Отчёт.md" to "# Отчёт\nтекст".toByteArray())
