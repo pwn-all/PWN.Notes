@@ -1147,28 +1147,38 @@ internal fun isoToMillis(value: String): Long = runCatching {
 
 // ---------------------------------------------------------------- Bear / TextBundle
 
-/** Что известно о заметке Bear кроме её текста. У зашифрованной ([encrypted]) текста в выгрузке нет. */
+/**
+ * Что известно о заметке Bear или другого приложения с TextBundle кроме её текста. У зашифрованной и у запертой
+ * ([encrypted]) текста в выгрузке нет.
+ */
 data class BundleInfo(
+    /** Настоящий заголовок: имя папки — он же без косых черт и прочих знаков, которых в пути не бывает. */
+    val title: String = "",
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
     val pinned: Boolean = false,
     val archived: Boolean = false,
     val trashed: Boolean = false,
     val encrypted: Boolean = false,
+    /** Назван адрес, с которого взят текст. */
+    val sourced: Boolean = false,
 )
 
 /** `info.json` из `.textbundle`: время и флаги (0 или 1) лежат в словаре под ключом приложения. */
 fun parseTextBundleInfo(text: String): BundleInfo {
     val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return BundleInfo()
-    val bear = (root["net.shinyfrog.bear"] as? JsonObject) ?: return BundleInfo()
+    val sourced = root.text("sourceURL").isNotBlank()
+    val bear = (root["net.shinyfrog.bear"] as? JsonObject) ?: return BundleInfo(sourced = sourced)
     // Дата корзины и архива остаётся и у вернувшейся оттуда заметки: верен только флаг.
     return BundleInfo(
+        title = bear.text("title"),
         createdAt = isoToMillis(bear.text("creationDate")),
         updatedAt = isoToMillis(bear.text("modificationDate")),
         pinned = bear.text("pinned") == "1",
         archived = bear.text("archived") == "1",
         trashed = bear.text("trashed") == "1",
-        encrypted = bear.text("encrypted") == "1",
+        encrypted = bear.text("encrypted") == "1" || bear.text("locked") == "1",
+        sourced = sourced,
     )
 }
 
@@ -1178,24 +1188,31 @@ fun parseTextBundleInfo(text: String): BundleInfo {
  * `cp ~/a ~/b` — это пути.
  */
 fun bearToMarkdown(text: String): Pair<String, List<Loss>> {
-    val sizes = Regex("""!\[[^\[\]]*]\([^)\[]*\)<!-- \{""")
+    // Примечание Bear за картинкой или файлом: размер на экране и показан ли файл прямо в тексте.
+    val note = Regex("""(\[[^\[\]]*]\([^)\[]*\))<!-- \{([^{}]*)\} -->""")
     var resized = false
     val out = text.split('\n').outsideCode { line, _ ->
         // Подчёркивание Bear теперь не теряется: в нашей разметке оно пишется тем же тегом,
         // что и в любом Markdown, — а одиночная тильда у нас занята нижним индексом.
         // Двойная — зачёркивание, как у всех: её половина подчёркиванием не становится.
-        val lined = line.replace(Regex("(?<!~)~([^~\n]+)~(?!~)"), "<u>$1</u>")
-        if (!sizes.containsMatchIn(lined)) return@outsideCode lined
-        resized = true
-        lined.replace(Regex("""<!-- \{[^{}]*\} -->"""), "")
+        line.replace(Regex("(?<!~)~([^~\n]+)~(?!~)"), "<u>$1</u>").replace(note) {
+            if ("width" in it.groupValues[2]) resized = true
+            it.groupValues[1]
+        }
     }
     return out.joinToString("\n") to listOfNotNull(Loss(R.string.import_lost_sizes).takeIf { resized })
 }
 
+/**
+ * Тег Bear: из нескольких слов — между двумя решётками, `#две решётки#`, из одного — с одной. Дефис, косая черта и
+ * огласовки — часть слова; прочие знаки тег кончают.
+ */
+private val BEAR_TAG = Regex("""(?:^|\s)#(?:([^\s#](?:[^#]*[^\s#])?)#(?![\p{L}\p{N}])|([\p{L}\p{M}\p{N}\p{So}_/-]+))""")
+
 /** Теги Bear из текста — все они станут метками заметки. `#include` в коде — не тег. */
 fun bearTags(text: String): String = buildList {
     text.split('\n').outsideCode { line, _ ->
-        Regex("(?:^|\\s)#([\\p{L}\\p{N}_/]+)#?").findAll(line).forEach { add(it.groupValues[1]) }
+        BEAR_TAG.findAll(line).forEach { add(it.groupValues.drop(1).joinToString("").trim('/', '-')) }
         line
     }
 }.toTagField()

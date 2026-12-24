@@ -388,7 +388,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
                 val info = parseTextBundleInfo(entries["$bundle/info.json"]?.decodeToString().orEmpty())
                 val (markdown, lost) = bearToMarkdown(data.decodeToString())
                 notes += ImportedNote(
-                    title = bundle.substringAfterLast('/').removeSuffix(".textbundle"),
+                    title = info.title.ifBlank { bundle.substringAfterLast('/').removeSuffix(".textbundle") },
                     blocks = markdownToBlocks(markdown, attachment),
                     tag = bearTags(markdown),
                     createdAt = info.createdAt,
@@ -398,7 +398,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
                     trashed = info.trashed,
                     // Зашифрованная приезжает без текста: пустая заметка под её именем сошла бы за ввезённую.
                     encrypted = info.encrypted && markdown.isBlank(),
-                    lost = lost,
+                    lost = lost + listOfNotNull(Loss(R.string.import_lost_source).takeIf { info.sourced }),
                 ).inside(bundle.substringBeforeLast('/', "").split('/').filterNot { it.endsWith(".bear2bk") })
             }
             lower.endsWith(".enex") ->

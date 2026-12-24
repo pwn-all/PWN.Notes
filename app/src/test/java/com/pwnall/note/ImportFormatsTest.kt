@@ -747,12 +747,19 @@ type_: 1"""
             "creationDate":"2024-05-01T12:00:00Z","modificationDate":"2024-05-02T12:00:00Z","trashedDate":"2024-05-02T12:00:00Z",
             "pinnedDate":null,"archivedDate":null,$flags}}"""
         )
-        val plain = BundleInfo(isoToMillis("2024-05-01T12:00:00"), isoToMillis("2024-05-02T12:00:00"))
+        val plain = BundleInfo("", isoToMillis("2024-05-01T12:00:00"), isoToMillis("2024-05-02T12:00:00"))
         assertEquals(plain, info(""""pinned":0,"archived":0,"trashed":0"""))
         assertEquals(plain.copy(pinned = true), info(""""pinned":1,"archived":0,"trashed":0"""))
         assertEquals(plain.copy(archived = true), info(""""archived":"1""""))
         assertEquals(plain.copy(trashed = true, encrypted = true), info(""""trashed":1,"encrypted":1"""))
+        // Запертая едет без текста, как и зашифрованная; имя папки у неё — уже без косой черты.
+        assertEquals(plain.copy(encrypted = true, title = "Дом/дача"), info(""""locked":1,"title":"Дом/дача""""))
         assertEquals(BundleInfo(), parseTextBundleInfo("не json"))
+        // Так пишет стандарт TextBundle: адрес источника — свойство самой папки, а не приложения.
+        assertEquals(
+            BundleInfo(sourced = true),
+            parseTextBundleInfo("""{"version":2,"type":"net.daringfireball.markdown","transient":false,"sourceURL":"https://e.org/a"}"""),
+        )
     }
 
     @Test
@@ -787,11 +794,17 @@ type_: 1"""
         assertEquals(emptyList<Loss>(), lost)
         assertEquals("метка", bearTags(code.joinToString("\n")))
         assertEquals("![](a.png)" to listOf(Loss(R.string.import_lost_sizes)), bearToMarkdown("![](a.png)<!-- {\"width\":3} -->"))
+        // У файла в том же примечании — только показ: терять нечего, а текстом оно остаться не должно.
+        assertEquals("[a.pdf](assets/a.pdf)" to emptyList<Loss>(), bearToMarkdown("[a.pdf](assets/a.pdf)<!-- {\"embed\":\"true\"} -->"))
     }
 
     @Test
     fun `bear - все теги становятся метками`() {
         assertEquals("проект/дом, другое", bearTags("Заметка #проект/дом# и #другое"))
+        assertEquals("две решётки, 项目 计划", bearTags("#две решётки# #项目 计划#"))
+        assertEquals("to-do, дом-2/кухня, हिन्दी, 🐻", bearTags("#to-do #дом-2/кухня, #हिन्दी #🐻"))
+        assertEquals("中文, bad, раз, два", bearTags("#中文，标签 #bad!tag\n#раз и текст #два"))
+        assertEquals("", bearTags("# Заголовок\n## Ещё # один\nhttps://e.org/#якорь и C# x"))
     }
 
     // ------------------------------------------------------------------ Notion
