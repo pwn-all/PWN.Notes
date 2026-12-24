@@ -236,7 +236,7 @@ class AccessibilityTest {
         back()
         await(card("Покупки"))
         compose.onNode(card("Покупки")).performClick()
-        await(hasContentDescription(text(R.string.mark_done)))
+        await(hasContentDescription("молоко")) // Галочка называется текстом своей строки.
         assertEveryButtonNamed("заметка")
 
         back()
