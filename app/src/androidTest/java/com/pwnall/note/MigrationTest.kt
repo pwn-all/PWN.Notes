@@ -160,14 +160,18 @@ class MigrationTest {
         assertEquals("hidden", runBlocking { space.db.note("h") }!!.title)
         val prefs = Prefs(context)
         assertFalse(prefs.pinLock)
-        assertFalse("прежний выбор обычного режима", prefs.appLock)
+        assertFalse("обычный режим не запирается", prefs.appLock)
         val code = PlainSecret.open(prefs.plainSecret!!)!!
         runBlocking {
             Vault.lock()
             assertNotNull(Vault.unlock(context, code))
+            // Секрет пропал, а переход на пароль замка не включил (оборвался): выключенный в 3.x замок не возвращается.
+            Vault.lock()
+            Vault.forgetPlain(prefs)
+            assertNotNull(Vault.unlock(context, code))
         }
         code.fill('\u0000')
-        PlainSecret.drop()
+        assertTrue("без секрета хранилище запирается при уходе", prefs.appLock)
     }
 
     @Test fun legacy_database_moves_into_two_spaces_and_is_wiped() = runBlocking {
