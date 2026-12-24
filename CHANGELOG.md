@@ -48,7 +48,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 
 ### Fixes
 - Pictures stay sharp. A screenshot is stored in full size instead of half of it, a long one stays readable, and a note
-  shows pictures as wide as the screen. Pictures added earlier keep the size they were stored in.
+  shows pictures as wide as the screen. Pictures added earlier keep the size they were stored in. In a note with more
+  than eight pictures they share the memory of the phone and are shown less sharp.
 - A picture with a transparent background stays transparent. It used to turn black.
 - A mirrored photo, as some front cameras store it, is attached the right way round.
 - A reminder that came due while the phone was off, or while the app was force-stopped, is shown at the next start.

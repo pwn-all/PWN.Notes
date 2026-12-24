@@ -65,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Alignment
@@ -110,6 +111,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
@@ -421,11 +423,16 @@ private fun importImage(context: Context, raw: ByteArray, key: SecretKey?): Bloc
 /** Ниже этого не опускаемся, каким бы узким ни оказалось окно: это уже мыло, а не фотография. */
 private const val MIN_IMAGE_WIDTH = 720
 
+/** Сколько картинок сложено на экране: заметка складывается целиком, и в памяти они все, а не только видимые. */
+private var shownImages by mutableIntStateOf(0)
+
 /**
- * Точек на одну картинку на экране: шестнадцатая часть кучи. Все картинки заметки лежат в памяти сразу, а больше 100 МБ
- * одной система не рисует вовсе.
+ * Точек на одну картинку, когда на экране их [count]: на все вместе — половина кучи, а на одну не больше шестнадцатой её
+ * части (и не больше 100 МБ — такую система не рисует вовсе). Делим на число, кратное восьми: иначе каждая добавленная
+ * картинка перечитывала бы все прежние.
  */
-private fun shownPixels(): Int = min(Runtime.getRuntime().maxMemory() / 64, 4L * PHOTO_PIXELS).toInt()
+internal fun shownPixels(count: Int, heap: Long = Runtime.getRuntime().maxMemory()): Int =
+    min(heap / 8 / ((count + 7) / 8 * 8).coerceAtLeast(8), 4L * PHOTO_PIXELS).toInt()
 
 /** До Android 9 картинка со стороной длиннее текстуры не рисуется, а у слабых телефонов текстура — 4096. */
 private val SHOWN_SIDE = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) 4096 else Int.MAX_VALUE
@@ -446,13 +453,19 @@ fun ImageBlockView(
     val context = LocalContext.current
     var bitmap by remember(block.file) { mutableStateOf<ImageBitmap?>(null) }
     var menu by remember { mutableStateOf(false) }
-    // Картинка рисуется во всю ширину и не крупнее, поэтому и разбирать её шире окна незачем: все они
-    // держатся в памяти одновременно — заметка складывается целиком, а не по мере прокрутки.
+    // Картинка рисуется во всю ширину и не крупнее, поэтому и разбирать её шире окна незачем.
     val maxWidth = LocalWindowInfo.current.containerSize.width.coerceAtLeast(MIN_IMAGE_WIDTH)
 
+    DisposableEffect(Unit) {
+        shownImages++
+        onDispose { shownImages-- }
+    }
     LaunchedEffect(block.file, maxWidth) {
-        bitmap = withContext(ImageThreads) {
-            readMedia(context, block.file, key)?.let { decodeFitted(it, shownPixels(), maxWidth, SHOWN_SIDE)?.asImageBitmap() }
+        // Картинок прибавилось — доля каждой меньше: перечитываем. Не вышло — остаётся прежняя.
+        snapshotFlow { shownPixels(shownImages) }.collectLatest { pixels ->
+            withContext(ImageThreads) {
+                readMedia(context, block.file, key)?.let { decodeFitted(it, pixels, maxWidth, SHOWN_SIDE)?.asImageBitmap() }
+            }?.let { bitmap = it }
         }
     }
 

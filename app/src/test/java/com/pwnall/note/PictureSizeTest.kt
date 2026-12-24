@@ -4,6 +4,7 @@ import com.pwnall.note.ui.Fit
 import com.pwnall.note.ui.PHOTO_PIXELS
 import com.pwnall.note.ui.clear
 import com.pwnall.note.ui.fit
+import com.pwnall.note.ui.shownPixels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,6 +39,21 @@ class PictureSizeTest {
         // Слабый телефон: меньше точек на картинку и предел текстуры.
         assertEquals(Fit(1, 971, 2159), shown(1080, 2400, pixels = PHOTO_PIXELS / 2))
         assertEquals(Fit(1, 553, 4096), shown(1080, 8000, side = 4096))
+    }
+
+    /** Заметка складывается целиком: сорок скриншотов по 10 МБ не поместились бы в память слабого телефона. */
+    @Test
+    fun `все картинки заметки вместе занимают не больше половины кучи`() {
+        for (mb in listOf(96L, 128L, 192L, 256L, 512L, 1024L)) {
+            val heap = mb * 1024 * 1024
+            for (count in 1..500) {
+                val total = 4L * count * shownPixels(count, heap)
+                assertTrue("$count картинок при куче $mb МБ: $total", total <= heap / 2)
+            }
+            // Пока картинок немного, каждая так же чётка, как одна.
+            assertEquals(shownPixels(1, heap), shownPixels(8, heap))
+        }
+        assertEquals(PHOTO_PIXELS, shownPixels(1, 256L * 1024 * 1024))
     }
 
     @Test
