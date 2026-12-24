@@ -15,7 +15,8 @@ import kotlin.math.pow
  * Словарные пароли она переоценивает; станет важно — zxcvbn-подобный список частых паролей.
  */
 object Strength {
-    const val PIN_MIN_DIGITS = 4
+    /** Только для нового секрета: хранилище с прежним ПИН короче открывается им и дальше. */
+    const val PIN_MIN_DIGITS = 8
     const val PASSWORD_MIN_CHARS = 8
 
     /** Ниже [WEAK_BITS] — слабый, ниже [STRONG_BITS] — средний, дальше — сильный. */

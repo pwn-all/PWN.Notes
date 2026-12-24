@@ -8,9 +8,9 @@ import org.junit.Test
 class StrengthTest {
 
     @Test
-    fun `ПИН принимается от четырёх цифр, пароль — от восьми знаков`() {
-        assertFalse(Strength.acceptable("123"))
-        assertTrue(Strength.acceptable("1234"))
+    fun `ПИН принимается от восьми цифр, пароль — от восьми знаков`() {
+        assertFalse(Strength.acceptable("1357924"))
+        assertTrue(Strength.acceptable("13579246"))
         assertFalse(Strength.acceptable("abc1234"))
         assertTrue(Strength.acceptable("abc12345"))
         assertFalse(Strength.acceptable(""))
@@ -49,11 +49,11 @@ class StrengthTest {
         assertEquals(Strength.Level.WEAK, persian.level)
         assertTrue(persian.pin)
         assertTrue(Strength.isPin("۱۳۵۷۹۲۴۶"))
-        assertFalse(Strength.acceptable("۱۳۵"))
-        assertTrue(Strength.acceptable("۱۳۵۷"))
-        // Цифра адлам — два знака UTF-16, но одна цифра ключа: три таких — ПИН из трёх цифр, а не шесть знаков.
-        assertFalse(Strength.acceptable("𞥑𞥒𞥓"))
-        assertTrue(Strength.acceptable("𞥑𞥒𞥓𞥔"))
+        assertFalse(Strength.acceptable("۱۳۵۷۹۲۴"))
+        assertTrue(Strength.acceptable("۱۳۵۷۹۲۴۶"))
+        // Цифра адлам — два знака UTF-16, но одна цифра ключа: семь таких — ПИН из семи цифр, а не четырнадцать знаков.
+        assertFalse(Strength.acceptable("𞥑𞥒𞥓𞥔𞥑𞥒𞥓"))
+        assertTrue(Strength.acceptable("𞥑𞥒𞥓𞥔𞥑𞥒𞥓𞥔"))
         assertFalse(Strength.isPin("۱۳۵۷۹۲۴۶x"))
     }
 
