@@ -52,7 +52,7 @@ class ImportFormatsTest {
     fun `ненайденное вложение попадает в потери`() {
         val (blocks, lost) = htmlToBlocks("""<div><en-media hash="abc" type="image/png"/></div>""")
         assertTrue(blocks.isEmpty())
-        assertEquals(listOf("вложение abc"), lost)
+        assertEquals(listOf(Loss(R.string.import_lost_attachment, "abc")), lost)
     }
 
     @Test
@@ -76,7 +76,7 @@ class ImportFormatsTest {
             ),
             blocks.map { it.html },
         )
-        assertEquals(listOf("ссылки, которым здесь некуда вести: 1 (evernote:///view/1/)"), lost)
+        assertEquals(listOf(Loss(R.string.import_lost_links, "1 (evernote:///view/1/)")), lost)
     }
 
     @Test
@@ -136,7 +136,7 @@ class ImportFormatsTest {
             <div><a href="javascript:alert(1)">кнопка</a></div></en-note>]]></content></note></en-export>"""
         val note = parseEnex(xml.toByteArray()).single()
         assertEquals(listOf("<a href=\"https://e.org/a?b=1&amp;c=2\">Договор</a>", "кнопка"), note.blocks.map { it.html })
-        assertEquals(listOf("ссылки, которым здесь некуда вести: 1 (javascript:alert(1))"), note.lost)
+        assertEquals(listOf(Loss(R.string.import_lost_links, "1 (javascript:alert(1))")), note.lost)
     }
 
     private val enex = """<?xml version="1.0" encoding="UTF-8"?>
@@ -194,9 +194,7 @@ class ImportFormatsTest {
     @Test
     fun `enex - потери названы поимённо`() {
         val note = parseEnex(enex.toByteArray()).first()
-        assertTrue(note.lost.any { it.contains("задача") })
-        // Метки больше не теряются, значит, и в списке потерь им делать нечего.
-        assertTrue(note.lost.none { it.contains("метки") })
+        assertEquals(listOf(Loss(R.string.import_lost_task)), note.lost)
     }
 
     @Test
@@ -234,7 +232,7 @@ class ImportFormatsTest {
         assertTrue(note.pinned)
         assertEquals("дом", note.tag)
         assertEquals(1690514572858L, note.createdAt)
-        assertTrue(note.lost.any { it.contains("цвет") })
+        assertTrue(Loss(R.string.import_lost_colour, "BLUE") in note.lost)
     }
 
     @Test
@@ -243,7 +241,7 @@ class ImportFormatsTest {
         val note = parseKeep(src) { null }!!
         assertEquals(listOf(BlockType.CHECK, BlockType.CHECK), note.blocks.map { it.type })
         assertEquals(listOf(true, false), note.blocks.map { it.done })
-        assertTrue(note.lost.any { it.contains("вложенность") })
+        assertTrue(Loss(R.string.import_lost_nesting) in note.lost)
     }
 
     @Test
@@ -279,7 +277,7 @@ type_: 1"""
         assertEquals("1b175bb38bba47baac22b0b47f778113", note.sourceId)
         assertEquals(1700000000000L, note.createdAt)
         assertEquals(listOf(BlockType.HEAD, BlockType.BULLET), note.blocks.map { it.type })
-        assertTrue(note.lost.any { it.contains("источник") })
+        assertTrue(Loss(R.string.import_lost_source) in note.lost)
     }
 
     @Test
@@ -348,7 +346,7 @@ type_: 1"""
         val src = """{"items":[{"uuid":"n1","content_type":"Note",
             "content":{"title":"Super","text":"{\"root\":{\"children\":[]}}","noteType":"super"}}]}"""
         val note = parseStandardNotes(src).single()
-        assertTrue(note.lost.any { it.contains("Super") })
+        assertTrue(Loss(R.string.import_lost_super) in note.lost)
         // Дерево блоков не разбирается в Markdown, а кладётся текстом — чтобы ничего не потерять молча.
         assertEquals(1, note.blocks.size)
     }
@@ -370,7 +368,7 @@ type_: 1"""
         val (out, lost) = bearToMarkdown("текст ~важно~ дальше")
         // Тильда Bear — это подчёркивание, и у нас оно теперь есть: терять нечего.
         assertEquals("текст <u>важно</u> дальше", out)
-        assertTrue(lost.none { it.contains("подчёркивание") })
+        assertTrue(lost.isEmpty())
     }
 
     @Test
@@ -398,7 +396,7 @@ type_: 1"""
         val note = parseNotionPage(html, "Полное назв 1590080aa5a3802488c2e857dea7aa7e.html") { null }
         assertEquals("Полное название страницы", note.title)
         assertEquals("В работе", note.tag)
-        assertTrue(note.lost.any { it.contains("формулы") })
+        assertTrue(note.lost.any { it.text == R.string.import_lost_formula })
         assertTrue(text(note).any { it == "Первый абзац" })
     }
 
@@ -420,7 +418,7 @@ type_: 1"""
             ),
             note.blocks.drop(3).map { it.file to it.html },
         )
-        assertEquals(listOf("ссылки, которым здесь некуда вести: 1 (Sub%20page.html)"), note.lost)
+        assertEquals(listOf(Loss(R.string.import_lost_links, "1 (Sub%20page.html)")), note.lost)
     }
 
     @Test
@@ -504,8 +502,8 @@ type_: 1"""
 
     @Test
     fun `отчёты складываются`() {
-        val a = ImportReport(added = 2, lost = listOf(LostItem("A", "метки")))
-        val b = ImportReport(added = 3, failed = 1, lost = listOf(LostItem("B", "вложение")))
+        val a = ImportReport(added = 2, lost = listOf(LostItem("A", Loss(R.string.import_lost_task))))
+        val b = ImportReport(added = 3, failed = 1, lost = listOf(LostItem("B", Loss(R.string.import_lost_attachment, "x"))))
         val sum = a + b
         assertEquals(5, sum.added)
         assertEquals(1, sum.failed)

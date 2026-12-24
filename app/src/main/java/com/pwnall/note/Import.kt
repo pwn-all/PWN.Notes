@@ -134,9 +134,6 @@ private class Intake(val context: Context, val files: MutableSet<String>) {
         savedHere[name] = System.currentTimeMillis()
     }
 
-    /** Архив больше предела распаковки: в отчёт — сорванным и с настоящей причиной. */
-    fun tooBig(name: String) =
-        ImportReport(failed = 1, lost = listOf(LostItem(name, context.getString(R.string.import_archive_too_big))))
 }
 
 suspend fun importFiles(context: Context, sources: List<Uri>): ImportReport =
@@ -158,7 +155,7 @@ suspend fun importFiles(context: Context, sources: List<Uri>): ImportReport =
                 val name = fileName(context, uri)
                 val intake = Intake(context, files)
                 report += runCatching { importOne(intake, uri, name) }
-                    .getOrElse { if (it is ArchiveTooBig) intake.tooBig(name) else unreadable(name) }
+                    .getOrElse { if (it is ArchiveTooBig) tooBig(name) else unreadable(name) }
             }
         } finally {
             // Вложения ложатся на диск раньше заметок, и не всем находится заметка: повтор
@@ -178,11 +175,14 @@ suspend fun importFiles(context: Context, sources: List<Uri>): ImportReport =
     }
 
 /** Файл, который не прочитался или прочитался не до конца: в отчёт — сорванным, со своим именем. */
-private fun unreadable(name: String) = ImportReport(failed = 1, lost = listOf(LostItem(name, "файл не прочитался")))
+private fun unreadable(name: String) = ImportReport(failed = 1, lost = listOf(LostItem(name, Loss(R.string.import_lost_unreadable))))
+
+/** Архив больше предела распаковки: в отчёт — сорванным и с настоящей причиной. */
+private fun tooBig(name: String) = ImportReport(failed = 1, lost = listOf(LostItem(name, Loss(R.string.import_archive_too_big))))
 
 private suspend fun importOne(intake: Intake, uri: Uri, name: String): ImportReport {
     val bytes = intake.context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        ?: return ImportReport(failed = 1, lost = listOf(LostItem(name, "файл не открылся")))
+        ?: return unreadable(name)
     return importBytes(intake, bytes, name)
 }
 
@@ -211,7 +211,7 @@ private suspend fun importPlainText(intake: Intake, bytes: ByteArray, name: Stri
     val standard = parseStandardNotes(text)
     if (standard.isNotEmpty()) return writeAll(intake, standard)
     val note = parseMarkdownFile(text, name)
-        ?: return ImportReport(skipped = 1, lost = listOf(LostItem(name, "пустой файл")))
+        ?: return ImportReport(skipped = 1, lost = listOf(LostItem(name, Loss(R.string.import_lost_textless))))
     return writeAll(intake, listOf(note))
 }
 
@@ -233,7 +233,7 @@ private suspend fun importJson(intake: Intake, bytes: ByteArray, name: String): 
     if (standard.isNotEmpty()) return writeAll(intake, standard)
     val keep = parseKeep(text) { null }
     if (keep != null) return writeAll(intake, listOf(keep))
-    return ImportReport(skipped = 1, lost = listOf(LostItem(name, "не похоже ни на Standard Notes, ни на Keep")))
+    return ImportReport(skipped = 1, lost = listOf(LostItem(name, Loss(R.string.import_lost_unknown))))
 }
 
 // ------------------------------------------------------------------ Joplin JEX
@@ -258,15 +258,15 @@ private suspend fun importJex(intake: Intake, bytes: ByteArray, name: String): I
         job.ensureActive()
         parseJoplinItem(data.decodeToString(), shelf) { ref -> names[ref.removePrefix(":/")] }
     }
-    return writeAll(intake, notes) + unclaimed(names, notes) + broken
+    return writeAll(intake, notes) + unclaimed(name, names, notes) + broken
 }
 
-/** Вложения архива, на которые не сослалась ни одна заметка: они стираются, и отчёт об этом говорит. */
-private fun unclaimed(stored: Map<String, String>, notes: List<ImportedNote>): ImportReport {
+/** Вложения архива [archive], на которые не сослалась ни одна заметка: они стираются, и отчёт об этом говорит. */
+private fun unclaimed(archive: String, stored: Map<String, String>, notes: List<ImportedNote>): ImportReport {
     val used = notes.flatMapTo(HashSet()) { note -> note.blocks.map { it.file } }
     val rest = stored.filterValues { it !in used }.entries.distinctBy { it.value }.map { it.key.substringAfterLast('/') }
     if (rest.isEmpty()) return ImportReport()
-    return ImportReport(lost = listOf(LostItem("архив", "файлы, на которые не ссылается ни одна заметка: ${rest.counted()}")))
+    return ImportReport(lost = listOf(LostItem(archive, Loss(R.string.import_lost_unclaimed, rest.counted()))))
 }
 
 /**
@@ -317,8 +317,8 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
     val unpacked = readZip(bytes, intake.budget, oversized, unsafe) { broken = unreadable(name) }
     // Запись больше предела не ввозится вовсе — и не молча: обрезок вместо файла был бы битым вложением.
     var report = ImportReport(
-        lost = oversized.map { LostItem(it.substringAfterLast('/'), "больше 64 МБ — не ввезено") } +
-            unsafe.map { LostItem(it, "путь ведёт за пределы архива — не ввезено") },
+        lost = oversized.map { LostItem(it.substringAfterLast('/'), Loss(R.string.import_lost_too_big)) } +
+            unsafe.map { LostItem(it, Loss(R.string.import_lost_outside)) },
     ) + (broken ?: ImportReport())
     if (unpacked.isEmpty()) return report + ImportReport(skipped = if (broken == null) 1 else 0)
 
@@ -331,7 +331,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
             report += importZip(intake, data, inner, depth + 1)
         } catch (_: ArchiveTooBig) {
             // Предел кончился посреди частей: ввезённое до него остаётся и числится в отчёте.
-            report += intake.tooBig(inner.substringAfterLast('/'))
+            report += tooBig(inner.substringAfterLast('/'))
             break
         } catch (e: CancellationException) {
             throw e
@@ -399,7 +399,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
             }
         } }.onFailure { report += unreadable(path) }
     }
-    return writeAll(intake, notes) + report + unclaimed(stored, notes)
+    return writeAll(intake, notes) + report + unclaimed(name, stored, notes)
 }
 
 /** Файлы архива, которые ввоз разбирает как заметки. */
@@ -602,18 +602,18 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
     val added = mutableListOf<Note>()
     notes.forEach { imported ->
         val lost = mutableListOf<LostItem>()
-        val label = imported.title.ifBlank { "без заголовка" }
+        val label = imported.title
         if (imported.trashed) {
-            report += ImportReport(skipped = 1, lost = listOf(LostItem(label, "лежала в корзине — не ввезена")))
+            report += ImportReport(skipped = 1, lost = listOf(LostItem(label, Loss(R.string.import_lost_trashed))))
             return@forEach
         }
         imported.lost.forEach { lost += LostItem(label, it) }
 
         imported.attachments.forEach { (name, data) ->
             runCatching {
-                if (!validMediaName(name)) error("имя вложения")
+                require(validMediaName(name))
                 intake.store(name, data)
-            }.onFailure { lost += LostItem(label, "вложение $name не записалось") }
+            }.onFailure { lost += LostItem(label, Loss(R.string.import_lost_unsaved, name)) }
         }
 
         val blocks = imported.blocks.ifEmpty { listOf(Block()) }

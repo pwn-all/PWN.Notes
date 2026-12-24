@@ -2943,14 +2943,14 @@ fun EditorScreen(
                 onMarkdown = {
                     exportFormat = false
                     val note = target ?: Note()
-                    if (exportWithFiles) saveNoteMarkdownZip.launchFor(vm, noteFileName(note, ".zip"))
-                    else saveNoteMarkdown.launchFor(vm, noteFileName(note, ".md"))
+                    if (exportWithFiles) saveNoteMarkdownZip.launchFor(vm, noteFileName(context, note, ".zip"))
+                    else saveNoteMarkdown.launchFor(vm, noteFileName(context, note, ".md"))
                 },
                 onPdf = {
                     exportFormat = false
                     val note = target ?: Note()
-                    if (exportWithFiles) saveNotePdfZip.launchFor(vm, noteFileName(note, ".zip"))
-                    else saveNotePdf.launchFor(vm, noteFileName(note, ".pdf"))
+                    if (exportWithFiles) saveNotePdfZip.launchFor(vm, noteFileName(context, note, ".zip"))
+                    else saveNotePdf.launchFor(vm, noteFileName(context, note, ".pdf"))
                 },
                 onDismiss = { exportFormat = false },
                 withFiles = exportWithFiles,

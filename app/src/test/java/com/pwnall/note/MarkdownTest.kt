@@ -147,16 +147,18 @@ class MarkdownTest {
     @Test
     fun `имя файла чистится и не повторяется`() {
         val taken = mutableSetOf<String>()
-        val a = markdownFileName(Note(title = "План/на: год?"), taken)
+        val a = markdownFileName(Note(title = "План/на: год?"), taken, "Untitled")
         taken += a
-        val b = markdownFileName(Note(title = "План/на: год?"), taken)
+        val b = markdownFileName(Note(title = "План/на: год?"), taken, "Untitled")
         assertEquals("План на год.md", a)
         assertEquals("План на год (2).md", b)
     }
 
     @Test
     fun `заметка без заголовка получает запасное имя`() {
-        assertEquals("Без заголовка.md", markdownFileName(Note(), emptySet()))
+        assertEquals("Ohne Titel.md", markdownFileName(Note(), emptySet(), "Ohne Titel"))
+        // Заголовок из одних запрещённых знаков — тоже не имя.
+        assertEquals("Ohne Titel (2).md", markdownFileName(Note(title = "?/"), setOf("Ohne Titel.md"), "Ohne Titel"))
     }
 
     @Test

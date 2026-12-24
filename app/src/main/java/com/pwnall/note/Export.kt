@@ -263,7 +263,7 @@ internal class ZipTail(input: InputStream) : java.io.FilterInputStream(input) {
 }
 
 fun exportFileName(date: String, encrypted: Boolean): String =
-    "zametki-$date" + if (encrypted) ".notes" else ".zip"
+    "notes-$date" + if (encrypted) ".notes" else ".zip"
 
 /** Magic зашифрованной копии в начале файла; у простого zip его нет — null. */
 private fun backupMagic(source: InputStream): String? {
@@ -624,6 +624,7 @@ internal object Sealing {
 suspend fun exportMarkdown(
     target: OutputStream,
     notes: List<Note>,
+    untitled: String,
     attachment: (String) -> InputStream?,
     onMissing: (List<String>) -> Unit = {},
 ): Int = withContext(Dispatchers.IO) {
@@ -636,7 +637,7 @@ suspend fun exportMarkdown(
     ZipOutputStream(target.buffered()).use { zip ->
         plain.forEach { note ->
             val blocks = decodeBlocks(note.body)
-            val name = markdownFileName(note, taken)
+            val name = markdownFileName(note, taken, untitled)
             taken += name
             files += blocks.map { it.file } + note.bgPhoto
             zip.putNextEntry(ZipEntry(name))
@@ -1199,7 +1200,7 @@ suspend fun exportNoteZip(
     val blocks = decodeBlocks(note.body)
     val missed = HashSet<String>()
     ZipOutputStream(target.buffered()).use { zip ->
-        zip.putNextEntry(ZipEntry(noteFileName(note, if (pdf) ".pdf" else ".md")))
+        zip.putNextEntry(ZipEntry(noteFileName(context, note, if (pdf) ".pdf" else ".md")))
         // Картинки PDF читаются по здешним именам, а ссылки Markdown ведут на имена в архиве.
         if (pdf) exportPdf(context, zip, listOf(note), key) { missed += it }
         else zip.write(noteToMarkdown(note, blocks.map { it.copy(file = outsideName(it.file)) }).toByteArray())
@@ -1224,8 +1225,8 @@ suspend fun exportNoteZip(
 }
 
 /** Имя файла для выгрузки одной заметки: заголовок плюс нужное расширение. */
-fun noteFileName(note: Note, extension: String): String =
-    markdownFileName(note, emptySet()).removeSuffix(".md") + extension
+fun noteFileName(context: Context, note: Note, extension: String): String =
+    markdownFileName(note, emptySet(), context.getString(R.string.untitled)).removeSuffix(".md") + extension
 
 /**
  * Выгрузка в файл, выбранный человеком. Не дописали — ушли с экрана, заперли, кончилось место, — обрезок стираем: под

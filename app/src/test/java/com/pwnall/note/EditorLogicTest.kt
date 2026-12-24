@@ -372,8 +372,8 @@ class EditorLogicTest {
 
     @Test
     fun `имя файла экспорта зависит от шифрования`() {
-        assertEquals("zametki-2026-08-15.zip", exportFileName("2026-08-15", encrypted = false))
-        assertEquals("zametki-2026-08-15.notes", exportFileName("2026-08-15", encrypted = true))
+        assertEquals("notes-2026-08-15.zip", exportFileName("2026-08-15", encrypted = false))
+        assertEquals("notes-2026-08-15.notes", exportFileName("2026-08-15", encrypted = true))
     }
 
     @Test fun `Enter перед первым знаком оставляет вид и отметку при тексте`() {

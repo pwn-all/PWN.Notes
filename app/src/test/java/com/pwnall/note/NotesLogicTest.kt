@@ -291,7 +291,7 @@ class ExportTest {
         val out = ByteArrayOutputStream()
         var missing = emptyList<String>()
 
-        val count = exportMarkdown(out, listOf(note), { name ->
+        val count = exportMarkdown(out, listOf(note), "Untitled", { name ->
             when (name) {
                 "lost.jpg" -> object : java.io.InputStream() {
                     private var left = 100_000

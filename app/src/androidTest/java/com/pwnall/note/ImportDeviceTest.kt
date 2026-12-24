@@ -1,10 +1,12 @@
 package com.pwnall.note
 
 import android.content.Context
+import android.content.res.Configuration
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pwnall.note.ui.importImage
+import com.pwnall.note.ui.importSummary
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -21,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -109,6 +112,22 @@ class ImportDeviceTest {
         assertEquals(1, report.added)
         assertEquals(listOf("заметка"), titles())
         assertTrue(report.lost.toString(), report.lost.any { it.toString().contains("часть.zip") })
+    }
+
+    /** Причины потерь — на языке приложения: раньше их писал по-русски сам разбор. */
+    @Test
+    fun отчёт_о_ввозе_переведён() {
+        val note = "<note><title></title><content><![CDATA[<en-note>text</en-note>]]></content><task><title>x</title></task></note>"
+        val report = importFile("a.enex", enex("", note)) + importFile("b.json", "{}".toByteArray())
+        val german = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.GERMAN) },
+        ).resources
+
+        val lines = importSummary(german, report).lines()
+
+        assertTrue("$lines", "• Ohne Titel: ${german.getString(R.string.import_lost_task)}" in lines)
+        assertTrue("$lines", "• b.json: ${german.getString(R.string.import_lost_unknown)}" in lines)
+        assertTrue("$lines", lines.none { line -> line.any { it in 'А'..'я' } })
     }
 
     // ------------------------------------------------------------------ ENEX на разборщике Android
@@ -283,7 +302,7 @@ class ImportDeviceTest {
         assertEquals(photo.size.toLong(), attached("Рядом").single().sizeBytes)
         // Файл, на который никто не сослался, в хранилище не остаётся — и об этом сказано.
         assertEquals(1, media().size)
-        assertTrue("$report", report.lost.any { "лишнее.png" in it.what })
+        assertTrue("$report", report.lost.any { "лишнее.png" in it.what.name })
     }
 
     @Test
@@ -298,7 +317,7 @@ class ImportDeviceTest {
         )
         assertEquals(listOf(BlockType.FILE to "счёт"), attached("Смета").map { it.type to it.html })
         assertEquals(1, media().size)
-        assertTrue("$report", report.lost.any { "настройки.json" in it.what && "счёт.csv" !in it.what })
+        assertTrue("$report", report.lost.any { "настройки.json" in it.what.name && "счёт.csv" !in it.what.name })
     }
 
     /** Архив под паролем или битый лежит в хранилище Obsidian просто вложением: соседей он не отменяет. */

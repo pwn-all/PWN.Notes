@@ -1,5 +1,6 @@
 package com.pwnall.note
 
+import androidx.annotation.StringRes
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -48,11 +49,14 @@ data class ImportedNote(
     /** Вложения: имя файла внутри архива или хэш — и байты. */
     val attachments: Map<String, ByteArray> = emptyMap(),
     /** Что не перенеслось. Попадает в ведомость потерь. */
-    val lost: List<String> = emptyList(),
+    val lost: List<Loss> = emptyList(),
 )
 
-/** Строка ведомости: у какой заметки что потерялось. */
-data class LostItem(val note: String, val what: String)
+/** Что не перенеслось: строка приложения и имя для неё. Готового текста здесь нет: отчёт говорит на языке человека. */
+data class Loss(@StringRes val text: Int, val name: String = "")
+
+/** Строка ведомости: у какой заметки, файла или архива что потерялось. У [note] без заголовка — пусто. */
+data class LostItem(val note: String, val what: Loss)
 
 /** Итог ввоза: сколько добавлено, сколько пропущено и что именно потерялось. */
 data class ImportReport(
@@ -248,8 +252,8 @@ private fun plainLines(html: String, lost: (String) -> Unit = {}): String =
 internal fun List<String>.counted(): String = "$size (${take(3).joinToString(", ")}${if (size > 3) "…" else ""})"
 
 /** Ссылки заметки, которые не перенеслись, — одной строкой отчёта: у страницы Notion их бывают десятки. */
-private fun lostLinks(targets: List<String>): List<String> = targets.distinct().takeIf { it.isNotEmpty() }
-    ?.let { listOf("ссылки, которым здесь некуда вести: ${it.map { target -> target.take(LINK_NAMED) }.counted()}") }.orEmpty()
+private fun lostLinks(targets: List<String>): List<Loss> = targets.distinct().takeIf { it.isNotEmpty() }
+    ?.let { listOf(Loss(R.string.import_lost_links, it.map { target -> target.take(LINK_NAMED) }.counted())) }.orEmpty()
 
 /** Сколько знаков адреса называет отчёт: `data:` и `javascript:` бывают в мегабайты. */
 private const val LINK_NAMED = 80
@@ -325,8 +329,8 @@ internal fun htmlToBlocks(
     html: String,
     label: (String) -> String = { "" },
     attachmentName: (String) -> String? = { null },
-): Pair<List<Block>, List<String>> {
-    val lost = mutableListOf<String>()
+): Pair<List<Block>, List<Loss>> {
+    val lost = mutableListOf<Loss>()
     val links = mutableListOf<String>()
     val placed = HashSet<String>()
     val blocks = mutableListOf<Block>()
@@ -380,7 +384,7 @@ internal fun htmlToBlocks(
             refs.forEach { ref ->
                 val file = attachmentName(ref)
                 if (file == null) {
-                    lost += "вложение ${ref.substringAfterLast('/')}"
+                    lost += Loss(R.string.import_lost_attachment, ref.substringAfterLast('/'))
                 } else {
                     placed += file
                     blocks += attachmentBlock(file, label(ref))
@@ -481,7 +485,7 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
         private var created = 0L
         private var updated = 0L
         private val tags = mutableListOf<String>()
-        private var lost = mutableListOf<String>()
+        private var lost = mutableListOf<Loss>()
         private var resources = mutableMapOf<String, ByteArray>()
         private var resourceData: String? = null
         private var resourceMime = ""
@@ -497,8 +501,8 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
                     tags.clear(); lost = mutableListOf(); resources = mutableMapOf()
                 }
                 "resource" -> { resourceData = null; resourceMime = ""; resourceFile = "" }
-                "task" -> { inTask++; lost += "задача Evernote" }
-                "reminder" -> { inTask++; lost += "напоминание Evernote" }
+                "task" -> { inTask++; lost += Loss(R.string.import_lost_task) }
+                "reminder" -> { inTask++; lost += Loss(R.string.import_lost_reminder) }
             }
         }
 
@@ -533,7 +537,7 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
                             names[hash] = "$hash.$ext"
                             labels[hash] = resourceFile
                         } else {
-                            lost += "вложение ${resourceFile.ifBlank { "без имени" }}"
+                            lost += Loss(R.string.import_lost_attachment, resourceFile.ifBlank { "?" })
                         }
                     }
                     resourceData = null
@@ -592,7 +596,7 @@ fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? 
     fun flag(key: String) = (root[key] as? JsonPrimitive)?.booleanOrNull ?: false
     fun micros(key: String) = ((root[key] as? JsonPrimitive)?.longOrNull ?: 0L) / 1000
 
-    val lost = mutableListOf<String>()
+    val lost = mutableListOf<Loss>()
     val blocks = mutableListOf<Block>()
     str("textContent").split('\n').forEach { line ->
         if (line.isNotBlank() || blocks.isNotEmpty()) blocks += Block(html = escapeHtmlText(line))
@@ -606,20 +610,20 @@ fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? 
             done = (obj["isChecked"] as? JsonPrimitive)?.booleanOrNull ?: false,
         )
     }
-    if (root["listContent"] != null) lost += "вложенность пунктов списка (в выгрузке Keep её нет)"
+    if (root["listContent"] != null) lost += Loss(R.string.import_lost_nesting)
 
     (root["attachments"] as? JsonArray)?.forEach { item ->
         val obj = item as? JsonObject ?: return@forEach
         val path = (obj["filePath"] as? JsonPrimitive)?.content.orEmpty()
         val name = attachmentName(path)
-        if (name != null) blocks += attachmentBlock(name, path) else lost += "вложение $path"
+        if (name != null) blocks += attachmentBlock(name, path) else lost += Loss(R.string.import_lost_attachment, path)
     }
     val labels = (root["labels"] as? JsonArray)?.mapNotNull {
         ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.content
     }.orEmpty()
-    if (root["sharees"] != null) lost += "совместный доступ"
+    if (root["sharees"] != null) lost += Loss(R.string.import_lost_sharing)
     val color = str("color")
-    if (color.isNotBlank() && color != "DEFAULT") lost += "цвет заметки ($color)"
+    if (color.isNotBlank() && color != "DEFAULT") lost += Loss(R.string.import_lost_colour, color)
 
     return ImportedNote(
         title = str("title"),
@@ -697,9 +701,9 @@ fun parseJoplinItem(text: String, shelf: JoplinShelf = JoplinShelf(), attachment
     val item = joplinItem(text)
     if (item["type_"] != "1") return null
     val body = item.head.drop(1).dropWhile { it.isBlank() }.joinToString("\n")
-    val lost = mutableListOf<String>()
-    if ((item["todo_due"].toLongOrNull() ?: 0) > 0) lost += "срок задачи Joplin"
-    if (item["source_url"].isNotBlank()) lost += "адрес источника"
+    val lost = mutableListOf<Loss>()
+    if ((item["todo_due"].toLongOrNull() ?: 0) > 0) lost += Loss(R.string.import_lost_due)
+    if (item["source_url"].isNotBlank()) lost += Loss(R.string.import_lost_source)
     // Задача Joplin — вся заметка с одной отметкой. У нас отметки — у пунктов: такой пункт и встаёт первым.
     val todo = Block(
         type = BlockType.CHECK,
@@ -745,11 +749,11 @@ fun parseStandardNotes(text: String): List<ImportedNote> {
         val uuid = (obj["uuid"] as? JsonPrimitive)?.content.orEmpty()
         val body = (content["text"] as? JsonPrimitive)?.content.orEmpty()
         val editor = (content["noteType"] as? JsonPrimitive)?.content.orEmpty()
-        val lost = mutableListOf<String>()
+        val lost = mutableListOf<Loss>()
         // Super-заметка держит в поле text дерево блоков в JSON: как текст это мусор.
         val superNote = editor == "super" || body.trimStart().startsWith("{\"root\"")
-        if (superNote) lost += "форматирование заметки Super (в text лежит JSON)"
-        if ((content["protected"] as? JsonPrimitive)?.booleanOrNull == true) lost += "признак «защищено»"
+        if (superNote) lost += Loss(R.string.import_lost_super)
+        if ((content["protected"] as? JsonPrimitive)?.booleanOrNull == true) lost += Loss(R.string.import_lost_protected)
         ImportedNote(
             title = (content["title"] as? JsonPrimitive)?.content.orEmpty(),
             blocks = if (superNote) listOf(Block(html = escapeHtmlText(body))) else markdownToBlocks(body),
@@ -794,15 +798,15 @@ fun parseTextBundleInfo(text: String): Triple<Long, Long, Boolean> {
  * Разметка Bear («Polar Bear») в наш Markdown. Отличий от CommonMark немного, но они есть:
  * одиночная тильда — подчёркивание, а не зачёркивание, и тег может быть из нескольких слов.
  */
-fun bearToMarkdown(text: String): Pair<String, List<String>> {
-    val lost = mutableListOf<String>()
+fun bearToMarkdown(text: String): Pair<String, List<Loss>> {
+    val lost = mutableListOf<Loss>()
     var out = text
     // Подчёркивание Bear теперь не теряется: в нашей разметке оно пишется тем же тегом,
     // что и в любом Markdown, — а одиночная тильда у нас занята нижним индексом.
     // Двойная — зачёркивание, как у всех: её половина подчёркиванием не становится.
     out = out.replace(Regex("(?<!~)~([^~\n]+)~(?!~)"), "<u>$1</u>")
     if (Regex("""!\[[^\[\]]*]\([^)\[]*\)<!-- \{""").containsMatchIn(out)) {
-        lost += "заданный размер картинок"
+        lost += Loss(R.string.import_lost_sizes)
         out = out.replace(Regex("""<!-- \{[^{}]*\} -->"""), "")
     }
     return out to lost
@@ -839,7 +843,7 @@ fun parseNotionPage(source: String, fallbackTitle: String, attachmentName: (Stri
         .firstOrNull()?.inner?.let { plainLines(it) }
         ?.ifBlank { null } ?: stripNotionId(fallbackTitle).substringBeforeLast('.')
 
-    val lost = mutableListOf<String>()
+    val lost = mutableListOf<Loss>()
     val links = mutableListOf<String>()
     val properties = html.tagPairs(
         tagRegex("""<tr class="property-row property-row-([a-z_]+)"[^>]*>"""),
@@ -853,8 +857,8 @@ fun parseNotionPage(source: String, fallbackTitle: String, attachmentName: (Stri
         if (cells.size < 2 || cells[1].isBlank()) return@forEach
         when (kind) {
             "select", "multi_select", "status" -> if (tag.isBlank()) tag = cells[1].toTagList().toTagField()
-            "formula", "rollup" -> lost += "свойство «${cells[0]}» перенесено как текст (формулы Notion не сохраняются)"
-            "relation" -> lost += "связь «${cells[0]}» перенесена как текст"
+            "formula", "rollup" -> lost += Loss(R.string.import_lost_formula, cells[0])
+            "relation" -> lost += Loss(R.string.import_lost_relation, cells[0])
         }
         blocks += Block(html = escapeHtmlText("${cells[0]}: ${cells[1]}"))
     }
@@ -865,7 +869,7 @@ fun parseNotionPage(source: String, fallbackTitle: String, attachmentName: (Stri
     val seen = UNSEEN.fold(body) { rest, (open, close) -> rest.replaceTagPairs(open, close) { "" } }
     val (bodyBlocks, bodyLost) = htmlToBlocks(seen, attachmentName = attachmentName)
     blocks += bodyBlocks
-    if (html.contains("class=\"comment", ignoreCase = true)) lost += "комментарии"
+    if (html.contains("class=\"comment", ignoreCase = true)) lost += Loss(R.string.import_lost_comments)
 
     return ImportedNote(
         title = title,

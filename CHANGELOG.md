@@ -17,6 +17,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Restoring a backup says how many of its notes were skipped because their record on this phone is damaged. Making one
   also counts the version history of such a note as not in the backup.
 - If the version history of a note is damaged, new versions are stored beside it. They were lost at the next lock.
+- The import report gives its reasons in the language of the app. They were in Russian in every language, as was the
+  file name of an exported note without a title.
 - An imported text file that starts with a line of dashes keeps everything up to the next one. It was taken for the
   properties of an Obsidian note.
 - Several values of a Notion property arrive as separate tags, not as one word.

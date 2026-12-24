@@ -10,14 +10,14 @@ import java.util.Locale
  * таблицы обычным конвейером с разделителем, код в ограде с языком.
  */
 
-/** Имя файла для заметки: без запрещённых знаков и не длиннее разумного. */
-fun markdownFileName(note: Note, taken: Set<String>): String {
-    val base = note.title.ifBlank { "Без заголовка" }
+/** Имя файла для заметки: без запрещённых знаков и не длиннее разумного. [untitled] — для заметки без заголовка. */
+fun markdownFileName(note: Note, taken: Set<String>, untitled: String): String {
+    val base = note.title
         .replace(Regex("""[\\/:*?"<>|\r\n\t]"""), " ")
         .replace(Regex("\\s+"), " ")
         .trim()
         .take(80)
-        .ifBlank { "Заметка" }
+        .ifBlank { untitled }
     var name = "$base.md"
     var n = 2
     // Заголовки повторяются чаще, чем кажется: без счётчика файлы затирали бы друг друга.

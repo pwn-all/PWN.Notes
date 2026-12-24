@@ -389,8 +389,8 @@ fun SettingsScreen(
         }
     }
     // Имена файлов считаются один раз: пересчитывать дату на каждую перерисовку незачем.
-    val markdownFileName = remember { "zametki-${LocalDate.now()}-markdown.zip" }
-    val pdfFileName = remember { "zametki-${LocalDate.now()}.pdf" }
+    val markdownFileName = remember { "notes-${LocalDate.now()}-markdown.zip" }
+    val pdfFileName = remember { "notes-${LocalDate.now()}.pdf" }
     /** Итог выгрузки в чужой формат: сколько заметок ушло и каких вложений в файле нет; [count] null — не вышло. */
     fun exported(count: Int?, missing: List<String>, notes: List<Note>): String =
         if (count == null) resources.getString(R.string.export_failed)
@@ -406,7 +406,7 @@ fun SettingsScreen(
         scope.launch {
             var missing = emptyList<String>()
             val count = runCatching {
-                writeDocument(context, uri) { exportMarkdown(it, list, attachment) { names -> missing = names } }
+                writeDocument(context, uri) { exportMarkdown(it, list, resources.getString(R.string.untitled), attachment) { names -> missing = names } }
             }.getOrNull()
             exporting = false
             message = exported(count, missing, list)
@@ -1505,9 +1505,9 @@ internal fun SettingSwitch(
 
 /**
  * Ведомость потерь после ввоза. Не «готово», а перечень: сколько добавлено, сколько пропущено
- * и что именно не перенеслось — с именем каждой пострадавшей заметки.
+ * и что именно не перенеслось — с именем каждой пострадавшей заметки и на языке приложения.
  */
-private fun importSummary(resources: android.content.res.Resources, report: com.pwnall.note.ImportReport): String {
+internal fun importSummary(resources: android.content.res.Resources, report: com.pwnall.note.ImportReport): String {
     val lines = mutableListOf(resources.getString(R.string.import_done, report.added))
     if (report.attachments > 0) lines += resources.getString(R.string.import_attachments, report.attachments)
     if (report.skipped > 0) lines += resources.getString(R.string.import_skipped, report.skipped)
@@ -1516,7 +1516,9 @@ private fun importSummary(resources: android.content.res.Resources, report: com.
         lines += ""
         lines += resources.getString(R.string.import_lost_title)
         // Список ограничен: диалог должен помещаться на экране телефона.
-        report.lost.take(IMPORT_LOST_SHOWN).forEach { lines += "• ${it.note}: ${it.what}" }
+        report.lost.take(IMPORT_LOST_SHOWN).forEach {
+            lines += "• ${it.note.ifBlank { resources.getString(R.string.untitled) }}: ${resources.getString(it.what.text, it.what.name)}"
+        }
         val rest = report.lost.size - IMPORT_LOST_SHOWN
         if (rest > 0) lines += resources.getString(R.string.import_lost_more, rest)
     }
