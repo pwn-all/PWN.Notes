@@ -380,14 +380,19 @@ private fun withBundleAssets(blocks: List<Block>, bundle: String, stored: Map<St
         )
     }
 
+/** Метка порядка байтов в начале файла: сама она не текст, а первую строку без неё не узнать. */
+private const val BOM = "\uFEFF"
+
 /** YAML-шапка Obsidian: в текст она не идёт, но метку из неё взять можно. */
-internal fun stripFrontMatter(text: String): String {
+internal fun stripFrontMatter(source: String): String {
+    val text = source.removePrefix(BOM)
     if (!text.startsWith("---")) return text
     val end = text.indexOf("\n---", 3)
     return if (end < 0) text else text.substring(end + 4).trimStart('\n')
 }
 
-internal fun frontMatterTag(text: String): String {
+internal fun frontMatterTag(source: String): String {
+    val text = source.removePrefix(BOM)
     if (!text.startsWith("---")) return ""
     val end = text.indexOf("\n---", 3)
     val head = if (end < 0) text else text.substring(0, end)
@@ -569,11 +574,13 @@ private val MARKED = Regex("$MARK_OPEN(\\d+)$MARK_CLOSE")
  */
 private val OWN_MARKS = Regex("[$MARK_OPEN$MARK_CLOSE${ESCAPE_BASE.toChar()}-${(ESCAPE_BASE + 127).toChar()}]")
 
-/** Обратная черта перед знаком разметки: `\*звёздочка\*` остаётся звёздочками. */
-private val ESCAPED = Regex("""\\([\\`*_{}\[\]()#+\-.!<>~^=|"'&])""")
-
-/** Код в обратных кавычках. Ограда бывает и двойной — тогда внутри допустима одиночная. */
-private val CODE_SPAN = Regex("""(`+)(.+?)\1""")
+/**
+ * Обратная черта перед знаком разметки — `\*звёздочка\*` остаётся звёздочками — или код в обратных кавычках:
+ * ограда бывает и двойной, тогда внутри допустима одиночная. Ищутся одним проходом: чья метка раньше, того и
+ * правило — черта внутри кода это просто черта, а снятая чертой кавычка кода не открывает.
+ */
+private val ESCAPED_OR_CODE =
+    Regex("""\\([\\`*_{}\[\]()#+\-.!<>~^=|"'&])|(?<!(?<!\\)`)(`+)(?!`)(.+?)(?<!`)\2(?!`)""")
 
 /** Голая ссылка в угловых скобках: `<https://…>`. Скобки к этому моменту уже экранированы. */
 private val AUTO_LINK = Regex("""&lt;((?:https?|mailto):[^\s<>]+)&gt;""", RegexOption.IGNORE_CASE)
@@ -584,13 +591,7 @@ private fun restoreEscapes(text: String): String {
     if (text.none { it.code in ESCAPE_BASE..ESCAPE_BASE + 127 }) return text
     return text.map { ch ->
         val code = ch.code - ESCAPE_BASE
-        when {
-            code !in 0..127 -> ch.toString()
-            code == '&'.code -> "&amp;"
-            code == '<'.code -> "&lt;"
-            code == '>'.code -> "&gt;"
-            else -> code.toChar().toString()
-        }
+        if (code !in 0..127) ch.toString() else escapeHtmlText(code.toChar().toString())
     }.joinToString("")
 }
 
@@ -607,12 +608,17 @@ internal fun inlineToHtml(line: String): String {
     fun href(address: String) = restored(address).replace("\"", "&quot;")
     // Знаки меток из текста уезжают первыми. Знаки, снятые обратной чертой, — следом, а возвращаются
     // последними — до экранирования, иначе черта осталась бы висеть перед `&lt;`.
-    val escaped = ESCAPED.replace(OWN_MARKS.replace(line) { keep(it.value) }) {
-        (ESCAPE_BASE + it.groupValues[1][0].code).toChar().toString()
-    }.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    // Код вынимается до всего остального: внутри кавычек разметки нет, там текст как есть.
-    // Возвращается он тегом `tt`: и Html, и просмотр разметки знают его как моноширинный.
-    val withoutCode = escaped.replace(CODE_SPAN) { span -> keep("<tt>" + restored(span.groupValues[2]) + "</tt>") }
+    val withoutCode = escapeHtmlText(
+        ESCAPED_OR_CODE.replace(OWN_MARKS.replace(line) { keep(it.value) }) { found ->
+            val (sign, _, code) = found.destructured
+            if (sign.isNotEmpty()) return@replace (ESCAPE_BASE + sign[0].code).toChar().toString()
+            // Код вынимается до всего остального: внутри кавычек разметки нет, там текст как есть.
+            // Возвращается он тегом `tt`: и Html, и просмотр разметки знают его как моноширинный.
+            // Пробел с обеих сторон — часть ограды: он отделяет её от кавычки на краю самого кода.
+            val padded = code.startsWith(' ') && code.endsWith(' ') && code.isNotBlank()
+            keep("<tt>" + restored(escapeHtmlText(if (padded) code.substring(1, code.length - 1) else code)) + "</tt>")
+        }
+    )
     // Буква — это \p{L}, а не \w: у \w в Java по умолчанию только латиница, и подчёркивание
     // внутри кириллического слова превращалось в курсив.
     return withoutCode
@@ -637,11 +643,11 @@ internal fun inlineToHtml(line: String): String {
         // каждого знака — строка из тысяч « __x» разбиралась бы за квадрат.
         .replace(Regex("""\*\*\*(.+?)\*\*\*"""), "<b><i>$1</i></b>")
         .replace(Regex("""(?<![\p{L}\p{N}])___(?:(.+?)___(?![\p{L}\p{N}])|.*)""")) { it.wrapped { s -> "<b><i>$s</i></b>" } }
-        .replace(Regex("""\*\*(.+?)\*\*"""), "<b>$1</b>")
+        .replace(Regex("""\*\*(.+?)\*\*(?!\*)"""), "<b>$1</b>")
         .replace(Regex("""(?<![\p{L}\p{N}])__(?:(.+?)__(?![\p{L}\p{N}])|.*)""")) { it.wrapped { s -> "<b>$s</b>" } }
-        .replace(Regex("""(?<![*\p{L}\p{N}])\*([^*]+?)\*(?![*\p{L}\p{N}])"""), "<i>$1</i>")
-        .replace(Regex("""(?<![_\p{L}\p{N}])_([^_]+?)_(?![_\p{L}\p{N}])"""), "<i>$1</i>")
-        // Метка обязана прилегать к тексту: иначе `a == b` в блоке кода стало бы выделением.
+        // Метка обязана прилегать к тексту: иначе `a * b * c` стало бы курсивом, а `a == b` в блоке кода — выделением.
+        .replace(Regex("""(?<![*\p{L}\p{N}])\*(?=\S)([^*]+?)(?<=\S)\*(?![*\p{L}\p{N}])"""), "<i>$1</i>")
+        .replace(Regex("""(?<![_\p{L}\p{N}])_(?=\S)([^_]+?)(?<=\S)_(?![_\p{L}\p{N}])"""), "<i>$1</i>")
         .replace(Regex("""~~(?=\S)(?:(.+?)(?<=\S)~~|.*)""")) { it.wrapped { s -> "<s>$s</s>" } }
         .replace(Regex("""==(?=\S)(?:(.+?)(?<=\S)==|.*)""")) { it.wrapped(::highlightHtml) }
         // Индексы идут после зачёркивания: `~~` уже разобрано, и одиночная тильда —
@@ -667,19 +673,19 @@ private fun MatchResult.wrapped(html: (String) -> String): String = groups[1]?.l
 internal fun markdownToBlocks(text: String): List<Block> {
     val blocks = mutableListOf<Block>()
     var blank = 0
-    val lines = resolveReferenceLinks(text.replace("\r\n", "\n")).split('\n')
+    val lines = resolveReferenceLinks(text.removePrefix(BOM).replace("\r\n", "\n").split('\n'))
     var i = 0
     while (i < lines.size) {
         val raw = lines[i]
         val line = raw.trimEnd()
 
         // --- блок кода ---
-        val fence = Regex("""^\s*```\s*([\p{L}#+]*)\s*$""").find(line)
+        val fence = FENCE.find(line)
         if (fence != null) {
-            val lang = normaliseLang(fence.groupValues[1])
+            val lang = normaliseLang(fence.groupValues[2])
             val body = mutableListOf<String>()
             i++
-            while (i < lines.size && !Regex("""^\s*```\s*$""").matches(lines[i].trimEnd())) {
+            while (i < lines.size && !closesFence(lines[i], fence.groupValues[1])) {
                 body += lines[i]
                 i++
             }
@@ -693,14 +699,14 @@ internal fun markdownToBlocks(text: String): List<Block> {
         // --- таблица ---
         if (line.trimStart().startsWith("|") && line.trimEnd().endsWith("|")) {
             val rows = mutableListOf<List<String>>()
+            val header = i
             while (i < lines.size) {
                 val row = lines[i].trim()
                 if (!row.startsWith("|") || !row.endsWith("|")) break
-                val cells = row.trim('|').split('|').map { it.trim() }
-                // Строка-разделитель `|---|---|` служебная, в таблицу она не идёт.
-                if (!cells.all { it.isNotEmpty() && it.all { ch -> ch == '-' || ch == ':' } }) {
-                    rows += cells
-                }
+                val cells = tableCells(row)
+                // Разделитель `|---|---|` служебный и бывает один — сразу под заголовком; ниже такая строка — данные.
+                val divider = i == header + 1 && cells.all { it.isNotEmpty() && it.all { ch -> ch == '-' || ch == ':' } }
+                if (!divider) rows += cells
                 i++
             }
             if (rows.isNotEmpty()) blocks += Block(type = BlockType.TABLE, rows = rows)
@@ -716,10 +722,11 @@ internal fun markdownToBlocks(text: String): List<Block> {
         // Пустая строка между абзацами — разделитель, а не содержимое; вторая подряд уже отступ.
         if (blank > 1 && blocks.isNotEmpty()) blocks += Block()
         blank = 0
-        val checked = Regex("""^\s*[-*]\s+\[([ xX])]\s+(.*)$""").find(line)
-        val head = Regex("""^(#{1,6})\s+(.*)$""").find(line)
-        val bullet = Regex("""^\s*[-*+]\s+(.*)$""").find(line)
-        val number = Regex("""^\s*\d+[.)]\s+(.*)$""").find(line)
+        // Метки ищутся в строке вместе с хвостовыми пробелами: у пустого пункта после метки больше ничего и нет.
+        val checked = Regex("""^\s*[-*]\s+\[([ xX])]\s+(.*)$""").find(raw)
+        val head = Regex("""^(#{1,6})\s+(.*)$""").find(raw)
+        val bullet = Regex("""^\s*[-*+]\s+(.*)$""").find(raw)
+        val number = Regex("""^\s*\d+[.)]\s+(.*)$""").find(raw)
         val quote = Regex("""^\s*>\s?(.*)$""").find(line)
         // Заголовок чертой снизу: `=` — первый уровень, `-` — второй. Смотрим вперёд, потому
         // что метки у самой строки нет: заголовком её делает следующая строка.
@@ -735,16 +742,16 @@ internal fun markdownToBlocks(text: String): List<Block> {
             )
             checked != null -> Block(
                 type = BlockType.CHECK,
-                html = inlineToHtml(checked.groupValues[2]),
+                html = inlineToHtml(checked.groupValues[2].trimEnd()),
                 done = checked.groupValues[1].lowercase() == "x",
             )
             head != null -> Block(
                 type = BlockType.HEAD,
                 level = head.groupValues[1].length,
-                html = inlineToHtml(head.groupValues[2]),
+                html = inlineToHtml(head.groupValues[2].trimEnd()),
             )
-            bullet != null -> Block(type = BlockType.BULLET, html = inlineToHtml(bullet.groupValues[1]))
-            number != null -> Block(type = BlockType.NUMBER, html = inlineToHtml(number.groupValues[1]))
+            bullet != null -> Block(type = BlockType.BULLET, html = inlineToHtml(bullet.groupValues[1].trimEnd()))
+            number != null -> Block(type = BlockType.NUMBER, html = inlineToHtml(number.groupValues[1].trimEnd()))
             quote != null -> Block(type = BlockType.QUOTE, html = inlineToHtml(quote.groupValues[1]))
             // Черта из дефисов — не список и не текст: показывать её нечем, пропускаем.
             RULE.matches(line) -> Block()
@@ -752,6 +759,45 @@ internal fun markdownToBlocks(text: String): List<Block> {
         }
     }
     return blocks.dropLastWhile { it.html.isBlank() && it.type == BlockType.TEXT && it.rows.isEmpty() }
+}
+
+/** Начало блока кода: сама ограда — от трёх обратных кавычек — и язык. */
+private val FENCE = Regex("""^\s*(`{3,})\s*([\p{L}#+]*)\s*$""")
+
+/** Закрывает ограду [fence] такая же или длиннее: короткая внутри кода — сам код. */
+private fun closesFence(line: String, fence: String): Boolean =
+    line.trim().let { it.length >= fence.length && it.all { ch -> ch == '`' } }
+
+/**
+ * Знаки, которых ячейка таблицы сама по себе не вмещает: черта — граница ячейки, перевод строки — конец
+ * таблицы. В файле черта стоит с обратной чертой, перевод — тегом `<br>`, а набранный буквами `<br>` —
+ * тоже с обратной чертой. Обратные черты перед ними удваиваются.
+ */
+private val CELL_MARK = Regex("""(\\*)(\||<br\s*/?>|\r\n?|\n)""", RegexOption.IGNORE_CASE)
+
+/** Ячейка для строки таблицы — обратное к [tableCells]. */
+internal fun cellToMarkdown(cell: String): String = CELL_MARK.replace(cell) { mark ->
+    val (slashes, sign) = mark.destructured
+    slashes + slashes + if (sign[0] == '\r' || sign[0] == '\n') "<br>" else "\\$sign"
+}
+
+/** Ячейки строки таблицы: крайние черты сняты, остальные делят строку. */
+private fun tableCells(row: String): List<String> {
+    val inner = row.removePrefix("|").removeSuffix("|")
+    val cells = mutableListOf(StringBuilder())
+    var at = 0
+    CELL_MARK.findAll(inner).forEach { mark ->
+        val (slashes, sign) = mark.destructured
+        cells.last().append(inner, at, mark.range.first).append(slashes, 0, slashes.length / 2)
+        when {
+            slashes.length % 2 == 1 -> cells.last().append(sign)
+            sign == "|" -> cells += StringBuilder()
+            else -> cells.last().append('\n')
+        }
+        at = mark.range.last + 1
+    }
+    cells.last().append(inner, at, inner.length)
+    return cells.map { it.trim().toString() }
 }
 
 /** Черта во всю строку: `---`, `***`, `___`. Показывать её нечем, поэтому она пропускается. */
@@ -769,30 +815,37 @@ private val LINK_DEF = Regex("""^ {0,3}\[([^\[\]]+)]:\s*<?(\S+?)>?(?:\s+["'(].*)
  * `[текст](адрес)` — дальше их разбирает [inlineToHtml], и второго вида ссылки ему знать не надо.
  *
  * Подмена идёт только по известной метке, поэтому ни `[[Заголовок]]`, ни галочка `- [ ]`,
- * ни сноска `[^1]` под неё случайно не попадают.
+ * ни сноска `[^1]` под неё случайно не попадают. Строки внутри ограды кода не трогаются вовсе.
  */
-private fun resolveReferenceLinks(text: String): String {
+private fun resolveReferenceLinks(lines: List<String>): List<String> {
     val addresses = HashMap<String, String>()
-    val kept = text.split('\n').filter { line ->
-        val definition = LINK_DEF.find(line) ?: return@filter true
-        val mark = definition.groupValues[1].trim()
+    var fence = ""
+    val kept = lines.mapNotNull { line ->
+        val inCode = fence.isNotEmpty()
+        fence = when {
+            !inCode -> FENCE.find(line.trimEnd())?.groupValues?.get(1).orEmpty()
+            closesFence(line, fence) -> ""
+            else -> fence
+        }
+        val definition = if (inCode) null else LINK_DEF.find(line)
         // `[^1]: …` — это сноска, а не ссылка: её показывает просмотр разметки.
-        if (mark.startsWith("^")) return@filter true
-        addresses[mark.lowercase()] = definition.groupValues[2]
-        false
+        val mark = definition?.groupValues?.get(1)?.trim()?.takeUnless { it.startsWith("^") }
+        if (mark != null) addresses[mark.lowercase()] = definition.groupValues[2]
+        if (mark == null) line to inCode else null
     }
-    if (addresses.isEmpty()) return text
-    return kept.joinToString("\n")
-        .replace(Regex("""(!?)\[([^\[\]]+)]\[([^\[\]]*)]""")) { link ->
+    if (addresses.isEmpty()) return lines
+    return kept.map { (line, inCode) ->
+        if (inCode) return@map line
+        line.replace(Regex("""(!?)\[([^\[\]]+)]\[([^\[\]]*)]""")) { link ->
             val label = link.groupValues[2]
             val address = addresses[link.groupValues[3].ifBlank { label }.trim().lowercase()]
                 ?: return@replace link.value
             "${link.groupValues[1]}[$label]($address)"
-        }
-        .replace(Regex("""(?<![\[\]])\[([^\[\]]+)](?![(\[\]])""")) { link ->
+        }.replace(Regex("""(?<![\[\]])\[([^\[\]]+)](?![(\[\]])""")) { link ->
             val address = addresses[link.groupValues[1].trim().lowercase()] ?: return@replace link.value
             "[${link.groupValues[1]}]($address)"
         }
+    }
 }
 
 /** Имя языка из ограды Markdown в наш ключ. Незнакомое — пустая строка, подсветки не будет. */

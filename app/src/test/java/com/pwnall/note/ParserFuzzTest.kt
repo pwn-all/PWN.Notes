@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -151,7 +150,6 @@ class ParserFuzzTest {
     }
 
     @Test
-    @Ignore("Баг: курсив снимает по одной звёздочке с жирного, и жирное слово становится курсивом — Markdown.kt:243")
     fun `курсив на жирном слове добавляется, а не снимает жирный`() {
         assertEquals("***x***", mdWrap("**x**", 2, 3, "*").text)
     }

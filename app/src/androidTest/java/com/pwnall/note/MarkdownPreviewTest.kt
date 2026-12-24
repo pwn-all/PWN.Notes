@@ -41,7 +41,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -179,7 +178,6 @@ class MarkdownPreviewTest {
         assertTrue(shown("a ", substring = true))
     }
 
-    @Ignore("Баг: незакрытая «$$» забирает в формулу всё до конца заметки, и таблица пропадает — Markdown.kt:389")
     @Test
     fun незакрытая_формула_не_глотает_таблицу_ниже() {
         preview(Block(html = "\$\$"), Block(html = "x"), Block(type = BlockType.TABLE, rows = listOf(listOf("ячейка"))))

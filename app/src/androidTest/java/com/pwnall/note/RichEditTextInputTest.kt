@@ -290,7 +290,6 @@ class RichEditTextInputTest {
         assertEquals(listOf(highlightHtml("a b")), typedWordByWord(HIGHLIGHT, "a", " ", "b"))
     }
 
-    @Ignore("Баг: дробный <b> превращается в «**hi**** **there**» и обратно читается со звёздочками — RichEditText.kt:762, Markdown.kt:79")
     @Test
     fun жирный_набранный_по_словам_переживает_разметку_и_обратно() = onMain {
         val stored = typedWordByWord(BOLD, "hi", " ", "there").single()

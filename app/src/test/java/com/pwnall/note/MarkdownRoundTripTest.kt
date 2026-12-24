@@ -5,7 +5,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Ignore
 import org.junit.Test
 import java.util.Locale
 import kotlin.random.Random
@@ -44,21 +43,18 @@ class MarkdownRoundTripTest {
     }
 
     @Test
-    @Ignore("Баг: `|` в ячейке не экранируется при выгрузке и режет ячейку при разборе — Markdown.kt:119, Import.kt:518")
     fun `вертикальная черта в ячейке не делит её на две`() {
         val rows = listOf(listOf("a|b", "c"), listOf("1", "2"))
         assertEquals(listOf(BlockType.TABLE to rows), tableRoundTrip(rows))
     }
 
     @Test
-    @Ignore("Баг: строка данных из одних `-` принимается за разделитель и пропадает — Import.kt:520")
     fun `строка из одних дефисов остаётся строкой данных`() {
         val rows = listOf(listOf("Имя", "Возраст"), listOf("-", "-"), listOf("Боб", "3"))
         assertEquals(listOf(BlockType.TABLE to rows), tableRoundTrip(rows))
     }
 
     @Test
-    @Ignore("Баг: перевод строки в ячейке пишется как есть, и строка таблицы становится текстом — Markdown.kt:119, Import.kt:513")
     fun `перевод строки в ячейке не разваливает таблицу`() {
         val rows = listOf(listOf("a\nb", "c"), listOf("1", "2"))
         assertEquals(listOf(BlockType.TABLE to rows), tableRoundTrip(rows))
@@ -93,7 +89,6 @@ class MarkdownRoundTripTest {
     }
 
     @Test
-    @Ignore("Баг: ограда всегда из трёх кавычек, и ``` внутри кода закрывает блок — Markdown.kt:114, Import.kt:501")
     fun `строка из трёх обратных кавычек внутри кода не рвёт блок`() {
         val code = "README:\n```\nnpm i\n```"
         assertEquals(listOf(Triple(BlockType.CODE, "", code)), codeRoundTrip(code))
@@ -102,7 +97,6 @@ class MarkdownRoundTripTest {
     // ------------------------------------------------------------------ строки текста
 
     @Test
-    @Ignore("Баг: хвостовой пробел пустого пункта обрезается, а метке нужен \\s+ после неё — Import.kt:493, Import.kt:538")
     fun `пустые пункты и пустой заголовок не меняют тип после правки разметкой`() {
         val blocks = listOf(
             Block(type = BlockType.CHECK),
@@ -116,7 +110,6 @@ class MarkdownRoundTripTest {
     }
 
     @Test
-    @Ignore("Баг: метка в начале строки текста не экранируется при выгрузке — Markdown.kt:137")
     fun `текст, похожий на метку строки, остаётся текстом`() {
         val blocks = listOf("- не список", "1. не нумерация", "# не заголовок", "&gt; не цитата", "- [ ] не галочка")
             .map { Block(html = it) }
@@ -124,7 +117,6 @@ class MarkdownRoundTripTest {
     }
 
     @Test
-    @Ignore("Баг: знаки разметки и `<u>` из текста не экранируются при выгрузке, `* b *` читается курсивом — Markdown.kt:68, Import.kt:463")
     fun `звёздочки и теги, набранные буквами, оформлением не становятся`() {
         val blocks = listOf("a * b * c", "*не курсив*", "**не жирный**", "a &lt;u&gt;b&lt;/u&gt; c")
             .map { Block(html = it) }
@@ -141,7 +133,6 @@ class MarkdownRoundTripTest {
     }
 
     @Test
-    @Ignore("Баг: знак, снятый обратной чертой, при выгрузке не экранируется заново — Markdown.kt:68")
     fun `разметка устаканивается после первого разбора`() {
         val atoms = listOf("a", "б", "5", " ", "*", "_", "\\", ">", "[", "]", "(", ")", "-", "#", "`", "~", "=", "^", "&", "<", ".")
         val random = Random(7)
@@ -152,6 +143,54 @@ class MarkdownRoundTripTest {
     }
 
     private fun normalise(markdown: String) = blocksToMarkdown(markdownToBlocks(markdown))
+
+    @Test
+    fun `строки и знаки, у которых в разметке своё значение, остаются текстом`() {
+        // Определение ссылки, черта, ограда, строка таблицы, галочка внутри пункта, сноски и ссылки между заметками.
+        val texts = listOf("[PIN]: 1234", "---", "***", "```", "| a |", "a|b", "2 * 3 * 4", "\\*", "&lt;https://a.b&gt;", "[[Имя]] *и*")
+        val blocks = texts.map { Block(html = it) } + Block(type = BlockType.BULLET, html = "[ ] не галочка")
+        assertEquals(blocks.sansIds(), viaMarkdown(blocks).sansIds())
+        // Черта ставится только там, где без неё текст изменился бы.
+        assertEquals("a|b, 2 * 3 * 4, snake_case, C:\\dir [1]", inlineToMarkdown("a|b, 2 * 3 * 4, snake_case, C:\\dir [1]"))
+        assertEquals("[[Имя]] \\*и\\*", inlineToMarkdown("[[Имя]] *и*"))
+    }
+
+    @Test
+    fun `оформление с пробелом на краю, встык и посреди слова не оставляет звёздочек в тексте`() {
+        val cases = listOf(
+            "<i>слово </i>дальше" to "<i>слово</i> дальше",
+            "<b>hi</b><b> </b><b>there</b>" to "<b>hi there</b>",
+            "<b>раз <i>два</i></b>" to "<b>раз <i>два</i></b>",
+            "<b>незакрытый" to "<b>незакрытый</b>",
+            "<sup>два слова</sup>" to "<sup>два</sup> <sup>слова</sup>",
+            "<tt>a`b\\</tt>" to "<tt>a`b\\</tt>",
+            """<a href="https://a.b/M_(p)">[1]</a>""" to """<a href="https://a.b/M_(p)">[1]</a>""",
+            // Курсив посреди слова разметка не читает: текст остаётся целым, а курсив снимается.
+            "<i>сло</i>во" to "слово",
+        )
+        assertEquals(cases.map { it.second }, cases.map { inlineToHtml(inlineToMarkdown(it.first)) })
+    }
+
+    @Test
+    fun `случайный текст с любым оформлением не теряет и не приобретает знаков`() {
+        val random = Random(11)
+        val types = listOf(BlockType.TEXT, BlockType.HEAD, BlockType.BULLET, BlockType.NUMBER, BlockType.CHECK, BlockType.QUOTE)
+        fun text(html: String) = html.htmlToPlainText().replace(Regex("\\s+"), " ").trim()
+        repeat(20_000) {
+            val block = Block(type = types.random(random), html = random.nasty(0))
+            if (text(block.html).isEmpty()) return@repeat
+            val back = markdownToBlocks(blocksToMarkdown(listOf(block)))
+            assertEquals(block.html, listOf(block.type to text(block.html)), back.map { it.type to text(it.html) })
+        }
+    }
+
+    @Test
+    fun `заголовок заметки и расшифровка записи проходят круг как есть`() {
+        val file = markdownToBlocks(noteToMarkdown(Note(title = "Итог *5* и `x`"), listOf(Block(html = "тело"))))
+        assertEquals("Итог *5* и `x`", file.first().html.htmlToPlainText())
+        val audio = listOf(Block(type = BlockType.AUDIO, file = "a.m4a", transcript = "- раз *два*\nтри"), Block(html = "x"))
+        assertEquals(audio.sansIds(), viaMarkdown(audio).sansIds())
+    }
 
     // ------------------------------------------------------------------ точка на карте
 
@@ -166,7 +205,6 @@ class MarkdownRoundTripTest {
     }
 
     @Test
-    @Ignore("Баг: координаты форматируются по языку устройства, geo:55,75000,37,61000 — Markdown.kt:133")
     fun `точка на карте пишется через точку при любом языке`() {
         val md = listOf("ru-RU", "fa-IR").map {
             Locale.setDefault(Locale.forLanguageTag(it))
@@ -176,7 +214,6 @@ class MarkdownRoundTripTest {
     }
 
     @Test
-    @Ignore("Баг: ключ точки на карте зависит от языка устройства — Markdown.kt:133, Markdown.kt:325")
     fun `точка на карте находит свой блок после смены языка`() {
         val place = Block(type = BlockType.LOCATION, latitude = 55.75, longitude = 37.61)
         Locale.setDefault(Locale.forLanguageTag("ru-RU"))
@@ -185,10 +222,28 @@ class MarkdownRoundTripTest {
         assertSame(place, markdownToNoteBlocks(md, listOf(place)).single())
     }
 
+    @Test
+    fun `текст перед ссылкой на точку не пропадает вместе с ней`() {
+        val place = Block(type = BlockType.LOCATION, latitude = 55.75, longitude = 37.61)
+        val md = "встреча [55.75000, 37.61000](geo:55.75000,37.61000)"
+        assertEquals(md, markdownToNoteBlocks(md, listOf(place)).single().html)
+    }
+
     // ------------------------------------------------------------------ генератор заметок
 
     private fun Random.line(): String =
         List(1 + nextInt(4)) { STYLES.random(this)(escapeHtmlText(WORDS.random(this))) }.joinToString(" ")
+
+    /** Вложенное как попало оформление вокруг знаков, которые разметка понимает. */
+    private fun Random.nasty(depth: Int): String = List(1 + nextInt(4)) {
+        if (depth > 2 || nextInt(3) > 0) return@List escapeHtmlText(List(1 + nextInt(3)) { NASTY.random(this) }.joinToString(""))
+        val inner = nasty(depth + 1)
+        when (val tag = listOf("b", "i", "s", "u", "tt", "sup", "sub", "mark", "a").random(this)) {
+            "mark" -> highlightHtml(inner)
+            "a" -> if (inner.htmlToPlainText().isBlank()) inner else "<a href=\"https://w.org/M_(p)?a=1&amp;b=*c*\">$inner</a>"
+            else -> "<$tag>$inner</$tag>"
+        }
+    }.joinToString("")
 
     private fun Random.block(): Block = when (nextInt(8)) {
         0 -> Block(html = line())
@@ -213,6 +268,12 @@ class MarkdownRoundTripTest {
         val WORDS = listOf(
             "мама", "рама", "Lorem", "ipsum", "x2", "3,14", "a&b", "1<2", "3>2", "да!", "(скобки)",
             "\"кавычки\"", "😀", "a-b", "e=mc", "x.y", "день_ночь",
+        )
+
+        val NASTY = listOf(
+            "a", "б", "5", " ", "  ", "*", "**", "_", "\\", "\\*", ">", "[", "]", "(", ")", "-", "#", "`", "``", "~", "~~",
+            "=", "==", "^", "&", "<", ".", "!", "<u>", "</u>", "https://a.b/_x_(y)", "[[Z]]", "[^1]", "|", "слово", "1.",
+            "- ", "# ", "---", "\u00A0", "\"",
         )
 
         /** Оформление слова так, как его пишет редактор. */

@@ -817,6 +817,9 @@ fun EditorScreen(
         ActivityResultContracts.CreateDocument("application/zip")
     ) { saveNoteZip(it, pdf = true) }
 
+    /** Вложения и точки, что были в заметке, пока её правят разметкой: вырезанную строку вставят обратно. */
+    val seenInMarkdown = remember { mutableListOf<Block>() }
+
     /** Правка разметки: текст сразу разбирается в блоки, вложения при этом остаются прежними. */
     fun applyMarkdown(value: TextFieldValue) {
         // Поле разметки сообщает и о движении курсора. Разбирать текст заново на каждый тап
@@ -825,7 +828,10 @@ fun EditorScreen(
         val same = value.text == markdown.text
         markdown = value
         if (same) return
-        val parsed = markdownToNoteBlocks(value.text, blocks).ifEmpty { listOf(Block()) }
+        val attached = blocks.filter { it.type in ATTACHMENT_BLOCKS }
+        seenInMarkdown.removeAll { old -> attached.any { it.id == old.id } }
+        seenInMarkdown += attached
+        val parsed = markdownToNoteBlocks(value.text, seenInMarkdown + blocks).ifEmpty { listOf(Block()) }
         blocks.clear()
         blocks.addAll(parsed)
     }

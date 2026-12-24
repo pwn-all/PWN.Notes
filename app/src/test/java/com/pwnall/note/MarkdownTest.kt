@@ -285,6 +285,13 @@ class MarkdownTest {
     }
 
     @Test
+    fun `незакрытая формула остаётся текстом и не забирает блоки ниже`() {
+        val table = Block(type = BlockType.TABLE, rows = listOf(listOf("ячейка")))
+        val blocks = listOf(Block(html = "$$"), Block(html = "x"), table, Block(html = "$$"))
+        assertEquals(blocks, preparePreview(blocks).blocks)
+    }
+
+    @Test
     fun `формула в одну строку тоже становится блоком`() {
         val body = preparePreview(listOf(Block(html = "\$\$E = mc^2\$\$")))
         assertEquals(MATH_LANG, body.blocks.single().lang)

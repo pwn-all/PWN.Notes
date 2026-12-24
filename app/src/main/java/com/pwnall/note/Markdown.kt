@@ -1,5 +1,7 @@
 package com.pwnall.note
 
+import java.util.Locale
+
 /**
  * Заметка в Markdown. Чистая логика без Android — её проверяют юнит-тесты.
  *
@@ -37,20 +39,20 @@ private val INNER_SPAN = Regex(
 
 /**
  * Зачёркивание и выделение [android.text.Html] пишет как `<span style=…>`, а цвет букв поверх
- * выделения — отдельным вложенным span. Разбираем изнутри наружу: иначе у пары «выделено и
- * зачёркнуто» перепутались бы концы меток.
+ * выделения — отдельным вложенным span. Здесь они становятся обычными тегами. Разбираем изнутри
+ * наружу: иначе у пары «выделено и зачёркнуто» перепутались бы концы.
  */
-private fun spansToMarkdown(html: String): String {
+private fun spansToTags(html: String): String {
     var out = html
     while (true) {
         val next = INNER_SPAN.replace(out) { match ->
             val style = match.groupValues[1].lowercase()
             val inner = match.groupValues[2]
             when {
-                "background-color" in style -> "==$inner=="
-                "line-through" in style -> "~~$inner~~"
+                "background-color" in style -> "<mark>$inner</mark>"
+                "line-through" in style -> "<s>$inner</s>"
                 // Часть прошивок пишет моноширинный шрифт стилем, а не тегом `tt`.
-                "monospace" in style -> "`$inner`"
+                "monospace" in style -> "<tt>$inner</tt>"
                 // Цвет букв — наш же служебный span поверх выделения: в Markdown его нет.
                 else -> inner
             }
@@ -67,27 +69,142 @@ private fun spansToMarkdown(html: String): String {
 private val LINK_OPEN = tagRegex("""<a\s+href="([^"]*)"[^>]*>""")
 private val LINK_CLOSE = tagRegex("</a>")
 
+private val CODE_OPEN = Regex("<tt>")
+private val CODE_CLOSE = Regex("</tt>")
+
+/** Наша пометка в HTML. У жирного, курсива и зачёркивания имён по нескольку — второе имя сводится к первому. */
+private val MARK_TAG = tagRegex("""<(/?)(b|strong|i|em|s|strike|del|mark|sup|sub|u|tt)>""")
+private val TAG_ALIAS = mapOf("strong" to "b", "em" to "i", "strike" to "s", "del" to "s")
+
+/** Пробелы, попавшие под пометку с краю: `<b>слово </b>`. Метка Markdown обязана прилегать к тексту. */
+private val SPACE_AFTER_OPEN = Regex("""((?:<(?:b|i|s|mark|sup|sub)>)+)(\s+)""")
+private val SPACE_BEFORE_CLOSE = Regex("""(\s+)((?:</(?:b|i|s|mark|sup|sub)>)+)""")
+
+/** Пустая пометка и стык двух одинаковых: `<b></b>` дал бы `****`, а `<b>а</b><b>б</b>` — `**а****б**`. */
+private val TAG_SEAM = Regex("""<(b|i|s|mark|sup|sub|u|tt)></\1>|</(b|i|s|mark|sup|sub|u|tt)><\2>""")
+
+/** Пометки, чью метку разбор узнаёт не в любом окружении. */
+private val FRAGILE_TAG = Regex("</?(?:i|sup|sub)>")
+
+/** Верхний и нижний индекс с пробелом внутри: у его метки пробелов не бывает, и каждое слово едет в своей паре. */
+private val SPACED_INDEX = Regex("""<(sup|sub)>([^<]*\s[^<]*)</\1>""")
+
+/** Тег целиком или текст между тегами. */
+private val HTML_PIECE = Regex("""<[^<>]*>|[^<]+""")
+
+/**
+ * Знаки текста, которые разбор строки принял бы за разметку. Скобка адреса и `!` перед ссылкой — ещё и на
+ * краю куска: вторая половина метки может стоять за тегом.
+ */
+private val MARK_SIGN = tagRegex("""[\\`*_~^=]|(?<=])\(|^\(|!$|<(?=/?u>|https?:|mailto:)""")
+
 /** Инлайновая разметка блока: наш HTML обратно в звёздочки Markdown. */
-internal fun inlineToMarkdown(html: String): String = spansToMarkdown(html)
-    // Ссылка с текстом: адрес живёт в теге, и в разметке его надо вернуть на глаза.
-    .replaceTagPairs(LINK_OPEN, LINK_CLOSE) { link ->
-        val address = link.open.groupValues[1]
-        val label = link.inner
-        // Текст совпал с адресом — скобки только мешают: адрес и так кликается.
-        if (label.isBlank() || label == address) address else "[$label]($address)"
+internal fun inlineToMarkdown(html: String): String {
+    val tags = tidyTags(html)
+    val plain = tagsToMarkdown(tags)
+    // Знаки, набранные человеком, снимаются чертой, только если разбор и правда принял бы их за разметку:
+    // с чертой перед каждым «*» и «_» текст в чужом редакторе было бы не прочесть.
+    val text = html.htmlToPlainText()
+    if (inlineToHtml(plain).htmlToPlainText() == text) return plain
+    fun escaped(tags: String) =
+        tagsToMarkdown(tags) { part -> escapeHtmlText(part.decodeEntities().replace(MARK_SIGN) { "\\" + it.value }) }
+    // Курсив посреди слова или вплотную к жирному разбор не узнаёт, и его звёздочки остались бы в тексте буквами;
+    // у индексов то же с пометкой внутри. Текст дороже оформления — такая строка едет без них, а то и вовсе без пометок.
+    val attempts = sequenceOf(tags, tags.replace(FRAGILE_TAG, ""), tags.replace(MARK_TAG, "")).map(::escaped)
+    return attempts.firstOrNull { inlineToHtml(it).htmlToPlainText() == text } ?: attempts.last()
+}
+
+/**
+ * Пометки строки в виде, который Markdown способен записать: каждая открыта и закрыта ровно один раз,
+ * не пуста и прилегает к тексту. Иначе её звёздочки при обратном разборе остались бы в тексте буквами.
+ */
+private fun tidyTags(html: String): String {
+    val open = sortedMapOf<String, Int>()
+    var tags = HTML_PIECE.replace(spansToTags(html)) { piece ->
+        // Сущности в тексте — к одному виду: пробел и кириллицу Html тоже пишет сущностями.
+        if (piece.value[0] != '<') return@replace escapeHtmlText(piece.value.decodeEntities())
+        val (slash, tag) = MARK_TAG.matchEntire(piece.value)?.destructured ?: return@replace piece.value
+        val name = TAG_ALIAS[tag.lowercase()] ?: tag.lowercase()
+        val depth = (open[name] ?: 0) + if (slash.isEmpty()) 1 else -1
+        open[name] = depth.coerceAtLeast(0)
+        // Вложенная в такую же и закрытая без открытия ничего к тексту не добавляют.
+        if (depth == if (slash.isEmpty()) 1 else 0) "<$slash$name>" else ""
+    } + open.filterValues { it > 0 }.keys.joinToString("") { "</$it>" }
+    while (true) {
+        val next = tags.replace(TAG_SEAM, "").replace(SPACE_AFTER_OPEN, "$2$1").replace(SPACE_BEFORE_CLOSE, "$2$1")
+        if (next == tags) break
+        tags = next
     }
-    // Верхний и нижний индекс: `x^2^` и `H~2~O` — та же расширенная разметка.
-    .replaceTagPairs(tagRegex("<sup>"), tagRegex("</sup>")) { "^${it.inner}^" }
-    .replaceTagPairs(tagRegex("<sub>"), tagRegex("</sub>")) { "~${it.inner}~" }
-    .replace(Regex("</?(?:b|strong)>", RegexOption.IGNORE_CASE), "**")
-    .replace(Regex("</?(?:i|em)>", RegexOption.IGNORE_CASE), "*")
-    .replace(Regex("</?(?:s|strike|del)>", RegexOption.IGNORE_CASE), "~~")
-    // Моноширинный кусок — это код в обратных кавычках; `Html` пишет его тегом `tt`.
-    .replaceTagPairs(tagRegex("<tt>"), tagRegex("</tt>")) { "`${it.inner}`" }
-    // Своей записи у подчёркивания в Markdown нет — пишется тегом. Сущностью он переживает снятие
-    // тегов и раскрывается вместе с остальным текстом; знаки-заполнители спутались бы с набранными.
-    .replace(Regex("<(/?)u>", RegexOption.IGNORE_CASE), "&lt;$1u&gt;")
-    .htmlToPlainText()
+    return SPACED_INDEX.replace(tags) { index ->
+        val (name, words) = index.destructured
+        "<$name>" + words.replace(Regex("""\s+"""), "</$name>$0<$name>") + "</$name>"
+    }
+}
+
+/** Текст между тегами — через [write], сами теги — как есть. */
+private fun String.eachText(write: (String) -> String): String =
+    HTML_PIECE.replace(this) { if (it.value[0] == '<') it.value else write(it.value) }
+
+/** Ряд обратных кавычек длиннее любого в [code], но не короче [least]: такая ограда внутри кода не закроется. */
+private fun fenceFor(code: String, least: Int): String =
+    "`".repeat(maxOf(least, 1 + (Regex("`+").findAll(code).maxOfOrNull { it.value.length } ?: 0)))
+
+/** Код в кавычках. От кавычки на краю кода ограду отделяет пробел, и свои крайние пробелы — тоже. */
+private fun codeSpan(code: String): String {
+    val fence = fenceFor(code, 1)
+    val edged = code.startsWith(' ') && code.endsWith(' ') && code.isNotBlank()
+    val pad = if (edged || code.startsWith('`') || code.endsWith('`')) " " else ""
+    return fence + pad + code + pad + fence
+}
+
+private fun tagsToMarkdown(tags: String, write: (String) -> String = { it }): String {
+    val out = StringBuilder()
+    var at = 0
+    // Моноширинный кусок — это код в обратных кавычках: ни пометок, ни снятых чертой знаков внутри него нет.
+    tags.tagPairs(CODE_OPEN, CODE_CLOSE).forEach { code ->
+        out.append(tags.substring(at, code.range.first).eachText(write))
+            .append(escapeHtmlText(codeSpan(code.inner.htmlToPlainText())))
+        at = code.range.last + 1
+    }
+    return out.append(tags.substring(at).eachText(write)).toString()
+        // Ссылка с текстом: адрес живёт в теге, и в разметке его надо вернуть на глаза.
+        .replaceTagPairs(LINK_OPEN, LINK_CLOSE) { link ->
+            val address = link.open.groupValues[1]
+            val label = link.inner
+            when {
+                // Текст совпал с адресом — скобки только мешают: адрес и так кликается.
+                label.isBlank() || label == address -> address
+                // Скобки в тексте и в адресе закрыли бы ссылку раньше времени.
+                else -> "[${label.replace(Regex("""[\[\]]"""), """\\$0""")}](" +
+                    address.replace(Regex("""[\\()\[\]]"""), """\\$0""").replace(Regex("""\s"""), "%20") + ")"
+            }
+        }
+        // Верхний и нижний индекс: `x^2^` и `H~2~O` — та же расширенная разметка.
+        .replace(Regex("</?sup>"), "^")
+        .replace(Regex("</?sub>"), "~")
+        .replace(Regex("</?b>"), "**")
+        .replace(Regex("</?i>"), "*")
+        .replace(Regex("</?s>"), "~~")
+        .replace(Regex("</?mark>"), "==")
+        // Своей записи у подчёркивания в Markdown нет — пишется тегом. Сущностью он переживает снятие
+        // тегов и раскрывается вместе с остальным текстом; знаки-заполнители спутались бы с набранными.
+        .replace(Regex("<(/?)u>"), "&lt;$1u&gt;")
+        .htmlToPlainText()
+}
+
+/**
+ * Строка блока [type] с меткой [prefix]. Текст, который разбор сам принял бы за метку — «- не список»,
+ * «1. не нумерация», `---`, — получает обратную черту перед первым знаком: иначе строка вернулась бы
+ * другим блоком или пропала.
+ */
+private fun markdownLine(type: BlockType, prefix: String, html: String): String {
+    val text = inlineToMarkdown(html)
+    if (markdownToBlocks(prefix + text).singleOrNull()?.type == type) return prefix + text
+    return prefix + text.replaceFirst(Regex("""^(\s*\d*)(?=[-+*_#>|`\[=.)])"""), """$1\\""")
+}
+
+/** Расшифровка одной строкой: разбор узнаёт её абзацем сразу за ссылкой на запись, а второй абзац остался бы в тексте. */
+private fun oneLine(transcript: String): String = transcript.trim().replace(Regex("\\s+"), " ")
 
 /**
  * Тело заметки в Markdown. Заголовок сюда не входит — его добавляет вызывающий,
@@ -102,7 +219,7 @@ fun blocksToMarkdown(blocks: List<Block>): String {
             // Уровень заголовка едет вместе с блоком; 0 — набранный кнопкой, у него всегда `##`.
             BlockType.HEAD -> out.append("#".repeat(if (block.level in 1..6) block.level else 2))
                 .append(' ').append(inlineToMarkdown(block.html)).append("\n\n")
-            BlockType.BULLET -> out.append("- ").append(inlineToMarkdown(block.html)).append('\n')
+            BlockType.BULLET -> out.append(markdownLine(block.type, "- ", block.html)).append('\n')
             BlockType.NUMBER -> {
                 number++
                 out.append(number).append(". ").append(inlineToMarkdown(block.html)).append('\n')
@@ -112,12 +229,13 @@ fun blocksToMarkdown(blocks: List<Block>): String {
                     .append(inlineToMarkdown(block.html)).append('\n')
             BlockType.QUOTE -> out.append("> ").append(inlineToMarkdown(block.html)).append('\n')
             BlockType.CODE -> {
-                out.append("```").append(block.lang).append('\n')
-                out.append(block.html.htmlToPlainText()).append("\n```\n\n")
+                val code = block.html.htmlToPlainText()
+                val fence = fenceFor(code, 3)
+                out.append(fence).append(block.lang).append('\n').append(code).append('\n').append(fence).append("\n\n")
             }
             BlockType.TABLE -> {
                 block.rows.forEachIndexed { index, row ->
-                    out.append(row.joinToString(" | ", "| ", " |")).append('\n')
+                    out.append(row.joinToString(" | ", "| ", " |", transform = ::cellToMarkdown)).append('\n')
                     // Разделитель после первой строки: без него это не таблица, а текст.
                     if (index == 0) out.append(row.joinToString(" | ", "| ", " |") { "---" }).append('\n')
                 }
@@ -126,16 +244,18 @@ fun blocksToMarkdown(blocks: List<Block>): String {
             BlockType.IMAGE -> out.append("![](media/").append(block.file).append(")\n\n")
             BlockType.AUDIO -> {
                 out.append("[").append(block.file).append("](media/").append(block.file).append(")\n\n")
-                if (block.transcript.isNotBlank()) out.append(block.transcript.trim()).append("\n\n")
+                if (block.transcript.isNotBlank()) {
+                    out.append(markdownLine(BlockType.TEXT, "", escapeHtmlText(oneLine(block.transcript)))).append("\n\n")
+                }
             }
             BlockType.FILE ->
                 out.append("[").append(block.file).append("](media/").append(block.file).append(")\n\n")
             BlockType.LOCATION ->
-                out.append("[").append("%.5f, %.5f".format(block.latitude, block.longitude))
-                    .append("](geo:").append("%.5f,%.5f".format(block.latitude, block.longitude))
-                    .append(")\n\n")
+                out.append("[").append("%.5f, %.5f".format(Locale.US, block.latitude, block.longitude))
+                    .append("](geo:").append(geoKey(block)).append(")\n\n")
             BlockType.TEXT ->
-                if (block.html.isBlank()) out.append('\n') else out.append(inlineToMarkdown(block.html)).append("\n\n")
+                if (block.html.isBlank()) out.append('\n')
+                else out.append(markdownLine(block.type, "", block.html)).append("\n\n")
         }
     }
     return out.toString().trimEnd('\n') + "\n"
@@ -169,9 +289,9 @@ fun blockLines(blocks: List<Block>): List<String> {
 
 /** Полный файл заметки: заголовок, затем тело. */
 fun noteToMarkdown(note: Note, blocks: List<Block>): String {
-    val head = note.title.ifBlank { "" }
     val body = blocksToMarkdown(blocks)
-    return if (head.isBlank()) body else "# $head\n\n$body"
+    // Заголовок — такой же текст: без снятых чертой знаков «2 * 3» вернулось бы из файла курсивом.
+    return if (note.title.isBlank()) body else "# ${inlineToMarkdown(escapeHtmlText(note.title))}\n\n$body"
 }
 
 /** Строка блока чистым текстом: теги сняты, ссылка показана адресом, `[[…]]` — заголовком. */
@@ -231,7 +351,8 @@ data class MdEdit(val text: String, val start: Int, val end: Int)
 /**
  * Обёртка выделенного куска метками: `**` у жирного, `*` у курсива, `~~`, `==`, `^`, `~`.
  * Метки в начале и в конце бывают разными — подчёркивание в Markdown пишется тегом `<u>`.
- * Второе нажатие снимает уже поставленную: кнопка тулбара обязана отменять сама себя.
+ * Второе нажатие снимает уже поставленную: кнопка тулбара обязана отменять сама себя. Метка из одного
+ * знака — своя, только если этих знаков рядом нечётное число: `**` — это жирный, а не курсив дважды.
  * Ничего не выделено — метки ставятся пустой парой, курсор встаёт между ними.
  */
 fun mdWrap(text: String, from: Int, to: Int, open: String, close: String = open): MdEdit {
@@ -239,7 +360,9 @@ fun mdWrap(text: String, from: Int, to: Int, open: String, close: String = open)
     val end = to.coerceIn(start, text.length)
     val before = text.substring(0, start)
     val after = text.substring(end)
-    if (before.endsWith(open) && after.startsWith(close)) {
+    val own = open.length != 1 ||
+        before.takeLastWhile { it == open[0] }.length % 2 == 1 && after.takeWhile { it == open[0] }.length % 2 == 1
+    if (own && before.endsWith(open) && after.startsWith(close)) {
         return MdEdit(
             before.dropLast(open.length) + text.substring(start, end) + after.substring(close.length),
             start - open.length,
@@ -305,7 +428,10 @@ fun mdLinePrefix(text: String, cursor: Int, prefix: String): MdEdit {
 private val MEDIA_LINK = Regex("""^!?\[[^\]]*]\(media/([^)]+)\)$""")
 
 /** Ссылка на точку: `[широта, долгота](geo:широта,долгота)`. */
-private val GEO_LINK = Regex("""\(geo:([^)]+)\)$""")
+private val GEO_LINK = Regex("""^\[[^\]]*]\(geo:([^)]+)\)$""")
+
+/** Адрес точки в ссылке. Всегда через точку: с запятой по языку устройства `geo:` не прочтёт никто. */
+private fun geoKey(block: Block) = "%.5f,%.5f".format(Locale.US, block.latitude, block.longitude)
 
 /**
  * Markdown обратно в блоки — для правки заметки текстом прямо в редакторе.
@@ -314,6 +440,8 @@ private val GEO_LINK = Regex("""\(geo:([^)]+)\)$""")
  * волну громкости, расшифровку или высоту над уровнем моря нельзя. Поэтому такие строки не
  * разбираются заново, а сопоставляются с блоками, которые были в заметке до правки: блок
  * остаётся тем же самым объектом. Убрали строку — уйдёт и вложение, это уже осознанный шаг.
+ * В [previous] поэтому входят и вложения, убранные раньше в этой же правке: строку вырезают и вставляют
+ * в другое место, а между этими двумя шагами её в заметке нет.
  *
  * shortcut: выравнивание строки Markdown не описывает, и через этот круг оно теряется.
  * Понадобится — придётся хранить его как HTML-атрибут, а это уже другой формат файла.
@@ -321,7 +449,7 @@ private val GEO_LINK = Regex("""\(geo:([^)]+)\)$""")
 fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
     val byFile = previous.filter { it.file.isNotBlank() }.associateBy { it.file }
     val byPlace = previous.filter { it.type == BlockType.LOCATION }
-        .associateBy { "%.5f,%.5f".format(it.latitude, it.longitude) }
+        .associateBy(::geoKey)
     // Типы столбцов, сортировку и фильтр разметка не пишет: таблицу узнаём по строке заголовка, как вложение по имени.
     // Разбор обрезает пробелы в ячейках — сравниваем обрезанные. Сменили заголовок — таблица снова простая, ячейки целы.
     val tables = previous.filter { it.type == BlockType.TABLE && it.table != null }
@@ -345,7 +473,7 @@ fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
         out += restored ?: block
         // Только у записи: её расшифровка пишется в разметку следом. Текст снимка там не пишется, и абзац, совпавший с
         // ним, — настоящий абзац заметки.
-        transcript = restored?.takeIf { it.type == BlockType.AUDIO }?.transcript?.trim().orEmpty()
+        transcript = restored?.takeIf { it.type == BlockType.AUDIO }?.transcript?.let(::oneLine).orEmpty()
     }
     return out
 }
@@ -396,14 +524,17 @@ fun preparePreview(blocks: List<Block>): PreviewBody {
             definition != null -> definitions[definition.groupValues[1]] = definition.groupValues[2]
             display != null -> body += mathBlock(display.groupValues[1])
             // Открылась выключная формула на несколько строк: собираем до закрывающих `$$`.
+            // Не нашлось — это просто текст: формула забрала бы с собой всё до конца заметки.
             plain == "$$" -> {
-                val tex = mutableListOf<String>()
-                i++
-                while (i < blocks.size && blocks[i].html.htmlToPlainText().trim() != "$$") {
-                    tex += blocks[i].html.htmlToPlainText()
-                    i++
+                val close = (i + 1..<blocks.size).firstOrNull { at ->
+                    !blocks[at].isText || blocks[at].html.htmlToPlainText().trim() == "$$"
                 }
-                body += mathBlock(tex.joinToString("\n"))
+                if (close != null && blocks[close].isText) {
+                    body += mathBlock(blocks.subList(i + 1, close).joinToString("\n") { it.html.htmlToPlainText() })
+                    i = close
+                } else {
+                    body += block
+                }
             }
             else -> body += block
         }
