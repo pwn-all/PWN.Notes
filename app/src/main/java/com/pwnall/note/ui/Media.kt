@@ -334,27 +334,41 @@ suspend fun importImage(context: Context, shot: EphemeralFile, key: SecretKey?):
 }
 
 /**
- * Снимок заново в JPEG, до [PHOTO_PIXELS] точек: заметке хватает, а метаданные (и место съёмки) не переходят.
- * null — это не картинка.
+ * Снимок заново, до [PHOTO_PIXELS] точек: заметке хватает, а метаданные (и место съёмки) не переходят. Расширение и
+ * байты: JPEG, а у картинки с прозрачными точками — PNG, в JPEG они стали бы чёрными. null — это не картинка.
  */
-internal fun reencodedJpeg(raw: ByteArray): ByteArray? {
+internal fun reencoded(raw: ByteArray): Pair<String, ByteArray>? {
     val bitmap = decodeFitted(raw, PHOTO_PIXELS) ?: return null
+    val clear = bitmap.hasClearPixels()
     val out = ByteArrayOutputStream()
-    val written = bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
+    val written = bitmap.compress(if (clear) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 88, out)
     bitmap.recycle()
     // Сторон длиннее 65500 точек JPEG не вмещает: пустой файл вместо снимка не нужен.
-    return if (written) out.toByteArray() else null
+    return if (written) (if (clear) "png" else "jpg") to out.toByteArray() else null
 }
 
+/** [Bitmap.hasAlpha] — о формате, а не о точках: у обычного скриншота в PNG он тоже true, а PNG в разы больше JPEG. */
+private fun Bitmap.hasClearPixels(): Boolean {
+    if (!hasAlpha()) return false
+    val row = IntArray(width)
+    return (0 until height).any { y ->
+        getPixels(row, 0, width, 0, y, width, 1)
+        clear(row)
+    }
+}
+
+/** Есть ли среди точек ARGB не вполне плотные. */
+internal fun clear(pixels: IntArray): Boolean = pixels.any { it ushr 24 != 0xFF }
+
 private fun importImage(context: Context, raw: ByteArray, key: SecretKey?): Block? {
-    val jpeg = reencodedJpeg(raw) ?: run {
+    val (extension, bytes) = reencoded(raw) ?: run {
         saveFailed(context, IOException("not an image"))
         return null
     }
     return Block(
         type = BlockType.IMAGE,
-        file = saveMediaOrToast(context, jpeg, "jpg", key) ?: return null,
-        sizeBytes = jpeg.size.toLong(),
+        file = saveMediaOrToast(context, bytes, extension, key) ?: return null,
+        sizeBytes = bytes.size.toLong(),
         createdAt = System.currentTimeMillis(),
     )
 }

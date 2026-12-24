@@ -18,7 +18,7 @@ import androidx.room.withTransaction
 import com.pwnall.note.ui.ocrReadable
 import com.pwnall.note.ui.readAttachment
 import com.pwnall.note.ui.readMedia
-import com.pwnall.note.ui.reencodedJpeg
+import com.pwnall.note.ui.reencoded
 import com.pwnall.note.ui.saveFailed
 import com.pwnall.note.ui.saveMedia
 import com.pwnall.note.ui.saveMediaStream
@@ -480,7 +480,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** [stripLocation] — убрать место съёмки из снимков: у JPEG вырезается GPS, прочие пережимаются в JPEG. */
+    /** [stripLocation] — убрать место съёмки из снимков: у JPEG вырезается GPS, прочие пережимаются ([reencoded]). */
     suspend fun noteFromShared(subject: String, text: String, streams: List<Uri>, stripLocation: Boolean = true): Note = inVm {
         val app = getApplication<Application>()
         val blocks = mutableListOf<Block>()
@@ -513,7 +513,8 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                                 !stripLocation -> saveMedia(app, bytes, extension, null) to bytes.size.toLong()
                                 jpeg -> stripExifLocation(bytes).let { saveMedia(app, it, extension, null) to it.size.toLong() }
                                 // Не JPEG — GPS в нём не вырезать: пережимаем. Не вышло — не кладём вовсе, раз просили убрать.
-                                else -> reencodedJpeg(bytes)?.let { saveMedia(app, it, "jpg", null) to it.size.toLong() } ?: return@runCatching null
+                                else -> reencoded(bytes)?.let { (type, data) -> saveMedia(app, data, type, null) to data.size.toLong() }
+                                    ?: return@runCatching null
                             }
                         } else {
                             EphemeralFile(app).use { buffer ->

@@ -9,7 +9,7 @@ import androidx.core.graphics.createBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pwnall.note.ui.PHOTO_PIXELS
 import com.pwnall.note.ui.decodeFitted
-import com.pwnall.note.ui.reencodedJpeg
+import com.pwnall.note.ui.reencoded
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -43,12 +43,24 @@ class PictureDeviceTest {
 
     @Test
     fun скриншот_не_теряет_точек_ни_в_хранилище_ни_на_экране() {
-        val stored = reencodedJpeg(quarters(1080, 2400).bytes(Bitmap.CompressFormat.PNG))!!
+        val (type, stored) = reencoded(quarters(1080, 2400).bytes(Bitmap.CompressFormat.PNG))!!
+        // Непрозрачный PNG сжимается в JPEG, хотя формат его прозрачность и допускает.
+        assertEquals("jpg", type)
         assertEquals(1080 to 2400, size(stored))
         val shown = decodeFitted(stored, PHOTO_PIXELS, maxWidth = 1080)!!
         assertEquals(1080 to 2400, shown.width to shown.height)
         assertEquals("RGBW", shown.quarters())
-        assertEquals(752 to 5574, size(reencodedJpeg(quarters(1080, 8000).bytes(Bitmap.CompressFormat.JPEG))!!))
-        assertNull(reencodedJpeg("не картинка".toByteArray()))
+        assertEquals(752 to 5574, size(reencoded(quarters(1080, 8000).bytes(Bitmap.CompressFormat.JPEG))!!.second))
+        assertNull(reencoded("не картинка".toByteArray()))
+    }
+
+    @Test
+    fun прозрачная_картинка_не_чернеет() {
+        val lines = createBitmap(400, 300).also { Canvas(it).drawLine(0f, 150f, 400f, 150f, Paint().apply { strokeWidth = 20f }) }
+        val (type, stored) = reencoded(lines.bytes(Bitmap.CompressFormat.PNG))!!
+        assertEquals("png", type)
+        val back = BitmapFactory.decodeByteArray(stored, 0, stored.size)
+        assertEquals(0, Color.alpha(back.getPixel(200, 20)))
+        assertEquals(Color.BLACK, back.getPixel(200, 150))
     }
 }

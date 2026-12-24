@@ -2,8 +2,10 @@ package com.pwnall.note
 
 import com.pwnall.note.ui.Fit
 import com.pwnall.note.ui.PHOTO_PIXELS
+import com.pwnall.note.ui.clear
 import com.pwnall.note.ui.fit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -61,5 +63,13 @@ class PictureSizeTest {
         }
         // Памяти мало: фото читается вдвое реже, и это почти тот же снимок.
         assertEquals(Fit(2, 2000, 1500), fit(4000, 3000, PHOTO_PIXELS, room = room / 2))
+    }
+
+    /** PNG ради прозрачности — только если сквозь картинку правда видно: у непрозрачного скриншота он в разы больше JPEG. */
+    @Test
+    fun `прозрачной картинку делают точки, а не формат`() {
+        assertFalse(clear(intArrayOf(0xFF000000.toInt(), 0xFFFFFFFF.toInt())))
+        assertTrue(clear(intArrayOf(0xFF000000.toInt(), 0x00FFFFFF)))
+        assertTrue(clear(intArrayOf(0xFE000000.toInt())))
     }
 }

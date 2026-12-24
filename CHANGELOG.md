@@ -40,6 +40,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 ### Fixes
 - Pictures stay sharp. A screenshot is stored in full size instead of half of it, a long one stays readable, and a note
   shows pictures as wide as the screen. Pictures added earlier keep the size they were stored in.
+- A picture with a transparent background stays transparent. It used to turn black.
 - A reminder that came due while the phone was off, or while the app was force-stopped, is shown at the next start.
 - Crafted or very long text no longer freezes the preview or an import.
 - Text on a note's own background is readable in both themes, including tables, links, footnotes and similar notes.
