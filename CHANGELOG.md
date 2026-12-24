@@ -22,6 +22,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   partly broken is imported as far as it can be read, and the report names what is missing.
 - A backup, Markdown export or sync with an unreadable attachment goes through and names it. Restore, import and sync
   replace an attachment whose data is lost, also when the note itself is the same on both phones.
+- Setting a password on a note and leaving the app at once no longer risks the note. A picture or transcription that
+  arrived right after that could store it as open text, and the password did not open it any more.
 - Changing the protection of a note in a second window while a backup is being restored no longer deletes the pictures
   and files of the restored notes.
 - Restoring a backup says how many of its notes were skipped because their record on this phone is damaged. Making one
@@ -43,17 +45,28 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Links to websites, mail and phone numbers survive an import from Evernote and Notion; the report names other links.
 - Headings, quotes, lists and to-dos survive an import from Evernote and Notion. They arrived as plain text. Lists
   inside lists end up on one level, and the report says so.
-- An Evernote note with a task keeps its own title and date. It took those of the task.
+- Underlined, struck out and highlighted text, bold and italic written as a style, check boxes in tables and the
+  language of code survive an import from Evernote, Notion and Google Keep. They were lost. A formula from Notion
+  arrives once; it stood in the note three times.
+- An archive of Markdown files keeps its folders inside folders and the date of each file. Only the last folder was
+  kept, and every note got the date of the import.
+- A single web page (`.html`) is imported with its headings, lists and links, not as its source text. An `index.html`
+  in an archive arrives as well, unless it is the table of contents of a Notion export. It was left out without a word.
+- An Evernote note with a task keeps its own title and date. It took those of the task. The report names reminders, web
+  addresses of clipped pages and encrypted parts, and a file the text does not show is added at the end of the note.
 - A Google Keep import brings each note once, not a second time from its web page, and leaves the Keep trash out. The
-  report names what was in the trash.
+  report names what was in the trash, and reminders. Web pages saved in Keep arrive as links.
 - An import skips a note only if you already have one with the same title, text and attachments. A different note with
   the same title used to be left out, and notes without a title came twice.
-- A Joplin import keeps notebooks inside notebooks, tags and the state of to-dos. Notes in HTML, such as saved web
-  pages, arrive with their headings, lists and pictures instead of a text full of tags.
-- A Standard Notes import keeps the marks "pinned" and "archived" and leaves the trash out. The report names what was in
-  the trash. Before, all of them arrived as plain notes.
-- A Bear backup keeps the mark "pinned" and leaves the trash out. The report names what was in the trash, and encrypted
-  notes, whose text the backup does not contain. Those arrived empty.
+- A Joplin import keeps notebooks inside notebooks, tags, the dates of notes and the state of to-dos. Notes in HTML,
+  such as saved web pages, arrive with their headings, lists and pictures instead of a text full of tags. The report
+  names encrypted notes and what was in the trash.
+- A Standard Notes import keeps the marks "pinned", "archived" and "starred", tags inside tags and the date of your last
+  edit, and leaves the trash out. The report names what was in the trash, encrypted notes and the files of a note, which
+  the backup does not contain.
+- A Bear backup is read. The app gave up at the first file of a real one and found no note. The marks "pinned" and
+  "archived", dates, titles and tags of several words arrive, the trash stays out. The report names what was in it, and
+  encrypted notes, whose text the backup does not contain.
 - Code in imported notes stays as it was. From Bear, `cp ~/a ~/b` lost its tildes and `#include` became a tag; from
   Obsidian and others, an example of a link inside code was replaced by the link itself. Lines of code that a web page
   or Evernote separates with tags instead of line breaks stay separate. Code between lines of `~~~` is code as well.
@@ -123,6 +136,9 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Importing the same archive again no longer brings back folders you removed.
 - Locking the app while it prepares the codes for a sync no longer crashes it.
 - The result of a restore or an import is no longer shown under the title "Export".
+- Cancelling the installation of a speech model keeps the one you had. Near the end it was replaced all the same.
+- A recording that waits for its transcription is still transcribed if you change the protection of the note meanwhile.
+- A place next to the equator or the zero meridian goes to the map app in plain digits. It went out as `1.0E-5`.
 - Archived notes and templates stay off the widget. A new note is created in the open folder.
 - Players, cameras, recognisers and models are released when nobody uses them.
 - Libraries updated: Activity 1.13.1, ZXing 3.6.0, sherpa-onnx 2.0.4. The build tools use Bouncy Castle 1.87
