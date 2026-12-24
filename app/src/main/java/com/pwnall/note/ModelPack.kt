@@ -160,7 +160,7 @@ suspend fun installModelPack(context: Context, uri: Uri, onProgress: (Float) -> 
                 PackType.DICTATION -> {
                     // Семейство модели речи — по имени её папки; без описания папку называет сам архив.
                     val folder = manifest?.folder?.ifBlank { null } ?: fileName.substringBeforeLast('.').removePrefix("dictation_")
-                    installSttFiles(context, sources, folder, zipSha)
+                    installSttFiles(context, sources, folder, zipSha) { isActive }
                 }
                 PackType.OCR -> installOcrFrom(context, sources, onProgress)
                 PackType.SPELLCHECK -> installGrammarFrom(context, sources, onProgress)

@@ -438,9 +438,16 @@ fun dropStagedModel(context: Context) {
 /**
  * Модель речи из файлов, уже распакованных из архива модели: по файлу на роль, из пары fp32/int8 — int8, как и при
  * распаковке архива ([unpackModel]). [folder] — имя модели k2-fsa: по нему движок узнаёт её семейство. Хэш — всего
- * архива: по нему модель узнаётся рекомендованной ([catalogStt]).
+ * архива: по нему модель узнаётся рекомендованной ([catalogStt]). [alive] — установку ещё не отменили: копируются
+ * сотни мегабайт, и отменённая модель не должна сменить прежнюю.
  */
-internal fun installSttFiles(context: Context, sources: List<Picked>, folder: String, archiveSha: String): String? {
+internal fun installSttFiles(
+    context: Context,
+    sources: List<Picked>,
+    folder: String,
+    archiveSha: String,
+    alive: () -> Boolean,
+): String? {
     val staging = stagingDir(context)
     val taken = HashMap<String, String>()
     val copied = runCatching {
@@ -449,7 +456,9 @@ internal fun installSttFiles(context: Context, sources: List<Picked>, folder: St
             val known = taken[role]
             if (known != null && (".int8." !in source.name || ".int8." in known)) continue
             taken[role] = source.name
-            source.open()?.use { input -> roleFile(staging, role).outputStream().use { input.copyTo(it, CHUNK) } }
+            source.open()?.use { input ->
+                roleFile(staging, role).outputStream().use { counting(input, 0, 0, alive).copyTo(it, CHUNK) }
+            }
                 ?: return@runCatching false
         }
         "tokens" in taken
@@ -460,7 +469,7 @@ internal fun installSttFiles(context: Context, sources: List<Picked>, folder: St
     }
     dropExtraHead(taken).forEach { roleFile(staging, it).delete() }
     writeHashes(staging, mapOf(ARCHIVE to archiveSha))
-    if (!swapIn(context, staging)) {
+    if (!alive() || !swapIn(context, staging)) {
         staging.deleteRecursively()
         return null
     }
