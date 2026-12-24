@@ -13,7 +13,9 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -329,6 +331,28 @@ class ListScreenTest {
         tapChip(R.string.templates)
         awaitText("Каркас")
         compose.onAllNodesWithText("Обычная").assertCountEquals(0)
+    }
+
+    @Test
+    fun шаблон_перестаёт_им_быть_или_уходит_в_корзину_с_экрана_шаблонов() {
+        seed(note("Каркас").copy(template = true), note("Лишний").copy(template = true))
+        fun act(title: String, item: Int) {
+            awaitText(title)
+            // Кнопка «Ещё» — внутри строки шаблона, а её пункты — в окне меню.
+            compose.onNode(hasContentDescription(text(R.string.more)) and hasAnyAncestor(hasText(title, substring = true))).performClick()
+            menuItem(item).performClick()
+        }
+        launch()
+        tapChip(R.string.templates)
+
+        act("Каркас", R.string.template_remove)
+        compose.waitUntil(15_000) { liveNotes().any { it.title == "Каркас" && !it.template } }
+
+        act("Лишний", R.string.delete)
+        compose.onNodeWithText(text(R.string.delete_note_q)).assertIsDisplayed()
+        compose.onNode(hasText(text(R.string.delete)) and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntil(15_000) { liveNotes().none { it.title == "Лишний" } }
+        awaitText(text(R.string.templates_empty))
     }
 
     @Test

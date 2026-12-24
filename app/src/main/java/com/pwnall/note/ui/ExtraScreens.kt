@@ -239,6 +239,23 @@ fun FoldersScreen(vm: NotesVm, onPick: (String?) -> Unit, onBack: () -> Unit) {
     }
 }
 
+/** Кнопка «Ещё» в конце строки и её меню. */
+@Composable
+private fun MoreMenu(actions: List<MenuAction>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(TOUCH_TARGET)) {
+            Icon(
+                painterResource(R.drawable.ic_more),
+                contentDescription = stringResource(R.string.more),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        ActionMenu(open, { open = false }, actions)
+    }
+}
+
 /**
  * Строка папки. [expanded] — null, если внутри нет подпапок: тогда вместо шеврона пустое место
  * той же ширины, чтобы значки папок одного уровня стояли ровно друг под другом.
@@ -254,7 +271,6 @@ private fun FolderRow(
     expanded: Boolean? = null,
     onToggle: () -> Unit = {},
 ) {
-    var open by remember { mutableStateOf(false) }
     // Шеврон смотрит вперёд (вправо, а справа налево — влево) и поворачивается вниз, когда папку раскрывают.
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f
     val turn by animateFloatAsState(if (expanded == true) 180f else forward, label = "chevron")
@@ -312,19 +328,7 @@ private fun FolderRow(
                 .padding(start = 8.dp, end = if (menu == null) 10.dp else 0.dp)
                 .semantics { contentDescription = countLabel },
         )
-        if (menu != null) {
-            Box {
-                IconButton(onClick = { open = true }, modifier = Modifier.size(TOUCH_TARGET)) {
-                    Icon(
-                        painterResource(R.drawable.ic_more),
-                        contentDescription = stringResource(R.string.more),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                ActionMenu(open, { open = false }, menu)
-            }
-        }
+        menu?.let { MoreMenu(it) }
     }
 }
 
@@ -357,10 +361,14 @@ private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, on
 
 // ------------------------------------------------------------------ шаблоны
 
-/** Шаблоны. Обычные заметки с пометкой: из них создают новые, а в общий список они не идут. */
+/**
+ * Шаблоны. Обычные заметки с пометкой: из них создают новые, а в общий список они не идут. Поэтому снять пометку и
+ * удалить шаблон можно только здесь.
+ */
 @Composable
 fun TemplatesScreen(vm: NotesVm, onUse: (Note) -> Unit, onBack: () -> Unit) {
     val templates by vm.templates.collectAsStateWithLifecycle()
+    var deleting by remember { mutableStateOf<Note?>(null) }
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             ScreenBar(stringResource(R.string.templates), onBack)
@@ -372,35 +380,51 @@ fun TemplatesScreen(vm: NotesVm, onUse: (Note) -> Unit, onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(templates, key = { it.id }) { template ->
-                        Column(
+                        Row(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(MaterialTheme.colorScheme.surface)
                                 .clickable(role = Role.Button) { onUse(template) }
-                                .padding(16.dp),
+                                .padding(start = 16.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                template.title.ifBlank { stringResource(R.string.untitled) },
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                template.preview.ifBlank { stringResource(R.string.empty_note) },
-                                fontSize = 14.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp),
+                            Column(Modifier.weight(1f).padding(vertical = 16.dp)) {
+                                Text(
+                                    template.title.ifBlank { stringResource(R.string.untitled) },
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    template.preview.ifBlank { stringResource(R.string.empty_note) },
+                                    fontSize = 14.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                            MoreMenu(
+                                listOf(
+                                    MenuAction(R.drawable.ic_template, stringResource(R.string.template_remove)) { vm.toggleTemplate(template) },
+                                    MenuAction(R.drawable.ic_trash, stringResource(R.string.delete), danger = true) { deleting = template },
+                                )
                             )
                         }
                     }
                 }
             }
         }
+    }
+    deleting?.let { template ->
+        DeleteConfirm(
+            title = stringResource(R.string.delete_note_q),
+            message = stringResource(R.string.trash_hint),
+            onDismiss = { deleting = null },
+        ) { vm.delete(template); deleting = null }
     }
 }
 
