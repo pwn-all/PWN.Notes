@@ -160,11 +160,14 @@ internal fun typedRuns(
 ): List<Painted> {
     var head = 0
     while (head < old.length && head < new.length && old[head] == new[head]) head++
+    // Совпала лишь половина эмодзи — оно новое целиком: пометка, оборванная посреди пары, стёрла бы его из html.
+    if (head > 0 && old[head - 1].isHighSurrogate()) head--
     // Хвост считается отдельно: правят и середину слова, и тогда неизменным остаётся конец,
     // а не только начало. Без этого буква посреди «любви» снимала бы пометку со всего хвоста.
     var tail = 0
     val room = minOf(old.length, new.length) - head
     while (tail < room && old[old.length - 1 - tail] == new[new.length - 1 - tail]) tail++
+    if (tail > 0 && new[new.length - tail].isLowSurrogate()) tail--
     fun markAt(index: Int): Long {
         val from = when {
             index < head -> index

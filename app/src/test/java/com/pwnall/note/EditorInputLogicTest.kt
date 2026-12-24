@@ -29,7 +29,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 import kotlin.random.Random
 
@@ -79,7 +78,6 @@ class EditorInputLogicTest {
         assertEquals(listOf(Painted(0, 1, BOLD), Painted(1, 4, ITALIC)), runs)
     }
 
-    @Ignore("Баг: typedRuns сравнивает единицы UTF-16 и ставит границу посреди пары суррогатов — RichEditText.kt:158, 163")
     @Test
     fun `граница пометки не режет эмодзи пополам`() {
         // У 😀 и 😁 общая старшая половина пары, у 😀 и 🨀 — младшая. Кусок, оборванный посреди

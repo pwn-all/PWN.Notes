@@ -193,7 +193,7 @@ fun highlight(code: String, langKey: String): List<Span> {
         }
 
         // --- строки ---
-        if (ch in lang.quotes) {
+        if (ch in lang.quotes && !(lang === RUST && isLifetime(code, i))) {
             // Тройные кавычки Python и Kotlin закрываются только такими же тройными.
             val triple = code.startsWith("$ch$ch$ch", i)
             val marker = if (triple) "$ch$ch$ch" else ch.toString()
@@ -249,7 +249,8 @@ fun highlight(code: String, langKey: String): List<Span> {
                 i = j
                 continue
             }
-            i++
+            // Знак после «\» в LaTeX — часть команды: `\%` это процент в тексте, а не начало комментария.
+            i += if (meta == "\\") 2 else 1
             continue
         }
 
@@ -280,6 +281,12 @@ fun highlight(code: String, langKey: String): List<Span> {
         i++
     }
     return spans
+}
+
+/** Апостроф в [at] открывает время жизни Rust (`'a`), а не символьный литерал (`'a'`). */
+private fun isLifetime(code: String, at: Int): Boolean {
+    val name = code.getOrNull(at + 1) ?: return false
+    return code[at] == '\'' && (name.isLetter() || name == '_') && code.getOrNull(at + 2) != '\''
 }
 
 /**

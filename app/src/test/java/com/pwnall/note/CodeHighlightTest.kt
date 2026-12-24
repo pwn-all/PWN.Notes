@@ -9,7 +9,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 import kotlin.random.Random
 
@@ -106,7 +105,6 @@ class CodeHighlightTest {
         assertEquals(listOf("% c"), parts(code, "math", Token.COMMENT))
     }
 
-    @Ignore("Баг: ветка подписи шагает только через «\\», и следующий «%» открывает комментарий — Highlight.kt:251")
     @Test
     fun `math - экранированный процент не открывает комментарий`() {
         // В LaTeX \% — это знак процента в тексте, комментарий начинается только со второго %.
@@ -115,7 +113,6 @@ class CodeHighlightTest {
         assertEquals(listOf("% c"), parts(code, "math", Token.COMMENT))
     }
 
-    @Ignore("Баг: апостроф времени жизни открывает строку до следующего апострофа — кавычки RUST по умолчанию, Highlight.kt:54")
     @Test
     fun `rust - время жизни не открывает строку, символьный литерал открывает`() {
         val code = "fn f<'a>(x: &'a str) -> char { 'x' }"
