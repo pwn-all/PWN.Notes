@@ -1022,10 +1022,10 @@ type_: 1"""
         val xml = """<en-export><note><title>X</title>
             <content><![CDATA[<en-note><div><en-media hash="${md5Hex(pdf)}"/></div></en-note>]]></content>
             <resource><data encoding="base64">$b64</data><mime>application/pdf</mime>
-            <resource-attributes><file-name>Счёт.pdf</file-name></resource-attributes></resource>
+            <resource-attributes><file-name>Счёт за что?.pdf</file-name></resource-attributes></resource>
             </note></en-export>"""
         val file = parseEnex(xml.toByteArray()).single().blocks.single()
-        assertEquals(BlockType.FILE to "Счёт.pdf", file.type to file.html)
+        assertEquals(BlockType.FILE to "Счёт за что?.pdf", file.type to file.html)
     }
 
     // ------------------------------------------------------------------ вложения Markdown

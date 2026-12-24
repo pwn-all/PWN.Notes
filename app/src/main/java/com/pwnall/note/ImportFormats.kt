@@ -782,8 +782,8 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
                 "tag" -> if (value.isNotBlank()) tags += value.trim()
                 "data" -> resourceData = value
                 "mime" -> resourceMime = value.trim()
-                // У картинки с веб-страницы имя бывает с хвостом адреса: `a.png?width=120`.
-                "file-name" -> resourceFile = value.trim().substringBefore('?')
+                // У картинки с веб-страницы имя бывает с хвостом адреса: `a.png?width=120`. Сам по себе `?` — часть имени.
+                "file-name" -> resourceFile = value.trim().let { if ('=' in it.substringAfter('?', "")) it.substringBefore('?') else it }
                 "resource" -> {
                     val raw = resourceData
                     if (raw != null) {
