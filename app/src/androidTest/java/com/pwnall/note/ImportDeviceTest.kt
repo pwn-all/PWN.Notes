@@ -12,6 +12,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import org.apache.commons.compress.archivers.zip.Zip64Mode
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -63,6 +66,20 @@ class ImportDeviceTest {
         return out.toByteArray()
     }
 
+    /** Архив, как его пишет Bear: размеры стоят после данных и по восемь байт. */
+    private fun bearZip(entries: List<Pair<String, ByteArray>>): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipArchiveOutputStream(out).use { zip ->
+            zip.setUseZip64(Zip64Mode.Always)
+            entries.forEach { (name, data) ->
+                zip.putArchiveEntry(ZipArchiveEntry(name))
+                zip.write(data)
+                zip.closeArchiveEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
     /** Ввоз одного файла так, как его выбирают в системном окне: по адресу, а не байтами. */
     private fun importFile(name: String, bytes: ByteArray): ImportReport {
         val file = File(context.cacheDir, name).apply { writeBytes(bytes) }
@@ -92,11 +109,11 @@ class ImportDeviceTest {
         )
         val report = importFile(
             "Bear Notes.bear2bk",
-            zip(
-                *(note("Главная", "# Главная\nтекст", """"pinned":1,"archived":0,"trashed":0""") +
+            bearZip(
+                note("Главная", "# Главная\nтекст", """"pinned":1,"archived":0,"trashed":0""") +
                     note("Старая", "# Старая\nтекст", """"pinned":0,"archived":1,"trashed":0""") +
                     note("Мусор", "# Мусор\nтекст", """"pinned":0,"archived":0,"trashed":1""") +
-                    note("Тайна", "", """"pinned":0,"archived":0,"trashed":0,"encrypted":1""")).toTypedArray()
+                    note("Тайна", "", """"pinned":0,"archived":0,"trashed":0,"encrypted":1"""),
             ),
         )
         assertEquals(listOf("Главная", "Старая"), titles())

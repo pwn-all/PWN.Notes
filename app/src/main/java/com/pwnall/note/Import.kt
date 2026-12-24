@@ -12,13 +12,16 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
+import org.apache.commons.compress.archivers.zip.ZipArchiveInputStream
 import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.zip.ZipInputStream
+import java.util.zip.CRC32
 
 /**
  * Ввоз заметок из чужих приложений.
@@ -530,9 +533,17 @@ private fun zipCount(bytes: ByteArray): Int? {
     return at(end + 10) or (at(end + 11) shl 8)
 }
 
+/** Имя записи — в UTF-8, есть о том отметка в архиве или нет. Имя, записанное иначе, прочлось бы чужими буквами. */
+private fun ZipArchiveEntry.readsName(): Boolean =
+    nameSource == ZipArchiveEntry.NameSource.UNICODE_EXTRA_FIELD ||
+        runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(rawName)) }.isSuccess
+
 /**
  * [oversized] — записи больше [MAX_ENTRY_BYTES], [unsafe] — с путём за пределы архива: в итог они не попадают, их
  * имена — сюда. [onBroken] — прочиталось не всё: архив оборван, повреждён или под паролем.
+ *
+ * Не `java.util.zip`: копию Bear тот обрывает на первой же записи. Размеры в ней стоят после данных и по восемь байт,
+ * а он ждёт там по четыре, пока файл не больше 4 ГБ.
  */
 internal fun readZip(
     bytes: ByteArray,
@@ -542,9 +553,11 @@ internal fun readZip(
     onBroken: () -> Unit = {},
 ): Map<String, ByteArray> {
     val out = LinkedHashMap<String, ByteArray>()
+    val sums = mutableListOf<Pair<ZipArchiveEntry, Long>>()
     var seen = 0
+    var broken = false
     try {
-        ZipInputStream(bytes.inputStream()).use { zip ->
+        ZipArchiveInputStream(bytes.inputStream(), "UTF-8", true, true).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 seen++
@@ -555,26 +568,38 @@ internal fun readZip(
                 // распаковкой «..» в чужие каталоги ломали не одно приложение. Многоточие в имени — не путь.
                 // Пропущенная запись дочитывается вхолостую: иначе её распаковал бы сам архив — мимо счёта.
                 val climbs = entry.name.split('/', '\\').any { it == ".." }
-                if (entry.isDirectory || climbs || macMark(entry.name)) {
+                val named = entry.readsName()
+                if (!named) broken = true
+                if (entry.isDirectory || climbs || !named || macMark(entry.name)) {
                     data.skip(Long.MAX_VALUE)
                     if (climbs && !entry.isDirectory) unsafe?.add(entry.name)
                     continue
                 }
                 val read = data.readCapped()
-                if (read != null) out[entry.name] = read else oversized?.add(entry.name)
+                if (read == null) {
+                    oversized?.add(entry.name)
+                } else {
+                    out[entry.name] = read
+                    sums += entry to CRC32().apply { update(read) }.value
+                }
             }
         }
         // Чтение кончается молча и на обрыве ровно между записями, и на испорченном заголовке посреди архива.
         val promised = zipCount(bytes)
-        if (promised == null || promised != 0xFFFF && seen < promised) onBroken()
+        if (promised == null || promised != 0xFFFF && seen < promised) broken = true
     } catch (e: ArchiveTooBig) {
         throw e
     } catch (_: IOException) {
-        onBroken()
-    } catch (_: IllegalArgumentException) {
-        // Имя записи не в UTF-8 без отметки об этом: дальше разборщик Android не идёт.
-        onBroken()
+        broken = true
     }
+    // Сумму читалка не сверяет, а стоит она бывает и после данных: известна, только когда прочитано дальше.
+    sums.forEach { (entry, sum) ->
+        if (entry.crc != sum) {
+            out.remove(entry.name)
+            broken = true
+        }
+    }
+    if (broken) onBroken()
     return out
 }
 

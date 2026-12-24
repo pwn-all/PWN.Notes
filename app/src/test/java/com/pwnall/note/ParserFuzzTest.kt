@@ -427,8 +427,9 @@ class ParserFuzzTest {
         for (cut in bytes.indices) {
             val read = read(bytes.copyOf(cut))
             read.forEach { (name, text) -> assertEquals("обрезано на $cut", expected[name], text) }
-            // Первая заметка цела, как только архив дошёл до второй записи. И обрыв ровно между записями — тоже обрыв.
-            assertEquals("обрезано на $cut", cut >= headers[1], "a.md" in read)
+            // Первая заметка цела, как только прочитана её контрольная сумма: за ней до второй записи — только два размера.
+            // И обрыв ровно между записями — тоже обрыв.
+            assertEquals("обрезано на $cut", cut >= headers[1] - 8, "a.md" in read)
             assertTrue("обрезано на $cut", broken)
         }
         // Испорченный заголовок посреди архива: конец на месте, а записей меньше обещанного.

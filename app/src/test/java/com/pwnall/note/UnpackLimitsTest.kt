@@ -1,10 +1,15 @@
 package com.pwnall.note
 
+import org.apache.commons.compress.archivers.zip.Zip64Mode
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -69,7 +74,56 @@ class UnpackLimitsTest {
         }.toByteArray()
         val unsafe = mutableListOf<String>()
         assertEquals(setOf("Подожди....md", "ok.md"), readZip(zip, UnpackBudget(), unsafe = unsafe).keys)
-        assertEquals(listOf("a/../b.md", "..\\c.md"), unsafe)
+        // Обратную черту архива Windows читалка отдаёт косой.
+        assertEquals(listOf("a/../b.md", "../c.md"), unsafe)
+    }
+
+    /** Копия Bear: размеры каждой записи — после данных и по восемь байт, хотя файлы крохотные. */
+    @Test
+    fun `копия Bear читается целиком`() {
+        val files = mapOf(
+            "Bear Notes 2026-08-12 at 09.54.bear2bk/Рецепт 👋.textbundle/text.md" to "# Рецепт 👋\n\n#еда/супы",
+            "Bear Notes 2026-08-12 at 09.54.bear2bk/Рецепт 👋.textbundle/info.json" to "{\"version\":2}",
+            "Bear Notes 2026-08-12 at 09.54.bear2bk/tags.json" to "[]",
+        )
+        val zip = ByteArrayOutputStream().also { out ->
+            ZipArchiveOutputStream(out).use { zip ->
+                zip.setUseZip64(Zip64Mode.Always)
+                files.forEach { (name, text) ->
+                    zip.putArchiveEntry(ZipArchiveEntry(name))
+                    zip.write(text.toByteArray())
+                    zip.closeArchiveEntry()
+                }
+            }
+        }.toByteArray()
+        var broken = false
+        assertEquals(files, readZip(zip) { broken = true }.mapValues { it.value.decodeToString() })
+        assertFalse(broken)
+    }
+
+    /** Проводник Windows пишет имена и в кодировке DOS: такая запись пропадает не молча и соседей не отменяет. */
+    @Test
+    fun `имя не в UTF-8 и испорченные данные называются, а соседи читаются`() {
+        val zip = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                listOf("AAA.md" to "первая", "b.md" to "вторая", "c.md" to "третья").forEach { (name, text) ->
+                    zip.setMethod(ZipOutputStream.STORED)
+                    val data = text.toByteArray()
+                    zip.putNextEntry(ZipEntry(name).apply { size = data.size.toLong(); crc = CRC32().apply { update(data) }.value })
+                    zip.write(data)
+                    zip.closeEntry()
+                }
+            }
+        }.toByteArray()
+        fun read(bytes: ByteArray): Pair<Set<String>, Boolean> {
+            var broken = false
+            return readZip(bytes) { broken = true }.keys to broken
+        }
+        assertEquals(setOf("AAA.md", "b.md", "c.md") to false, read(zip))
+        val name = String(zip, Charsets.ISO_8859_1).indexOf("AAA.md")
+        assertEquals(setOf("b.md", "c.md") to true, read(zip.copyOf().also { it[name] = 0x84.toByte() }))
+        val data = String(zip, Charsets.ISO_8859_1).indexOf(String("вторая".toByteArray(), Charsets.ISO_8859_1))
+        assertEquals(setOf("AAA.md", "c.md") to true, read(zip.copyOf().also { it[data + 1] = (it[data + 1] + 1).toByte() }))
     }
 
     @Test
