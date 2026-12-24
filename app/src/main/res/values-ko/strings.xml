@@ -602,4 +602,8 @@
     <string name="migration_point_mode_desc">비밀번호 없이, 또는 PIN이나 비밀번호로 — 다음 단계에서 고릅니다.</string>
     <string name="migration_plain_hidden">숨긴 메모(%1$d개)가 일반 목록에 표시됩니다. 숨긴 상태로 두려면 보호 모드를 선택하세요.</string>
     <string name="other_spaces_all_entered">다른 모든 공간의 비밀번호를 위에 입력했거나, 다른 공간이 없습니다</string>
+    <string name="unsaved_title">변경 사항이 저장되지 않았습니다</string>
+    <string name="unsaved_msg">휴대전화가 마지막 변경 사항을 저장하지 못했습니다. 저장 공간이 가득 찼을 수 있습니다. 변경 사항은 앱이 열려 있는 동안에만 남아 있습니다. 앱을 나가거나 화면이 꺼지면 앱은 기다리지 않으며, 변경 사항이 사라질 수 있습니다.</string>
+    <string name="unsaved_stay">머무르기</string>
+    <string name="unsaved_leave">그래도 나가기</string>
 </resources>

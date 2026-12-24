@@ -610,6 +610,10 @@ fun EditorScreen(
                 vm.discard(buildNote() ?: current)
             } else if (!persist()) {
                 return@launch
+            } else if (!vm.flushSaves()) {
+                // Диск правку не принял: она только в памяти, и молча уйти — всё равно что обещать, что она записана.
+                files.leaveUnsaved = true
+                return@launch
             }
             onBack()
         }
@@ -2112,7 +2116,7 @@ fun EditorScreen(
             contentAlignment = Alignment.Center,
         ) { CircularProgressIndicator() }
         // Поверх всего экрана: своя камера защищённой заметки и окна, добавленные позже.
-        EditorExtras(files) { shot, saved -> adoptShot(saved, shot, null) }
+        EditorExtras(files, outside.onStay, onBack) { shot, saved -> adoptShot(saved, shot, null) }
     }
 
     // Меню заметки — шторкой сверху, из-под заголовка: снизу панель тянут за другим,
@@ -3916,9 +3920,14 @@ private fun OcrNeededDialog(ocr: EditorOcr, onSettings: () -> Unit) {
 /**
  * Просьбы к редактору снаружи. [start] — новая заметка из ярлыка: начать с чек-листа или с диктовки; [onStarted] —
  * исполнено, больше не повторять. [leave] — две панели: в списке выбрали другую заметку, уйти так же, как по «назад»,
- * с сохранением и уборкой.
+ * с сохранением и уборкой; [onStay] — остались в этой: выбор в списке отменён.
  */
-class Outside(val start: QuickStart? = null, val onStarted: () -> Unit = {}, val leave: Any? = null) {
+class Outside(
+    val start: QuickStart? = null,
+    val onStarted: () -> Unit = {},
+    val leave: Any? = null,
+    val onStay: () -> Unit = {},
+) {
     companion object {
         val NONE = Outside()
     }
@@ -3971,6 +3980,9 @@ private class EditorFiles(key: SecretKey?) {
     /** Почему напоминание по месту не встало или недоступно — строка для окна «Понятно». */
     var placeNotice by mutableStateOf<Int?>(null)
 
+    /** Уйти просили, а последняя запись до диска не дошла: сначала вопрос. */
+    var leaveUnsaved by mutableStateOf(false)
+
     /** Предупреждение о чужом движке речи: что сказать и что сделать после «Продолжить». */
     var speech by mutableStateOf<Pair<Int, () -> Unit>?>(null)
 }
@@ -4002,7 +4014,7 @@ private fun EditorFiles.speechGate(
  * открыт редактор: зовётся всегда, в конце его экрана.
  */
 @Composable
-private fun EditorExtras(files: EditorFiles, onShot: (EphemeralFile, Boolean) -> Unit) {
+private fun EditorExtras(files: EditorFiles, onStay: () -> Unit, onLeave: () -> Unit, onShot: (EphemeralFile, Boolean) -> Unit) {
     // Редактор ушёл (заперли, закрыли окно), а чужая камера ещё снимает: её ответ сюда не придёт.
     // Ссылку отзываем, временный файл стираем — иначе оба жили бы до конца процесса.
     DisposableEffect(files) {
@@ -4021,6 +4033,9 @@ private fun EditorExtras(files: EditorFiles, onShot: (EphemeralFile, Boolean) ->
         // «Назад» при открытой камере закрывает камеру, а не заметку.
         BackHandler { done(false) }
         InAppCamera(shot) { saved -> done(saved) }
+    }
+    if (files.leaveUnsaved) {
+        UnsavedDialog(onStay = { files.leaveUnsaved = false; onStay() }) { files.leaveUnsaved = false; onLeave() }
     }
     files.placeNotice?.let { message ->
         NoticeDialog(

@@ -225,6 +225,26 @@ fun ConfirmDialog(
 }
 
 /**
+ * Уходят, а последние правки до диска не дошли. Остаться — повторить запись следующим «Назад»; уйти можно всегда:
+ * место на телефоне может не появиться вовсе. Замок по уходу из приложения и погасшему экрану не ждёт ответа —
+ * об этом и говорит текст: открытое хранилище на погасшем телефоне хуже потерянной правки.
+ */
+@Composable
+fun UnsavedDialog(onStay: () -> Unit, onLeave: () -> Unit) {
+    val danger = MaterialTheme.colorScheme.error
+    PopupDialog(
+        icon = R.drawable.ic_close,
+        title = stringResource(R.string.unsaved_title),
+        message = stringResource(R.string.unsaved_msg),
+        tint = danger,
+        onDismiss = onStay,
+    ) {
+        PopupCancel(stringResource(R.string.unsaved_leave), onLeave)
+        PopupButton(stringResource(R.string.unsaved_stay), MaterialTheme.colorScheme.primary, onStay)
+    }
+}
+
+/**
  * Своё объяснение прямо перед системным запросом разрешения: что берём и зачем. Так требует
  * Play (Prominent Disclosure), и система спрашивается только после «Продолжить» —
  * «Не сейчас» просто закрывает окно.

@@ -602,4 +602,8 @@
     <string name="migration_point_mode_desc">Sin contraseña, o con PIN o contraseña: en el siguiente paso.</string>
     <string name="migration_plain_hidden">Las notas ocultas (%1$d) aparecerán en la lista común: solo el modo protegido puede mantenerlas ocultas.</string>
     <string name="other_spaces_all_entered">He introducido arriba las contraseñas de todos mis otros espacios, o no tengo ninguno</string>
+    <string name="unsaved_title">Los cambios no están guardados</string>
+    <string name="unsaved_msg">El teléfono no pudo guardar tus últimos cambios; quizá no quede espacio. Solo existen mientras la app está abierta. Si sales de la app o se apaga la pantalla, no espera, y se pueden perder.</string>
+    <string name="unsaved_stay">Quedarme</string>
+    <string name="unsaved_leave">Salir de todos modos</string>
 </resources>

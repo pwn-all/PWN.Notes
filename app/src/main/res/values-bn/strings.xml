@@ -602,4 +602,8 @@
     <string name="migration_point_mode_desc">পাসওয়ার্ড ছাড়া, অথবা PIN বা পাসওয়ার্ড দিয়ে — পরের ধাপে।</string>
     <string name="migration_plain_hidden">লুকানো নোট (%1$d) সাধারণ তালিকায় দেখা যাবে: শুধু সুরক্ষিত মোডেই সেগুলো লুকানো থাকে।</string>
     <string name="other_spaces_all_entered">আমি ওপরে আমার অন্য সব স্পেসের পাসওয়ার্ড দিয়েছি, অথবা আমার আর কোনো স্পেস নেই</string>
+    <string name="unsaved_title">পরিবর্তনগুলো সংরক্ষিত হয়নি</string>
+    <string name="unsaved_msg">ফোন আপনার শেষ পরিবর্তনগুলো রাখতে পারেনি; হয়তো জায়গা শেষ। অ্যাপ খোলা থাকা পর্যন্তই সেগুলো আছে। অ্যাপ ছেড়ে গেলে বা স্ক্রিন বন্ধ হলে অ্যাপ অপেক্ষা করে না, সেগুলো হারিয়ে যেতে পারে।</string>
+    <string name="unsaved_stay">থাকুন</string>
+    <string name="unsaved_leave">তবুও বেরোন</string>
 </resources>

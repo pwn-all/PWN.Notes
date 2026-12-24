@@ -53,6 +53,7 @@ import com.pwnall.note.ui.NotesTheme
 import com.pwnall.note.ui.PopupButton
 import com.pwnall.note.ui.PopupCancel
 import com.pwnall.note.ui.PopupDialog
+import com.pwnall.note.ui.UnsavedDialog
 import com.pwnall.note.ui.SettingsScreen
 import com.pwnall.note.ui.StartScreen
 import com.pwnall.note.ui.SyncScreen
@@ -524,6 +525,7 @@ private fun App(
     }
 
     BackHandler(enabled = stack.size > 1) { pop() }
+    AskBeforeLeaving(activity, atRoot = stack.size == 1)
 
     // Планшет и раскрытый складной: список слева, заметка справа — канонический list-detail Material 3, с 840dp.
     val twoPane = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= TWO_PANE
@@ -655,6 +657,7 @@ private fun App(
                             start = screen.start,
                             onStarted = { if (stack.lastOrNull() == screen) replace(screen.copy(start = null)) },
                             leave = switchTo,
+                            onStay = { switchTo = null },
                         ),
                         onSettings = { push(Screen.Settings) },
                         onOpenNote = { id ->
@@ -737,6 +740,23 @@ private fun App(
                 if (split && top == Screen.Notes) NoNoteChosen() else Pane(top)
             }
         }
+    }
+}
+
+/** «Назад» из приложения, пока диск не принимает правки: сначала вопрос ([UnsavedDialog]). */
+@Composable
+private fun AskBeforeLeaving(activity: FragmentActivity, atRoot: Boolean) {
+    val session = Vault.current ?: return
+    val scope = rememberCoroutineScope()
+    val failure by session.persist.error.collectAsState()
+    var asking by remember { mutableStateOf(false) }
+    BackHandler(enabled = atRoot && failure != null) {
+        // Место могло освободиться: сначала ещё одна попытка, и только потом вопрос.
+        scope.launch { if (session.persist.flush()) activity.moveTaskToBack(true) else asking = true }
+    }
+    if (asking) UnsavedDialog(onStay = { asking = false }) {
+        asking = false
+        activity.moveTaskToBack(true)
     }
 }
 

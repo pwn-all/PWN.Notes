@@ -602,4 +602,8 @@
     <string name="migration_point_mode_desc">Ohne Passwort oder mit PIN bzw. Passwort – im nächsten Schritt.</string>
     <string name="migration_plain_hidden">Verborgene Notizen (%1$d) erscheinen in der allgemeinen Liste: Verborgen bleiben sie nur im geschützten Modus.</string>
     <string name="other_spaces_all_entered">Ich habe oben die Passwörter aller meiner anderen Bereiche eingegeben – oder ich habe keine</string>
+    <string name="unsaved_title">Änderungen sind nicht gespeichert</string>
+    <string name="unsaved_msg">Das Telefon konnte deine letzten Änderungen nicht speichern; vielleicht ist der Speicher voll. Es gibt sie nur, solange die App offen ist. Wenn du die App verlässt oder der Bildschirm ausgeht, wartet sie nicht, und sie können verloren gehen.</string>
+    <string name="unsaved_stay">Bleiben</string>
+    <string name="unsaved_leave">Trotzdem verlassen</string>
 </resources>

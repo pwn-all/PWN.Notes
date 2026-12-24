@@ -602,4 +602,8 @@
     <string name="migration_point_mode_desc">Bez hasła albo z kodem PIN lub hasłem — w następnym kroku.</string>
     <string name="migration_plain_hidden">Ukryte notatki (%1$d) pojawią się na wspólnej liście: ukryć je może tylko tryb chroniony.</string>
     <string name="other_spaces_all_entered">Wpisałem powyżej hasła wszystkich moich innych przestrzeni — albo ich nie mam</string>
+    <string name="unsaved_title">Zmiany nie są zapisane</string>
+    <string name="unsaved_msg">Telefon nie zapisał ostatnich zmian; być może brakuje miejsca. Istnieją tylko, dopóki aplikacja jest otwarta. Jeśli z niej wyjdziesz albo ekran zgaśnie, aplikacja nie czeka i zmiany mogą przepaść.</string>
+    <string name="unsaved_stay">Zostań</string>
+    <string name="unsaved_leave">Wyjdź mimo to</string>
 </resources>

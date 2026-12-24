@@ -604,4 +604,8 @@
     <string name="migration_point_mode_desc">Без пароля или с PIN-кодом либо паролем — на следующем шаге.</string>
     <string name="migration_plain_hidden">Скрытые заметки (%1$d) появятся в общем списке: спрятать их можно только в защищённом режиме.</string>
     <string name="other_spaces_all_entered">Я ввёл выше пароли всех своих других пространств — или их у меня нет</string>
+    <string name="unsaved_title">Правки не сохранены</string>
+    <string name="unsaved_msg">Телефон не смог записать последние правки: возможно, кончилось место. Они есть, только пока приложение открыто. Если уйти из него или экран погаснет, приложение ждать не станет, и правки могут пропасть.</string>
+    <string name="unsaved_stay">Остаться</string>
+    <string name="unsaved_leave">Всё равно уйти</string>
 </resources>

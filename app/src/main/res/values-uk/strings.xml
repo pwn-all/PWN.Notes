@@ -602,4 +602,8 @@
     <string name="migration_point_mode_desc">Без пароля або з PIN-кодом чи паролем — на наступному кроці.</string>
     <string name="migration_plain_hidden">Приховані нотатки (%1$d) з’являться в загальному списку: сховати їх можна лише в захищеному режимі.</string>
     <string name="other_spaces_all_entered">Я ввів вище паролі всіх своїх інших просторів — або їх у мене немає</string>
+    <string name="unsaved_title">Зміни не збережено</string>
+    <string name="unsaved_msg">Телефон не зміг записати останні зміни: можливо, скінчилося місце. Вони існують, лише поки застосунок відкрито. Якщо вийти з нього або екран згасне, застосунок не чекатиме, і зміни можуть зникнути.</string>
+    <string name="unsaved_stay">Залишитися</string>
+    <string name="unsaved_leave">Усе одно вийти</string>
 </resources>

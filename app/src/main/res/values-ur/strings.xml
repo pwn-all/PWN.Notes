@@ -602,4 +602,8 @@
     <string name="migration_point_mode_desc">پاس ورڈ کے بغیر، یا PIN یا پاس ورڈ کے ساتھ — اگلے مرحلے میں۔</string>
     <string name="migration_plain_hidden">چھپے ہوئے نوٹس (%1$d) عام فہرست میں نظر آئیں گے: انہیں صرف محفوظ موڈ ہی چھپا کر رکھ سکتا ہے۔</string>
     <string name="other_spaces_all_entered">میں نے اوپر اپنی تمام دوسری اسپیسز کے پاس ورڈ درج کر دیے ہیں، یا میری کوئی اور اسپیس نہیں</string>
+    <string name="unsaved_title">تبدیلیاں محفوظ نہیں ہوئیں</string>
+    <string name="unsaved_msg">فون آپ کی آخری تبدیلیاں محفوظ نہ کر سکا؛ شاید جگہ ختم ہو گئی ہے۔ وہ صرف تب تک موجود ہیں جب تک ایپ کھلی ہے۔ اگر آپ ایپ چھوڑیں یا اسکرین بند ہو جائے تو ایپ انتظار نہیں کرتی اور وہ ضائع ہو سکتی ہیں۔</string>
+    <string name="unsaved_stay">یہیں رہیں</string>
+    <string name="unsaved_leave">پھر بھی نکلیں</string>
 </resources>

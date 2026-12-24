@@ -602,4 +602,8 @@
     <string name="migration_point_mode_desc">Tanpa kata sandi, atau dengan PIN atau kata sandi — di langkah berikutnya.</string>
     <string name="migration_plain_hidden">Catatan tersembunyi (%1$d) akan muncul di daftar umum: hanya mode terlindungi yang dapat tetap menyembunyikannya.</string>
     <string name="other_spaces_all_entered">Saya sudah memasukkan kata sandi semua ruang saya yang lain di atas, atau saya tidak punya</string>
+    <string name="unsaved_title">Perubahan belum tersimpan</string>
+    <string name="unsaved_msg">Ponsel tidak bisa menyimpan perubahan terakhirmu; mungkin penyimpanannya penuh. Perubahan itu hanya ada selama aplikasi terbuka. Jika kamu keluar atau layar mati, aplikasi tidak menunggu, dan perubahan bisa hilang.</string>
+    <string name="unsaved_stay">Tetap di sini</string>
+    <string name="unsaved_leave">Tetap keluar</string>
 </resources>

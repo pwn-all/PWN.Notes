@@ -602,4 +602,8 @@
     <string name="migration_point_mode_desc">無需密碼，或使用 PIN 碼或密碼——在下一步選擇。</string>
     <string name="migration_plain_hidden">隱藏的筆記（%1$d 則）將出現在一般清單中：只有保護模式能讓它們保持隱藏。</string>
     <string name="other_spaces_all_entered">我已在上方輸入所有其他空間的密碼，或我沒有其他空間</string>
+    <string name="unsaved_title">變更尚未儲存</string>
+    <string name="unsaved_msg">手機無法儲存你最近的變更，儲存空間可能已滿。這些變更只在應用程式開啟時存在。如果離開應用程式或螢幕關閉，應用程式不會等待，變更可能遺失。</string>
+    <string name="unsaved_stay">留下</string>
+    <string name="unsaved_leave">仍要離開</string>
 </resources>

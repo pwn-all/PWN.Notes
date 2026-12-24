@@ -110,12 +110,8 @@ class VaultScreenTest {
         compose.onNodeWithContentDescription("Saved before lock", substring = true).assertIsDisplayed()
     }
 
-    @Test fun leaving_editor_flushes_before_autolock_closes_room() {
-        Prefs(context).appLock = true
-        launch()
-        compose.onNodeWithContentDescription(text(R.string.new_note)).performClick()
-        compose.onNodeWithText(text(R.string.plain_note)).performClick()
-        // Поле заголовка появляется раньше загрузки заметки. Ждём тело, как StateRestorationTest.
+    /** Поле заголовка появляется раньше загрузки заметки. Ждём тело, как StateRestorationTest. */
+    private fun awaitBody() {
         fun hasBody(view: View): Boolean = view is RichEditText ||
             (view is ViewGroup && (0 until view.childCount).any { hasBody(view.getChildAt(it)) })
         compose.waitUntil(15_000) {
@@ -123,6 +119,47 @@ class VaultScreenTest {
             scenario!!.onActivity { ready = hasBody(it.window.decorView) }
             ready
         }
+    }
+
+    /** Диск не принимает правки: «Назад» из заметки и из приложения сначала спрашивает, а уйти всё равно можно. */
+    @Test fun failed_save_asks_before_leaving_the_note_and_the_app() {
+        fun asked() = compose.onAllNodesWithText(text(R.string.unsaved_title)).fetchSemanticsNodes().isNotEmpty()
+        fun back() {
+            scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitUntil(15_000) { asked() }
+        }
+        launch()
+        compose.onNodeWithContentDescription(text(R.string.new_note)).performClick()
+        compose.onNodeWithText(text(R.string.plain_note)).performClick()
+        awaitBody()
+        Vault.current!!.container.close()
+        compose.onNodeWithContentDescription(text(R.string.note_title_field)).performTextInput("Only in memory")
+        compose.waitForIdle()
+
+        back()
+        compose.onNodeWithText(text(R.string.unsaved_stay)).performClick()
+        compose.waitUntil(15_000) { !asked() }
+        compose.onNodeWithContentDescription(text(R.string.note_title_field)).assertIsDisplayed()
+
+        back()
+        compose.onNodeWithText(text(R.string.unsaved_leave)).performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription(text(R.string.new_note)).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertFalse(asked())
+
+        back()
+        compose.onNodeWithText(text(R.string.unsaved_stay)).performClick()
+        compose.waitUntil(15_000) { !asked() }
+        assertEquals(Lifecycle.State.RESUMED, scenario!!.state)
+    }
+
+    @Test fun leaving_editor_flushes_before_autolock_closes_room() {
+        Prefs(context).appLock = true
+        launch()
+        compose.onNodeWithContentDescription(text(R.string.new_note)).performClick()
+        compose.onNodeWithText(text(R.string.plain_note)).performClick()
+        awaitBody()
         compose.onNodeWithContentDescription(text(R.string.note_title_field)).performTextInput("Last edit before stop")
         // Кадр после набора: иначе клавиатура при уходе в фон завершит ввод на устаревшем буфере поля и
         // вернёт пустой заголовок (см. StateRestorationTest.newPlainNote).

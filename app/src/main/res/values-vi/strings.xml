@@ -602,4 +602,8 @@
     <string name="migration_point_mode_desc">Không cần mật khẩu, hoặc dùng mã PIN hay mật khẩu — ở bước tiếp theo.</string>
     <string name="migration_plain_hidden">Ghi chú ẩn (%1$d) sẽ hiện trong danh sách chung: chỉ chế độ bảo vệ mới giữ chúng ẩn.</string>
     <string name="other_spaces_all_entered">Tôi đã nhập ở trên mật khẩu của mọi không gian khác của mình, hoặc tôi không có không gian nào khác</string>
+    <string name="unsaved_title">Thay đổi chưa được lưu</string>
+    <string name="unsaved_msg">Điện thoại không lưu được các thay đổi cuối của bạn; có thể bộ nhớ đã đầy. Chúng chỉ còn khi ứng dụng đang mở. Nếu bạn rời ứng dụng hoặc màn hình tắt, ứng dụng không chờ và chúng có thể mất.</string>
+    <string name="unsaved_stay">Ở lại</string>
+    <string name="unsaved_leave">Vẫn rời đi</string>
 </resources>
