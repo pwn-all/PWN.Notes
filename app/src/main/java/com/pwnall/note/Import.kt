@@ -265,8 +265,7 @@ private fun unclaimed(stored: Map<String, String>, notes: List<ImportedNote>): I
     val used = notes.flatMapTo(HashSet()) { note -> note.blocks.map { it.file } }
     val rest = stored.filterValues { it !in used }.entries.distinctBy { it.value }.map { it.key.substringAfterLast('/') }
     if (rest.isEmpty()) return ImportReport()
-    val names = rest.take(3).joinToString(", ") + if (rest.size > 3) "…" else ""
-    return ImportReport(lost = listOf(LostItem("архив", "файлы, на которые не ссылается ни одна заметка: ${rest.size} ($names)")))
+    return ImportReport(lost = listOf(LostItem("архив", "файлы, на которые не ссылается ни одна заметка: ${rest.counted()}")))
 }
 
 /**

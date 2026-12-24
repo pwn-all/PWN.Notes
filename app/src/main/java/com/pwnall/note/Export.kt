@@ -865,9 +865,9 @@ private val PRINT_DROPPED = setOf("p", "div", "blockquote")
 private val PRINT_SPAN = Regex("""^span\s+style\s*=\s*"([^"]*)"\s*/?$""", RegexOption.IGNORE_CASE)
 private val PRINT_COLOR = Regex("(?:background-)?color:#[0-9a-f]{3,8}")
 
-/** `<a href="…">` и куда ссылка из PDF может вести: сеть, почта и телефон. */
+/** `<a href="…">` и куда ссылка из PDF или чужой выгрузки ([keepInline]) может вести: сеть, почта и телефон. */
 private val PRINT_LINK = Regex("""^a\s+href\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE)
-private val PRINT_SCHEMES = listOf("http://", "https://", "mailto:", "tel:")
+internal val LINK_SCHEMES = listOf("http://", "https://", "mailto:", "tel:")
 
 /**
  * Инлайновый HTML блока для печати — только по списку: жирный, курсив, подчёркнутый,
@@ -955,7 +955,7 @@ internal fun printableHtml(html: String): String {
                         push(name, null)
                         null
                     }
-                    PRINT_SCHEMES.any { href.startsWith(it, ignoreCase = true) } -> {
+                    LINK_SCHEMES.any { href.startsWith(it, ignoreCase = true) } -> {
                         push(name, "</a>")
                         "<a href=\"${escapeHtmlText(href).replace("\"", "&quot;")}\">"
                     }

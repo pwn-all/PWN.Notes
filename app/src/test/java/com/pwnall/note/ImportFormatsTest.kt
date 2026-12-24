@@ -62,7 +62,81 @@ class ImportFormatsTest {
         assertTrue(lost.isEmpty())
     }
 
+    @Test
+    fun `ссылки остаются ссылками, а чужие адреса попадают в потери`() {
+        val (blocks, lost) = htmlToBlocks(
+            """<div>см. <a rel="x" href="https://e.org/?a=1&amp;b=2" class="y"><b>Договор</b></a> и <A HREF='mailto:a@b.c'>почта</A></div>
+            <div><a href="tel:+123">звонок</a>, <a href="evernote:///view/1/">заметка</a>, <a name="z">якорь</a></div>""",
+        )
+        assertEquals(
+            listOf(
+                "см. <a href=\"https://e.org/?a=1&amp;b=2\"><b>Договор</b></a> и <a href=\"mailto:a@b.c\">почта</a>",
+                "<a href=\"tel:+123\">звонок</a>, заметка, якорь",
+            ),
+            blocks.map { it.html },
+        )
+        assertEquals(listOf("ссылки, которым здесь некуда вести: 1 (evernote:///view/1/)"), lost)
+    }
+
+    @Test
+    fun `враждебный адрес не становится ссылкой и не дописывает атрибутов`() {
+        val hostile = listOf(
+            "<a href=\"javascript:alert(1)\">x</a>",
+            "<a href=\"&#106;avascript:alert(1)\">x</a>",
+            "<a href=\" JaVaScRiPt:alert(1)\">x</a>",
+            "<a href=\"data:text/html,&lt;script&gt;\">x</a>",
+            "<a href=\"file:///sdcard/a\">x</a>",
+            "<a href=\"intent://a#Intent;end\">x</a>",
+        )
+        hostile.forEach { html ->
+            val (blocks, lost) = htmlToBlocks("<p>$html</p>")
+            assertEquals(html, listOf("x"), blocks.map { it.html })
+            assertEquals(html, 1, lost.size)
+        }
+        // Кавычка и скобки из адреса остаются в адресе: сущностью в кавычках, буквой в одинарных.
+        listOf(
+            "<a href=\"https://e.org/&quot; onclick=&quot;x&lt;b&gt;\">x</a>",
+            "<a href='https://e.org/\" onclick=\"x&lt;b&gt;'>x</a>",
+        ).forEach { html ->
+            assertEquals(
+                "<a href=\"https://e.org/&quot; onclick=&quot;x&lt;b&gt;\">x</a>",
+                htmlToBlocks("<p>$html</p>").first.single().html,
+            )
+        }
+        // Незакрытая ссылка кончается вместе со строкой.
+        assertEquals(
+            listOf("<a href=\"https://e.org\">x</a>", "y"),
+            htmlToBlocks("<p><a href=\"https://e.org\">x</p><p>y</p>").first.map { it.html },
+        )
+    }
+
+    @Test
+    fun `ссылка вокруг строк, картинки и в ячейке не теряет адреса`() {
+        val card = htmlToBlocks("<a href=\"https://e.org\"><div>Сайт</div><div><i>описание</i></div></a>")
+        assertEquals(
+            listOf("<a href=\"https://e.org\">Сайт</a>", "<a href=\"https://e.org\"><i>описание</i></a>"),
+            card.first.map { it.html },
+        )
+        val picture = htmlToBlocks("<p><a href=\"https://e.org\"><img src=\"a.png\"></a></p>") { it }.first
+        assertEquals(listOf("a.png" to "", "" to "<a href=\"https://e.org\">https://e.org</a>"), picture.map { it.file to it.html })
+        // Ячейка — чистый текст: адрес стоит рядом, теги в неё не попадают, строки не слипаются.
+        val table = htmlToBlocks(
+            "<table><tr><td><b>Сайт</b></td><td><a href=\"https://e.org\">тут</a><br><a href=\"mailto:a@b.c\">a@b.c</a></td></tr></table>",
+        ).first.single()
+        assertEquals(listOf(listOf("Сайт", "тут (https://e.org)\na@b.c")), table.rows)
+    }
+
     // ------------------------------------------------------------------ ENEX
+
+    @Test
+    fun `enex - ссылка сохраняет адрес, а непереносимая названа`() {
+        val xml = """<en-export><note><title>Ссылки</title>
+            <content><![CDATA[<en-note><div><a href="https://e.org/a?b=1&amp;c=2">Договор</a></div>
+            <div><a href="javascript:alert(1)">кнопка</a></div></en-note>]]></content></note></en-export>"""
+        val note = parseEnex(xml.toByteArray()).single()
+        assertEquals(listOf("<a href=\"https://e.org/a?b=1&amp;c=2\">Договор</a>", "кнопка"), note.blocks.map { it.html })
+        assertEquals(listOf("ссылки, которым здесь некуда вести: 1 (javascript:alert(1))"), note.lost)
+    }
 
     private val enex = """<?xml version="1.0" encoding="UTF-8"?>
         <en-export export-date="20260101T000000Z">
@@ -273,6 +347,27 @@ type_: 1"""
         assertEquals("В работе", note.tag)
         assertTrue(note.lost.any { it.contains("формулы") })
         assertTrue(text(note).any { it == "Первый абзац" })
+    }
+
+    @Test
+    fun `notion - ссылки, свойства с адресом и файлы страницы`() {
+        val html = """<html><head><title>Проект</title></head><body><article><table class="properties"><tbody>
+            <tr class="property-row property-row-url"><th>Сайт</th><td><a href="https://e.org" class="url-value">https://e.org</a></td></tr>
+            <tr class="property-row property-row-email"><th>Почта</th><td><a href="mailto:a@b.c" class="url-value">a@b.c</a></td></tr>
+            </tbody></table><div class="page-body"><p>См. <a href="https://e.org/x">тут</a> и <a href="Sub%20page.html">там</a></p>
+            <figure class="image"><a href="Page/a.png"><img src="Page/a.png"/></a></figure>
+            <div class="source"><a href="Page/%D1%81%D1%87%D1%91%D1%82.pdf">счёт.pdf</a></div></div></article></body></html>"""
+        val files = mapOf("Page/a.png" to "imp-1.png", "Page/счёт.pdf" to "imp-2.pdf")
+        val note = parseNotionPage(html, "Проект.html") { ref -> attachmentFor(files, "Проект.html", ref) }
+        assertEquals(listOf("Сайт: https://e.org", "Почта: a@b.c", ""), note.blocks.take(3).map { it.html })
+        assertEquals(
+            listOf(
+                "" to "См. <a href=\"https://e.org/x\">тут</a> и там",
+                "imp-1.png" to "", "imp-2.pdf" to "счёт.pdf", "" to "счёт.pdf",
+            ),
+            note.blocks.drop(3).map { it.file to it.html },
+        )
+        assertEquals(listOf("ссылки, которым здесь некуда вести: 1 (Sub%20page.html)"), note.lost)
     }
 
     @Test

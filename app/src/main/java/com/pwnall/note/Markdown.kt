@@ -297,16 +297,22 @@ fun noteToMarkdown(note: Note, blocks: List<Block>): String {
     return if (note.title.isBlank()) body else "# ${inlineToMarkdown(escapeHtmlText(note.title))}\n\n$body"
 }
 
-/** Строка блока чистым текстом: теги сняты, ссылка показана адресом, `[[…]]` — заголовком. */
-private fun inlineToPlain(html: String): String = html
-    // Адрес ссылки рядом с её текстом: в чистом тексте он иначе пропал бы совсем.
+/** Текст без тегов. Адрес ссылки — рядом с её текстом: в чистом тексте он иначе пропал бы совсем. */
+internal fun linksToPlain(html: String): String = html
     .replaceTagPairs(LINK_OPEN, LINK_CLOSE) { link ->
         val address = link.open.groupValues[1]
         val label = link.inner
-        if (label.isBlank() || label == address) address else "$label ($address)"
+        when {
+            label.isBlank() || label == address -> address
+            // Почта и телефон, подписанные самими собой.
+            address == "mailto:$label" || address == "tel:$label" -> label
+            else -> "$label ($address)"
+        }
     }
     .htmlToPlainText()
-    .replace(WIKI_LINK, "$1")
+
+/** Строка блока чистым текстом: теги сняты, ссылка показана адресом, `[[…]]` — заголовком. */
+private fun inlineToPlain(html: String): String = linksToPlain(html).replace(WIKI_LINK, "$1")
 
 /**
  * Текст заметки для передачи в другое приложение — чистый, без разметки.

@@ -75,7 +75,7 @@ data class ImportReport(
  */
 internal fun attachmentFor(stored: Map<String, String>, from: String, ref: String): String? {
     if ("://" in ref) return null
-    val path = runCatching { URLDecoder.decode(ref.replace("+", "%2B"), "UTF-8") }.getOrDefault(ref)
+    val path = unquoted(ref)
     val here = ArrayDeque<String>()
     (from.substringBeforeLast('/', "") + "/" + path).split('/').forEach { part ->
         when (part) {
@@ -86,6 +86,10 @@ internal fun attachmentFor(stored: Map<String, String>, from: String, ref: Strin
     }
     return stored[here.joinToString("/")] ?: stored[path.removePrefix("/")] ?: stored[path.substringAfterLast('/')]
 }
+
+/** Путь из ссылки без процентов: `%20` — пробел, а плюс — это плюс. */
+private fun unquoted(ref: String): String =
+    runCatching { URLDecoder.decode(ref.replace("+", "%2B"), "UTF-8") }.getOrDefault(ref)
 
 /** Расширения, которые телефон показывает картинкой. */
 internal val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "gif")
@@ -134,28 +138,117 @@ private const val MARK_NEWLINE = '\uE002'
 /** Вынутый кусок — отдельной строкой: рядом с текстом или тегом `<en-note>` он остался бы внутри чужой строки. */
 private fun ownBlock(marked: String) = "<div>$marked</div>"
 
-/** Наш inline-набор в чужом HTML: жирный, курсив и код — у чужих он `code` или `tt`, у нас `tt`. */
-private val KEPT_TAG = Regex("<(/?)(?:(b|strong)|(i|em)|code|tt)[^>]*>", RegexOption.IGNORE_CASE)
+/** Наш inline-набор в чужом HTML: жирный, курсив, ссылка и код — у чужих он `code` или `tt`, у нас `tt`. */
+private val KEPT_TAG = Regex("<(/?)(?:(b|strong)|(i|em)|(a)|code|tt)\\b[^>]*>", RegexOption.IGNORE_CASE)
+
+/** Ссылка чужого HTML и её конец. */
+private val ANCHOR_OPEN = tagRegex("<a\\s[^>]*>")
+private val ANCHOR_CLOSE = tagRegex("</a>")
+
+/** Адрес в теге ссылки: в кавычках любого вида или без них. */
+private val HREF = tagRegex("""\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))""")
+
+/** Адрес ссылки из её тега, раскрытый; null — его нет (якорь `<a name>`). */
+private fun hrefOf(tag: String): String? =
+    HREF.find(tag)?.let { it.groupValues.drop(1).joinToString("").decodeEntities().trim() }?.ifEmpty { null }
+
+/** Адрес, который переносится: сеть, почта и телефон. */
+private fun carried(address: String) = LINK_SCHEMES.any { address.startsWith(it, ignoreCase = true) }
 
 /**
  * Снимает всё лишнее, оставляя только наш inline-набор. Текст между тегами раскрывается и
- * экранируется заново: `&lt;img&gt;` из чужого файла — это текст, и живым тегом он не станет.
+ * экранируется заново: `&lt;img&gt;` из чужого файла — это текст, и живым тегом он не станет. Адреса ссылок, которые
+ * не переносятся, получает [lost]: `javascript:` и страница чужого приложения здесь никуда не ведут.
  */
-internal fun keepInline(html: String): String {
+internal fun keepInline(html: String, lost: (String) -> Unit = {}): String {
     fun text(part: String) = escapeHtmlText(stripTags(part).decodeEntities())
     val out = StringBuilder()
     var at = 0
+    // Открытая ссылка: её адрес и место, с которого в [out] идёт её текст.
+    var address: String? = null
+    var label = 0
+    fun closeLink() {
+        val target = address ?: return
+        address = null
+        // Без текста нажать было бы не на что.
+        if (stripTags(out.substring(label)).isBlank()) return lost(target)
+        out.insert(label, "<a href=\"${escapeHtmlAttribute(target)}\">").append("</a>")
+    }
     KEPT_TAG.findAll(html.tagHead()).forEach { tag ->
+        out.append(text(html.substring(at, tag.range.first)))
+        at = tag.range.last + 1
+        val slash = tag.groupValues[1]
+        if (tag.groups[4] != null) {
+            closeLink()
+            val target = if (slash.isEmpty()) hrefOf(tag.value) else null
+            if (target != null && !carried(target)) lost(target) else address = target
+            label = out.length
+            return@forEach
+        }
         val name = when {
             tag.groups[2] != null -> "b"
             tag.groups[3] != null -> "i"
             else -> "tt"
         }
-        out.append(text(html.substring(at, tag.range.first))).append('<').append(tag.groupValues[1]).append(name).append('>')
+        out.append('<').append(slash).append(name).append('>')
+    }
+    out.append(text(html.substring(at)))
+    closeLink()
+    return out.toString().trim()
+}
+
+/**
+ * Ссылка вокруг нескольких строк (закладка Notion) — ссылкой на каждой из них: нарезка по блочным тегам оставила бы
+ * адрес без текста. Вокруг картинки или таблицы текста нет, и адрес встаёт следом сам.
+ */
+private fun spreadLinks(html: String): String = html.replaceTagPairs(ANCHOR_OPEN, ANCHOR_CLOSE) { link ->
+    val open = link.open.value
+    val out = StringBuilder()
+    var labelled = false
+    fun add(part: String) {
+        val text = stripTags(part).trim()
+        // Вынутая таблица или код — не строка: их метка обязана остаться с краю.
+        if (text.isEmpty() || text[0] == MARK_TABLE || text[0] == MARK_CODE) {
+            out.append(part)
+        } else {
+            out.append(open).append(part).append("</a>")
+            labelled = true
+        }
+    }
+    var at = 0
+    BLOCK_SPLIT.findAll(link.inner.tagHead()).forEach { tag ->
+        add(link.inner.substring(at, tag.range.first))
+        out.append(tag.value)
         at = tag.range.last + 1
     }
-    return out.append(text(html.substring(at))).toString().trim()
+    add(link.inner.substring(at))
+    if (!labelled) {
+        val address = hrefOf(open)?.takeIf(::carried).orEmpty()
+        out.append(open).append(escapeHtmlText(address)).append("</a>")
+    }
+    out.toString()
 }
+
+/** Куски HTML между блочными тегами. Режется [tagHead]: хвост без «>» блочных тегов не содержит и едет в последний. */
+private fun String.blockChunks(): List<String> {
+    val head = tagHead()
+    val chunks = head.split(BLOCK_SPLIT)
+    return chunks.dropLast(1) + (chunks.last() + substring(head.length))
+}
+
+/** Ячейка таблицы, свойство или заголовок страницы: разметки у них нет, и адрес ссылки встаёт рядом с её текстом. */
+private fun plainLines(html: String, lost: (String) -> Unit = {}): String =
+    spreadLinks(html).blockChunks().map { linksToPlain(keepInline(it, lost)) }.filter { it.isNotBlank() }.joinToString("\n")
+
+/** Несколько имён для отчёта: сколько их и первые три. */
+internal fun List<String>.counted(): String = "$size (${take(3).joinToString(", ")}${if (size > 3) "…" else ""})"
+
+/** Ссылки заметки, которые не перенеслись, — одной строкой отчёта: у страницы Notion их бывают десятки. */
+private fun lostLinks(targets: List<String>): List<String> = targets.distinct().takeIf { it.isNotEmpty() }
+    ?.let { listOf("ссылки, которым здесь некуда вести: ${it.map { target -> target.take(LINK_NAMED) }.counted()}") }.orEmpty()
+
+/** Сколько знаков адреса называет отчёт: `data:` и `javascript:` бывают в мегабайты. */
+private const val LINK_NAMED = 80
 
 /** Регулярка тега без учёта регистра: `<TABLE>` и `<table>` в чужом HTML — одно и то же. */
 internal fun tagRegex(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
@@ -214,7 +307,7 @@ internal fun String.decodeEntities(): String {
 }
 
 /**
- * HTML чужой заметки в наши блоки. Понимает списки, чек-боксы Evernote, таблицы, блоки кода
+ * HTML чужой заметки в наши блоки. Понимает списки, чек-боксы Evernote, таблицы, блоки кода, ссылки
  * и картинки; остальную разметку сплющивает в текст.
  *
  * shortcut: это не парсер HTML, а разметка по блочным тегам. Вложенные списки схлопываются
@@ -230,13 +323,22 @@ internal fun htmlToBlocks(
     attachmentName: (String) -> String? = { null },
 ): Pair<List<Block>, List<String>> {
     val lost = mutableListOf<String>()
+    val links = mutableListOf<String>()
+    val placed = HashSet<String>()
     val blocks = mutableListOf<Block>()
+    // Ссылка на файл выгрузки становится вложением, как и в Markdown. Notion оборачивает в такую и саму картинку: та
+    // уже на месте.
+    fun link(target: String) {
+        val file = attachmentName(target)
+        if (file == null) links += target
+        else if (placed.add(file)) blocks += attachmentBlock(file, unquoted(target).substringAfterLast('/'))
+    }
     var rest = html.replace(Regex("[$MARK_TABLE-$MARK_NEWLINE]")) { "&#${it.value[0].code};" }
 
     // Таблицы вынимаем целиком: внутри них блочная разметка означает совсем другое.
     rest = rest.replaceTagPairs(tagRegex("<table[^>]*>"), tagRegex("</table>")) { m ->
         val rows = m.inner.tagPairs(tagRegex("<tr[^>]*>"), tagRegex("</tr>")).map { row ->
-            row.inner.tagPairs(CELL_OPEN, CELL_CLOSE).map { keepInline(it.inner).decodeEntities() }.toList()
+            row.inner.tagPairs(CELL_OPEN, CELL_CLOSE).map { cell -> plainLines(cell.inner) { links += it } }.toList()
         }.filter { it.isNotEmpty() }.toList()
         // Ячейка — текст, и `<br>` в нём ещё будет: в JSON он едет как \u003c, иначе нарезка по
         // блочным тегам разрезала бы саму таблицу.
@@ -250,10 +352,7 @@ internal fun htmlToBlocks(
         ownBlock("$MARK_CODE${code.replace("\n", MARK_NEWLINE.toString())}$MARK_CODE")
     }
 
-    // Нарезка — по [tagHead]: хвост без «>» блочных тегов не содержит и едет в последний кусок.
-    val head = rest.tagHead()
-    val chunks = head.split(BLOCK_SPLIT)
-    (chunks.dropLast(1) + (chunks.last() + rest.substring(head.length))).forEach { chunkRaw ->
+    spreadLinks(rest).blockChunks().forEach { chunkRaw ->
         val chunk = chunkRaw.trim()
         if (chunk.isEmpty()) return@forEach
 
@@ -276,16 +375,21 @@ internal fun htmlToBlocks(
         if (refs.isNotEmpty()) {
             refs.forEach { ref ->
                 val file = attachmentName(ref)
-                if (file != null) blocks += attachmentBlock(file, label(ref)) else lost += "вложение ${ref.substringAfterLast('/')}"
+                if (file == null) {
+                    lost += "вложение ${ref.substringAfterLast('/')}"
+                } else {
+                    placed += file
+                    blocks += attachmentBlock(file, label(ref))
+                }
             }
-            val without = stripTags(chunkRaw).decodeEntities().trim()
-            if (without.isNotEmpty()) blocks += Block(html = escapeHtmlText(without))
+            val without = keepInline(chunkRaw, ::link)
+            if (without.isNotBlank()) blocks += Block(html = without)
             return@forEach
         }
 
         val todo = Regex("""<en-todo[^<>]*checked="?(true)"?""", RegexOption.IGNORE_CASE).find(chunkRaw)
         val hasTodo = chunkRaw.contains("<en-todo", ignoreCase = true)
-        val text = keepInline(chunkRaw)
+        val text = keepInline(chunkRaw, ::link)
         if (text.isBlank()) return@forEach
         val tags = chunkRaw.tagHead()
         blocks += when {
@@ -297,7 +401,7 @@ internal fun htmlToBlocks(
             else -> Block(html = text)
         }
     }
-    return blocks to lost
+    return blocks to lost + lostLinks(links)
 }
 
 /** Картинка (`src`) или вложение Evernote (`hash`). */
@@ -670,10 +774,11 @@ internal fun notionId(path: String): String =
  */
 fun parseNotionPage(html: String, fallbackTitle: String, attachmentName: (String) -> String?): ImportedNote {
     val title = html.tagPairs(tagRegex("<title>"), tagRegex("</title>"))
-        .firstOrNull()?.inner?.let { keepInline(it).decodeEntities() }
+        .firstOrNull()?.inner?.let { plainLines(it) }
         ?.ifBlank { null } ?: stripNotionId(fallbackTitle).substringBeforeLast('.')
 
     val lost = mutableListOf<String>()
+    val links = mutableListOf<String>()
     val properties = html.tagPairs(
         tagRegex("""<tr class="property-row property-row-([a-z_]+)"[^>]*>"""),
         tagRegex("</tr>"),
@@ -682,7 +787,7 @@ fun parseNotionPage(html: String, fallbackTitle: String, attachmentName: (String
     var tag = ""
     properties.forEach { row ->
         val kind = row.open.groupValues[1]
-        val cells = row.inner.tagPairs(CELL_OPEN, CELL_CLOSE).map { keepInline(it.inner).decodeEntities() }.toList()
+        val cells = row.inner.tagPairs(CELL_OPEN, CELL_CLOSE).map { cell -> plainLines(cell.inner) { links += it } }.toList()
         if (cells.size < 2 || cells[1].isBlank()) return@forEach
         when (kind) {
             "select", "multi_select", "status" -> if (tag.isBlank()) tag = cells[1].toTagList().toTagField()
@@ -704,6 +809,6 @@ fun parseNotionPage(html: String, fallbackTitle: String, attachmentName: (String
         blocks = blocks,
         tag = tag,
         sourceId = notionId(fallbackTitle),
-        lost = (lost + bodyLost).distinct(),
+        lost = (lost + lostLinks(links) + bodyLost).distinct(),
     )
 }

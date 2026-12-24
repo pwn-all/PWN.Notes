@@ -12,6 +12,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   partly broken is imported as far as it can be read, and the report names what is missing.
 - A backup, Markdown export or sync with an unreadable attachment goes through and names it. Restore, import and sync
   replace an attachment whose data is lost, also when the note itself is the same on both phones.
+- Links to websites, mail and phone numbers survive an import from Evernote and Notion; the report names other links.
 - An interrupted upgrade from 3.x, vault creation or model replacement leaves the old data in place. A storage set
   aside by an interrupted upgrade is reported, and you choose whether to keep or delete it.
 
