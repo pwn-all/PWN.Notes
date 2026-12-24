@@ -22,7 +22,7 @@ REPOS = (
 
 PRERELEASE = re.compile(r"-(alpha|beta|rc|dev|eap|M|SNAPSHOT)", re.IGNORECASE)
 
-# Зависимости, которых нет ни на одном maven: их версия — тег последнего релиза на GitHub.
+# Зависимости, которых нет ни на одном maven: их версия — старший тег-номер среди релизов на GitHub.
 GITHUB = {
     "com.k2fsa.sherpa.onnx:sherpa-onnx": "k2-fsa/sherpa-onnx",
 }
@@ -46,14 +46,19 @@ def parse_catalog(path):
     return versions, coords
 
 
+def newest_release(releases):
+    """Последним GitHub называет и ночную сборку, и набор моделей: версия — только тег-номер."""
+    tags = [r["tag_name"] for r in releases if not r["prerelease"]]
+    return max((t.lstrip("v") for t in tags if re.fullmatch(r"v?\d+(\.\d+)+", t)), key=key, default=None)
+
+
 def latest(group, artifact, allow_pre):
     repo = GITHUB.get(f"{group}:{artifact}")
     if repo:
         try:
-            tag = fetch_json(f"https://api.github.com/repos/{repo}/releases/latest")["tag_name"]
+            return newest_release(fetch_json(f"https://api.github.com/repos/{repo}/releases?per_page=100"))
         except Exception:
             return None
-        return tag.lstrip("v") if re.fullmatch(r"v?\d+(\.\d+)+", tag) else None
     path = f"{group.replace('.', '/')}/{artifact}/maven-metadata.xml"
     for repo in REPOS:
         try:

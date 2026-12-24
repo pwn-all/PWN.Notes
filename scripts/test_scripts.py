@@ -18,6 +18,12 @@ class Versions(unittest.TestCase):
         order = ["1.0-alpha02", "1.0-beta01", "1.0-rc01", "1.0-rc2", "1.0-rc10", "1.0", "1.0.1", "1.9", "1.10-rc01", "1.10"]
         self.assertEqual(order, sorted(reversed(order), key=key))
 
+    def test_newest_release_is_a_version(self):
+        tags = [("nightly", False), ("asr-models", False), ("v2.1.0", True), ("v2.0.9", False), ("v2.0.10", False), ("v1.13.8", False)]
+        releases = [{"tag_name": tag, "prerelease": pre} for tag, pre in tags]
+        self.assertEqual("2.0.10", load("check-versions").newest_release(releases))
+        self.assertIsNone(load("check-versions").newest_release(releases[:2]))
+
 
 class Lockfile(unittest.TestCase):
     REPORT = [
