@@ -37,6 +37,7 @@ import kotlinx.serialization.SerializationException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 
 /** Хранилище закрыто: ключей нет, базы нет. Фоновые компоненты ловят это и молчат. */
@@ -72,12 +73,17 @@ object Records {
     fun note(id: String) = "n:$id"
     fun revisions(noteId: String) = "r:$noteId"
 
+    /** Все места истории заметки: своя запись и запасные рядом — `r+:`, `r++:` и дальше. */
+    fun histories(noteId: String): Sequence<String> = generateSequence(revisions(noteId)) { "r+" + it.drop(1) }
+
     /**
-     * Куда пишется история заметки: в свою запись, а не прочлась та ([unreadable]) — в запасную рядом, `r+:`. Поверх
-     * непрочитанной не пишут: в ней то, что ещё можно спасти. Загрузка берёт все записи истории подряд, по типу.
+     * Куда пишется история заметки: в свою запись, а не прочлась та ([unreadable]) — в запасную. Поверх непрочитанной
+     * не пишут: в ней то, что ещё можно спасти. Загрузка берёт все записи истории подряд, по типу.
      */
-    fun revisions(noteId: String, unreadable: Set<String>): String =
-        generateSequence(revisions(noteId)) { "r+" + it.drop(1) }.first { it !in unreadable }
+    fun revisions(noteId: String, unreadable: Set<String>): String = histories(noteId).first { it !in unreadable }
+
+    /** Чья это история; null — запись не об истории. */
+    fun historyOf(record: String): String? = record.takeIf { it.startsWith("r") }?.substringAfter(':')
 
     fun folder(id: String) = "f:$id"
     fun attachment(name: String) = "a:$name"
@@ -112,9 +118,17 @@ class Vault private constructor(
     private var payload: SlotPayload,
     val space: Space,
     val db: Db,
-    val unreadableRecords: Set<String>,
+    unreadable: Set<String>,
     prefsLoaded: Map<String, String>,
 ) {
+    private val unread: MutableSet<String> = ConcurrentHashMap.newKeySet<String>().also { it += unreadable }
+
+    /** Записи, не прочитанные при открытии. Стёртая с тех пор или записанная заново уходит и отсюда ([Persist]). */
+    val unreadableRecords: Set<String> get() = unread
+
+    /** Вложения, которых до этого сеанса не было: ни одна из непрочитанных при открытии записей на них не ссылается. */
+    private val added: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** Есть записи, которых уже не прочесть: заметки не загрузились или скраб при открытии нашёл пропавшее вложение. */
     val damaged: Boolean = unreadableRecords.isNotEmpty() || space.openingScrub.lostRecords.isNotEmpty()
 
@@ -132,7 +146,7 @@ class Vault private constructor(
     /** Настройки этого пространства: запись PREFS, а не общий notes.xml. */
     val prefs = SpacePrefs(prefsLoaded, Records.PREFS_ID in unreadableRecords)
 
-    val persist = Persist(db, space, scope, prefs, unreadableRecords)
+    val persist = Persist(db, space, scope, prefs, unread)
 
     /** Работа клиентов сеанса ([attach]); после начала [stop] новая отменяется сразу. */
     private val clients = mutableSetOf<Job>()
@@ -208,8 +222,11 @@ class Vault private constructor(
     // ------------------------------------------------------------------ вложения
 
     /** Потоком, блоками по 4 КиБ: файл любого размера, без копии в памяти и на диске. */
-    fun putAttachment(name: String, length: Long, source: InputStream) =
+    fun putAttachment(name: String, length: Long, source: InputStream) {
+        val new = !hasAttachment(name)
         space.put(Records.attachment(name), Records.ATTACHMENT, length, source)
+        if (new) added += name
+    }
 
     fun openAttachment(name: String): Space.RecordStream? = space.openRead(Records.attachment(name))
 
@@ -226,6 +243,12 @@ class Vault private constructor(
 
     fun attachmentNames(): List<String> =
         space.entries().filter { it.type == Records.ATTACHMENT }.map { Records.attachmentName(it.id) }
+
+    /** Какие из [names] не нужны непрочитанным записям ([spared]). Папка вложений не держит и уборке не мешает. */
+    fun free(names: Collection<String>, own: Boolean = false): List<String> =
+        spared(names, own, added, unreadableRecords.filterNot { it.startsWith(Records.folder("")) }) { id ->
+            space.remains(id)?.decodeToString().orEmpty()
+        }
 
     fun deleteAttachments(names: Collection<String>) {
         val changes = names.distinct().filter { hasAttachment(it) }.map { Space.Change.Del(Records.attachment(it)) }
@@ -782,6 +805,9 @@ class Vault private constructor(
                 }
             }
             db.clearDirty()
+            // Стирание заметки оборвалось раньше, чем ушла её непрочитанная история: самой заметки нет, беречь нечего.
+            val orphans = unreadable.filter { record -> Records.historyOf(record)?.let { space.entry(Records.note(it)) == null } == true }
+            if (orphans.isNotEmpty() && runCatching { space.commit(orphans.map { Space.Change.Del(it) }) }.isSuccess) unreadable -= orphans.toSet()
             unreadable.toSet() to prefs
         }
 
@@ -863,8 +889,11 @@ class Persist(
     private val space: Space,
     private val scope: CoroutineScope,
     private val prefs: SpacePrefs,
-    /** Записи, не прочитанные при открытии: их не переписываем — в них то, что ещё можно спасти ([Vault.unreadableRecords]). */
-    private val unreadable: Set<String> = emptySet(),
+    /**
+     * Записи, не прочитанные при открытии ([Vault.unreadableRecords]): их не переписываем — в них то, что ещё можно
+     * спасти, — пока человек не стёр их сам. Стёртая отсюда уходит.
+     */
+    private val unreadable: MutableSet<String>,
 ) {
     /** Последняя ошибка записи: экран предупреждает, что изменения не дошли до диска. */
     val error = MutableStateFlow<Throwable?>(null)
@@ -912,13 +941,17 @@ class Persist(
             try {
                 val changes = db.withTransaction {
                     marks = db.dirty()
-                    val changes = marks.mapNotNull { (table, id) -> changeFor(table, id) }
+                    val gone = marks.filter { it.first == Db.HISTORY_GONE }.mapTo(HashSet()) { it.second }
+                    val histories = marks.filter { it.first == "revisions" }.mapTo(HashSet()) { it.second } + gone
+                    val changes = marks.mapNotNull { (table, id) -> changeFor(table, id) } +
+                        histories.flatMap { historyOf(it, gone = it in gone) }
                     if (marks.isNotEmpty()) db.clearDirty()
                     changes
                 }
                 settings = prefs.take()
                 val all = changes + listOfNotNull(settings)
                 if (all.isNotEmpty()) space.commit(all)
+                all.forEach { unreadable -= if (it is Space.Change.Put) it.id else (it as Space.Change.Del).id }
                 error.value = null
                 true
             } catch (e: Throwable) {
@@ -931,17 +964,15 @@ class Persist(
         }
     }
 
-    private suspend fun changeFor(table: String, id: String): Space.Change? = when {
+    private suspend fun changeFor(table: String, id: String): Space.Change? {
+        val record = when (table) {
+            "notes" -> Records.note(id)
+            "folders" -> Records.folder(id)
+            // История — отдельно, [historyOf].
+            else -> return null
+        }
         // Запись не прочлась: записать поверх то, что есть теперь, — стереть прежнее насовсем.
-        recordOf(table, id) in unreadable -> null
-        else -> changeOf(table, id)
-    }
-
-    private fun recordOf(table: String, id: String): String? = when (table) {
-        "notes" -> Records.note(id)
-        "revisions" -> Records.revisions(id, unreadable)
-        "folders" -> Records.folder(id)
-        else -> null
+        return if (record in unreadable) null else changeOf(table, id)
     }
 
     private suspend fun changeOf(table: String, id: String): Space.Change? = when (table) {
@@ -950,18 +981,41 @@ class Persist(
             val record = NoteRecord(note, db.links().from(id), note.bioWrapped, alert?.at ?: 0, alert?.place ?: false)
             Space.Change.Put(Records.note(id), Records.NOTE, json.encodeToString(record).toByteArray())
         } ?: Space.Change.Del(Records.note(id))
-        "revisions" -> db.history(id).let { history ->
-            val record = Records.revisions(id, unreadable)
-            if (history.isEmpty()) Space.Change.Del(record)
-            else Space.Change.Put(record, Records.REVISIONS, json.encodeToString(history).toByteArray())
-        }
         "folders" -> db.folders().byId(id)?.let {
             Space.Change.Put(Records.folder(id), Records.FOLDER, json.encodeToString(it).toByteArray())
         } ?: Space.Change.Del(Records.folder(id))
         else -> null
     }
 
+    /**
+     * История заметки — одной записью ([Records.revisions]); прочие прочитанные влиты в базу и уходят. [gone] —
+     * непрочитанная больше не нужна: заметку или её историю стёрли, заметку закрыли паролем.
+     */
+    private suspend fun historyOf(id: String, gone: Boolean): List<Space.Change> {
+        val kept = if (gone) emptySet() else unreadable
+        val record = Records.revisions(id, kept)
+        val history = db.history(id)
+        val own = if (history.isEmpty()) Space.Change.Del(record)
+            else Space.Change.Put(record, Records.REVISIONS, json.encodeToString(history).toByteArray())
+        return Records.histories(id).takeWhile { space.entry(it) != null }.filter { it != record && it !in kept }
+            .mapTo(mutableListOf(own)) { Space.Change.Del(it) }
+    }
+
     companion object {
         const val DELAY_MS = 300L
     }
 }
+
+/**
+ * Какие из вложений [names] точно не нужны непрочитанным записям [damaged]. Что нужно такой заметке, истории или
+ * настройкам, неизвестно: наверняка не их — только [added], положенное уже после открытия. [own] — файлы, которые
+ * держала сама стёртая или закрытая паролем заметка: такие уходят и прежние, а остаются, только если их имя ещё видно
+ * в уцелевших кусках ([left]) — заметка из шаблона и копия синхронизации делят вложения.
+ */
+internal fun spared(names: Collection<String>, own: Boolean, added: Set<String>, damaged: List<String>, left: (String) -> String): List<String> =
+    damaged.fold(names.toList()) { rest, id ->
+        val old = rest.filter { it !in added }
+        // Кусок истории бывает в десятки мегабайт: читается по одному и только когда есть что искать.
+        val text = if (own && old.isNotEmpty()) left(id) else ""
+        rest - old.filter { !own || it in text }.toSet()
+    }

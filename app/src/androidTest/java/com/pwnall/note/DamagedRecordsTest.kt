@@ -1,0 +1,162 @@
+package com.pwnall.note
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.pwnall.note.ui.saveMedia
+import com.pwnall.note.ui.savedHere
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Рядом с повреждённой записью стёртое и закрытое паролем всё равно уходит — из хранилища и из копии, — а вложения,
+ * которые ей ещё могут быть нужны, остаются.
+ */
+@RunWith(AndroidJUnit4::class)
+class DamagedRecordsTest {
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val db get() = Vault.db()
+    private val vault get() = Vault.current!!
+
+    @Before
+    @After
+    fun clean() = runBlocking {
+        db.clearAllTables()
+        vault.unreadableRecords.toList().forEach { vault.space.del(it) }
+        vault.deleteAttachments(vault.attachmentNames())
+        savedHere.clear()
+        TestVault.reopen(context)
+        assertTrue(vault.unreadableRecords.isEmpty())
+    }
+
+    private fun photo(seed: Int) = saveMedia(context, ByteArray(500) { (it * seed).toByte() }, "jpg", null)
+
+    /** Заметка с вложениями [files]; прежние остаются в истории. */
+    private suspend fun save(id: String, vararg files: String, text: String = "") {
+        val blocks = files.map { Block(type = BlockType.IMAGE, file = it) } + Block(html = text)
+        db.write(id, Seen(db.note(id)?.updatedAt ?: 0), revision = true) { old ->
+            (old ?: Note(id = id)).copy(title = id, body = blocks.encode(), media = files.joinToString(" "), updatedAt = System.currentTimeMillis())
+        }
+    }
+
+    /** Портит записи целиком или один блок [only] и открывает хранилище заново — как после потери блоков. */
+    private suspend fun damage(vararg records: String, only: Int? = null) {
+        assertTrue(vault.persist.flush())
+        records.forEach { id ->
+            val entry = vault.space.entry(id)!!
+            val chunks = only?.let { listOf(it) } ?: (0 until entry.chunks)
+            chunks.forEach { chunk -> repeat(entry.replicas) { vault.container.randomizeBlock(entry.block(chunk, it)) } }
+        }
+        savedHere.clear()
+        TestVault.reopen(context)
+        assertEquals(records.toSet(), vault.unreadableRecords)
+    }
+
+    private suspend fun vm() = NotesVm(app).also { it.startup.join() }
+
+    private suspend fun erase(id: String) {
+        val trashed = db.note(id)!!.copy(deletedAt = System.currentTimeMillis())
+        db.notes().put(trashed)
+        vm().purge(trashed).join()
+    }
+
+    private fun left() = vault.attachmentNames().toSet()
+
+    @Test
+    fun стёртая_заметка_уносит_и_непрочитанную_историю_со_всеми_файлами() = runBlocking {
+        val (old, now) = photo(3) to photo(5)
+        save("n", old)
+        save("n", now)
+        damage(Records.revisions("n"))
+
+        erase("n")
+
+        assertEquals(emptySet<String>(), left())
+        assertTrue(vault.unreadableRecords.isEmpty())
+        TestVault.reopen(context)
+        assertFalse(vault.damaged)
+        assertEquals(null, vault.space.entry(Records.revisions("n")))
+    }
+
+    @Test
+    fun стёртое_уходит_рядом_с_чужой_повреждённой_а_её_вложение_цело() = runBlocking {
+        val (hers, mine) = photo(3) to photo(5)
+        save("damaged", hers)
+        save("n", mine)
+        db.folders().put(Folder(id = "f", name = "Работа"))
+        db.revisions().forget("damaged")
+        damage(Records.note("damaged"), Records.folder("f"))
+
+        erase("n")
+
+        assertEquals(setOf(hers), left())
+        assertEquals(setOf(Records.note("damaged"), Records.folder("f")), vault.unreadableRecords)
+        // Ничьё, но положенное уже после открытия, — точно не её: в копию не идёт и уборки дожидается.
+        val stray = photo(7)
+        assertEquals(listOf(hers), backupOf(vault).attachments)
+        savedHere.clear()
+        vm().tidyMedia()
+        assertFalse(vault.hasAttachment(stray))
+        assertEquals(setOf(hers), left())
+    }
+
+    /** Заметка из шаблона делит с ним снимок: пока её имя видно в уцелевшей части, снимок не стирается. */
+    @Test
+    fun общий_снимок_остаётся_если_он_назван_в_уцелевшей_части() = runBlocking {
+        val shared = photo(3)
+        save("template", shared)
+        save("copy", shared, text = "длинный текст ".repeat(2_000))
+        db.revisions().forget("copy")
+        assertTrue(vault.persist.flush())
+        // Имя стоит в начале тела и ещё раз в конце записи: портим середину.
+        damage(Records.note("copy"), only = vault.space.entry(Records.note("copy"))!!.chunks / 2)
+
+        erase("template")
+
+        assertEquals(setOf(shared), left())
+    }
+
+    @Test
+    fun защита_заметки_убирает_открытый_снимок_и_непрочитанную_историю() = runBlocking {
+        val (old, now) = photo(3) to photo(5)
+        save("n", old)
+        save("n", now)
+        damage(Records.revisions("n"))
+        val vm = vm()
+        val note = db.note("n")!!
+        val salt = "1:" + Crypto.newSalt().b64()
+
+        vm.rekey(note, note.title, decodeBlocks(note.body), null, Crypto.noteKey("пароль", salt), salt, "")
+
+        assertTrue(left().toString(), left().all { it.endsWith(".enc") })
+        assertEquals(left(), backupOf(vault).attachments.toSet())
+        assertTrue(vault.unreadableRecords.isEmpty())
+        TestVault.reopen(context)
+        assertTrue(db.history("n").none { it.body.startsWith("[") })
+    }
+
+    /** Стирание, оборванное раньше, чем ушла история, доделывает следующее открытие. */
+    @Test
+    fun непрочитанная_история_без_заметки_уходит_при_открытии() = runBlocking {
+        val old = photo(3)
+        save("n", old)
+        save("n")
+        damage(Records.revisions("n"))
+        vault.space.del(Records.note("n"))
+
+        TestVault.reopen(context)
+
+        assertTrue(vault.unreadableRecords.isEmpty())
+        vm()
+        assertEquals(emptySet<String>(), left())
+    }
+}

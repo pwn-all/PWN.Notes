@@ -14,6 +14,28 @@ class SpacePrefsTest {
         assertEquals("r++:1", Records.revisions("1", setOf("r:1", "r+:1")))
     }
 
+    @Test
+    fun `история узнаётся по имени записи, где бы ни лежала`() {
+        assertEquals(listOf("r:1", "r+:1", "r++:1"), Records.histories("1").take(3).toList())
+        assertEquals(listOf("1", "1", "a:b"), listOf("r:1", "r++:1", "r:a:b").map(Records::historyOf))
+        assertEquals(listOf(null, null, null, null), listOf("n:r", "f:r", "a:r.jpg", Records.PREFS_ID).map(Records::historyOf))
+    }
+
+    /** Стёртое уходит и рядом с повреждённой записью, а то, что ей ещё может быть нужно, — остаётся. */
+    @Test
+    fun `повреждённая запись держит только то, что могло быть её`() {
+        val names = listOf("before.jpg", "after.jpg", "shared.jpg")
+        val left = mapOf("n:1" to "", "r:2" to "\u0000\u0000\"media\":\"shared.jpg\"")
+        val damaged = left.keys.toList()
+        fun spared(own: Boolean, damaged: List<String>) = spared(names, own, setOf("after.jpg"), damaged, left::getValue)
+
+        assertEquals(names, spared(own = false, emptyList()))
+        // Чьё — неизвестно: ничьё наверняка только положенное после открытия.
+        assertEquals(listOf("after.jpg"), spared(own = false, damaged))
+        // Файлы стёртой заметки: остаётся тот, чьё имя ещё видно в другой.
+        assertEquals(listOf("before.jpg", "after.jpg"), spared(own = true, damaged))
+    }
+
     @Test fun `несохранённая настройка ждёт следующей записи`() {
         var woken = 0
         val prefs = SpacePrefs(mapOf("grid_view" to "true")).apply { onChange = { woken++ } }

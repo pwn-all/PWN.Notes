@@ -40,6 +40,9 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - "Lock when leaving" and a second space ask for a password first if there is none.
 - If a space could not be deleted because of a storage error, the lock screen says so, also in the mode without a
   password. It looked deleted before.
+- Deleting a note, clearing its history or setting its password removes the old attachments and versions also when a
+  record of the vault is damaged. They stayed in the vault and in backups. Files a damaged note may still need are kept,
+  and backups leave out files that certainly belong to no note.
 - Wrong guesses while adding a space or changing a password count like those on the lock screen, with the same pauses.
 - The reminder card shows the time and title, never the text of the note.
 - Restoring a backup brings back looks and habits only, not the lock or the choice of recogniser. The place of a

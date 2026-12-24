@@ -325,7 +325,6 @@ fun filesIn(part: String): List<String> = FILE_FIELD.findAll(part)
  */
 suspend fun sweepMedia(context: Context, now: Long) = withContext(Dispatchers.IO) {
     val vault = Vault.current ?: return@withContext
-    if (vault.unreadableRecords.isNotEmpty()) return@withContext
     val db = vault.db
     if (db.revisions().anyUnknownPlain()) return@withContext
     val notes = db.notes().allMedia() + LiveMedia.media() + listOfNotNull(vault.prefs[LIST_BG_PHOTO])
@@ -333,7 +332,20 @@ suspend fun sweepMedia(context: Context, now: Long) = withContext(Dispatchers.IO
     val files = vault.attachmentNames().associateWith { com.pwnall.note.ui.savedHere[it] ?: Long.MIN_VALUE }
     // Ссылки считались по базе в памяти: на диске они должны быть такими же, прежде чем файл исчезнет.
     if (!vault.persist.flush()) return@withContext
-    vault.deleteAttachments(sweepable(files, notes, revisions, now, processStart))
+    vault.deleteAttachments(vault.free(sweepable(files, notes, revisions, now, processStart)))
+}
+
+/**
+ * Какие из вложений [names] не держит никто: ни заметка, ни версия, ни открытый редактор, ни фон списка, ни — насколько
+ * это видно — непрочитанная запись ([Vault.free]). Ссылки считаются по всей базе.
+ */
+suspend fun strays(vault: Vault, names: Collection<String>, own: Boolean = false): List<String> {
+    val revisions = vault.db.revisions()
+    // Перенос первого запуска не закончен: у каких-то версий ещё не прочитаны ссылки на файлы.
+    // Любой файл может оказаться их — ничьих нет, доделает следующий запуск ([Upgrade]).
+    if (revisions.anyUnknownPlain()) return emptyList()
+    val held = vault.db.notes().allMedia() + LiveMedia.media() + listOfNotNull(vault.prefs[LIST_BG_PHOTO])
+    return vault.free(unreferenced(names, held, revisions.allMedia()), own)
 }
 
 /**
@@ -397,8 +409,8 @@ object LiveMedia {
 }
 
 /**
- * Стирает из [names] то, на что уже никто не ссылается ([unreferenced]); возвращает стёртое. Только
- * под [mediaLock].
+ * Стирает из [names] то, на что уже никто не ссылается ([strays]); возвращает стёртое. Только
+ * под [mediaLock]. [own] — это файлы заметки, которую стёрли или закрыли паролем ([Vault.free]).
  *
  * Пока где-нибудь есть неоткрытая версия прежнего выпуска, `.enc` не стирается ничей. Сузить это до
  * заметок с той же солью нельзя: перевод на конверт ([NotesVm.upgradeSalt]) и принятая синхронизацией
@@ -409,18 +421,14 @@ object LiveMedia {
  * первое же открытие её ключом ([NotesVm.seal]).
  */
 @Suppress("UNUSED_PARAMETER")
-suspend fun dropFiles(context: Context, names: Collection<String>): List<String> {
+suspend fun dropFiles(context: Context, names: Collection<String>, own: Boolean = false): List<String> {
     val vault = Vault.current ?: return emptyList()
-    if (vault.unreadableRecords.isNotEmpty()) return emptyList()
     if (names.isEmpty()) return emptyList()
-    val db = vault.db
     // Ссылки считаются по всей базе — на тысячах заметок это уже не для главного потока.
     return withContext(Dispatchers.IO) {
-        val revisions = db.revisions()
-        // Перенос первого запуска не закончен: у каких-то версий ещё не прочитаны ссылки на файлы.
-        // Любой файл может оказаться их — не стираем ничего, доделает следующий запуск ([Upgrade]).
-        if (revisions.anyUnknownPlain()) return@withContext emptyList()
-        val dead = unreferenced(names, db.notes().allMedia() + LiveMedia.media() + listOfNotNull(vault.prefs[LIST_BG_PHOTO]), revisions.allMedia())
+        // Стёртая вместе с заметкой непрочитанная история ещё лежит и держала бы её файлы: сначала уходит она.
+        if (own && vault.unreadableRecords.isNotEmpty() && !vault.persist.flush()) return@withContext emptyList()
+        val dead = strays(vault, names, own)
         // Заметка, которая перестала ссылаться на файл (сменила защиту, потеряла версию), сначала на диск: иначе
         // смерть процесса или сбой записи оставили бы на диске ссылку на уже стёртое вложение.
         if (dead.isNotEmpty() && !vault.persist.flush()) return@withContext emptyList()
@@ -1085,6 +1093,9 @@ abstract class Db : RoomDatabase() {
     }
 
     companion object {
+        /** Пометка для [Persist]: непрочитанная история этой заметки больше не нужна и уходит из хранилища. */
+        const val HISTORY_GONE = "history_gone"
+
         /**
          * Временные триггеры: любая запись в базу помечает строку в `_dirty`, откуда [Persist] забирает
          * её в хранилище. Временные — живут на соединении, а у базы в памяти оно одно и на весь сеанс.

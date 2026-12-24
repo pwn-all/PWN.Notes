@@ -124,6 +124,29 @@ class Space private constructor(
         openRead(id)!!.use { it.readBytes() }
     }
 
+    /**
+     * Что ещё читается в повреждённой записи: на месте потерянных блоков — нули. Искать в ней чужие имена, а не
+     * показывать её; null — записи нет.
+     */
+    fun remains(id: String): ByteArray? = synchronized(container) {
+        usable()
+        val entry = index.entries[id] ?: return@synchronized null
+        require(entry.length <= Int.MAX_VALUE) { "используйте openRead" }
+        val whole = ByteArray(entry.length.toInt())
+        val chunk = ByteArray(RecordBlocks.DATA)
+        for (at in 0 until entry.chunks) {
+            try {
+                readChunk(entry, at, chunk)
+            } catch (_: LostRecordException) {
+                continue
+            }
+            val start = at * RecordBlocks.DATA
+            chunk.copyInto(whole, start, 0, minOf(RecordBlocks.DATA, whole.size - start))
+        }
+        chunk.wipe()
+        whole
+    }
+
     /** Поток откажет при замене/удалении записи. После закрытия пространства он тоже закрыт. */
     fun openRead(id: String): RecordStream? = synchronized(container) {
         usable()

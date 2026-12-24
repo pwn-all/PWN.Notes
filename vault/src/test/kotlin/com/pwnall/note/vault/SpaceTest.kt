@@ -68,6 +68,20 @@ class SpaceTest {
         }
     }
 
+    @Test fun `уцелевшие блоки повреждённой записи читаются, потерянные — нули`() {
+        container().use { c ->
+            val p = payload()
+            Space.create(c, p).use { s ->
+                s.put("torn", 1, bytes())
+                s.entry("torn")!!.let { entry -> repeat(entry.replicas) { c.randomizeBlock(entry.block(1, it)) } }
+                assertThrows(Space.LostRecordException::class.java) { s.get("torn") }
+                val lost = RecordBlocks.DATA until minOf(2 * RecordBlocks.DATA, bytes().size)
+                assertArrayEquals(bytes().also { it.fill(0, lost.first, lost.last + 1) }, s.remains("torn"))
+                assertNull(s.remains("нет такой"))
+            }
+        }
+    }
+
     @Test fun `потеря всех копий сообщается без удаления записи и не мешает другим`() {
         container().use { c ->
             val p = payload()

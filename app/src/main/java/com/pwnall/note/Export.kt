@@ -106,8 +106,8 @@ suspend fun backupOf(vault: Vault): BackupContent = withContext(Dispatchers.IO) 
                 revisions = ids.flatMap { db.history(it) },
                 folders = db.folders().list(),
                 prefs = vault.prefs.flow.value,
-                // Все вложения пространства, а не разбор имён из заметок: в старых именах бывают пробелы.
-                attachments = vault.attachmentNames(),
+                // Кроме ничьих: среди них бывают снимки стёртых заметок и открытые копии закрытых паролем.
+                attachments = vault.attachmentNames().let { all -> all - strays(vault, all).toSet() },
                 damaged = vault.unreadableRecords.size,
             )
         }

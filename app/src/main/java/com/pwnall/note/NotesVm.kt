@@ -659,7 +659,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         val files = namesOf(db.revisions().mediaById(id))
         db.revisions().drop(id)
         // Версия уже стёрта: файлы и контейнер — по возможности ([bestEffort]).
-        bestEffort { dropFiles(getApplication(), files) }
+        bestEffort { dropFiles(getApplication(), files, own = true) }
         // Стёртая версия — часто ровно то, что хотели убрать с телефона: из журнала тоже.
         bestEffort { checkpoint(getApplication()) }
     } }
@@ -667,10 +667,30 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
     /** Стирает всю историю заметки — и черновики — вместе с файлами, которые держала только она. */
     suspend fun clearHistory(noteId: String): Unit = inVm { mediaLock.withLock {
         val files = db.revisions().mediaOf(noteId).flatMap(::namesOf)
-        db.revisions().forget(noteId)
-        bestEffort { dropFiles(getApplication(), files) }
+        val damaged = db.withTransaction {
+            db.revisions().forget(noteId)
+            forgetDamaged(listOf(noteId))
+        }
+        bestEffort { dropErased(files, damaged) }
         bestEffort { checkpoint(getApplication()) }
     } }
+
+    /**
+     * Историю этих заметок стёрли или закрывают паролем: уходит и та, что не прочлась ([Vault.unreadableRecords]), —
+     * иначе в ней остался бы прежний текст. false — такой нет. В одной транзакции со стиранием.
+     */
+    private fun forgetDamaged(ids: List<String>): Boolean {
+        val damaged = session.unreadableRecords.mapNotNullTo(HashSet(), Records::historyOf)
+        val gone = ids.filter { it in damaged }
+        db.markDirty(gone.map { Db.HISTORY_GONE to it })
+        return gone.isNotEmpty()
+    }
+
+    /** Файлы стёртого. Имена тех, что держала только непрочитанная история ([damaged]), неизвестны: их находит уборка. */
+    private suspend fun dropErased(files: Collection<String>, damaged: Boolean) {
+        dropFiles(getApplication(), files, own = true)
+        if (damaged) sweepMedia(getApplication(), System.currentTimeMillis())
+    }
 
     /**
      * Ставит, снимает или меняет защиту заметки: тело, вложения и вся история переходят с ключа
@@ -752,6 +772,8 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                         else if (rewritten != null) db.revisions().update(rewritten)
                     }
                     trimmed = db.trimHistory(target.id)
+                    // Непрочитанную под новый ключ не переложить: остался бы прежний текст или шифр под сменённым ключом.
+                    if (to != null) forgetDamaged(listOf(target.id))
                 }
             }
         } catch (e: Throwable) {
@@ -777,7 +799,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
             // картинку, вставленную и убранную между двумя версиями, иначе не нашёл бы никто, и после
             // защиты она так и лежала бы открытой до следующего запуска. Мёртвые версии — под давно
             // сменённым ключом.
-            val dropped = dropFiles(getApplication(), moved.keys + trimmed + earlier + deadFiles(history))
+            val dropped = dropFiles(getApplication(), moved.keys + trimmed + earlier + deadFiles(history), own = true)
             dropped.forEach { savedHere.remove(it) }
             sweepMedia(getApplication(), System.currentTimeMillis())
             // Прежние блоки — открытое тело, прежняя соль — должны уйти из контейнера.
@@ -794,7 +816,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
     suspend fun adopt(blocks: List<Block>, from: SecretKey?, to: SecretKey?): List<Block> = inVm { mediaLock.withLock {
         val moved = mutableMapOf<String, String>()
         moveOrUndo(blocks.map { it.file }, from, to, moved)
-        dropFiles(getApplication(), moved.keys)
+        dropFiles(getApplication(), moved.keys, own = true)
         blocks.renamed(moved)
     } }
 
@@ -866,7 +888,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
             // Открытые тела прежних версий, только что закрытые ключом, должны уйти из контейнера.
             checkpoint(getApplication())
         }
-        dropFiles(getApplication(), moved.keys + deadFiles(history))
+        dropFiles(getApplication(), moved.keys + deadFiles(history), own = true)
         }
     } }
 
@@ -1041,11 +1063,13 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun erase(candidates: List<String>, still: suspend (Note) -> Boolean): Boolean = mediaLock.withLock {
         var ids = emptyList<String>()
+        var damaged = false
         // Стирание и снятие напоминаний — одно целое, без отмены: замок между ними оставил бы будильник
         // стёртой заметке, и он сработал бы из очереди с её заголовком.
         val files = withContext(NonCancellable) {
             db.withTransaction {
                 ids = candidates.filter { id -> db.note(id)?.let { still(it) } == true }
+                damaged = forgetDamaged(ids)
                 ids.flatMap { id ->
                     // Файлы истории — тоже файлы заметки: картинку, убранную когда-то, держит только версия.
                     val own = namesOf(dao.filesOf(id)) + db.revisions().mediaOf(id).flatMap(::namesOf)
@@ -1066,7 +1090,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         // Дальше — по возможности ([bestEffort]): полное хранилище не должно ронять приложение как раз тогда,
         // когда человек освобождает место. Копия синхронизации «обе версии» делит вложения с оригиналом,
         // заметка из шаблона — с шаблоном, поэтому стираются только файлы, на которые больше никто не ссылается.
-        bestEffort { dropFiles(getApplication(), files) }
+        bestEffort { dropErased(files, damaged) }
         // Стёртые записи должны уйти из контейнера, а не ждать следующего коммита.
         bestEffort { checkpoint(getApplication()) }
         true
@@ -1101,6 +1125,8 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         // Файлы, которые после записи, возможно, никто не держит: присланные для непринятых заметок и
         // файлы версий, которые сменили защиту и уже не открываются.
         val dropped = received.files.keys.toMutableList()
+        // Файлы наших версий, которые присланная закрыла паролем или открыла: они уходят наверняка ([Vault.free]).
+        val replaced = mutableListOf<String>()
         // Геозоны, которые присланная версия сняла (сменилась защита): система иначе стерегла бы место до
         // конца установки.
         val unwatch = mutableListOf<String>()
@@ -1157,18 +1183,19 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                             // Защиту поставили на другом телефоне. Открытые версии без ключа не закрыть, а
                             // оставить — значит держать текст и файлы открытыми рядом с защищённой заметкой,
                             // пока её здесь не откроют (а могут не открыть никогда): их убираем.
-                            dropped += namesOf(old.media) + old.bgPhoto
+                            replaced += namesOf(old.media) + old.bgPhoto
                             db.history(note.id).filter { it.body.startsWith("[") }.forEach {
-                                dropped += namesOf(it.media)
+                                replaced += namesOf(it.media)
                                 db.revisions().drop(it.id)
                             }
+                            forgetDamaged(listOf(note.id))
                         }
                         else -> {
                             // Защиту сняли на другом телефоне: версии под прежним ключом здесь не откроет уже
                             // ничто (соли больше нет), их файлы не нужны.
-                            dropped += namesOf(old.media) + old.bgPhoto
+                            replaced += namesOf(old.media) + old.bgPhoto
                             db.history(note.id).filter { !it.body.startsWith("[") && it.media != "" }.forEach {
-                                dropped += namesOf(it.media)
+                                replaced += namesOf(it.media)
                                 db.revisions().update(it.copy(media = ""))
                             }
                         }
@@ -1200,7 +1227,12 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                 verifyFiles(received.payload.files) { name -> session.openAttachment(name)?.use { it.readBytes() } }
             }
         LiveMedia.release(owner)
-        withContext(NonCancellable) { mediaLock.withLock { dropFiles(getApplication(), dropped) } }
+        withContext(NonCancellable) {
+            mediaLock.withLock {
+                dropFiles(getApplication(), dropped)
+                dropFiles(getApplication(), replaced, own = true)
+            }
+        }
         // Присланная версия могла защитить заметку: окно на рабочем столе не должно
         // показывать её прежний заголовок.
         Widget.refresh(getApplication())
