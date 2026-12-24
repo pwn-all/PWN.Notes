@@ -218,6 +218,21 @@ class ImportDeviceTest {
         assertTrue("$report", report.lost.any { "лишнее.png" in it.what })
     }
 
+    @Test
+    fun таблица_и_json_из_архива_ложатся_вложениями_а_лишние_названы() {
+        val report = importFile(
+            "vault.zip",
+            zip(
+                "Смета.md" to "# Смета\n[счёт](files/счёт.csv)".toByteArray(),
+                "files/счёт.csv" to "a,b\n1,2".toByteArray(),
+                "files/настройки.json" to "{\"a\":1}".toByteArray(),
+            ),
+        )
+        assertEquals(listOf(BlockType.FILE to "счёт"), attached("Смета").map { it.type to it.html })
+        assertEquals(1, media().size)
+        assertTrue("$report", report.lost.any { "настройки.json" in it.what && "счёт.csv" !in it.what })
+    }
+
     /** Архив под паролем или битый лежит в хранилище Obsidian просто вложением: соседей он не отменяет. */
     @Test
     fun нечитаемый_архив_внутри_архива_не_отменяет_соседей() {

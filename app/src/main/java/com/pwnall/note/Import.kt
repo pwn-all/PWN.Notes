@@ -343,11 +343,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0):
 
     val stored = mutableMapOf<String, String>()
     entries.forEach { (path, data) ->
-        val lower = path.lowercase()
-        val binary = !lower.endsWith(".md") && !lower.endsWith(".markdown") && !lower.endsWith(".txt") &&
-            !lower.endsWith(".json") && !lower.endsWith(".html") && !lower.endsWith(".htm") &&
-            !lower.endsWith(".enex") && !lower.endsWith(".csv")
-        if (!binary || data.isEmpty()) return@forEach
+        if (!isAttachment(path, entries) || data.isEmpty()) return@forEach
         val name = "imp-${UUID.randomUUID()}.${mediaExtension(path.substringAfterLast('.', "bin"))}"
         intake.store(name, data)
         // Ссылаться на вложение могут и по полному пути, и по одному имени.
@@ -382,7 +378,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0):
             }
             lower.endsWith(".enex") ->
                 notes += parseEnex(data, path.substringAfterLast('/').substringBeforeLast('.')) { report += unreadable(path) }
-            lower.endsWith(".json") && path.contains("Keep", ignoreCase = true) -> {
+            lower.endsWith(".json") && inKeep(path) -> {
                 parseKeep(data.decodeToString(), attachment)?.let { notes += it }
             }
             lower.endsWith(".html") || lower.endsWith(".htm") -> {
@@ -412,6 +408,25 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, depth: Int = 0):
         } }.onFailure { report += unreadable(path) }
     }
     return writeAll(intake, notes) + report + unclaimed(stored, notes)
+}
+
+/** Файлы архива, которые ввоз разбирает как заметки. */
+private val NOTE_FILES = listOf(".md", ".markdown", ".txt", ".html", ".htm", ".enex")
+
+/** Папка Google Keep в архиве Takeout. */
+private fun inKeep(path: String) = path.contains("Keep", ignoreCase = true)
+
+/**
+ * Вложение ли файл [path] архива [entries]: всё, чего ввоз не разбирает сам. Из `.json` он читает заметки Keep и
+ * `info.json` заметки Bear; прочие, как и таблицы `.csv`, кладутся, и на кого не сослались — назовёт отчёт ([unclaimed]).
+ */
+internal fun isAttachment(path: String, entries: Map<String, ByteArray>): Boolean {
+    val lower = path.lowercase()
+    if (NOTE_FILES.any { lower.endsWith(it) }) return false
+    if (!lower.endsWith(".json")) return true
+    val bundle = path.removeSuffix("info.json")
+    if (bundle.endsWith("/") && (bundle + "text.md" in entries || bundle + "text.markdown" in entries)) return false
+    return !inKeep(path) || parseKeep(entries.getValue(path).decodeToString()) { null } == null
 }
 
 /** Метка порядка байтов в начале файла: сама она не текст, а первую строку без неё не узнать. */

@@ -416,6 +416,26 @@ type_: 1"""
         assertEquals("Запасное имя", note.title)
     }
 
+    // ------------------------------------------------------------------ архив
+
+    @Test
+    fun `файлы архива - csv и чужой json кладутся вложениями, заметки и их описания - нет`() {
+        val keep = """{"title":"Список","textContent":"x"}"""
+        val entries = mapOf(
+            "Проект.md" to "", "Страница.HTML" to "", "блокнот.enex" to "", "заметки.txt" to "",
+            "База.csv" to "a,b", "files/a.png" to "x", "files/config.json" to "{\"a\":1}", "files/info.json" to "{}",
+            "Список.textbundle/text.md" to "x", "Список.textbundle/info.json" to "{}", "Список.textbundle/assets/data.json" to "{}",
+            "Takeout/Keep/Список.json" to keep, "Takeout/Keep/служебное.json" to "{\"a\":1}", "Takeout/Другое.json" to keep,
+        ).mapValues { it.value.toByteArray() }
+        assertEquals(
+            listOf(
+                "База.csv", "files/a.png", "files/config.json", "files/info.json", "Список.textbundle/assets/data.json",
+                "Takeout/Keep/служебное.json", "Takeout/Другое.json",
+            ),
+            entries.keys.filter { isAttachment(it, entries) },
+        )
+    }
+
     // ------------------------------------------------------------------ отчёт
 
     @Test
