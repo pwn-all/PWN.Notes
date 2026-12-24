@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -17,6 +18,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
+import java.util.Locale
 import javax.xml.parsers.SAXParserFactory
 import org.xml.sax.Attributes
 import org.xml.sax.helpers.DefaultHandler
@@ -38,6 +40,7 @@ data class ImportedNote(
     val updatedAt: Long = 0,
     val pinned: Boolean = false,
     val archived: Boolean = false,
+    val favorite: Boolean = false,
     /** Лежала в корзине исходного приложения: не ввозится, а называется в отчёте. */
     val trashed: Boolean = false,
     /** Зашифрована исходным приложением: текста её у нас нет — тоже только называется. */
@@ -836,6 +839,16 @@ internal fun md5Hex(bytes: ByteArray): String =
     java.security.MessageDigest.getInstance("MD5").digest(bytes)
         .joinToString("") { "%02x".format(it) }
 
+// ---------------------------------------------------------------- поля JSON
+
+/** Поле словами; нет его, пусто (`null`) или оно не того вида — пустая строка. */
+private fun JsonObject.text(key: String): String = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+private fun JsonObject.flag(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull ?: false
+
+/** Список объектов. Элемент не того вида пропускается: один битый пункт не должен срывать ввоз остального. */
+private fun JsonObject.items(key: String): List<JsonObject> = (this[key] as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty()
+
 // ---------------------------------------------------------------- Google Keep
 
 /** Текст без тегов, где любой ряд пробелов — один пробел: так сверяются две записи одной строки. */
@@ -864,64 +877,54 @@ fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? 
     val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
     // Заметка Keep — это текст, список или хотя бы заголовок; чужой JSON заметкой не считается.
     if (listOf("title", "textContent", "listContent", "attachments").none { it in root }) return null
-    fun str(key: String) = (root[key] as? JsonPrimitive)?.content.orEmpty()
-    fun flag(key: String) = (root[key] as? JsonPrimitive)?.booleanOrNull ?: false
     fun micros(key: String) = ((root[key] as? JsonPrimitive)?.longOrNull ?: 0L) / 1000
 
     val lost = mutableListOf<Loss>()
     val blocks = mutableListOf<Block>()
-    blocks += keepLines(str("textContent"), str("textContentHtml")).dropWhile { it.html.isBlank() }
-    // Элемент не того вида пропускается: один битый пункт не должен срывать ввоз всей заметки.
-    (root["listContent"] as? JsonArray)?.forEach { item ->
-        val obj = item as? JsonObject ?: return@forEach
-        fun field(key: String) = (obj[key] as? JsonPrimitive)?.content.orEmpty()
+    blocks += keepLines(root.text("textContent"), root.text("textContentHtml")).dropWhile { it.html.isBlank() }
+    root.items("listContent").forEach { item ->
         blocks += Block(
             type = BlockType.CHECK,
-            html = keepLines(field("text"), field("textHtml")).joinToString("\n") { it.html },
-            done = (obj["isChecked"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            html = keepLines(item.text("text"), item.text("textHtml")).joinToString("\n") { it.html },
+            done = item.flag("isChecked"),
         )
     }
     if (root["listContent"] != null) lost += Loss(R.string.import_lost_nesting)
-    if ((root["tasks"] as? JsonArray)?.isNotEmpty() == true) lost += Loss(R.string.import_lost_reminder)
+    if (root.items("tasks").isNotEmpty()) lost += Loss(R.string.import_lost_reminder)
     // Страница, сохранённая в Keep целиком, в тексте не названа: её адрес лежит только здесь. Прочие — карточки ссылок
     // из текста.
-    val written = str("textContent")
-    (root["annotations"] as? JsonArray)?.forEach { item ->
-        val obj = item as? JsonObject ?: return@forEach
-        fun field(key: String) = (obj[key] as? JsonPrimitive)?.content.orEmpty().trim()
-        val url = field("url")
+    val written = root.text("textContent")
+    root.items("annotations").forEach { page ->
+        val url = page.text("url").trim()
         if (url.isEmpty() || url in written) return@forEach
         if (!carried(url)) {
             lost += lostLinks(listOf(url))
             return@forEach
         }
-        val about = field("description").takeIf { it.isNotEmpty() && it != field("title") }?.let { " — $it" }.orEmpty()
-        val label = escapeHtmlText(field("title").ifEmpty { url })
+        val title = page.text("title").trim()
+        val about = page.text("description").trim().takeIf { it.isNotEmpty() && it != title }?.let { " — $it" }.orEmpty()
+        val label = escapeHtmlText(title.ifEmpty { url })
         blocks += Block(html = "<a href=\"${escapeHtmlAttribute(url)}\">$label</a>${escapeHtmlText(about)}")
     }
 
-    (root["attachments"] as? JsonArray)?.forEach { item ->
-        val obj = item as? JsonObject ?: return@forEach
-        val path = (obj["filePath"] as? JsonPrimitive)?.content.orEmpty()
+    root.items("attachments").forEach { item ->
+        val path = item.text("filePath")
         val name = attachmentName(path)
         if (name != null) blocks += attachmentBlock(name, path) else lost += Loss(R.string.import_lost_attachment, path)
     }
-    val labels = (root["labels"] as? JsonArray)?.mapNotNull {
-        ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.content
-    }.orEmpty()
     if (root["sharees"] != null) lost += Loss(R.string.import_lost_sharing)
-    val color = str("color")
+    val color = root.text("color")
     if (color.isNotBlank() && color != "DEFAULT") lost += Loss(R.string.import_lost_colour, color)
 
     return ImportedNote(
-        title = str("title"),
+        title = root.text("title"),
         blocks = blocks.dropLastWhile { it.html.isBlank() && it.type == BlockType.TEXT },
-        tag = labels.toTagField(),
+        tag = root.items("labels").map { it.text("name") }.toTagField(),
         createdAt = micros("createdTimestampUsec"),
         updatedAt = micros("userEditedTimestampUsec"),
-        pinned = flag("isPinned"),
-        archived = flag("isArchived"),
-        trashed = flag("isTrashed"),
+        pinned = root.flag("isPinned"),
+        archived = root.flag("isArchived"),
+        trashed = root.flag("isTrashed"),
         lost = lost,
     )
 }
@@ -1041,46 +1044,87 @@ fun parseJoplinItem(text: String, shelf: JoplinShelf = JoplinShelf(), attachment
 
 // ---------------------------------------------------------------- Standard Notes
 
-/** Расшифрованная резервная копия Standard Notes: JSON со списком `items`. */
+/** Виды заметок Standard Notes, чей текст пишет не человек: таблица, список задач и коды входа лежат в JSON. */
+private val STANDARD_DATA = setOf("spreadsheet", "task", "authentication")
+
+/** Глубже метки не вкладывает никто, а у цепочки из ста тысяч из чужого файла путь каждой был бы длиной в неё всю. */
+private const val MAX_TAG_DEPTH = 32
+
+/** Дата, как её пишет `Date.toString()`: `Sat Mar 02 2024 13:00:00 GMT+0300 (…)`. */
+private val JS_DATE = DateTimeFormatter.ofPattern("EEE MMM dd yyyy HH:mm:ss 'GMT'xx", Locale.ENGLISH)
+
+/**
+ * Резервная копия Standard Notes: JSON со списком `items`. Заметка в незашифрованной копии несёт `content` объектом, в
+ * зашифрованной — строкой `004:…`: такая только называется. Настройки, темы и запрет правки не переносятся намеренно.
+ */
 fun parseStandardNotes(text: String): List<ImportedNote> {
     val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return emptyList()
-    val items = (root["items"] as? JsonArray) ?: return emptyList()
-    val tagsByNote = mutableMapOf<String, MutableList<String>>()
-    items.forEach { item ->
-        val obj = item as? JsonObject ?: return@forEach
-        if ((obj["content_type"] as? JsonPrimitive)?.content != "Tag") return@forEach
-        val content = obj["content"] as? JsonObject ?: return@forEach
-        val name = (content["title"] as? JsonPrimitive)?.content ?: return@forEach
-        (content["references"] as? JsonArray)?.forEach { ref ->
-            val id = ((ref as? JsonObject)?.get("uuid") as? JsonPrimitive)?.content ?: return@forEach
-            tagsByNote.getOrPut(id) { mutableListOf() } += name
-        }
+    val items = root.items("items")
+    fun content(item: JsonObject) = item["content"] as? JsonObject ?: JsonObject(emptyMap())
+    val tags = items.filter { it.text("content_type") == "Tag" }.associate { it.text("uuid") to content(it) }
+    fun parent(tag: String) =
+        tags[tag]?.items("references")?.firstOrNull { it.text("reference_type") == "TagToParentTag" }?.text("uuid")
+    /** Метка вместе с теми, в которые она вложена: `дом/ремонт`. Кольцо из чужого файла обрывается на первом повторе. */
+    fun path(tag: String): String {
+        val seen = HashSet<String>()
+        return generateSequence(tag, ::parent).takeWhile { it in tags && seen.size < MAX_TAG_DEPTH && seen.add(it) }
+            .map { tags.getValue(it).text("title") }.toList().asReversed().joinToString("/")
     }
-    // Элементы не того вида пропускаются: мусор в items не должен терять остальные заметки.
+    val tagsByNote = HashMap<String, MutableList<String>>()
+    tags.forEach { (id, tag) ->
+        val name = path(id)
+        tag.items("references").forEach { tagsByNote.getOrPut(it.text("uuid")) { mutableListOf() } += name }
+    }
+    // Самих файлов в копии нет — только их имена и ключи.
+    val filesByNote = HashMap<String, MutableList<String>>()
+    items.filter { it.text("content_type") == "File" }.map(::content).forEach { file ->
+        file.items("references").forEach { filesByNote.getOrPut(it.text("uuid")) { mutableListOf() } += file.text("name") }
+    }
+    val titles = items.filter { it.text("content_type") == "Note" }.associate { it.text("uuid") to content(it).text("title") }
     return items.mapNotNull { item ->
-        val obj = item as? JsonObject ?: return@mapNotNull null
-        if ((obj["content_type"] as? JsonPrimitive)?.content != "Note") return@mapNotNull null
-        val content = obj["content"] as? JsonObject ?: return@mapNotNull null
-        val uuid = (obj["uuid"] as? JsonPrimitive)?.content.orEmpty()
-        val body = (content["text"] as? JsonPrimitive)?.content.orEmpty()
-        val editor = (content["noteType"] as? JsonPrimitive)?.content.orEmpty()
-        val lost = mutableListOf<Loss>()
-        // Super-заметка держит в поле text дерево блоков в JSON: как текст это мусор.
-        val superNote = editor == "super" || body.trimStart().startsWith("{\"root\"")
-        if (superNote) lost += Loss(R.string.import_lost_super)
+        if (item.text("content_type") != "Note") return@mapNotNull null
+        val content = item["content"] as? JsonObject
+            ?: return@mapNotNull ImportedNote("", emptyList(), encrypted = true).takeIf { item.text("content").isNotEmpty() }
+        val uuid = item.text("uuid")
+        val body = content.text("text")
+        val editor = content.text("noteType")
+        val lost = filesByNote[uuid].orEmpty().mapTo(mutableListOf()) { Loss(R.string.import_lost_attachment, it) }
+        // Связь с другой заметкой лежит отдельно от текста.
+        lost += lostLinks(content.items("references").mapNotNull { titles[it.text("uuid")] })
         // «Закреплено» и «в архиве» лежат не в самой заметке, а в данных приложения (AppDataField); корзина — в ней.
         val marks = (content["appData"] as? JsonObject)?.get("org.standardnotes.sn") as? JsonObject
-        fun flag(from: JsonObject?, key: String) = (from?.get(key) as? JsonPrimitive)?.booleanOrNull ?: false
-        if (flag(content, "protected")) lost += Loss(R.string.import_lost_protected)
+        if (content.flag("protected")) lost += Loss(R.string.import_lost_protected)
+        val blocks = when {
+            // Super-заметка держит в поле text дерево блоков в JSON: как текст это мусор.
+            editor == "super" || body.trimStart().startsWith("{\"root\"") -> {
+                lost += Loss(R.string.import_lost_super)
+                listOf(Block(html = escapeHtmlText(body)))
+            }
+            editor == "rich-text" -> htmlToBlocks(seenHtml(body)).let { (parsed, gone) ->
+                lost += gone
+                parsed
+            }
+            editor == "code" -> listOf(Block(type = BlockType.CODE, html = escapeHtmlText(body)))
+            editor in STANDARD_DATA && body.trimStart().take(1) in listOf("{", "[") ->
+                listOf(Block(type = BlockType.CODE, lang = "json", html = escapeHtmlText(body)))
+            else -> markdownToBlocks(body)
+        }
+        // Правку человека время сервера не знает: оно меняется и от синхронизации.
+        val edited = marks?.text("client_updated_at").orEmpty()
         ImportedNote(
-            title = (content["title"] as? JsonPrimitive)?.content.orEmpty(),
-            blocks = if (superNote) listOf(Block(html = escapeHtmlText(body))) else markdownToBlocks(body),
+            title = content.text("title"),
+            blocks = blocks,
             tag = tagsByNote[uuid].orEmpty().toTagField(),
-            createdAt = isoToMillis((obj["created_at"] as? JsonPrimitive)?.content.orEmpty()),
-            updatedAt = isoToMillis((obj["updated_at"] as? JsonPrimitive)?.content.orEmpty()),
-            pinned = flag(marks, "pinned"),
-            archived = flag(marks, "archived"),
-            trashed = flag(content, "trashed"),
+            createdAt = isoToMillis(item.text("created_at")),
+            updatedAt = listOf(
+                isoToMillis(edited),
+                runCatching { Instant.from(JS_DATE.parse(edited.substringBefore(" ("))).toEpochMilli() }.getOrDefault(0L),
+                isoToMillis(item.text("updated_at")),
+            ).firstOrNull { it > 0 } ?: 0,
+            pinned = marks?.flag("pinned") == true,
+            archived = marks?.flag("archived") == true,
+            favorite = content.flag("starred"),
+            trashed = content.flag("trashed"),
             sourceId = uuid,
             lost = lost,
         )
@@ -1117,15 +1161,14 @@ data class BundleInfo(
 fun parseTextBundleInfo(text: String): BundleInfo {
     val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return BundleInfo()
     val bear = (root["net.shinyfrog.bear"] as? JsonObject) ?: return BundleInfo()
-    fun value(key: String) = (bear[key] as? JsonPrimitive)?.content.orEmpty()
     // Дата корзины и архива остаётся и у вернувшейся оттуда заметки: верен только флаг.
     return BundleInfo(
-        createdAt = isoToMillis(value("creationDate")),
-        updatedAt = isoToMillis(value("modificationDate")),
-        pinned = value("pinned") == "1",
-        archived = value("archived") == "1",
-        trashed = value("trashed") == "1",
-        encrypted = value("encrypted") == "1",
+        createdAt = isoToMillis(bear.text("creationDate")),
+        updatedAt = isoToMillis(bear.text("modificationDate")),
+        pinned = bear.text("pinned") == "1",
+        archived = bear.text("archived") == "1",
+        trashed = bear.text("trashed") == "1",
+        encrypted = bear.text("encrypted") == "1",
     )
 }
 

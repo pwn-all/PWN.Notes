@@ -682,6 +682,51 @@ type_: 1"""
         assertEquals(false, note(""""appData":{"org.standardnotes.sn":"мусор"}""").pinned)
     }
 
+    /** Поля — как в `SNNote`, `SNTag` и `FileItem`; время сервера у всех заметок одно, от последней синхронизации. */
+    @Test
+    fun `standard notes - даты человека, звезда, вложенные метки, файлы и виды заметок`() {
+        fun item(uuid: String, type: String, content: String) = """{"uuid":"$uuid","content_type":"$type",
+            "created_at":"2021-05-05T19:01:08.414Z","updated_at":"2026-12-01T00:00:00.000Z","created_at_timestamp":1620241268414000,
+            "deleted":false,"content":$content}"""
+        fun note(uuid: String, text: String, edited: String, more: String = "") = item(
+            uuid, "Note",
+            """{"title":"$uuid","text":"$text","references":[],"appData":{"org.standardnotes.sn":{"client_updated_at":"$edited"}},"preview_plain":"x"$more}""",
+        )
+        fun ref(uuid: String, type: String, kind: String) = """{"uuid":"$uuid","content_type":"$type","reference_type":"$kind"}"""
+        val notes = parseStandardNotes(
+            """{"version":"004","items":[""" + listOf(
+                item("t2", "Tag", """{"title":"ремонт","references":[{"uuid":"a","content_type":"Note"},${ref("t1", "Tag", "TagToParentTag")}]}"""),
+                item("t1", "Tag", """{"title":"дом","references":[]}"""),
+                // Кольцо родителей разбор не подвешивает.
+                item("t3", "Tag", """{"title":"х","references":[{"uuid":"b","content_type":"Note"},${ref("t4", "Tag", "TagToParentTag")}]}"""),
+                item("t4", "Tag", """{"title":"у","references":[${ref("t3", "Tag", "TagToParentTag")}]}"""),
+                item("f", "File", """{"name":"смета.pdf","remoteIdentifier":"r","mimeType":"application/pdf","references":[${ref("a", "Note", "FileToNote")}]}"""),
+                item("p", "SN|UserPreferences", "{}"),
+                note("a", "раз", "2024-03-02T10:00:00.250Z", ""","starred":true"""),
+                note("b", "<p>два <strong>три</strong></p>", "Sat Mar 02 2024 13:00:00 GMT+0300 (Moscow Standard Time)", ""","noteType":"rich-text""""),
+                note("c", "a * b * c\\n#include", "", ""","noteType":"code""""),
+                note("d", "{\\\"groups\\\":[]}", "", ""","noteType":"task""""),
+                note("e", "x", "").replace("\"references\":[]", "\"references\":[${ref("a", "Note", "NoteToNote")}]"),
+                """{"uuid":"s","content_type":"Note","content":"004:f1d2:c2VjcmV0:e30="}""",
+                """{"uuid":"z","content_type":"Note","content":null,"deleted":true}""",
+            ).joinToString(",") + "]}"
+        )
+        assertEquals(listOf("a", "b", "c", "d", "e", ""), notes.map { it.title })
+        val at = isoToMillis("2024-03-02T10:00:00Z")
+        assertEquals(listOf(at + 250, at) + List(3) { isoToMillis("2026-12-01T00:00:00Z") } + 0L, notes.map { it.updatedAt })
+        assertEquals(listOf("дом/ремонт", "у/х", "", "", "", ""), notes.map { it.tag })
+        assertEquals(listOf(true) + List(5) { false }, notes.map { it.favorite })
+        assertEquals(List(5) { false } + true, notes.map { it.encrypted })
+        assertEquals(
+            listOf("TEXT раз", "TEXT два <b>три</b>", "CODE a * b * c\n#include", "CODE {\"groups\":[]}", "TEXT x"),
+            notes.flatMap { lines(it.blocks) },
+        )
+        assertEquals(
+            listOf(Loss(R.string.import_lost_attachment, "смета.pdf"), Loss(R.string.import_lost_links, "1 (a)")),
+            notes.flatMap { it.lost },
+        )
+    }
+
     @Test
     fun `standard notes - super-заметка помечена как потеря форматирования`() {
         val src = """{"items":[{"uuid":"n1","content_type":"Note",

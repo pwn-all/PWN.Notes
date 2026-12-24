@@ -723,6 +723,7 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
             tag = imported.tag,
             pinned = imported.pinned,
             archived = imported.archived,
+            favorite = imported.favorite,
             folderId = folderId,
             media = media.joinToString(" "),
             updatedAt = listOf(imported.updatedAt, imported.createdAt).firstOrNull { it > 0 } ?: now,
