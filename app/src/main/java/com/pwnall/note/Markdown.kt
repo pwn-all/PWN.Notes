@@ -206,8 +206,18 @@ private fun markdownLine(type: BlockType, prefix: String, html: String): String 
     return prefix + text.replaceFirst(Regex("""^(\s*\d*)(?=[-+*_#>|`\[=.)])"""), """$1\\""")
 }
 
-/** Расшифровка одной строкой: разбор узнаёт её абзацем сразу за ссылкой на запись, а второй абзац остался бы в тексте. */
-private fun oneLine(transcript: String): String = transcript.trim().replace(Regex("\\s+"), " ")
+/**
+ * Расшифровка или имя файла одной строкой: разбор узнаёт расшифровку абзацем сразу за ссылкой на запись, а второй абзац
+ * остался бы в тексте.
+ */
+private fun oneLine(text: String): String = text.trim().replace(Regex("\\s+"), " ")
+
+/**
+ * Имя файла для текста ссылки: каким его видит человек, а не случайное, под которым лежит. Скобка или черта в нём
+ * закрыли бы ссылку раньше времени; обратно блок находится по пути ([MEDIA_LINK]), и потеря знака ему не мешает.
+ */
+private fun fileLink(block: Block): String =
+    inlineToMarkdown(escapeHtmlText(oneLine(block.html.replace(Regex("""[\[\]\\]"""), "")).ifBlank { block.file }))
 
 /**
  * Тело заметки в Markdown. Заголовок сюда не входит — его добавляет вызывающий,
@@ -252,7 +262,7 @@ fun blocksToMarkdown(blocks: List<Block>): String {
                 }
             }
             BlockType.FILE ->
-                out.append("[").append(block.file).append("](media/").append(block.file).append(")\n\n")
+                out.append("[").append(fileLink(block)).append("](media/").append(block.file).append(")\n\n")
             BlockType.LOCATION ->
                 out.append("[").append("%.5f, %.5f".format(Locale.US, block.latitude, block.longitude))
                     .append("](geo:").append(geoKey(block)).append(")\n\n")

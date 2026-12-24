@@ -15,6 +15,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
+import com.pwnall.note.ui.fileLabel
 import com.pwnall.note.ui.mediaBytes
 import com.pwnall.note.ui.ocrReadable
 import com.pwnall.note.ui.readAttachment
@@ -532,6 +533,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                 blocks += Block(
                     type = if (image) BlockType.IMAGE else BlockType.FILE,
                     file = name,
+                    html = if (image) "" else fileLabel(app, uri),
                     sizeBytes = size,
                     createdAt = System.currentTimeMillis(),
                 )

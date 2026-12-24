@@ -859,7 +859,7 @@ private fun noteToPrintHtml(note: Note, out: StringBuilder, onMissing: (String) 
                     out.append("<p>").append(escapeHtmlText(block.transcript.trim())).append("</p>")
                 }
             }
-            BlockType.FILE -> out.append("<p>").append(escapeHtmlText(outsideName(block.file))).append("</p>")
+            BlockType.FILE -> out.append("<p>").append(escapeHtmlText(shownName(block))).append("</p>")
             BlockType.LOCATION -> {
                 val point = geoKey(block)
                 out.append("<p><a href=\"geo:").append(point).append("\">").append(point.replace(",", ", ")).append("</a></p>")
@@ -1006,6 +1006,9 @@ internal fun printableHtml(html: String): String {
 /** Имя вложения снаружи: выгруженное лежит открытым, без суффикса защищённой заметки. */
 private fun outsideName(file: String): String = file.removeSuffix(".enc")
 
+/** Имя, под которым файл прикрепили: случайное, под которым он лежит, получателю ни о чём не говорит. */
+private fun shownName(block: Block): String = block.html.ifBlank { outsideName(block.file) }
+
 /** Вложенная в страницу картинка; [key] — у защищённой заметки. Null — файла нет, он не читается или не картинка. */
 private fun imageData(context: Context, name: String, key: javax.crypto.SecretKey?): String? {
     if (name.isBlank()) return null
@@ -1067,7 +1070,7 @@ private fun drawNotes(
                     page.line(row.joinToString("   "), mono, PDF_INDENT)
                 }
                 BlockType.IMAGE, BlockType.FILE ->
-                    page.line("[${outsideName(block.file)}]", body, PDF_INDENT)
+                    page.line("[${shownName(block)}]", body, PDF_INDENT)
                 BlockType.AUDIO -> {
                     page.line("[${outsideName(block.file)}]", body, PDF_INDENT)
                     if (block.transcript.isNotBlank()) page.line(block.transcript, body, PDF_INDENT)

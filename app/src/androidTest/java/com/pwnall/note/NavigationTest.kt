@@ -237,6 +237,17 @@ class NavigationTest {
         assertEquals(note, db.notes().byId(note.id))
     }
 
+    @Test
+    fun присланный_файл_сохраняет_имя() = runBlocking {
+        val vm = NotesVm(ApplicationProvider.getApplicationContext<Application>()).also { it.startup.join() }
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val stored = com.pwnall.note.ui.saveMedia(context, byteArrayOf(1, 2, 3), "pdf", null)
+
+        val note = vm.noteFromShared("", "", listOf(VaultProvider.share(context, stored, null, "Договор.pdf")))
+
+        assertEquals("Договор.pdf", decodeBlocks(note.body).single { it.type == BlockType.FILE }.html)
+    }
+
     // ------------------------------------------------------------------ уведомление и виджет
 
     @Test

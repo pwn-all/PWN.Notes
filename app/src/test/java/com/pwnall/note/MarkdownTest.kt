@@ -127,6 +127,23 @@ class MarkdownTest {
         assertEquals("[voice.m4a](media/voice.m4a)\n\nТекст записи\n", blocksToMarkdown(listOf(block)))
     }
 
+    /** Два договора в выгрузке различаются именами, а не случайными знаками, под которыми лежат. */
+    @Test
+    fun `вложенный файл выгружается под своим именем и находится обратно`() {
+        mapOf(
+            "Договор.pdf" to "Договор.pdf", "" to "x.pdf.enc", "Счёт [копия]\n2 \\.pdf" to "Счёт копия 2 .pdf", "[]" to "x.pdf.enc",
+            "план *важно*.pdf" to "план \\*важно\\*.pdf",
+        ).forEach { (name, label) ->
+            val block = Block(type = BlockType.FILE, file = "x.pdf.enc", html = name)
+            val md = blocksToMarkdown(listOf(block))
+            assertEquals("[$label](media/x.pdf.enc)\n", md)
+            assertEquals(name, listOf(block), markdownToNoteBlocks(md, listOf(block)))
+        }
+        val named = Note(body = listOf(Block(type = BlockType.FILE, file = "x.pdf.enc", html = "A<b>.pdf"), Block(type = BlockType.FILE, file = "y.bin.enc")).encode())
+        val html = notesToPrintHtml(listOf(named), {}) { null }
+        assertTrue(html, "<p>A&lt;b&gt;.pdf</p><p>y.bin</p>" in html)
+    }
+
     @Test
     fun `имя файла чистится и не повторяется`() {
         val taken = mutableSetOf<String>()

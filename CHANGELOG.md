@@ -60,6 +60,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A file too large for a protected note is refused with a message that names the limit of the phone. The app used to
   crash. The same goes for protecting a note that has such a file, and a long recording is saved before the limit.
 - Exporting a note with its files works for files larger than the memory of the phone.
+- An export names an attached file as you see it in the note, not by a random name. A file shared to the app keeps its
+  name.
 - The PDF of a protected note has its pictures. A PDF with too many pictures for the memory of the phone is written with
   as many as fit, and the message reports the rest, also for a PDF in an archive with files. An export over an existing
   file no longer leaves the end of the old one.
