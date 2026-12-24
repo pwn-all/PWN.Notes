@@ -196,6 +196,7 @@
     <string name="sync_attachments">Załączniki</string>
     <string name="sync_size">%1$s · klatek: %2$d · sekund na obieg: %3$d</string>
     <string name="sync_nothing_to_send">Nie ma czego wysyłać: drugi telefon ma już wszystkie notatki.</string>
+    <string name="sync_files_later">Załączniki, których brakuje na drugim telefonie: %d. Aby je wysłać, zsynchronizuj potem jeszcze raz.</string>
     <string name="sync_show_code">Pokaż kody</string>
     <string name="sync_showing_title">Trzymaj kody przed drugim aparatem</string>
     <string name="sync_showing_hint">Klatki lecą w kółko: czego drugi telefon nie złapie, weźmie na kolejnym obiegu.</string>

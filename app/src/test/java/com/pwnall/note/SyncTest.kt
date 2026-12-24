@@ -206,6 +206,39 @@ class SyncMediaTest {
         assertEquals(listOf("audio.m4a.enc"), plan.files.map { it.name })
     }
 
+    /** Телефоны сверены, и один потерял блоки фотографии: заметка совпала, а вернуть файл может только второй. */
+    @Test
+    fun `вложение совпавшей заметки едет, если у получателя его нет`() {
+        val theirs = manifestOf(listOf(note), "их", newSessionKeys().public, files = listOf("audio.m4a.enc"))
+        val plan = planSend(listOf(note), theirs, sizeOf)
+
+        assertEquals(emptyList<Note>(), plan.notes)
+        assertEquals(1, plan.same)
+        assertEquals(listOf("photo.jpg"), plan.files.map { it.name })
+        assertFalse(plan.empty)
+
+        // Пакет без заметок — тот же пакет: его читает и сверяет и прежняя приёмка.
+        val pkg = readPackage(packageOf(plan.notes, "мой телефон", plan.files.map { it.name }, read))!!
+        assertTrue(verifyPackage(pkg))
+        assertArrayEquals(photo, pkg.files["photo.jpg"])
+        assertEquals(0, planApply(listOf(note), pkg.payload, MergeMode.NEWER) { it }.changes)
+
+        val whole = manifestOf(listOf(note), "их", newSessionKeys().public, files = listOf("photo.jpg", "audio.m4a.enc"))
+        assertTrue(planSend(listOf(note), whole, sizeOf).empty)
+    }
+
+    /** Большой пропавший файл не держит правку в две строки: сперва заметки, а о нём сказано. */
+    @Test
+    fun `вложение совпавшей заметки не едет вместе с новыми`() {
+        val theirs = manifestOf(listOf(note), "их", newSessionKeys().public, files = listOf("audio.m4a.enc"))
+        val fresh = Note(id = "new", title = "Новая")
+        val plan = planSend(listOf(note, fresh), theirs, sizeOf)
+
+        assertEquals(listOf("new"), plan.notes.map { it.id })
+        assertEquals(emptyList<String>(), plan.files.map { it.name })
+        assertEquals(1, plan.later)
+    }
+
     @Test
     fun `потерянное вложение не отменяет отправку самой заметки`() {
         val broken = Note(id = "b", title = "Ссылка в пустоту", media = "missing.jpg")

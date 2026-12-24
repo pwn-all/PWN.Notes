@@ -196,6 +196,7 @@
     <string name="sync_attachments">संलग्नक</string>
     <string name="sync_size">%1$s · फ़्रेम: %2$d · प्रति चक्र सेकंड: %3$d</string>
     <string name="sync_nothing_to_send">भेजने को कुछ नहीं: दूसरे फ़ोन के पास सारे नोट पहले से हैं।</string>
+    <string name="sync_files_later">दूसरे फ़ोन पर ग़ायब संलग्नक: %d। उन्हें भेजने के लिए इसके बाद फिर से सिंक करें।</string>
     <string name="sync_show_code">कोड दिखाएँ</string>
     <string name="sync_showing_title">कोड दूसरे कैमरे के सामने रखें</string>
     <string name="sync_showing_hint">फ़्रेम चक्र में दोहराते हैं: दूसरा फ़ोन जो चूकेगा, अगले चक्र में ले लेगा।</string>

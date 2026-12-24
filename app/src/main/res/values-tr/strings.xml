@@ -196,6 +196,7 @@
     <string name="sync_attachments">Ekler</string>
     <string name="sync_size">%1$s · kare: %2$d · tur başına saniye: %3$d</string>
     <string name="sync_nothing_to_send">Gönderilecek bir şey yok: diğer telefonda bütün notlar zaten var.</string>
+    <string name="sync_files_later">Diğer telefonda eksik ekler: %d. Göndermek için bundan sonra bir kez daha eşitleyin.</string>
     <string name="sync_show_code">Kodları göster</string>
     <string name="sync_showing_title">Kodları diğer kameranın önünde tutun</string>
     <string name="sync_showing_hint">Kareler döngüde tekrarlanır: diğer telefonun kaçırdığını bir sonraki turda alır.</string>

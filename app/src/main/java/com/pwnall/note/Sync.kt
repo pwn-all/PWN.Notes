@@ -29,8 +29,8 @@ import javax.crypto.spec.SecretKeySpec
  * 1. Получатель показывает [SyncManifest]: `id` + хэш + время правки каждой своей заметки
  *    и одноразовый ключ сеанса.
  * 2. Отправитель сканирует опись, считает [planSend] и показывает, что именно уйдёт.
- * 3. Отправитель показывает пакет — расходящиеся заметки, их вложения, хэш каждой части
- *    и общий хэш ([packageOf]).
+ * 3. Отправитель показывает пакет — расходящиеся заметки и их вложения, а нет таких — вложения, пропавшие
+ *    у получателя, — хэш каждой части и общий хэш ([packageOf]).
  * 4. Получатель собирает поток, сверяет хэши ([verifyPackage]), показывает [planApply]
  *    и только после подтверждения пишет файлы и базу.
  *
@@ -214,7 +214,11 @@ data class SendPlan(
     val files: List<Outgoing> = emptyList(),
     /** Вложения, которые здесь лишь числятся ([withoutLost]): блоки потеряны, отправить нечего. */
     val lost: List<String> = emptyList(),
+    /** Сколько вложений совпавших заметок у получателя пропало: они едут отдельным проходом ([planSend]). */
+    val later: Int = 0,
 ) {
+    val empty: Boolean get() = notes.isEmpty() && files.isEmpty()
+
     /** Тот же план без потерянных вложений; [reads] — прочлось ли до конца. Заметки с ними едут, как и с пропавшими. */
     fun withoutLost(reads: (String) -> Boolean): SendPlan {
         val (whole, torn) = files.partition { reads(it.name) }
@@ -249,9 +253,13 @@ fun planSend(mine: List<Note>, theirs: SyncManifest, sizeOf: (String) -> Long?):
     // Файла может не быть на диске — заметка тогда уже сломана здесь, и на том телефоне
     // она будет сломана ровно так же: переносится состояние, а не догадки о нём.
     val there = theirs.files.toSet()
-    val files = mediaNames(sending).filter { it !in there }
+    fun missing(notes: List<Note>) = mediaNames(notes).filter { it !in there }
         .mapNotNull { name -> sizeOf(name)?.let { Outgoing(name, it) } }
-    return SendPlan(sending, fresh, newer, older, same, files)
+    // Заметка совпала, а вложения её у получателя нет: там потеряли его блоки, и целое — только здесь. Едет такое,
+    // когда заметок слать не надо: вместе с ним пара строк шла бы под камерой часами, а то и не поместилась бы вовсе.
+    if (sending.isEmpty()) return SendPlan(same = same, files = missing(mine))
+    val files = missing(sending)
+    return SendPlan(sending, fresh, newer, older, same, files, later = (missing(mine) - files.toSet()).size)
 }
 
 /** Длина описи в начале пакета. */

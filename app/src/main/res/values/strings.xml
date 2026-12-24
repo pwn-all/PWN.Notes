@@ -216,6 +216,7 @@
     <string name="sync_attachments">Attachments</string>
     <string name="sync_size">%1$s · frames: %2$d · seconds per pass: %3$d</string>
     <string name="sync_nothing_to_send">Nothing to send: the other phone already has every note.</string>
+    <string name="sync_files_later">Attachments missing on the other phone: %d. To send them, sync again after this.</string>
     <string name="sync_show_code">Show the codes</string>
     <string name="sync_showing_title">Hold the codes in front of the other camera</string>
     <string name="sync_showing_hint">The frames repeat in a loop, so whatever the other phone misses it picks up on the next pass.</string>

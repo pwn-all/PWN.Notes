@@ -196,6 +196,7 @@
     <string name="sync_attachments">সংযুক্তি</string>
     <string name="sync_size">%1$s · ফ্রেম: %2$d · প্রতি চক্রে সেকেন্ড: %3$d</string>
     <string name="sync_nothing_to_send">পাঠানোর কিছু নেই: অন্য ফোনে সব নোট আগে থেকেই আছে।</string>
+    <string name="sync_files_later">অন্য ফোনে নেই এমন সংযুক্তি: %d। এগুলো পাঠাতে এরপর আবার সিঙ্ক করুন।</string>
     <string name="sync_show_code">কোড দেখান</string>
     <string name="sync_showing_title">কোডগুলো অন্য ক্যামেরার সামনে ধরে রাখুন</string>
     <string name="sync_showing_hint">ফ্রেম চক্রে ঘোরে: অন্য ফোন যা মিস করবে, পরের চক্রে তুলে নেবে।</string>

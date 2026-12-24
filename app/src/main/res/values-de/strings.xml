@@ -196,6 +196,7 @@
     <string name="sync_attachments">Anhänge</string>
     <string name="sync_size">%1$s · Bilder: %2$d · Sekunden pro Durchlauf: %3$d</string>
     <string name="sync_nothing_to_send">Nichts zu senden: das andere Telefon hat bereits alle Notizen.</string>
+    <string name="sync_files_later">Anhänge, die auf dem anderen Telefon fehlen: %d. Um sie zu senden, danach noch einmal synchronisieren.</string>
     <string name="sync_show_code">Codes zeigen</string>
     <string name="sync_showing_title">Halten Sie die Codes vor die andere Kamera</string>
     <string name="sync_showing_hint">Die Bilder laufen in einer Schleife: Was das andere Telefon verpasst, holt es im nächsten Durchlauf.</string>

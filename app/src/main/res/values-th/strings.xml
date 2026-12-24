@@ -196,6 +196,7 @@
     <string name="sync_attachments">ไฟล์แนบ</string>
     <string name="sync_size">%1$s · เฟรม: %2$d · วินาทีต่อรอบ: %3$d</string>
     <string name="sync_nothing_to_send">ไม่มีอะไรต้องส่ง อีกเครื่องมีโน้ตครบแล้ว</string>
+    <string name="sync_files_later">ไฟล์แนบที่หายไปในอีกเครื่อง: %d หากต้องการส่ง ให้ซิงค์อีกครั้งหลังจากนี้</string>
     <string name="sync_show_code">แสดงรหัส</string>
     <string name="sync_showing_title">ถือรหัสไว้หน้ากล้องอีกเครื่อง</string>
     <string name="sync_showing_hint">เฟรมวนซ้ำเป็นรอบ อีกเครื่องพลาดเฟรมไหนก็เก็บได้ในรอบถัดไป</string>

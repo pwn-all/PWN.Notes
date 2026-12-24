@@ -196,6 +196,7 @@
     <string name="sync_attachments">Bijlagen</string>
     <string name="sync_size">%1$s · beelden: %2$d · seconden per ronde: %3$d</string>
     <string name="sync_nothing_to_send">Niets te verzenden: de andere telefoon heeft alle notities al.</string>
+    <string name="sync_files_later">Bijlagen die op de andere telefoon ontbreken: %d. Synchroniseer hierna nog een keer om ze te verzenden.</string>
     <string name="sync_show_code">Codes tonen</string>
     <string name="sync_showing_title">Houd de codes voor de andere camera</string>
     <string name="sync_showing_hint">De beelden herhalen zich in een lus: wat de andere telefoon mist, pakt hij in de volgende ronde.</string>

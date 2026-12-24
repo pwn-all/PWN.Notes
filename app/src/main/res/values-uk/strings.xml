@@ -196,6 +196,7 @@
     <string name="sync_attachments">Вкладень</string>
     <string name="sync_size">%1$s · кадрів: %2$d · секунд на коло: %3$d</string>
     <string name="sync_nothing_to_send">Надсилати нічого: у співрозмовника вже є всі нотатки.</string>
+    <string name="sync_files_later">Вкладень, що зникли у співрозмовника: %d. Щоб надіслати їх, синхронізуйте після цього ще раз.</string>
     <string name="sync_show_code">Показати коди</string>
     <string name="sync_showing_title">Тримайте коди перед чужою камерою</string>
     <string name="sync_showing_hint">Кадри йдуть по колу: що телефон навпроти пропустить, він візьме наступного кола.</string>

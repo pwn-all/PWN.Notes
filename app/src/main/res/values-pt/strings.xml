@@ -196,6 +196,7 @@
     <string name="sync_attachments">Anexos</string>
     <string name="sync_size">%1$s · quadros: %2$d · segundos por volta: %3$d</string>
     <string name="sync_nothing_to_send">Nada a enviar: o outro telefone já tem todas as notas.</string>
+    <string name="sync_files_later">Anexos em falta no outro telefone: %d. Para os enviar, sincronize outra vez depois desta.</string>
     <string name="sync_show_code">Mostrar os códigos</string>
     <string name="sync_showing_title">Mantenha os códigos diante da outra câmera</string>
     <string name="sync_showing_hint">Os quadros passam em ciclo: o que o outro telefone perder, ele pega na próxima volta.</string>

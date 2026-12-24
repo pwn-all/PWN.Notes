@@ -196,6 +196,7 @@
     <string name="sync_attachments">پیوست‌ها</string>
     <string name="sync_size">%1$s · فریم: %2$d · ثانیه در هر دور: %3$d</string>
     <string name="sync_nothing_to_send">چیزی برای ارسال نیست: گوشی دیگر همهٔ یادداشت‌ها را دارد.</string>
+    <string name="sync_files_later">پیوست‌هایی که در گوشی دیگر نیست: %d. برای ارسال آن‌ها پس از این یک بار دیگر همگام‌سازی کنید.</string>
     <string name="sync_show_code">نمایش کدها</string>
     <string name="sync_showing_title">کدها را مقابل دوربین دیگر نگه دارید</string>
     <string name="sync_showing_hint">فریم‌ها حلقه‌وار تکرار می‌شوند: هرچه گوشی مقابل از دست بدهد، در دور بعد می‌گیرد.</string>

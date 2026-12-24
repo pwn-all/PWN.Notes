@@ -196,6 +196,7 @@
     <string name="sync_attachments">منسلکات</string>
     <string name="sync_size">%1$s · فریم: %2$d · فی چکر سیکنڈ: %3$d</string>
     <string name="sync_nothing_to_send">بھیجنے کو کچھ نہیں: دوسرے فون کے پاس سارے نوٹس پہلے سے ہیں۔</string>
+    <string name="sync_files_later">دوسرے فون پر غائب منسلکات: %d۔ انہیں بھیجنے کے لیے اس کے بعد دوبارہ مطابقت کریں۔</string>
     <string name="sync_show_code">کوڈ دکھائیں</string>
     <string name="sync_showing_title">کوڈ دوسرے کیمرے کے سامنے رکھیں</string>
     <string name="sync_showing_hint">فریم چکر میں دہرائے جاتے ہیں: دوسرا فون جو چھوڑ دے، اگلے چکر میں لے لے گا۔</string>

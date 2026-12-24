@@ -196,6 +196,7 @@
     <string name="sync_attachments">المرفقات</string>
     <string name="sync_size">%1$s · إطارات: %2$d · ثوانٍ لكل دورة: %3$d</string>
     <string name="sync_nothing_to_send">لا شيء لإرساله: الهاتف الآخر لديه كل الملاحظات.</string>
+    <string name="sync_files_later">مرفقات مفقودة على الهاتف الآخر: %d. لإرسالها، أعد المزامنة بعد هذه المرة.</string>
     <string name="sync_show_code">عرض الرموز</string>
     <string name="sync_showing_title">أبقِ الرموز أمام الكاميرا الأخرى</string>
     <string name="sync_showing_hint">تتكرر الإطارات في حلقة: ما يفوت الهاتف الآخر يلتقطه في الدورة التالية.</string>

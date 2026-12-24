@@ -196,6 +196,7 @@
     <string name="sync_attachments">附件</string>
     <string name="sync_size">%1$s · 帧数：%2$d · 每轮秒数：%3$d</string>
     <string name="sync_nothing_to_send">无需发送：对方手机已有全部笔记。</string>
+    <string name="sync_files_later">对方手机缺少的附件：%d。要发送它们，请在此之后再同步一次。</string>
     <string name="sync_show_code">显示二维码</string>
     <string name="sync_showing_title">把二维码对着对方的摄像头</string>
     <string name="sync_showing_hint">画面循环播放：对方漏掉的帧会在下一轮补上。</string>

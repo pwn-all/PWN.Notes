@@ -196,6 +196,7 @@
     <string name="sync_attachments">附件</string>
     <string name="sync_size">%1$s · 影格：%2$d · 每輪秒數：%3$d</string>
     <string name="sync_nothing_to_send">無須傳送：對方手機已有全部筆記。</string>
+    <string name="sync_files_later">對方手機缺少的附件：%d。要傳送它們，請在此之後再同步一次。</string>
     <string name="sync_show_code">顯示條碼</string>
     <string name="sync_showing_title">把條碼對著對方的相機</string>
     <string name="sync_showing_hint">畫面會循環播放：對方漏掉的影格會在下一輪補上。</string>

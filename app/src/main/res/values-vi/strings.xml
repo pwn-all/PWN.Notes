@@ -196,6 +196,7 @@
     <string name="sync_attachments">Tệp đính kèm</string>
     <string name="sync_size">%1$s · khung: %2$d · giây mỗi vòng: %3$d</string>
     <string name="sync_nothing_to_send">Không có gì để gửi: máy kia đã có đủ mọi ghi chú.</string>
+    <string name="sync_files_later">Tệp đính kèm bị thiếu trên máy kia: %d. Để gửi, hãy đồng bộ thêm một lần nữa sau lần này.</string>
     <string name="sync_show_code">Hiện các mã</string>
     <string name="sync_showing_title">Giữ mã trước camera của máy kia</string>
     <string name="sync_showing_hint">Các khung lặp thành vòng: máy kia bỏ lỡ khung nào sẽ bắt được ở vòng sau.</string>

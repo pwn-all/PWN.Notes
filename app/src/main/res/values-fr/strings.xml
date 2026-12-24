@@ -196,6 +196,7 @@
     <string name="sync_attachments">Pièces jointes</string>
     <string name="sync_size">%1$s · images : %2$d · secondes par tour : %3$d</string>
     <string name="sync_nothing_to_send">Rien à envoyer : l\'autre téléphone a déjà toutes les notes.</string>
+    <string name="sync_files_later">Pièces jointes manquantes sur l\'autre téléphone : %d. Pour les envoyer, synchronisez encore une fois après celle-ci.</string>
     <string name="sync_show_code">Afficher les codes</string>
     <string name="sync_showing_title">Tenez les codes devant l\'autre caméra</string>
     <string name="sync_showing_hint">Les images tournent en boucle : ce que l\'autre téléphone rate, il le prendra au tour suivant.</string>

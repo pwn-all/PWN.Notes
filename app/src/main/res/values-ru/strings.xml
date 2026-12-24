@@ -196,6 +196,7 @@
     <string name="sync_attachments">Вложений</string>
     <string name="sync_size">%1$s · кадров: %2$d · секунд на круг: %3$d</string>
     <string name="sync_nothing_to_send">Отправлять нечего: у собеседника уже есть все заметки.</string>
+    <string name="sync_files_later">Вложений, пропавших у собеседника: %d. Чтобы отправить их, синхронизируйте после этого ещё раз.</string>
     <string name="sync_show_code">Показать коды</string>
     <string name="sync_showing_title">Держите коды перед чужой камерой</string>
     <string name="sync_showing_hint">Кадры идут по кругу: что телефон напротив пропустит, он возьмёт на следующем круге.</string>

@@ -196,6 +196,7 @@
     <string name="sync_attachments">첨부</string>
     <string name="sync_size">%1$s · 프레임: %2$d · 한 바퀴 초: %3$d</string>
     <string name="sync_nothing_to_send">보낼 것이 없습니다. 상대 휴대폰에 모든 메모가 있습니다.</string>
+    <string name="sync_files_later">상대 휴대폰에 없는 첨부: %d. 보내려면 이번 동기화 후 한 번 더 동기화하세요.</string>
     <string name="sync_show_code">코드 표시</string>
     <string name="sync_showing_title">상대 카메라 앞에 코드를 들어 주세요</string>
     <string name="sync_showing_hint">프레임은 반복 재생됩니다. 놓친 프레임은 다음 바퀴에서 읽힙니다.</string>

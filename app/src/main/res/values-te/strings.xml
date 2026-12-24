@@ -196,6 +196,7 @@
     <string name="sync_attachments">జోడింపులు</string>
     <string name="sync_size">%1$s · ఫ్రేమ్‌లు: %2$d · ఒక చుట్టుకు సెకన్లు: %3$d</string>
     <string name="sync_nothing_to_send">పంపడానికి ఏమీ లేదు: రెండో ఫోన్‌లో అన్ని గమనికలు ఇప్పటికే ఉన్నాయి.</string>
+    <string name="sync_files_later">రెండో ఫోన్‌లో లేని జోడింపులు: %d. వాటిని పంపడానికి, దీని తర్వాత మళ్లీ సమకాలీకరించండి.</string>
     <string name="sync_show_code">కోడ్‌లు చూపు</string>
     <string name="sync_showing_title">కోడ్‌లను రెండో కెమెరా ముందు ఉంచండి</string>
     <string name="sync_showing_hint">ఫ్రేమ్‌లు వలయంలో తిరుగుతాయి: రెండో ఫోన్ మిస్ చేసినది తర్వాతి చుట్టులో తీసుకుంటుంది.</string>

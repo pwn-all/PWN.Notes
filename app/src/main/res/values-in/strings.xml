@@ -196,6 +196,7 @@
     <string name="sync_attachments">Lampiran</string>
     <string name="sync_size">%1$s · bingkai: %2$d · detik per putaran: %3$d</string>
     <string name="sync_nothing_to_send">Tidak ada yang perlu dikirim: ponsel satunya sudah punya semua catatan.</string>
+    <string name="sync_files_later">Lampiran yang hilang di ponsel satunya: %d. Untuk mengirimnya, sinkronkan sekali lagi setelah ini.</string>
     <string name="sync_show_code">Tampilkan kode</string>
     <string name="sync_showing_title">Tahan kode di depan kamera ponsel satunya</string>
     <string name="sync_showing_hint">Bingkai berulang dalam putaran: yang terlewat akan terbaca pada putaran berikutnya.</string>

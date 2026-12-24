@@ -196,6 +196,7 @@
     <string name="sync_attachments">Allegati</string>
     <string name="sync_size">%1$s · fotogrammi: %2$d · secondi a giro: %3$d</string>
     <string name="sync_nothing_to_send">Non c\'è nulla da inviare: l\'altro telefono ha già tutte le note.</string>
+    <string name="sync_files_later">Allegati mancanti sull\'altro telefono: %d. Per inviarli, sincronizza di nuovo dopo questa volta.</string>
     <string name="sync_show_code">Mostra i codici</string>
     <string name="sync_showing_title">Tieni i codici davanti all\'altra fotocamera</string>
     <string name="sync_showing_hint">I fotogrammi girano in ciclo: quello che l\'altro telefono perde lo prende al giro dopo.</string>

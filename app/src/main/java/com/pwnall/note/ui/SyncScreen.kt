@@ -61,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -208,9 +209,12 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
         val frames = withContext(Dispatchers.IO) {
             // Только файлы заметок, которые мы и показываем: брошенный файл уборка может стереть,
             // а отправитель, увидев его в описи, его не пришлёт. По той же причине без потерянного: целое приедет.
-            // shortcut: потери — только найденные при открытии; читать ради описи все вложения долго.
+            // shortcut: потери — только найденные при открытии; читать ради описи все вложения долго. Среди них —
+            // и уже возвращённые с тех пор: их список после открытия не меняется.
             val vault = Vault.current
-            val have = mediaNames(shown).filter { vault?.hasAttachment(it) == true && !vault.attachmentKnownLost(it) }
+            val have = mediaNames(shown).filter {
+                vault?.hasAttachment(it) == true && (!vault.attachmentKnownLost(it) || vault.attachmentReads(it))
+            }
             FrameStream(packStream(json.encodeToString(manifestOf(shown, device, key.public, have)).toByteArray(), null))
         }
         step = Step.Offer(key, frames)
@@ -262,7 +266,7 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
         // получатель не развернёт, [PACKAGE_LIMIT]), уронило бы приложение нехваткой памяти, так и не дойдя
         // до проверки ниже. Фото и звук не сжимаются — сжатый пакет лишь немногим меньше этой суммы.
         val estimate = sending.files.sumOf { it.size } + sending.notes.sumOf { it.body.length.toLong() + it.title.length }
-        if (sending.notes.isNotEmpty() && (estimate > PACKAGE_LIMIT || !fitsFrames(estimate.coerceAtLeast(1)))) {
+        if (!sending.empty && (estimate > PACKAGE_LIMIT || !fitsFrames(estimate.coerceAtLeast(1)))) {
             step = tooBig
             return
         }
@@ -279,11 +283,11 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
             }
         }
         // Больше 65 535 кадров номер кадра не вмещает: говорим, что не уйдёт, а не падаем.
-        if (blob == null || plan.notes.isNotEmpty() && !fitsFrames(blob)) {
+        if (blob == null || !plan.empty && !fitsFrames(blob)) {
             step = tooBig
             return
         }
-        step = Step.Ready(plan, if (plan.notes.isEmpty()) null else FrameStream(blob), blob.size)
+        step = Step.Ready(plan, if (plan.empty) null else FrameStream(blob), blob.size)
     }
 
     fun onManifest(frames: ByteArray) = scope.launch {
@@ -321,7 +325,7 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
         val report = resources.getString(
             R.string.sync_done, taken(plan.added), taken(plan.updated), taken(plan.copies),
             plan.kept + plan.same + skipped.size,
-        )
+        ) + if (plan.changes > 0) "" else "\n${resources.getString(R.string.sync_attachments)}: ${received.files.size}"
         val verdict = resources.getString(if (ok) R.string.sync_hash_ok else R.string.sync_hash_failed)
         step = Step.Done("$report\n\n$verdict", ok)
     }
@@ -405,6 +409,12 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
                     },
                     from = current.received.payload.device,
                     attachments = current.received.files.size,
+                    restores = produceState(false, current) {
+                        // Присланное возвращает вложение, чьи блоки здесь потеряны, — и когда заметки совпали все.
+                        value = withContext(Dispatchers.IO) {
+                            current.received.files.keys.any { Vault.current?.attachmentReads(it) == false }
+                        }
+                    }.value,
                     mode = mode,
                     onMode = { mode = it },
                     onApply = { apply(current.received) },
@@ -526,7 +536,7 @@ private fun SendPlanStep(ready: Step.Ready, onShow: () -> Unit) {
     }
     leftOut(LocalResources.current, ready.plan.lost, ready.plan.notes)?.let { Hint(it) }
     val frames = ready.frames
-    if (ready.plan.notes.isEmpty() || frames == null) {
+    if (frames == null) {
         Hint(stringResource(R.string.sync_nothing_to_send))
         return
     }
@@ -538,6 +548,7 @@ private fun SendPlanStep(ready: Step.Ready, onShow: () -> Unit) {
             frames.total * QR_FRAME_MS / 1000,
         )
     )
+    if (ready.plan.later > 0) Hint(stringResource(R.string.sync_files_later, ready.plan.later))
     Action(stringResource(R.string.sync_show_code), onClick = onShow)
 }
 
@@ -547,6 +558,7 @@ private fun ReviewStep(
     plan: ApplyPlan,
     from: String,
     attachments: Int,
+    restores: Boolean,
     mode: MergeMode,
     onMode: (MergeMode) -> Unit,
     onApply: () -> Unit,
@@ -590,7 +602,7 @@ private fun ReviewStep(
         ModeRow(stringResource(R.string.sync_mode_both), mode == MergeMode.BOTH) { onMode(MergeMode.BOTH) }
         ModeRow(stringResource(R.string.sync_mode_incoming), mode == MergeMode.INCOMING) { onMode(MergeMode.INCOMING) }
     }
-    Action(stringResource(R.string.sync_apply), enabled = plan.changes > 0, onClick = onApply)
+    Action(stringResource(R.string.sync_apply), enabled = plan.changes > 0 || restores, onClick = onApply)
 }
 
 @Composable
