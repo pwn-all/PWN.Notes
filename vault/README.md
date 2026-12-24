@@ -74,8 +74,8 @@ primitives (`VaultCrypto.seal`, `open`, `hkdf`, `argon2id`).
 | `Container` | The file: `create`, `open`, `grow`, `force`, `close`; raw slot, quick-unlock area, root and block I/O; constants such as `BLOCK`, `SLOTS`, `ROOT_AREAS`. |
 | `KdfParams` | Argon2id parameters stored in the header; `KdfParams.DEFAULT`. |
 | `Slots` | Password to key (`deriveKey`), `unlock`, `write`, `erase`, `changePassword`, `pickFree`; `normalizeSecret` and `foldDigits`, so the app's PIN field and strength meter see the secret the way the key does. |
-| `SlotPayload`, `LowerRef` | What a slot holds: the space's keys, level, root area, replicas and the maps of lower spaces. |
-| `Space` | Transactions over one space: `create`, `open`, `put`, `get`, `del`, `commit`, `openRead` (`Space.RecordStream`), `entries`, `entry` (`Entry`), `usage`, `scrub`, `compact`, `grow`, `destroy`, `close`, `diskRoom`. |
+| `SlotPayload`, `LowerRef` | What a slot holds: the space's keys, level, root area, replicas and the maps of lower spaces; `levelAbove` picks the level of a new space. |
+| `Space` | Transactions over one space: `create`, `exists`, `open`, `put`, `get`, `del`, `commit` (`Space.Change`), `openRead` (`Space.RecordStream`), `remains` (what is left of a damaged record), `entries`, `entry` (`Entry`), `usage`, `sequence` and `writes` (counters of the current root), `scrub`, `openingScrub` (what the check at opening found), `compact`, `grow`, `destroy`, `close`, `diskRoom`. |
 | `VaultCrypto` | Only `KEY`, `NONCE`, `TAG`, `random`, `randomInt` and `Filler` (a fast random filler) are public. |
 | `ByteArray.wipe()` | Zero a key or plaintext buffer. |
 
