@@ -2,6 +2,7 @@ package com.pwnall.note
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -235,6 +236,14 @@ class MarkdownTest {
             assertEquals(it, "текст", stripFrontMatter(it))
             assertEquals(it, "a", frontMatterTag(it))
         }
+    }
+
+    @Test
+    fun `шапка файла, пришедшего без архива, - метки, а не заголовок`() {
+        val note = parseMarkdownFile("---\ntags: [дом]\n---\n# Тема\nтекст", "Файл.md")!!
+        assertEquals(listOf("Тема", "дом", "текст"), listOf(note.title, note.tag) + note.blocks.map { it.html })
+        assertEquals("Файл" to "дом", parseMarkdownFile("---\ntags: [дом]\n---\nтекст", "Файл.md")!!.let { it.title to it.tag })
+        assertNull(parseMarkdownFile("---\ntags: [дом]\n---\n", "Файл.md"))
     }
 
     @Test

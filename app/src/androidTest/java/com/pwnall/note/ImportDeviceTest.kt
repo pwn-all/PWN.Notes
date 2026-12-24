@@ -217,6 +217,13 @@ class ImportDeviceTest {
         assertEquals(listOf("Заголовок"), titles())
     }
 
+    @Test
+    fun файл_Obsidian_без_архива_приносит_заголовок_и_метки() {
+        importFile("Файл.md", "---\ntags: [дом, дела]\n---\n# Тема\nтекст".toByteArray())
+        val note = runBlocking { db.notes().all().first() }.single()
+        assertEquals(listOf("Тема", "дом, дела", "текст"), listOf(note.title, note.tag, decodeBlocks(note.body).single().html))
+    }
+
     /** Единственная заметка с заголовком [title] — и её вложения в хранилище. */
     private fun attached(title: String): List<Block> {
         val note = runBlocking { db.notes().all().first() }.single { it.title == title }

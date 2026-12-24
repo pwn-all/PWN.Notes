@@ -2,7 +2,6 @@ package com.pwnall.note
 
 import android.content.Context
 import android.net.Uri
-import com.pwnall.note.ui.htmlToPlain
 import com.pwnall.note.ui.savedHere
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -211,13 +210,19 @@ private suspend fun importPlainText(intake: Intake, bytes: ByteArray, name: Stri
     // Расшифрованную копию Standard Notes отдаёт файлом `.txt`, хотя внутри JSON.
     val standard = parseStandardNotes(text)
     if (standard.isNotEmpty()) return writeAll(intake, standard)
-    val blocks = markdownToBlocks(text)
-    if (blocks.isEmpty()) return ImportReport(skipped = 1, lost = listOf(LostItem(name, "пустой файл")))
-    val head = blocks.firstOrNull()?.takeIf { it.type == BlockType.HEAD }
-    val title = head?.html?.htmlToPlain()?.trim().orEmpty().ifBlank { name.substringBeforeLast('.') }
-    return writeAll(
-        intake,
-        listOf(ImportedNote(title = title, blocks = if (head != null) blocks.drop(1) else blocks)),
+    val note = parseMarkdownFile(text, name)
+        ?: return ImportReport(skipped = 1, lost = listOf(LostItem(name, "пустой файл")))
+    return writeAll(intake, listOf(note))
+}
+
+/** Заметка из файла с разметкой, сам он пришёл или в архиве: заголовок — из текста, а нет его — из имени; null — пусто. */
+internal fun parseMarkdownFile(text: String, name: String, attachment: ((String) -> String?)? = null): ImportedNote? {
+    val blocks = markdownToBlocks(stripFrontMatter(text), attachment)
+    val head = (blocks.firstOrNull() ?: return null).takeIf { it.type == BlockType.HEAD }
+    return ImportedNote(
+        title = head?.html?.htmlToPlainText()?.trim().orEmpty().ifBlank { name.substringBeforeLast('.') },
+        blocks = if (head != null) blocks.drop(1) else blocks,
+        tag = frontMatterTag(text),
     )
 }
 
@@ -390,16 +395,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
                     notes += standard
                     return@forEach
                 }
-                val blocks = markdownToBlocks(stripFrontMatter(text), attachment)
-                if (blocks.isEmpty()) return@forEach
-                val head = blocks.firstOrNull()?.takeIf { it.type == BlockType.HEAD }
-                notes += ImportedNote(
-                    title = head?.html?.htmlToPlain()?.trim().orEmpty()
-                        .ifBlank { path.substringAfterLast('/').substringBeforeLast('.') },
-                    blocks = if (head != null) blocks.drop(1) else blocks,
-                    tag = frontMatterTag(text),
-                    folder = folder,
-                )
+                parseMarkdownFile(text, path.substringAfterLast('/'), attachment)?.let { notes += it.copy(folder = folder) }
             }
         } }.onFailure { report += unreadable(path) }
     }
