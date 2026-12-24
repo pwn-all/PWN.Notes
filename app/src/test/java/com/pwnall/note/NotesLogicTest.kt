@@ -307,6 +307,17 @@ class ExportTest {
         assertEquals(setOf("Отпуск.md", "media/Скан 12.03 стр 1", "media/whole.jpg"), unzip(out.toByteArray()).keys)
     }
 
+    /** Windows и macOS регистр имён не различают: распаковка оставила бы от двух заметок одну. */
+    @Test
+    fun `имена выгруженных заметок различаются не одним регистром`() = runBlocking {
+        val out = ByteArrayOutputStream()
+        exportMarkdown(out, listOf("План", "план", "ПЛАН", "План (2)").map { Note(title = it) }, "Untitled", { null })
+        assertEquals(
+            setOf("План.md", "план (2).md", "ПЛАН (3).md", "План (2) (2).md"),
+            unzip(out.toByteArray()).keys,
+        )
+    }
+
     /** Замок посреди выгрузки — не «вложения пропали»: копия срывается, а не выходит пустой и «удачной». */
     @Test
     fun `export fails when the storage closes meanwhile`() {

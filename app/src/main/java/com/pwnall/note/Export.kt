@@ -631,7 +631,8 @@ suspend fun exportMarkdown(
     onMissing: (List<String>) -> Unit = {},
 ): Int = withContext(Dispatchers.IO) {
     val plain = notes.filter { !it.encrypted }
-    val taken = mutableSetOf<String>()
+    // «План» и «план» в Windows и macOS — один файл: при распаковке второй затёр бы первого.
+    val taken = sortedSetOf(String.CASE_INSENSITIVE_ORDER)
     // Из блоков, а не из [Note.media]: старые имена бывают с пробелами и в той строке рвутся на куски.
     val files = linkedSetOf<String>()
     val missing = mutableListOf<String>()
