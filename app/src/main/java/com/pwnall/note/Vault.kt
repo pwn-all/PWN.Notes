@@ -71,6 +71,14 @@ object Records {
 
     fun note(id: String) = "n:$id"
     fun revisions(noteId: String) = "r:$noteId"
+
+    /**
+     * Куда пишется история заметки: в свою запись, а не прочлась та ([unreadable]) — в запасную рядом, `r+:`. Поверх
+     * непрочитанной не пишут: в ней то, что ещё можно спасти. Загрузка берёт все записи истории подряд, по типу.
+     */
+    fun revisions(noteId: String, unreadable: Set<String>): String =
+        generateSequence(revisions(noteId)) { "r+" + it.drop(1) }.first { it !in unreadable }
+
     fun folder(id: String) = "f:$id"
     fun attachment(name: String) = "a:$name"
     const val PREFS_ID = "prefs"
@@ -742,6 +750,7 @@ class Vault private constructor(
         private suspend fun load(space: Space, db: Db): Pair<Set<String>, Map<String, String>> = db.withTransaction {
             val unreadable = linkedSetOf<String>()
             var prefs: Map<String, String> = emptyMap()
+            val versions = HashSet<Long>()
             for (entry in space.entries()) {
                 if (entry.type !in LOADED) continue
                 val bytes = try { space.get(entry.id) } catch (_: Space.LostRecordException) {
@@ -757,7 +766,9 @@ class Vault private constructor(
                             if (record.links.isNotEmpty()) db.links().put(record.links.map { NoteLink(record.note.id, it) })
                             if (record.alertAt > 0) db.alerts().put(Alert(record.note.id, record.alertAt, record.alertPlace))
                         }
-                        Records.REVISIONS -> json.decodeFromString<List<Revision>>(text).forEach { db.revisions().put(it) }
+                        // Номер версии из непрочитанной когда-то записи мог достаться другой: повтор не вправе запереть хранилище.
+                        Records.REVISIONS -> json.decodeFromString<List<Revision>>(text)
+                            .forEach { versions += db.revisions().put(if (it.id in versions) it.copy(id = 0) else it) }
                         Records.FOLDER -> db.folders().put(json.decodeFromString<Folder>(text))
                         Records.PREFS -> prefs = json.decodeFromString<Map<String, String>>(text)
                     }
@@ -918,14 +929,14 @@ class Persist(
     }
 
     private suspend fun changeFor(table: String, id: String): Space.Change? = when {
-        // Например, история заметки не прочлась: записать поверх только новые версии — стереть старые насовсем.
+        // Запись не прочлась: записать поверх то, что есть теперь, — стереть прежнее насовсем.
         recordOf(table, id) in unreadable -> null
         else -> changeOf(table, id)
     }
 
     private fun recordOf(table: String, id: String): String? = when (table) {
         "notes" -> Records.note(id)
-        "revisions" -> Records.revisions(id)
+        "revisions" -> Records.revisions(id, unreadable)
         "folders" -> Records.folder(id)
         else -> null
     }
@@ -937,8 +948,9 @@ class Persist(
             Space.Change.Put(Records.note(id), Records.NOTE, json.encodeToString(record).toByteArray())
         } ?: Space.Change.Del(Records.note(id))
         "revisions" -> db.history(id).let { history ->
-            if (history.isEmpty()) Space.Change.Del(Records.revisions(id))
-            else Space.Change.Put(Records.revisions(id), Records.REVISIONS, json.encodeToString(history).toByteArray())
+            val record = Records.revisions(id, unreadable)
+            if (history.isEmpty()) Space.Change.Del(record)
+            else Space.Change.Put(record, Records.REVISIONS, json.encodeToString(history).toByteArray())
         }
         "folders" -> db.folders().byId(id)?.let {
             Space.Change.Put(Records.folder(id), Records.FOLDER, json.encodeToString(it).toByteArray())

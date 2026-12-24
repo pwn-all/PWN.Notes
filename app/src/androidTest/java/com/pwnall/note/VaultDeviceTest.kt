@@ -268,6 +268,71 @@ class VaultDeviceTest {
         }
     }
 
+    /** История не прочлась, а заметка цела: новые версии ложатся рядом с ней и переживают замок, а копия напоминает о прежних. */
+    @Test fun new_versions_beside_a_damaged_history_are_kept() = runBlocking {
+        val id = "damaged-history"
+        suspend fun save(text: String) = db.write(id, Seen(db.note(id)?.updatedAt ?: 0), revision = true) { old ->
+            (old ?: Note(id = id)).copy(title = text, updatedAt = System.currentTimeMillis())
+        }
+        fun damage(record: String) = Vault.current!!.run { space.entry(record)!!.blocks.forEach { container.randomizeBlock(it) } }
+        suspend fun titles() = db.history(id).map { it.title }.sorted()
+        val own = Records.revisions(id)
+        val spare = Records.revisions(id, setOf(own))
+        try {
+            save("a"); save("b")
+            assertTrue(Vault.current!!.persist.flush())
+            val copy = java.io.ByteArrayOutputStream()
+            exportNotes(copy, backupOf(Vault.current!!), password = null) { Vault.current!!.openAttachment(it) }
+            damage(own)
+            TestVault.reopen(context)
+            assertEquals(setOf(own), Vault.current!!.unreadableRecords)
+            save("c")
+            TestVault.reopen(context)
+            assertEquals(listOf("b"), titles())
+            assertNotNull("непрочитанная запись цела", Vault.current!!.space.entry(own))
+            // Заметка здесь и не восстанавливается, а её прежние версии — только в копии.
+            var left = 0
+            assertEquals(0, importBackup(context, copy.toByteArray().inputStream(), null, onNotes = { left = it }))
+            assertEquals(1, left)
+            // Не прочлась и запасная.
+            damage(spare)
+            TestVault.reopen(context)
+            save("d")
+            TestVault.reopen(context)
+            assertEquals(listOf("c"), titles())
+            // Стёртая история не возвращается.
+            db.revisions().forget(id)
+            TestVault.reopen(context)
+            assertEquals(emptyList<String>(), titles())
+        } finally {
+            db.revisions().forget(id)
+            db.note(id)?.let { db.notes().delete(it) }
+            Vault.current!!.persist.flush()
+            listOf(own, spare).forEach { Vault.current!!.space.del(it) }
+            TestVault.reopen(context)
+        }
+    }
+
+    /** Запись, которая не прочлась и снова читается, могла отдать номер своей версии другой: хранилище всё равно открывается. */
+    @Test fun repeated_version_number_does_not_lock_the_vault() = runBlocking {
+        val id = "twice"
+        val records = listOf(Records.revisions(id), Records.revisions(id, setOf(Records.revisions(id))))
+        db.notes().put(Note(id = id))
+        assertTrue(Vault.current!!.persist.flush())
+        records.forEachIndexed { index, record ->
+            val versions = listOf(Revision(id = 1, noteId = id, title = "v$index", body = "", at = 1L + index))
+            Vault.current!!.space.put(record, Records.REVISIONS, json.encodeToString(versions).toByteArray())
+        }
+        try {
+            TestVault.reopen(context)
+            assertEquals(listOf("v0", "v1"), db.history(id).map { it.title }.sorted())
+        } finally {
+            records.forEach { Vault.current!!.space.del(it) }
+            Vault.current!!.space.del(Records.note(id))
+            TestVault.reopen(context)
+        }
+    }
+
     @Test fun lost_attachment_is_reported_at_opening() = runBlocking {
         val session = Vault.current!!
         assertFalse(session.damaged)

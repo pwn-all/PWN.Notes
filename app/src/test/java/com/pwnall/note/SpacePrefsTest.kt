@@ -6,6 +6,14 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SpacePrefsTest {
+    @Test
+    fun `новые версии не пишутся поверх непрочитанной истории и не пропадают`() {
+        assertEquals("r:1", Records.revisions("1", emptySet()))
+        assertEquals("r:1", Records.revisions("1", setOf("n:1", "r:2")))
+        assertEquals("r+:1", Records.revisions("1", setOf("r:1")))
+        assertEquals("r++:1", Records.revisions("1", setOf("r:1", "r+:1")))
+    }
+
     @Test fun `несохранённая настройка ждёт следующей записи`() {
         var woken = 0
         val prefs = SpacePrefs(mapOf("grid_view" to "true")).apply { onChange = { woken++ } }

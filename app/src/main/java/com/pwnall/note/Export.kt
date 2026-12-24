@@ -314,8 +314,8 @@ private fun openBackup(source: InputStream, password: String?): InputStream? {
  * чья бы заметка на него ни ссылалась.
  *
  * Папка, чья запись здесь не прочлась, не восстанавливается, как и такая же заметка: поверх этой записи ничего не
- * пишется ([Persist]), и папка исчезла бы с замком. Имена папок получает [onFolders], число заметок — [onNotes]: без него
- * человек решил бы, что в копии их нет, и мог бы стереть последнюю целую.
+ * пишется ([Persist]), и папка исчезла бы с замком. Имена папок получает [onFolders], число заметок — [onNotes], и тех,
+ * у кого здесь не прочлась история: без него человек решил бы, что в копии их нет, и мог бы стереть последнюю целую.
  *
  * Возвращает, сколько заметок добавилось, или null, если архив не читается (обычно — пароль) или это не копия.
  * Архив больше предела распаковки — [ArchiveTooBig]: это не пароль, и человеку говорится иначе.
@@ -402,7 +402,8 @@ suspend fun importBackup(
         val added = db.withTransaction {
             val known = db.notes().allIds().toSet()
             val (lost, fresh) = listed.filter { it.id !in known && validRecordId(it.id) }.partition { Records.note(it.id) in damaged }
-            lostNotes = lost.size
+            // У заметки, которая здесь цела, могла не прочесться история: прежние версии остались только в копии.
+            lostNotes = lost.size + revisions.mapTo(HashSet()) { it.noteId }.count { it in known && Records.revisions(it) in damaged }
             fresh.forEach { note -> db.write(note.id, Seen()) { note } }
             val ids = fresh.mapTo(HashSet()) { it.id }
             // История — только у добавленных заметок; номера версий здесь свои, чужие могли бы совпасть.
