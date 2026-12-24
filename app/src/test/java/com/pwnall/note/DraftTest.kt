@@ -21,13 +21,29 @@ class DraftTest {
 
     @Test
     fun `текст другого окна откладывается версией и без просьбы`() {
-        val stored = Note(id = "n", updatedAt = 300)
+        val stored = Note(id = "n", body = "другое окно", updatedAt = 300)
+        // Пишущие собирают запись нынешним временем: по её собственной дате чужую строку не узнать.
+        val next = stored.copy(body = "это окно", updatedAt = System.currentTimeMillis())
 
-        assertTrue(stored.keptBy(revision = true, over = 300))
+        assertTrue(stored.keptUnder(next, seen = 300, revision = true))
         // Автосохранение поверх своей же записи версий не заводит.
-        assertFalse(stored.keptBy(revision = false, over = 300))
-        assertTrue(stored.keptBy(revision = false, over = 200))
-        // Дату прочитанного знает только редактор; прочие записи собраны внутри той же вьюмодели.
-        assertFalse(stored.keptBy(revision = false, over = null))
+        assertFalse(stored.keptUnder(next, seen = 300, revision = false))
+        assertTrue(stored.keptUnder(next, seen = 200, revision = false))
+        // Не сказал, что видел, — не видел ничего.
+        assertTrue(stored.keptUnder(next, seen = null, revision = false))
+        assertTrue(stored.keptUnder(stored.copy(title = "заголовок"), seen = 200, revision = false))
+        // Текст прежний — откладывать нечего.
+        assertFalse(stored.keptUnder(stored.copy(archived = true), seen = null, revision = true))
+    }
+
+    @Test
+    fun `защиту меняют только поверх виденной строки`() {
+        val stored = Note(id = "n", body = "другое окно", updatedAt = 300)
+        val sealed = stored.copy(encrypted = true, salt = "соль", updatedAt = System.currentTimeMillis())
+
+        assertTrue(stored.shieldedFrom(sealed, seen = 200))
+        assertTrue(stored.shieldedFrom(sealed, seen = null))
+        assertFalse(stored.shieldedFrom(sealed, seen = 300))
+        assertFalse(stored.shieldedFrom(stored.copy(body = "это окно"), seen = 200))
     }
 }

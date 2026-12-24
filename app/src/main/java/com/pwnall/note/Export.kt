@@ -399,7 +399,7 @@ suspend fun importBackup(
         val added = db.withTransaction {
             val known = db.notes().allIds().toSet()
             val fresh = listed.filter { it.id !in known && Records.note(it.id) !in damaged && validRecordId(it.id) }
-            fresh.forEach { db.notes().put(it) }
+            fresh.forEach { note -> db.write(note.id, Seen()) { note } }
             val ids = fresh.mapTo(HashSet()) { it.id }
             // История — только у добавленных заметок; номера версий здесь свои, чужие могли бы совпасть.
             revisions.filter { it.noteId in ids }.forEach { db.revisions().put(it.copy(id = 0)) }

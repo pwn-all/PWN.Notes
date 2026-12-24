@@ -448,10 +448,20 @@ fun putAttachmentStreamed(context: Context, name: String, source: java.io.InputS
 fun Note.sameAs(old: Note?): Boolean = old != null && old == copy(updatedAt = old.updatedAt)
 
 /**
- * Откладывать ли эту, лежащую, версией, когда поверх ложится новый текст: просят ([revision]) или запись собрана поверх
- * другой строки ([over] — дата той), то есть эту сохранило другое окно и тот редактор её не видел.
+ * Что пишущий знает о лежащей строке заметки: дата той, что он прочитал или записал последней; null — не видел
+ * никакой. После каждой записи её ведёт сама [Db.write]: дата, забытая или устаревшая, стоит лишней версии, а не текста.
  */
-internal fun Note.keptBy(revision: Boolean, over: Long?): Boolean = revision || (over != null && over != updatedAt)
+class Seen(@Volatile var at: Long? = null)
+
+/** Уйдёт ли эта, лежащая, в версии, когда поверх ложится [next]: просят ([revision]) или её текста пишущий не видел. */
+internal fun Note.keptUnder(next: Note, seen: Long?, revision: Boolean): Boolean =
+    (body != next.body || title != next.title) && (revision || seen != updatedAt)
+
+/** Меняет ли [next] защиту строки, которой пишущий не видел: её текст под другим ключом версией не станет. */
+internal fun Note.shieldedFrom(next: Note, seen: Long?): Boolean = stale(next) && seen != updatedAt
+
+/** Лежащая заметка под другой защитой, чем [written]: запись собрана со старого состояния. */
+internal fun Note.stale(written: Note): Boolean = encrypted != written.encrypted || salt != written.salt
 
 /**
  * Признаки, которые меняют список и корзина, а не редактор, — из лежащей строки [stored]: у редактора они такие,
@@ -895,6 +905,46 @@ suspend fun Db.note(id: String): Note? {
             attached = readText { from, count -> dao.attachedPart(id, from, count) },
         )
     }
+}
+
+/** Обрезает историю до [REVISIONS] версий; возвращает файлы выброшенных — кандидатов на удаление. */
+suspend fun Db.trimHistory(noteId: String): List<String> {
+    // Только файлы выбрасываемых версий, без их тел: обрезка идёт на каждом «Сохранить».
+    val beyond = revisions().beyond(noteId, REVISIONS)
+    if (beyond.isNotEmpty()) revisions().trim(noteId, REVISIONS)
+    return beyond.flatMap(::namesOf)
+}
+
+/** Что сделала [Db.write]: строка до ([before], null — не было) и после, файлы версий, которые вытеснила новая. */
+class Written(val before: Note?, val after: Note, val trimmed: List<String>)
+
+/**
+ * Единственная запись строки заметки. Мимо неё — только загрузка хранилища в пустую базу; следит NoteWritesTest.
+ * [edit] получает лежащую строку (null — её нет) и собирает новую; null от неё — не писать. Всё — одной транзакцией.
+ *
+ * [seen] — что пишущий о ней знает. Лежит не та, что он видел, — её тем временем сохранил кто-то ещё (второе окно), и
+ * молча она не пропадает: её текст откладывается версией при любом [revision], а смена защиты не пишется вовсе.
+ */
+suspend fun Db.write(id: String, seen: Seen, revision: Boolean = false, edit: suspend (Note?) -> Note?): Written? = withTransaction {
+    val stored = note(id)
+    val next = edit(stored)
+    if (next == null || stored?.shieldedFrom(next, seen.at) == true) return@withTransaction null
+    var trimmed = emptyList<String>()
+    if (stored != null && stored.keptUnder(next, seen.at, revision)) {
+        revisions().put(
+            Revision(noteId = id, title = stored.title, body = stored.body, at = stored.updatedAt, media = stored.media)
+        )
+        trimmed = trimHistory(id)
+    }
+    if (next != stored) notes().put(next)
+    seen.at = next.updatedAt
+    Written(stored, next, trimmed)
+}
+
+/** Правка поверх лежащей строки: [edit] собирает новую из неё же, поэтому терять нечего. null — строки нет или не писали. */
+suspend fun Db.change(id: String, edit: suspend (Note) -> Note?): Note? = withTransaction {
+    val stored = note(id) ?: return@withTransaction null
+    write(id, Seen(stored.updatedAt)) { edit(stored) }?.after
 }
 
 /**

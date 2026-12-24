@@ -550,7 +550,7 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
             media = media.joinToString(" "),
             updatedAt = imported.updatedAt.takeIf { it > 0 } ?: now,
         )
-        dao.put(note)
+        db.write(note.id, Seen()) { note }
         added += note
         // Видимые заголовки взяты один раз, на входе: для следующего файла ввезённое сейчас — уже повтор.
         intake.titles?.add(imported.title.trim().lowercase())

@@ -138,6 +138,7 @@ import com.pwnall.note.Block
 import com.pwnall.note.BlockType
 import com.pwnall.note.Crypto
 import com.pwnall.note.LinkTarget
+import com.pwnall.note.Seen
 import com.pwnall.note.Sketch
 import com.pwnall.note.Note
 import com.pwnall.note.EphemeralFile
@@ -405,7 +406,7 @@ fun EditorScreen(
             return@LaunchedEffect
         }
         note = stored
-        files.over(stored)
+        files.seen.at = stored.updatedAt
         title = stored.title
         val loadedBlocks = decodeBlocks(raw).ifEmpty { listOf(Block()) }
         blocks.addAll(loadedBlocks)
@@ -494,7 +495,7 @@ fun EditorScreen(
         if (stored != null && raw != null && at != null && stored.salt != note?.salt) {
             note = note?.copy(salt = stored.salt)
             val rebased = buildNote()
-            if (rebased != null && vm.put(rebased, checkpoint, files.over(rebased))) {
+            if (rebased != null && vm.put(rebased, checkpoint, files.seen)) {
                 note = rebased
                 savedSnapshot = snapshot()
                 checkpoint = false
@@ -509,7 +510,7 @@ fun EditorScreen(
             return false
         }
         note = stored
-        files.over(stored)
+        files.seen.at = stored.updatedAt
         title = stored.title
         blocks.clear()
         blocks.addAll(decodeBlocks(raw).ifEmpty { listOf(Block()) })
@@ -528,7 +529,7 @@ fun EditorScreen(
         if (taken == savedSnapshot) return true
         val updated = buildNote() ?: return true
         note = updated
-        if (!vm.put(updated, checkpoint, files.over(updated))) return reload()
+        if (!vm.put(updated, checkpoint, files.seen)) return reload()
         checkpoint = false
         savedSnapshot = taken
         unsaved = false
@@ -547,7 +548,7 @@ fun EditorScreen(
         if (!loaded || converting || deleted || snapshot() == savedSnapshot) return
         val built = buildNote() ?: return
         savedSnapshot = snapshot()
-        vm.save(built, checkpoint, files.over(built))
+        vm.save(built, checkpoint, files.seen)
         checkpoint = false
     }
 
@@ -610,7 +611,7 @@ fun EditorScreen(
                 deleted = true
                 // Нынешнее состояние, а не последнее сохранённое: снимок фона, выбранный только что,
                 // иначе не попал бы в `media` и ушёл бы с уборкой, пока заметка лежит в корзине.
-                vm.discard(buildNote() ?: current, files.over(current))
+                vm.discard(buildNote() ?: current, files.seen)
             } else if (!persist()) {
                 return@launch
             } else if (!vm.flushSaves()) {
@@ -1117,7 +1118,7 @@ fun EditorScreen(
             }
             files.keyNow = fresh
             note = updated
-            files.over(updated)
+            files.seen.at = updated.updatedAt
             blocks.clear()
             blocks.addAll(moved)
             // В разметке текст — производное от блоков: без пересборки первая же правка вернула
@@ -3308,7 +3309,7 @@ fun EditorScreen(
                 deleted = true
                 // В корзину — то, что на экране: правки последних секунд и только что вставленные
                 // вложения, иначе восстановление из корзины вернуло бы заметку без них.
-                (buildNote() ?: current)?.let { vm.delete(it) }
+                current?.let { vm.delete(it, typed = buildNote()) }
                 onBack()
             }
         }
@@ -4000,11 +4001,8 @@ private class EditorFiles(key: SecretKey?) {
     /** Уйти просили, а последняя запись до диска не дошла: сначала вопрос. */
     var leaveUnsaved by mutableStateOf(false)
 
-    /** Дата строки, которую этот редактор прочитал или записал последней. */
-    private var seenAt = 0L
-
-    /** Теперь последняя — [next]; возвращает дату прежней: поверх неё и собрана запись ([NotesVm.put]). */
-    fun over(next: Note): Long = seenAt.also { seenAt = next.updatedAt }
+    /** Какую строку заметки этот редактор прочитал или записал последней ([NotesVm.put]). */
+    val seen = Seen()
 
     /** Предупреждение о чужом движке речи: что сказать и что сделать после «Продолжить». */
     var speech by mutableStateOf<Pair<Int, () -> Unit>?>(null)

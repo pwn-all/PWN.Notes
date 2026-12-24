@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -130,50 +131,119 @@ class NotesVmRulesTest {
     fun пустышка_уходит_без_следа_а_заметка_с_прошлым_в_корзину() = runBlocking {
         val blank = Note(body = listOf(Block()).encode())
         db.notes().put(blank)
-        vm.discard(blank).join()
+        vm.discard(blank.copy(updatedAt = System.currentTimeMillis()), Seen(blank.updatedAt)).join()
         assertNull(db.notes().byId(blank.id))
         // Заметку с ярлыка ещё не записывали вовсе: в корзине ей взяться неоткуда.
         val unsaved = Note()
-        vm.discard(unsaved).join()
+        vm.discard(unsaved, Seen(unsaved.updatedAt)).join()
         assertNull(db.notes().byId(unsaved.id))
 
         // Опустошённая раньше: её текст ещё в истории.
         val emptied = Note(body = listOf(Block()).encode())
         db.notes().put(emptied)
         db.revisions().put(Revision(noteId = emptied.id, title = "было", body = "[]", at = 5, media = ""))
-        vm.discard(emptied).join()
+        vm.discard(emptied.copy(updatedAt = System.currentTimeMillis()), Seen(emptied.updatedAt)).join()
         assertTrue(db.notes().byId(emptied.id)!!.deletedAt > 0)
     }
 
-    /** Два окна с одной заметкой: последнее сохранение побеждает, но текст другого окна остаётся в истории. */
+    private fun text(value: String) = listOf(Block(html = value)).encode()
+
+    private suspend fun history(id: String) = db.revisions().byNote(id).map { it.body }
+
+    /** Запись собирается нынешним временем, как у редактора: по дате самой записи второе окно не узнать. */
+    private fun Note.typed(value: String) = copy(body = text(value), updatedAt = System.currentTimeMillis())
+
+    /** Заметка, открытая в двух окнах: у каждого своя копия и свой [Seen]; второе уже дописало [other]. */
+    private suspend fun twoWindows(before: String, other: String): Pair<Note, Seen> {
+        val opened = Note(body = text(before), updatedAt = System.currentTimeMillis() - 60_000)
+        db.notes().put(opened)
+        assertTrue(vm.put(opened.typed(other), revision = false, seen = Seen(opened.updatedAt)))
+        return opened to Seen(opened.updatedAt)
+    }
+
+    /** Последнее сохранение побеждает, но текст другого окна остаётся в истории — кто бы и как его ни заменил. */
     @Test
     fun текст_другого_окна_остаётся_версией() = runBlocking {
-        fun text(value: String) = listOf(Block(html = value)).encode()
-        suspend fun history() = db.revisions().byNote("n").map { it.body }.toSet()
-        val opened = Note(id = "n", body = text("было"), updatedAt = 1_000)
+        val opened = Note(id = "n", body = text("было"), updatedAt = System.currentTimeMillis() - 60_000)
         db.notes().put(opened)
+        val first = Seen(opened.updatedAt)
+        val second = Seen(opened.updatedAt)
 
-        assertTrue(vm.put(opened.copy(body = text("первое окно"), updatedAt = 2_000), revision = true, over = 1_000))
-        assertTrue(vm.put(opened.copy(body = text("второе окно"), updatedAt = 3_000), revision = true, over = 1_000))
+        assertTrue(vm.put(opened.typed("первое окно"), revision = true, seen = first))
+        delay(2)
+        assertTrue(vm.put(opened.typed("второе окно"), revision = false, seen = second))
+        delay(2)
         // Первое окно уже сохраняло и версии не просит; о записи второго оно не знает.
-        assertTrue(vm.put(opened.copy(body = text("первое окно!"), updatedAt = 4_000), revision = false, over = 2_000))
-        assertEquals(setOf(text("было"), text("первое окно"), text("второе окно")), history())
+        assertTrue(vm.put(opened.typed("первое окно!"), revision = false, seen = first))
+        assertEquals(setOf(text("было"), text("первое окно"), text("второе окно")), history("n").toSet())
 
         // Дальше пишет одно окно: автосохранение историю не заполняет.
-        vm.save(opened.copy(body = text("первое окно!!"), updatedAt = 5_000), revision = false, over = 4_000).join()
-        assertEquals(3, history().size)
-        vm.save(opened.copy(body = text("второе окно!"), updatedAt = 6_000), revision = false, over = 3_000).join()
-        assertTrue(text("первое окно!!") in history())
+        delay(2)
+        vm.save(opened.typed("первое окно!!"), revision = false, seen = first).join()
+        assertEquals(3, history("n").size)
+        // Запись, не сказавшая, что она видела, ничего и не видела.
+        delay(2)
+        vm.save(opened.typed("неизвестно кто"), revision = false).join()
+        assertTrue(text("первое окно!!") in history("n"))
     }
 
     @Test
-    fun пустышка_в_которую_писало_другое_окно_уходит_в_корзину() = runBlocking {
-        val blank = Note(body = listOf(Block()).encode(), updatedAt = 1_000)
-        db.notes().put(blank.copy(title = "другое окно", updatedAt = 2_000))
-        vm.discard(blank, over = 1_000).join()
-        val trashed = db.notes().byId(blank.id)!!
-        assertEquals("другое окно", trashed.title)
+    fun пустышку_в_которую_писало_другое_окно_не_трогают() = runBlocking {
+        val (blank, seen) = twoWindows("", "длинный текст")
+        vm.discard(blank.copy(updatedAt = System.currentTimeMillis()), seen).join()
+        val kept = db.notes().byId(blank.id)!!
+        assertEquals(text("длинный текст"), kept.body)
+        assertEquals("чужая заметка ушла в корзину", 0L, kept.deletedAt)
+    }
+
+    @Test
+    fun удаление_из_редактора_не_затирает_текст_другого_окна() = runBlocking {
+        val (opened, _) = twoWindows("старое", "новое из второго окна")
+        vm.delete(opened, typed = opened.typed("старое с правкой")).join()
+        val trashed = db.notes().byId(opened.id)!!
+        assertEquals(text("старое с правкой"), trashed.body)
         assertTrue(trashed.deletedAt > 0)
+        assertEquals(listOf(text("новое из второго окна")), history(opened.id))
+    }
+
+    /** Заметку вернули из корзины и правят во втором окне, а в первом нажали «Удалить навсегда» — в окне, открытом раньше. */
+    @Test
+    fun насовсем_стирается_только_та_заметка_что_лежала_в_корзине() = runBlocking {
+        val note = Note(title = "в корзине", body = text("текст"))
+        db.notes().put(note)
+        vm.delete(note).join()
+        val shown = db.notes().byId(note.id)!!
+        vm.restore(shown).join()
+
+        vm.purge(shown).join()
+        assertNotNull(db.notes().byId(note.id))
+        delay(2)
+        vm.delete(note).join()
+        vm.purge(shown).join()
+        assertNotNull(db.notes().byId(note.id))
+        vm.purge(db.notes().byId(note.id)!!).join()
+        assertNull(db.notes().byId(note.id))
+    }
+
+    /** Запись, которая меняет защиту, — только поверх виденной строки: текст под другим ключом версией не станет. */
+    @Test
+    fun смена_защиты_не_ложится_поверх_невиденного() = runBlocking {
+        val (opened, seen) = twoWindows("было", "другое окно")
+        val sealed = opened.copy(encrypted = true, salt = "c29sdA==", body = "шифр")
+        assertNull(db.write(opened.id, seen) { sealed })
+        assertEquals(text("другое окно"), db.notes().byId(opened.id)!!.body)
+        assertNotNull(db.write(opened.id, Seen(db.notes().byId(opened.id)!!.updatedAt)) { sealed })
+    }
+
+    @Test
+    fun переименование_папки_по_старой_копии_её_не_возвращает() = runBlocking {
+        val parent = Folder(id = "p", name = "Родитель")
+        val child = Folder(id = "c", name = "Дочерняя", parentId = "p")
+        listOf(parent, child).forEach { db.folders().put(it) }
+        vm.deleteFolder(parent).join()
+        vm.renameFolder(child, "Иначе").join()
+        vm.renameFolder(parent, "Снова").join()
+        assertEquals(listOf(Folder(id = "c", name = "Иначе")), db.folders().list())
     }
 
     @Test
