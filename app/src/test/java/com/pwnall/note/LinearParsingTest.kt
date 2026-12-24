@@ -149,7 +149,9 @@ class LinearParsingTest {
             "*a", "**a", "***a", "_a", "__a", " __a", "~a", "~~a", "==a", "^a", "\$a", "\$\$", "\$\$a", "\$\$\n",
             "[a](", "[a](b", "[a]: b\n", "[a]: b \"", "[a]", "[a][", "[^", "[^a", "[^a]: b\n", "[[", "![", "![[", "![[a|", "!\\",
             "<b>", "</b>", "<b> ", " </b>", "<sub>", "<sub> ", "<tt>", "<a href=\"", "<a href=\"b\">", "<a href=\"https://b\">", "<a href=\"https://b\"><p>", "<a href='", "<span style=\"", "<span style=\"color:red\">",
-            "<table>", "<table><tr><td>", "<pre>", "<pre><br>", "<pre><div>", "<pre>\n<div>", "<li>", "<ul>", "<ul><li>", "<ol", "<h1>", "<blockquote>", "<en-media ", "<en-todo ", "<!-- {", "![a](b)<!-- {", "&", "&lt;", "&lt;http:", "<http:", "&#", "&#1;",
+            "<table>", "<table><tr><td>", "<pre>", "<pre><br>", "<pre><div>", "<pre>\n<div>", "<li>", "<ul>", "<ul><li>", "<ol", "<h1>", "<blockquote>", "<en-media ", "<en-todo ", "<!-- {",
+            "<div style=\"--en-codeblock:true\">", "<span class=\"katex\">", "<en-crypt>", "<mark>", "<input ", "<caption>", "<table><caption>", "<summary style=\"font-size:1.5em\">",
+            "![a](b)<!-- {", "&", "&lt;", "&lt;http:", "<http:", "&#", "&#1;",
             "https://", "graph ", "graph TD\n", "graph TD\na-->", "tags:", "tags: [", "tags: a, ", "tags: a #", " # ", "tags:\n", "---\ntags:\n", "---\ntags: [", "mean:", "model_name:",
             "a: ", "\"", "\"file\":\"", "'", "/*", "//", "\\frac{", "{", "a\r", "\uE000", "\uE020",
         )

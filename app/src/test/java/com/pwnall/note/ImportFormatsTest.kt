@@ -14,8 +14,79 @@ class ImportFormatsTest {
     // ------------------------------------------------------------------ HTML
 
     @Test
-    fun `оставляет только жирный и курсив`() {
+    fun `оставляет только наш набор пометок`() {
         assertEquals("а <b>б</b> <i>в</i> г", keepInline("""<span style="x">а <strong>б</strong> <em>в</em> г</span>"""))
+        val cases = mapOf(
+            "<u>а</u> <ins>б</ins>" to "<u>а</u> <u>б</u>",
+            "<s>а</s> <strike>б</strike> <del>в</del>" to "<s>а</s> <s>б</s> <s>в</s>",
+            "H<sub>2</sub>O и x<SUP>2</SUP>" to "H<sub>2</sub>O и x<sup>2</sup>",
+            "<mark>а</mark>" to highlightHtml("а"),
+            "<mark class=\"highlight-red\">а</mark>" to "а",
+            "<mark class=\"highlight-yellow_background\">а</mark>" to highlightHtml("а"),
+            "<font color=\"red\">а</font> <samp>б</samp>" to "а б",
+        )
+        assertEquals(cases.values.toList(), cases.keys.map { keepInline(it) })
+    }
+
+    /** Стили — как их пишут сами: Keep, Evernote (старый и новый), Google Docs и Notion. */
+    @Test
+    fun `оформление из стиля остаётся оформлением`() {
+        val cases = mapOf(
+            """<span style="font-size:7.2pt;font-family:'Google Sans';font-weight:700;font-style:normal;text-decoration:none;">а</span>""" to "<b>а</b>",
+            """<span style="font-size:7.2pt;font-weight:400;font-style:italic;text-decoration:none;">а</span>""" to "<i>а</i>",
+            """<span style="font-weight:400;font-style:normal;text-decoration:underline;">а</span>""" to "<u>а</u>",
+            """<span style="text-decoration: line-through; color: rgb(1, 2, 3);">а</span>""" to "<s>а</s>",
+            """<span style="background-color: rgb(255, 250, 165);-evernote-highlight:true;">а</span>""" to highlightHtml("а"),
+            """<span style="--en-highlight:yellow;background-color: #ffef9e;">а</span>""" to highlightHtml("а"),
+            """<span style="background-color: rgb(255, 255, 255);">а</span>""" to "а",
+            """<span style="border-bottom:0.05em solid">а</span>""" to "<u>а</u>",
+            """<b style="font-weight:normal;" id="docs-internal-guid-1"><span style="font-weight:700">а</span> б</b>""" to "<b>а</b> б",
+        )
+        assertEquals(cases.values.toList(), cases.keys.map { keepInline(it) })
+    }
+
+    /** Пометка чужого HTML живёт за границей строки, а у нас строка — отдельный блок. */
+    @Test
+    fun `пометка на несколько строк есть в каждой и нигде не остаётся открытой`() {
+        fun lines(html: String) = htmlToBlocks(html).first.map { it.html }
+        assertEquals(listOf("<b>а</b>", "<b>б</b>", "в"), lines("<div><b>а<br/><br/>б<br/></b></div><div>в</div>"))
+        assertEquals(listOf("<b><i>а</i></b>", "<i>б</i>"), lines("<div><b><i>а</b></div><div>б</i></div>"))
+        assertEquals(listOf("а", "<b>б</b>"), lines("</b></span><p>а</p><p><b>б"))
+        assertEquals(
+            listOf("<b>а </b><a href=\"https://e.org\"><b>б</b></a><b> в</b>"),
+            lines("<b>а <a href=\"https://e.org\">б</a> в</b>"),
+        )
+    }
+
+    @Test
+    fun `отметка в ячейке таблицы и флажок HTML не пропадают`() {
+        val cells = """<table><caption>Дела</caption><tr><td><en-todo checked="true"/>а</td><td><en-todo/>б</td></tr>
+            <tr><td><div class="checkbox checkbox-on"></div></td><td><div class="checkbox checkbox-off"></div></td></tr></table>"""
+        val (blocks, lost) = htmlToBlocks(cells)
+        assertEquals(listOf(BlockType.TEXT, BlockType.TABLE), blocks.map { it.type })
+        assertEquals("Дела", blocks[0].html)
+        assertEquals(listOf(listOf("☑ а", "☐ б"), listOf("☑", "☐")), blocks[1].rows)
+        assertEquals(emptyList<Loss>(), lost)
+        val list = """<ul><li><input type="checkbox" checked="">а</li><li><input disabled="" type="checkbox">б</li><li>в</li></ul>"""
+        assertEquals(
+            listOf(BlockType.CHECK to true, BlockType.CHECK to false, BlockType.BULLET to false),
+            htmlToBlocks(list).first.map { it.type to it.done },
+        )
+    }
+
+    @Test
+    fun `строки прочих блочных тегов не слипаются`() {
+        val html = "<dl><dt>слово</dt><dd>значение</dd></dl><figure>раз</figure><figure>два</figure><center>три</center>"
+        assertEquals(listOf("слово", "значение", "раз", "два", "три"), htmlToBlocks(html).first.map { it.html })
+    }
+
+    @Test
+    fun `язык блока кода остаётся, если мы его знаем`() {
+        fun lang(html: String) = htmlToBlocks(html).first.single().let { it.lang to it.html }
+        assertEquals("python" to "x = 1", lang("""<pre class="code"><code class="language-Python" style="white-space:pre-wrap">x = 1</code></pre>"""))
+        assertEquals("" to "x = 1", lang("""<pre class="code"><code class="language-Plain Text">x = 1</code></pre>"""))
+        assertEquals("json" to "{}\n1", lang("""<pre class="language-json">{}<br/>1</pre>"""))
+        assertEquals("" to "", htmlToBlocks("<pre></pre>").first.single().let { it.lang to it.html })
     }
 
     @Test

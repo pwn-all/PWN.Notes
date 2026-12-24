@@ -116,9 +116,9 @@ internal fun attachmentBlock(file: String, label: String): Block =
 // ---------------------------------------------------------------- HTML → блоки
 
 /** Блочные теги, после которых начинается новая строка заметки; имя — в первой группе. */
-private val BLOCK_SPLIT = Regex(
-    """</?(div|p|br|li|ul|ol|tr|h[1-6]|blockquote|pre|hr)\b[^>]*>""",
-    RegexOption.IGNORE_CASE,
+private val BLOCK_SPLIT = tagRegex(
+    "</?(div|p|br|li|ul|ol|tr|h[1-6]|blockquote|pre|hr|address|article|aside|center|dd|details|dl|dt|figcaption|figure|" +
+        "footer|header|main|nav|section|summary)\\b[^>]*>",
 )
 
 private val TAG = Regex("<[^>]*>")
@@ -152,8 +152,76 @@ private const val MARK_NEWLINE = '\uE002'
 /** Вынутый кусок — отдельной строкой: рядом с текстом или тегом `<en-note>` он остался бы внутри чужой строки. */
 private fun ownBlock(marked: String) = "<div>$marked</div>"
 
-/** Наш inline-набор в чужом HTML: жирный, курсив, ссылка и код — у чужих он `code` или `tt`, у нас `tt`. */
-private val KEPT_TAG = Regex("<(/?)(?:(b|strong)|(i|em)|(a)|code|tt)\\b[^>]*>", RegexOption.IGNORE_CASE)
+/** Наш inline-набор в чужом HTML; `span` — тоже: Keep, Google Docs и Evernote пишут оформление одним стилем. */
+private val KEPT_TAG = tagRegex("<(/?)(a|b|strong|i|em|u|ins|s|strike|del|sub|sup|mark|code|tt|span)\\b[^>]*>")
+
+/** Стиль тега. */
+private val STYLE = tagRegex("""\sstyle\s*=\s*"([^"]*)"""")
+
+/**
+ * Пометки, которые даёт тег, — по имени и по стилю. Стиль сильнее: вставленное из Google Docs лежит целиком внутри
+ * `<b style="font-weight:normal">`. Цвет и шрифт не переносятся: из цветов у нас есть только выделение.
+ */
+private fun marksOf(name: String, tag: String): Set<String> {
+    val marks = mutableSetOf<String>()
+    when (name) {
+        "b", "strong" -> marks += "b"
+        "i", "em" -> marks += "i"
+        "u", "ins" -> marks += "u"
+        "s", "strike", "del" -> marks += "s"
+        "sub", "sup" -> marks += name
+        "code", "tt" -> marks += "tt"
+        // Цвет букв Notion пишет тем же тегом: `highlight-red` — буквы, `highlight-red_background` — фон.
+        "mark" -> if ("highlight-" !in tag || "_background" in tag) marks += "mark"
+    }
+    STYLE.find(tag)?.groupValues?.get(1).orEmpty().lowercase().split(';').forEach { rule ->
+        val key = rule.substringBefore(':').trim()
+        val value = rule.substringAfter(':', "").trim()
+        when {
+            key == "font-weight" -> {
+                val weight = value.toIntOrNull()
+                if (value.startsWith("bold") || weight != null && weight >= 600) marks += "b"
+                if (value == "normal" || weight != null && weight < 600) marks -= "b"
+            }
+            key == "font-style" -> if (value.startsWith("italic")) marks += "i" else if (value == "normal") marks -= "i"
+            key.startsWith("text-decoration") -> {
+                if ("underline" in value) marks += "u"
+                if ("line-through" in value) marks += "s"
+            }
+            // Подчёркивание в разметке Notion.
+            key == "border-bottom" -> if (value.startsWith("0.05em")) marks += "u"
+            // Выделение Evernote: старое и новое.
+            key == "-evernote-highlight" || key == "--en-highlight" -> marks += "mark"
+        }
+    }
+    return marks
+}
+
+/** Порядок, в котором пометки вложены друг в друга, и как каждая открывается и закрывается у нас. */
+private val MARK_TAGS = linkedMapOf("mark" to highlightHtml("\n").split('\n').let { it[0] to it[1] }) +
+    listOf("b", "i", "u", "s", "sub", "sup", "tt").associateWith { "<$it>" to "</$it>" }
+
+/**
+ * Пометки, открытые над текущим местом чужого HTML. Блочный тег их не закрывает — `<b><div>строка</div><div>ещё</div></b>`
+ * жирное целиком, — поэтому они общие на всю заметку, а в каждом нашем блоке открываются и закрываются заново.
+ */
+internal class Marks {
+    /** Что принёс каждый открытый тег: закрывающий снимает последний из одноимённых. */
+    private val tags = HashMap<String, ArrayDeque<Set<String>>>()
+    private val depth = HashMap<String, Int>()
+
+    val now: List<String> get() = MARK_TAGS.keys.filter { (depth[it] ?: 0) > 0 }
+
+    fun open(name: String, tag: String) {
+        val marks = marksOf(name, tag)
+        tags.getOrPut(name) { ArrayDeque() } += marks
+        marks.forEach { depth.merge(it, 1, Int::plus) }
+    }
+
+    fun close(name: String) {
+        tags[name]?.removeLastOrNull()?.forEach { depth.merge(it, -1, Int::plus) }
+    }
+}
 
 /** Ссылка чужого HTML и её конец. */
 private val ANCHOR_OPEN = tagRegex("<a\\s[^>]*>")
@@ -173,15 +241,32 @@ private fun carried(address: String) = LINK_SCHEMES.any { address.startsWith(it,
  * Снимает всё лишнее, оставляя только наш inline-набор. Текст между тегами раскрывается и
  * экранируется заново: `&lt;img&gt;` из чужого файла — это текст, и живым тегом он не станет. Адреса ссылок, которые
  * не переносятся, получает [lost]: `javascript:` и страница чужого приложения здесь никуда не ведут.
+ *
+ * [marks] — что открыто над этим куском; пометки на выходе вложены правильно и закрыты, как бы ни стояли теги.
  */
-internal fun keepInline(html: String, lost: (String) -> Unit = {}): String {
-    fun text(part: String) = escapeHtmlText(stripTags(part).decodeEntities())
+internal fun keepInline(html: String, marks: Marks = Marks(), lost: (String) -> Unit = {}): String {
     val out = StringBuilder()
+    val written = ArrayDeque<String>()
+    fun write(wanted: List<String>) {
+        while (!wanted.containsAll(written)) out.append(MARK_TAGS.getValue(written.removeLast()).second)
+        wanted.filter { it !in written }.forEach {
+            out.append(MARK_TAGS.getValue(it).first)
+            written += it
+        }
+    }
+    fun add(part: String) {
+        val text = escapeHtmlText(stripTags(part).decodeEntities())
+        if (text.isEmpty()) return
+        // Пробел между словами новых пометок не открывает.
+        write(if (text.isBlank()) written.filter { it in marks.now } else marks.now)
+        out.append(text)
+    }
     var at = 0
     // Открытая ссылка: её адрес и место, с которого в [out] идёт её текст.
     var address: String? = null
     var label = 0
     fun closeLink() {
+        write(emptyList())
         val target = address ?: return
         address = null
         // Без текста нажать было бы не на что.
@@ -189,24 +274,22 @@ internal fun keepInline(html: String, lost: (String) -> Unit = {}): String {
         out.insert(label, "<a href=\"${escapeHtmlAttribute(target)}\">").append("</a>")
     }
     KEPT_TAG.findAll(html.tagHead()).forEach { tag ->
-        out.append(text(html.substring(at, tag.range.first)))
+        add(html.substring(at, tag.range.first))
         at = tag.range.last + 1
-        val slash = tag.groupValues[1]
-        if (tag.groups[4] != null) {
+        val name = tag.groupValues[2].lowercase()
+        val closing = tag.groupValues[1].isNotEmpty()
+        if (name == "a") {
             closeLink()
-            val target = if (slash.isEmpty()) hrefOf(tag.value) else null
+            val target = if (closing) null else hrefOf(tag.value)
             if (target != null && !carried(target)) lost(target) else address = target
             label = out.length
-            return@forEach
+        } else if (closing) {
+            marks.close(name)
+        } else if (!tag.value.endsWith("/>")) {
+            marks.open(name, tag.value)
         }
-        val name = when {
-            tag.groups[2] != null -> "b"
-            tag.groups[3] != null -> "i"
-            else -> "tt"
-        }
-        out.append('<').append(slash).append(name).append('>')
     }
-    out.append(text(html.substring(at)))
+    add(html.substring(at))
     closeLink()
     return out.toString().trim()
 }
@@ -299,9 +382,13 @@ private fun codeText(html: String): String {
     return out.toString()
 }
 
-/** Ячейка таблицы, свойство или заголовок страницы: разметки у них нет, и адрес ссылки встаёт рядом с её текстом. */
+/**
+ * Ячейка таблицы, свойство или заголовок страницы: разметки у них нет, и адрес ссылки встаёт рядом с её текстом, а
+ * отметка — знаком.
+ */
 private fun plainLines(html: String, lost: (String) -> Unit = {}): String =
-    spreadLinks(html).blockChunks().map { linksToPlain(keepInline(it.html, lost)) }.filter { it.isNotBlank() }.joinToString("\n")
+    spreadLinks(html.replace(TICK_BOX) { if (ticked(it.value)) "☑ " else "☐ " })
+        .blockChunks().map { linksToPlain(keepInline(it.html, lost = lost)) }.filter { it.isNotBlank() }.joinToString("\n")
 
 /** Несколько имён для отчёта: сколько их и первые [shown]. */
 internal fun List<String>.counted(shown: Int = 3): String = "$size (${take(shown).joinToString(", ")}${if (size > shown) "…" else ""})"
@@ -312,6 +399,35 @@ private fun lostLinks(targets: List<String>): List<Loss> = targets.distinct().ta
 
 /** Сколько знаков адреса или свойства называет отчёт: `data:` и `javascript:` бывают в мегабайты. */
 internal const val LINK_NAMED = 80
+
+/**
+ * Элементы [name], чей открывающий тег отобрал [wanted], — на то, что вернёт [write] по тегу и содержимому. Конец — свой,
+ * а не первый попавшийся: такие же внутри считаются. Всё за один проход; незакрытый остаётся как был.
+ */
+private fun String.replaceElements(name: String, wanted: (String) -> Boolean, write: (tag: String, inner: String) -> String): String {
+    val out = StringBuilder()
+    var at = 0
+    var open: MatchResult? = null
+    var depth = 0
+    tagRegex("</?$name\\b[^>]*>").findAll(tagHead()).forEach { tag ->
+        val start = open
+        val closing = tag.value[1] == '/'
+        if (tag.value.endsWith("/>")) return@forEach
+        if (start == null) {
+            if (!closing && wanted(tag.value)) {
+                open = tag
+                depth = 1
+            }
+            return@forEach
+        }
+        depth += if (closing) -1 else 1
+        if (depth > 0) return@forEach
+        out.append(this, at, start.range.first).append(write(start.value, substring(start.range.last + 1, tag.range.first)))
+        at = tag.range.last + 1
+        open = null
+    }
+    return out.append(this, at, length).toString()
+}
 
 /** Регулярка тега без учёта регистра: `<TABLE>` и `<table>` в чужом HTML — одно и то же. */
 internal fun tagRegex(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
@@ -403,16 +519,17 @@ internal fun htmlToBlocks(
         val rows = m.inner.tagPairs(tagRegex("<tr[^>]*>"), tagRegex("</tr>")).map { row ->
             row.inner.tagPairs(CELL_OPEN, CELL_CLOSE).map { cell -> plainLines(cell.inner) { links += it } }.toList()
         }.filter { it.isNotEmpty() }.toList()
+        val caption = m.inner.tagPairs(tagRegex("<caption[^>]*>"), tagRegex("</caption>")).joinToString("") { ownBlock(it.inner) }
         // Ячейка — текст, и `<br>` в нём ещё будет: в JSON он едет как \u003c, иначе нарезка по
         // блочным тегам разрезала бы саму таблицу.
-        if (rows.isEmpty()) "" else ownBlock("$MARK_TABLE${json.encodeToString(rows).replace("<", "\\u003c")}$MARK_TABLE")
+        caption + if (rows.isEmpty()) "" else ownBlock("$MARK_TABLE${json.encodeToString(rows).replace("<", "\\u003c")}$MARK_TABLE")
     }
 
     // Блоки кода — тоже до общей нарезки: переводы строк внутри них значимы. Сущности раскрываются
-    // уже после нарезки: `&lt;div&gt;` в коде — текст, а не блочный тег.
+    // уже после нарезки: `&lt;div&gt;` в коде — текст, а не блочный тег. Первой строкой едет язык.
     rest = rest.replaceTagPairs(tagRegex("<pre[^>]*>"), tagRegex("</pre>")) { m ->
-        val code = codeText(m.inner)
-        ownBlock("$MARK_CODE${code.replace("\n", MARK_NEWLINE.toString())}$MARK_CODE")
+        val lang = CODE_LANG.find(m.open.value + m.inner.tagHead())?.groupValues?.get(1).orEmpty()
+        ownBlock("$MARK_CODE${"${normaliseLang(lang)}\n${codeText(m.inner)}".replace("\n", MARK_NEWLINE.toString())}$MARK_CODE")
     }
 
     // Что открыто над текущим куском: списки от внешнего к внутреннему, заголовок, цитата — и пункт, чьей строки ещё не
@@ -422,6 +539,7 @@ internal fun htmlToBlocks(
     var quoted = false
     var item: BlockType? = null
     var done = false
+    val marks = Marks()
     fun enter(tag: String, name: String) {
         val closing = tag.startsWith("</")
         when (name) {
@@ -447,12 +565,13 @@ internal fun htmlToBlocks(
         }
     }
     fun addLine(chunk: String) {
-        val text = keepInline(chunk, ::link)
+        val text = keepInline(chunk, marks, ::link)
         if (text.isBlank()) return
         val marker = item
         item = null
+        val box = TICK_BOX.find(chunk)?.value
         blocks += when {
-            chunk.contains("<en-todo", ignoreCase = true) -> Block(type = BlockType.CHECK, html = text, done = TODO_DONE.containsMatchIn(chunk))
+            box != null -> Block(type = BlockType.CHECK, html = text, done = ticked(box))
             heading > 0 -> Block(type = BlockType.HEAD, level = heading, html = text)
             marker != null -> Block(type = marker, html = text, done = done && marker == BlockType.CHECK)
             quoted -> Block(type = BlockType.QUOTE, html = text)
@@ -474,8 +593,8 @@ internal fun htmlToBlocks(
             return@forEach
         }
         if (chunk.length > 1 && chunk.first() == MARK_CODE && chunk.last() == MARK_CODE) {
-            val code = chunk.trim(MARK_CODE).replace(MARK_NEWLINE, '\n').decodeEntities()
-            blocks += Block(type = BlockType.CODE, html = escapeHtmlText(code))
+            val (lang, code) = chunk.trim(MARK_CODE).split(MARK_NEWLINE, limit = 2)
+            blocks += Block(type = BlockType.CODE, lang = lang, html = escapeHtmlText(code.replace(MARK_NEWLINE, '\n').decodeEntities()))
             return@forEach
         }
 
@@ -498,8 +617,15 @@ internal fun htmlToBlocks(
     return blocks to lost + lostLinks(links)
 }
 
-/** Отмеченная задача Evernote. */
-private val TODO_DONE = Regex("""<en-todo[^<>]*checked="?(true)"?""", RegexOption.IGNORE_CASE)
+/** Отметка прямо в тексте: задача Evernote, флажок HTML и флажок в таблице Notion. */
+private val TICK_BOX = tagRegex("""<(?:en-todo|input\b(?=[^<>]*type="?checkbox)|div class="checkbox)\b[^<>]*>""")
+
+private fun ticked(box: String): Boolean = "checkbox-on" in box || CHECKED.containsMatchIn(box)
+
+private val CHECKED = tagRegex("""\schecked\b(?!\s*=\s*"?false)""")
+
+/** Язык блока кода в его теге или в `<code>` внутри. */
+private val CODE_LANG = tagRegex("""<[^<>]*?[\s"]language-([^"\s<>]+)""")
 
 /** Картинка (`src`) или вложение Evernote (`hash`). */
 private val MEDIA_TAG = Regex("""<en-media[^<>]*hash="([0-9a-f]+)"|<img[^<>]*src="([^"]+)"""", RegexOption.IGNORE_CASE)
