@@ -807,15 +807,19 @@ fun parseStandardNotes(text: String): List<ImportedNote> {
         // Super-заметка держит в поле text дерево блоков в JSON: как текст это мусор.
         val superNote = editor == "super" || body.trimStart().startsWith("{\"root\"")
         if (superNote) lost += Loss(R.string.import_lost_super)
-        if ((content["protected"] as? JsonPrimitive)?.booleanOrNull == true) lost += Loss(R.string.import_lost_protected)
+        // «Закреплено» и «в архиве» лежат не в самой заметке, а в данных приложения (AppDataField); корзина — в ней.
+        val marks = (content["appData"] as? JsonObject)?.get("org.standardnotes.sn") as? JsonObject
+        fun flag(from: JsonObject?, key: String) = (from?.get(key) as? JsonPrimitive)?.booleanOrNull ?: false
+        if (flag(content, "protected")) lost += Loss(R.string.import_lost_protected)
         ImportedNote(
             title = (content["title"] as? JsonPrimitive)?.content.orEmpty(),
             blocks = if (superNote) listOf(Block(html = escapeHtmlText(body))) else markdownToBlocks(body),
             tag = tagsByNote[uuid].orEmpty().toTagField(),
             createdAt = isoToMillis((obj["created_at"] as? JsonPrimitive)?.content.orEmpty()),
             updatedAt = isoToMillis((obj["updated_at"] as? JsonPrimitive)?.content.orEmpty()),
-            pinned = (content["pinned"] as? JsonPrimitive)?.booleanOrNull ?: false,
-            archived = (content["archived"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            pinned = flag(marks, "pinned"),
+            archived = flag(marks, "archived"),
+            trashed = flag(content, "trashed"),
             sourceId = uuid,
             lost = lost,
         )

@@ -395,7 +395,7 @@ type_: 1"""
         val src = """{"version":"004","items":[
             {"uuid":"n1","content_type":"Note","created_at":"2024-03-01T10:00:00.000Z",
              "updated_at":"2024-03-02T10:00:00.000Z",
-             "content":{"title":"Идея","text":"первая строка\nвторая","pinned":true,"archived":false}},
+             "content":{"title":"Идея","text":"первая строка\nвторая","appData":{"org.standardnotes.sn":{"pinned":true}}}},
             {"uuid":"t1","content_type":"Tag","content":{"title":"мысли","references":[{"uuid":"n1"}]}}]}"""
         val notes = parseStandardNotes(src)
         assertEquals(1, notes.size)
@@ -403,6 +403,19 @@ type_: 1"""
         assertEquals("мысли", notes[0].tag)
         assertTrue(notes[0].pinned)
         assertEquals(listOf("первая строка", "вторая"), text(notes[0]))
+        assertEquals(false to false, notes[0].archived to notes[0].trashed)
+    }
+
+    /** Где что лежит — по исходникам Standard Notes: корзина в самой заметке, прочее — в данных приложения. */
+    @Test
+    fun `standard notes - корзина и архив узнаются`() {
+        fun note(content: String) = parseStandardNotes(
+            """{"items":[{"uuid":"n","content_type":"Note","content":{"title":"X","text":"y",$content}}]}"""
+        ).single()
+        assertTrue(note(""""trashed":true""").trashed)
+        val archived = note(""""trashed":false,"appData":{"org.standardnotes.sn":{"archived":true,"client_updated_at":"2024-03-02"}}""")
+        assertEquals(Triple(false, true, false), Triple(archived.trashed, archived.archived, archived.pinned))
+        assertEquals(false, note(""""appData":{"org.standardnotes.sn":"мусор"}""").pinned)
     }
 
     @Test

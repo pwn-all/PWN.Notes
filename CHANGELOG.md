@@ -49,6 +49,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - An import skips a note only if you already have one with the same title, text and attachments. A different note with
   the same title used to be left out, and notes without a title came twice.
 - A Joplin import keeps notebooks inside notebooks, tags and the state of to-dos.
+- A Standard Notes import keeps the marks "pinned" and "archived" and leaves the trash out. The report names what was in
+  the trash. Before, all of them arrived as plain notes.
 - Code in imported notes stays as it was. From Bear, `cp ~/a ~/b` lost its tildes and `#include` became a tag; from
   Obsidian and others, an example of a link inside code was replaced by the link itself.
 - The service files a Mac adds to a zip (`__MACOSX`, `._name`) no longer arrive as notes.
