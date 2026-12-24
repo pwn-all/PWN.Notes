@@ -15,8 +15,13 @@ security guarantee matters more than any feature — please report those private
   and prefer current APIs over deprecated ones. One exception: an unused return value is only printed, so read the
   compiler output and check that the ignored result does not matter.
 - **Pinned dependencies.** Every artifact is pinned by SHA-256 in `gradle/verification-metadata.xml`; a new or
-  updated dependency needs its hashes there (`./gradlew --write-verification-metadata sha256 assembleDebug`), and the
-  diff deserves a careful look.
+  updated dependency needs its hashes there, and the diff deserves a careful look. The vault has its own file:
+
+  ```sh
+  ./gradlew --write-verification-metadata sha256 assembleDebug :app:qualityGate
+  (cd vault && ./gradlew --write-verification-metadata sha256 test)
+  ```
+
 - **Tests.** New logic comes with a unit test. Before sending a pull request:
 
 ```sh
