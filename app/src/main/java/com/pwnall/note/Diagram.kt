@@ -98,7 +98,8 @@ fun parseDiagram(text: String): Diagram? {
             val id = node.groupValues[1]
             val at = index(id)
             node.groupValues[2].takeIf { it.isNotBlank() }?.let { decoration ->
-                val frame = if (decoration.startsWith("((")) 2 else 1
+                // Двойная рамка — двойная с обеих сторон: у `(()` закрыта одна, и вторая скобка — уже текст.
+                val frame = if (decoration.startsWith("((") && decoration.endsWith("))")) 2 else 1
                 val inner = decoration.substring(frame, decoration.length - frame)
                 if (inner.trim().firstOrNull()?.let { it in FRAMES } == true) return null
                 labels[id] = labelText(inner)

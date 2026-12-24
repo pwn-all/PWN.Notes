@@ -74,6 +74,7 @@ class DiagramTest {
             "A -- да --> B", "A --x B", "A <--> B", "A & B --> C", "A[[Счёт]] --> B", "A:::big --> B", "A --> B; B --> C",
             "A -->", "A --> A", "--> B", "Начало --> Конец",
             "A --- B", "A === B", "A -.- B", "A ---|да| B", "A[(База)] --> B", "A([Этап]) --> B", "A{{Шаг}} --> B",
+            "A(()", "A(() => x)", "A((x)", "A((x) --> B",
             "subgraph один\n A --> B\n end", "subgraph\n A --> B\n end",
         ).forEach { lines ->
             assertNull(lines, parseDiagram("graph TD\n C --> D\n $lines"))
