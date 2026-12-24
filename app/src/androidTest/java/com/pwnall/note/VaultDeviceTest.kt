@@ -706,6 +706,35 @@ class VaultDeviceTest {
         }
     }
 
+    /** Время прошло на выключенном телефоне: загрузка показывает карточку и снимает запись, а будущее заводит заново. */
+    @Test fun reminder_due_while_the_phone_was_off_is_shown_after_boot() = runBlocking {
+        allowNotifications()
+        val past = foreignToken()
+        val next = foreignToken()
+        val at = System.currentTimeMillis() - 60_000
+        try {
+            assertTrue(Alarms.save(context, listOf(Alarms.Entry(past, at = at), Alarms.Entry(next, at = at + 660_000))))
+            assertTrue(Alarms.putTitle(context, past, at, "Meet lawyer"))
+            assertTrue(Remind.restoreAll(context))
+            assertEquals(listOf(next), Alarms.load(context)!!.map { it.token })
+            assertNull(Alarms.title(context, past))
+            assertTrue(alarmed(next))
+            assumeTrue("уведомления здесь не показываются", eventually { shown(past) })
+            assertEquals(Remind.label(context, at, "Meet lawyer"), titleOf(past))
+            assertFalse("будущее показано раньше времени", shown(next))
+            // Снятая карточка второй раз не приходит.
+            notifications.cancel(past.hashCode())
+            assertTrue(eventually { !shown(past) })
+            assertTrue(Remind.restoreAll(context))
+            delay(500)
+            assertFalse(shown(past))
+        } finally {
+            notifications.cancel(past.hashCode())
+            Remind.wipe(context)
+            Alarms.ensure(context)
+        }
+    }
+
     /** «Забыли пароль»: стёртое хранилище не оставляет ни очереди, ни подписей, ни карточек, ни будильников. */
     @Test fun vault_reset_wipes_the_queue_the_titles_the_cards_and_the_registrations() = runBlocking {
         allowNotifications()

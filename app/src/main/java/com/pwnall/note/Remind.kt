@@ -1,6 +1,7 @@
 package com.pwnall.note
 
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -9,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateUtils
 import androidx.annotation.RequiresApi
@@ -59,6 +61,12 @@ internal fun BroadcastReceiver.background(block: suspend () -> Unit) {
         }
     }
 }
+
+/**
+ * Записи очереди, чьё время к [now] прошло, а карточки не было: показ снимает запись с очереди ([Remind.fire]). Будильник
+ * такой записи пропал вместе с выключенным телефоном или с принудительной остановкой приложения.
+ */
+internal fun List<Alarms.Entry>.overdue(now: Long): List<Alarms.Entry> = filter { it.radius <= 0f && it.at in 1..now }
 
 object Remind {
     private const val CHANNEL = "reminders"
@@ -216,8 +224,9 @@ object Remind {
      * Напоминания пространства — заново: при открытии и после смены настроек. Будущие — в систему,
      * очередь и подписи, если пространство это разрешает, иначе оттуда убираются (геозоны живут, пока
      * сеанс открыт). Прошедшие, пока было закрыто, у пространства с фоновыми напоминаниями считаются
-     * сработавшими: их показал будильник ([fire]), а наверху списка они ждут человека ([Alert]). У остальных их
-     * не показал никто: они остаются, и первый [fireDue] показывает их сразу после открытия.
+     * сработавшими и ждут человека наверху списка ([Alert]). Карточку показал будильник ([fire]) или, если телефон был
+     * выключен, загрузка ([restoreAll]); не смогли ни тот ни другая — человек уже в приложении, и о заметке скажет
+     * флажок. У остальных их не показал никто: они остаются, и первый [fireDue] показывает их сразу после открытия.
      *
      * Своё — записи всех заметок пространства, а не только с живым напоминанием: запись, чьё снятие когда-то
      * не легло (заметку убрали в корзину, напоминание сняли при закрытом сеансе), иначе жила бы в очереди и
@@ -488,12 +497,20 @@ object Remind {
     }
 
     /**
-     * Будильники и геозоны — заново из очереди: после перезагрузки система их не помнит. Зовут [Boot] и, раз
-     * на процесс, открытие хранилища: к приходу BOOT_COMPLETED телефон мог снова запереться, а ключ очереди —
-     * только для разблокированного. false — очередь сейчас не прочесть.
+     * Будильники и геозоны — заново из очереди: после перезагрузки и принудительной остановки система их не помнит.
+     * Обновление приложения и перевод часов их не снимают. Те, чьё время уже прошло ([overdue]), показываются
+     * сразу. Зовут [Boot] и, раз на процесс, открытие хранилища: после принудительной остановки рассылки может не
+     * быть, а к приходу BOOT_COMPLETED телефон мог снова запереться, и ключ очереди — только для разблокированного.
+     * false — очередь сейчас не прочесть; на запертом телефоне [Boot] попробует ещё ([retry]).
+     *
+     * Показанное на запертом телефоне осталось в очереди ([fire]) и здесь покажется ещё раз: лучше дважды, чем ни разу.
      */
-    fun restoreAll(context: Context): Boolean {
-        val entries = Alarms.load(context) ?: return false
+    suspend fun restoreAll(context: Context): Boolean = syncing.withLock {
+        val entries = Alarms.load(context)
+        if (entries == null) {
+            retry(context)
+            return@withLock false
+        }
         val now = System.currentTimeMillis()
         entries.forEach { entry ->
             when {
@@ -501,7 +518,25 @@ object Remind {
                 entry.at > now -> schedule(context, entry.token, entry.at)
             }
         }
-        return true
+        entries.overdue(now).forEach {
+            // Неточный будильник мог ещё ждать своего окна: записи он уже не нашёл бы и показал бы вторую карточку.
+            unschedule(context, it.token)
+            fire(context, it.token, now)
+        }
+        true
+    }
+
+    /**
+     * Телефон заперт, и очередь не прочесть: [Boot] попробует снова через минуту, но сам телефон ради этого не
+     * просыпается. Очередь, которая не читается и на разблокированном, ждёт открытия хранилища.
+     */
+    private fun retry(context: Context) {
+        if (context.getSystemService<KeyguardManager>()?.isDeviceLocked != true) return
+        val again = PendingIntent.getBroadcast(
+            context, 0, Intent(context, Boot::class.java).setAction(RETRY), PendingIntent.FLAG_IMMUTABLE,
+        )
+        context.getSystemService<AlarmManager>()
+            ?.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + RETRY_MS, again)
     }
 
     /**
@@ -516,13 +551,14 @@ object Remind {
     }
 
     /**
-     * Перезагрузка — или человек разрешил точный будильник: уже заведённые неточные перезаводятся точными.
+     * Перезагрузка, ещё одна попытка после неё ([retry]) — или человек разрешил точный будильник: уже заведённые
+     * неточные перезаводятся точными.
      * Отзыв разрешения рассылки не шлёт: система останавливает приложение и снимает точные будильники сама, а
      * заново их заводит первое открытие хранилища ([restoreAll]) — уже неточными.
      */
     class Boot : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            if (intent.action == RETRY || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
             ) {
                 background { restoreAll(context) }
@@ -532,11 +568,12 @@ object Remind {
             background {
                 // После перезагрузки прошлых процессов нет: всё, что лежит в копиях, ничьё.
                 runCatching { sweepScratchIfIdle(context) }
-                // Телефон снова заперт — очередь не прочесть: всё заведёт первое открытие хранилища ([restoreAll]).
                 restoreAll(context)
             }
         }
     }
 
     private const val POLL_MS = 30_000L
+    private const val RETRY = "retry"
+    private const val RETRY_MS = 60_000L
 }

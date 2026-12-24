@@ -707,9 +707,9 @@ class Vault private constructor(
                     runCatching { Alarms.ensure(app) }
                     runCatching { Remind.sync(app, it) }
                     runCatching { Remind.noticed(app, it) }
-                    // Будильники и геозоны всех пространств, которые после перезагрузки не завёл запертый
-                    // телефон ([Remind.Boot]): очередь читается только при разблокированном, а вход — как
-                    // раз он. Раз на процесс; не прочлась — попробует следующий вход.
+                    // Будильники и геозоны всех пространств, которые не завёл [Remind.Boot]: телефон после
+                    // перезагрузки был заперт или приложение останавливали принудительно. Очередь читается только
+                    // при разблокированном, а вход — как раз он. Раз на процесс; не прочлась — попробует следующий.
                     if (!restored) restored = runCatching { Remind.restoreAll(app) }.getOrDefault(false)
                     it.watcher = it.scope.launch { Remind.watch(app, it) }
                     runCatching { Widget.refresh(app) }

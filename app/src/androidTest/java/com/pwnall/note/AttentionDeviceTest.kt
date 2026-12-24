@@ -89,7 +89,8 @@ class AttentionDeviceTest {
             db.notes().put(Note(id = id, title = "Missed", remindAt = at))
             assertTrue(session.persist.flush())
             TestVault.reopen(context)
-            // Карточку показал будильник, пока было закрыто; открытие ставит отметку и флажок (Remind.sync → Db.fired).
+            // Карточка — дело будильника или загрузки (Remind.fire, Remind.restoreAll), а была она или нет, открытие
+            // ставит отметку и флажок (Remind.sync → Db.fired).
             assertEquals(0L, db.note(id)!!.remindAt)
             assertEquals(Alert(id, at, place = false), db.alerts().of(id))
         } finally {

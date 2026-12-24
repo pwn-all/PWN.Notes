@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * Сработавшие напоминания наверху списка ([attentionFirst]): порядок флажков, обход фильтров, поиск,
- * шаблоны и флажки заметок, которых среди живых нет.
+ * шаблоны и флажки заметок, которых среди живых нет. И какие записи очереди сработать не успели ([overdue]).
  */
 class AttentionTest {
 
@@ -34,6 +34,17 @@ class AttentionTest {
     /** Как в списке: видимое — после поиска и фильтра, наверх — из всех живых заметок. */
     private fun shown(all: List<Note>, alerts: List<Alert>, query: String = "", filter: Filter = Filter()) =
         attentionFirst(filterNotes(all, query, filter), all, alerts, query).map { it.id }
+
+    @Test
+    fun `пропущенные на выключенном телефоне — прошедшие по времени, без будущих и геозон`() {
+        val queue = listOf(
+            Alarms.Entry("прошло", at = 999),
+            Alarms.Entry("сейчас", at = 1_000),
+            Alarms.Entry("потом", at = 1_001),
+            Alarms.Entry("место", lat = 1.0, lon = 2.0, radius = 50f),
+        )
+        assertEquals(listOf("прошло", "сейчас"), queue.overdue(now = 1_000).map { it.token })
+    }
 
     @Test
     fun `сработавшие встают наверх в порядке флажков, остальные — как были и без повторов`() {

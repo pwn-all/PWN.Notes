@@ -27,6 +27,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Dictation started from outside the app needs one tap before the microphone turns on.
 
 ### Fixes
+- A reminder that came due while the phone was off, or while the app was force-stopped, is shown at the next start.
 - Crafted or very long text no longer freezes the preview or an import.
 - Text on a note's own background is readable in both themes, including tables, links, footnotes and similar notes.
 - A template can stop being one, or be deleted, on the templates screen.
