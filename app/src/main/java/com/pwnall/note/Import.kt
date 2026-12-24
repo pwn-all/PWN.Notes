@@ -464,6 +464,9 @@ internal fun frontMatterTag(source: String): String {
         .toTagField()
 }
 
+/** Свои пометки macOS в архиве — `__MACOSX/` и `._имя` рядом с файлом: в них нет ничего из заметок. */
+private fun macMark(name: String) = name.startsWith("__MACOSX/") || name.substringAfterLast('/').startsWith("._")
+
 /** Сколько записей обещает конец zip: null — конца нет, файл оборван; 0xFFFF — число не поместилось (zip64). */
 private fun zipCount(bytes: ByteArray): Int? {
     fun at(index: Int) = bytes[index].toInt() and 0xFF
@@ -498,9 +501,9 @@ internal fun readZip(
                 // распаковкой «..» в чужие каталоги ломали не одно приложение. Многоточие в имени — не путь.
                 // Пропущенная запись дочитывается вхолостую: иначе её распаковал бы сам архив — мимо счёта.
                 val climbs = entry.name.split('/', '\\').any { it == ".." }
-                if (entry.isDirectory || climbs) {
+                if (entry.isDirectory || climbs || macMark(entry.name)) {
                     data.skip(Long.MAX_VALUE)
-                    if (!entry.isDirectory) unsafe?.add(entry.name)
+                    if (climbs && !entry.isDirectory) unsafe?.add(entry.name)
                     continue
                 }
                 val read = data.readCapped()

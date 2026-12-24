@@ -19,6 +19,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - An import skips a note only if you already have one with the same title, text and attachments. A different note with
   the same title used to be left out, and notes without a title came twice.
 - A Joplin import keeps notebooks inside notebooks, tags and the state of to-dos.
+- The service files a Mac adds to a zip (`__MACOSX`, `._name`) no longer arrive as notes.
 - `.csv` and `.json` files in an imported archive are attached to the note that links them, or named in the report.
 - An interrupted upgrade from 3.x, vault creation or model replacement leaves the old data in place. A storage set
   aside by an interrupted upgrade is reported, and you choose whether to keep or delete it.

@@ -325,6 +325,21 @@ class ParserFuzzTest {
     }
 
     @Test
+    fun `пометки macOS в архиве - не заметки`() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            listOf("Папка/a.md", "__MACOSX/Папка/._a.md", "Папка/._b.md", "Папка/.скрытая.md").forEach { name ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write("текст".toByteArray())
+                zip.closeEntry()
+            }
+        }
+        var broken = false
+        assertEquals(setOf("Папка/a.md", "Папка/.скрытая.md"), readZip(out.toByteArray()) { broken = true }.keys)
+        assertFalse(broken)
+    }
+
+    @Test
     fun `кадр с подменённым битом под контрольной суммой отбрасывается`() {
         val raw = buildFrames(Random(5).nextBytes(300))[0]
         assertNotNull(parseFrame(raw))
