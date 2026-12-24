@@ -507,6 +507,7 @@
     <string name="vault_recovery_needed">Android কী দেয়নি: বর্তমান পাসওয়ার্ড হিসেবে পুনরুদ্ধার কোড লিখুন</string>
     <string name="recovery_unavailable">Android এখন কী দেয়নি। পরে আবার চেষ্টা করুন।</string>
     <string name="vault_plain_failed_code">কী চিরতরে হারিয়ে গেলে পাসওয়ার্ডের ঘরে পুনরুদ্ধার কোড লিখুন।</string>
+    <string name="vault_plain_ended">নোট আর নিজে থেকে খোলে না: পাসওয়ার্ড সেট করা হয়েছে অথবা পাসওয়ার্ড ছাড়া স্পেসটি মুছে ফেলা হয়েছে। পাসওয়ার্ড লিখুন। পাসওয়ার্ড না থাকলে নিচে “%1$s” চাপুন।</string>
     <string name="vault_records_damaged">কিছু রেকর্ড ক্ষতিগ্রস্ত, লোড করা যায়নি। সেগুলোর ব্লক ও সংযুক্তি রাখা হয়েছে।</string>
     <string name="vault_forgot">পাসওয়ার্ড ভুলে গেছেন? নতুন করে শুরু করুন</string>
     <string name="vault_reset_msg">পাসওয়ার্ড কোথাও সংরক্ষিত নেই, তাই ফেরত পাওয়া যায় না। একমাত্র উপায়: সব স্পেসের সব নোটসহ স্টোরেজ মুছে নতুন একটি তৈরি করা।</string>

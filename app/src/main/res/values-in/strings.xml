@@ -507,6 +507,7 @@
     <string name="vault_recovery_needed">Android tidak memberikan kunci: masukkan kode pemulihan sebagai kata sandi saat ini</string>
     <string name="recovery_unavailable">Android belum memberikan kunci. Coba lagi nanti.</string>
     <string name="vault_plain_failed_code">Jika kunci hilang untuk selamanya, ketik kode pemulihan di kolom kata sandi.</string>
+    <string name="vault_plain_ended">Catatan tidak lagi terbuka sendiri: kata sandi sudah dibuat atau ruang tanpa kata sandi sudah dihapus. Masukkan kata sandi. Jika kamu tidak punya, ketuk “%1$s” di bawah.</string>
     <string name="vault_records_damaged">Beberapa rekaman rusak dan tidak bisa dimuat. Blok dan lampirannya tetap disimpan.</string>
     <string name="vault_forgot">Lupa kata sandi? Mulai dari awal</string>
     <string name="vault_reset_msg">Kata sandi tidak disimpan di mana pun, jadi tidak bisa dipulihkan. Satu-satunya cara adalah menghapus penyimpanan beserta semua catatan dari semua ruang dan membuat yang baru.</string>

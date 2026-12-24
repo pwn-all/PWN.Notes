@@ -241,14 +241,20 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
     // Keystore бывает и на время, а пароля, которым войти вместо него, человек не знает.
     var auto by remember { mutableStateOf(prefs.plainSecret != null) }
     var plainFailed by remember { mutableStateOf(false) }
+    // Секрет цел, но не открывает ничего: повторять незачем, нужен пароль — или начать заново, если его нет.
+    var plainEnded by remember { mutableStateOf(Vault.plainDeleted) }
     if (auto) {
         LaunchedEffect(Unit) {
             val plain = withContext(Dispatchers.IO) { prefs.plainSecret?.let(PlainSecret::open) }
-            val opened = plain != null &&
-                runCatching { Vault.unlock(context, plain, onlyIfLocked = true) != null }.getOrElse { it is VaultAlreadyOpenException }
+            // null — секрета или контейнера сейчас не прочесть; false — прочитано, и секрет не подошёл.
+            val opened = plain?.let {
+                runCatching { Vault.unlock(context, it, onlyIfLocked = true) != null }
+                    .getOrElse { e -> if (e is VaultAlreadyOpenException) true else null }
+            }
             plain?.fill('\u0000')
-            if (!opened) {
-                plainFailed = true
+            if (opened != true) {
+                if (opened == false) plainEnded = true
+                plainFailed = !plainEnded
                 auto = false
             }
         }
@@ -352,6 +358,14 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
         if (saveFailure != null) {
             Text(stringResource(R.string.vault_save_failed), color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.liveStatus())
             Spacer(Modifier.height(12.dp))
+        }
+        if (plainEnded) {
+            Text(
+                stringResource(R.string.vault_plain_ended, stringResource(R.string.vault_forgot)),
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(bottom = 24.dp).liveStatus(),
+            )
         }
         if (plainFailed) {
             Text(
@@ -813,29 +827,32 @@ internal fun ChangePasswordDialog(onProtected: () -> Unit, onDismiss: () -> Unit
                 new.fill('\u0000')
                 return@launch
             }
-            val result = runCatching {
-                try {
-                    Vault.changePassword(context, old, new)
-                } catch (e: WrongPasswordException) {
-                    val code = PlainSecret.canonical(old) ?: throw e
-                    try { Vault.changePassword(context, code, new) } finally { code.fill('\u0000') }
+            // Вместе с тем, что идёт за сменой, даже если экран за это время сменился (нажали на напоминание).
+            val result = withContext(NonCancellable) {
+                runCatching {
+                    try {
+                        Vault.changePassword(context, old, new)
+                    } catch (e: WrongPasswordException) {
+                        val code = PlainSecret.canonical(old) ?: throw e
+                        try { Vault.changePassword(context, code, new) } finally { code.fill('\u0000') }
+                    }
+                }.onSuccess {
+                    if (plain != null) {
+                        prefs.pinLock = pinMode
+                        onProtected()
+                    }
                 }
             }
             old.fill('\u0000')
             new.fill('\u0000')
             busy = false
-            if (result.isSuccess && plain != null) {
-                withContext(Dispatchers.IO) {
-                    prefs.plainSecret = null
-                    PlainSecret.drop()
-                }
-                prefs.pinLock = pinMode
-                // С паролем хранилище снова запирается, когда приложение уходит в фон.
-                onProtected()
-            }
             when (result.exceptionOrNull()) {
                 null -> onDismiss()
-                is WrongPasswordException -> error = R.string.wrong_password
+                is WrongPasswordException -> {
+                    error = R.string.wrong_password
+                    // Не подошёл секрет, который отдал сам телефон: он устарел, а пароль знает только человек.
+                    if (!asked) plainLost = true
+                }
                 is PasswordInUseException -> error = R.string.password_in_use
                 else -> error = R.string.vault_damaged
             }

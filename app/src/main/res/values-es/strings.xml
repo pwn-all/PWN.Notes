@@ -507,6 +507,7 @@
     <string name="vault_recovery_needed">Android no entregó la clave: introduce el código de recuperación como contraseña actual</string>
     <string name="recovery_unavailable">Android no entregó la clave ahora mismo. Inténtalo más tarde.</string>
     <string name="vault_plain_failed_code">Si la clave se ha perdido para siempre, escribe el código de recuperación en el campo de contraseña.</string>
+    <string name="vault_plain_ended">Las notas ya no se abren solas: se definió una contraseña o se eliminó el espacio sin contraseña. Introduce una contraseña. Si no tienes ninguna, toca «%1$s» abajo.</string>
     <string name="vault_records_damaged">Algunos registros están dañados y no se pudieron cargar. Sus bloques y adjuntos se conservan.</string>
     <string name="vault_forgot">¿Olvidaste la contraseña? Empezar de cero</string>
     <string name="vault_reset_msg">La contraseña no se guarda en ningún sitio, así que no se puede recuperar. La única salida es borrar el almacenamiento con todas las notas de todos los espacios y crear uno nuevo.</string>

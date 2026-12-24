@@ -152,6 +152,58 @@ class PlainModeSecurityTest {
         assertTrue(Prefs(context).appLock)
     }
 
+    /** Секрет уходит вместе со сменой пароля, а не вслед за ней: окно, начавшее смену, могло уже закрыться. */
+    @Test fun смена_пароля_сама_забирает_секрет_и_включает_замок() {
+        val old = requireNotNull(PlainSecret.open(sealed()))
+        runBlocking {
+            Vault.unlock(context, old)
+            Prefs(context).appLock = false
+            Vault.changePassword(context, old, NEW_SECRET.toCharArray())
+        }
+        assertNull(Prefs(context).plainSecret)
+        assertNull(PlainSecret.lookup())
+        assertTrue(Prefs(context).appLock)
+    }
+
+    /** Смена, оборванная раньше: пароль уже новый, а секрет прежний. Выход — пароль, а не сброс. */
+    @Test fun устаревший_секрет_не_выдаётся_за_сбой_ключа_и_уходит_с_первым_паролем() {
+        val sealed = sealed()
+        val old = requireNotNull(PlainSecret.open(sealed))
+        // Сменить пароль и вернуть прежнюю запись: так её оставляла оборванная смена.
+        runBlocking {
+            Vault.unlock(context, old)
+            Vault.changePassword(context, old, NEW_SECRET.toCharArray())
+            Vault.lock()
+        }
+        Prefs(context).plainSecret = PlainSecret.seal(old)
+
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        val ended = context.getString(R.string.vault_plain_ended, text(R.string.vault_forgot))
+        compose.waitUntil(30_000) { has(ended) }
+        assertFalse(has(text(R.string.vault_plain_failed)))
+        passwordField.performTextInput(NEW_SECRET)
+        compose.onNodeWithText(text(R.string.unlock)).performClick()
+        compose.waitUntil(30_000) { compose.onAllNodes(hasContentDescription(text(R.string.new_note))).fetchSemanticsNodes().isNotEmpty() }
+        assertNull(Prefs(context).plainSecret)
+        assertTrue("замок при уходе снова включён", Prefs(context).appLock)
+    }
+
+    /** Удалили пространство обычного режима: открывать нечего, и винить Android или пугать сбросом нельзя. */
+    @Test fun удаление_пространства_забирает_его_секрет() {
+        val code = requireNotNull(PlainSecret.open(sealed()))
+        runBlocking {
+            Vault.unlock(context, code)
+            Vault.deleteSpace(context)
+            assertNull(Vault.unlock(context, code))
+        }
+        assertNull(Prefs(context).plainSecret)
+        assertNull(PlainSecret.lookup())
+
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(30_000) { has(context.getString(R.string.vault_plain_ended, text(R.string.vault_forgot))) }
+        assertFalse(has(text(R.string.vault_plain_failed)))
+    }
+
     /** Ключ не отдаётся: хранилище не трогается, человек видит, что делать, и «Повторить» открывает, когда ключ вернулся. */
     @Test fun ключ_не_отдаётся_хранилище_цело_и_повтор_открывает() {
         PlainSecret.lookup = { null }

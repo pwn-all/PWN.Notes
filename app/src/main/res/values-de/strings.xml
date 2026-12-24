@@ -507,6 +507,7 @@
     <string name="vault_recovery_needed">Android hat den Schlüssel nicht herausgegeben: Geben Sie den Wiederherstellungscode als aktuelles Passwort ein</string>
     <string name="recovery_unavailable">Android hat den Schlüssel gerade nicht herausgegeben. Versuchen Sie es später erneut.</string>
     <string name="vault_plain_failed_code">Ist der Schlüssel endgültig verloren, geben Sie den Wiederherstellungscode in das Passwortfeld ein.</string>
+    <string name="vault_plain_ended">Die Notizen öffnen sich nicht mehr von selbst: Es wurde ein Passwort festgelegt oder der Bereich ohne Passwort gelöscht. Gib ein Passwort ein. Wenn du keines hast, tippe unten auf „%1$s“.</string>
     <string name="vault_records_damaged">Einige Einträge sind beschädigt und konnten nicht geladen werden. Ihre Speicherblöcke und Anhänge bleiben erhalten.</string>
     <string name="vault_forgot">Passwort vergessen? Neu anfangen</string>
     <string name="vault_reset_msg">Das Passwort ist nirgends gespeichert und lässt sich nicht wiederherstellen. Der einzige Weg: den Speicher mit allen Notizen aller Bereiche löschen und einen neuen anlegen.</string>

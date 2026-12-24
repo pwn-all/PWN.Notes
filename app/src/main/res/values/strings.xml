@@ -528,6 +528,7 @@
     <string name="vault_recovery_needed">Android didn\'t hand over the key: enter the recovery code as the current password</string>
     <string name="recovery_unavailable">Android didn\'t hand over the key right now. Try again later.</string>
     <string name="vault_plain_failed_code">If the key is lost for good, type the recovery code into the password field.</string>
+    <string name="vault_plain_ended">Notes no longer open by themselves: a password was set, or the space without a password was deleted. Enter a password. If you have none, tap “%1$s” below.</string>
     <string name="vault_records_damaged">Some records are damaged and could not be loaded. Their storage blocks and attachments have been kept.</string>
     <string name="vault_forgot">Forgot the password? Start over</string>
     <string name="vault_reset_msg">The password is not stored anywhere, so it cannot be recovered. The only way is to erase the storage with all notes of all spaces and create a new one.</string>

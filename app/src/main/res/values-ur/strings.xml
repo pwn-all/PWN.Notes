@@ -507,6 +507,7 @@
     <string name="vault_recovery_needed">Android نے کلید نہیں دی: بحالی کوڈ کو موجودہ پاس ورڈ کے طور پر درج کریں</string>
     <string name="recovery_unavailable">Android نے ابھی کلید نہیں دی۔ بعد میں دوبارہ کوشش کریں۔</string>
     <string name="vault_plain_failed_code">اگر کلید ہمیشہ کے لیے کھو گئی ہو تو بحالی کوڈ پاس ورڈ کے خانے میں لکھیں۔</string>
+    <string name="vault_plain_ended">نوٹس اب خود بخود نہیں کھلتے: پاس ورڈ مقرر کیا گیا ہے یا بغیر پاس ورڈ والی اسپیس حذف کر دی گئی ہے۔ پاس ورڈ درج کریں۔ اگر پاس ورڈ نہیں ہے تو نیچے “%1$s” پر ٹیپ کریں۔</string>
     <string name="vault_records_damaged">کچھ ریکارڈ خراب ہیں اور لوڈ نہیں ہو سکے۔ ان کے بلاک اور منسلکات محفوظ رکھے گئے ہیں۔</string>
     <string name="vault_forgot">پاس ورڈ بھول گئے؟ از سرِ نو شروع کریں</string>
     <string name="vault_reset_msg">پاس ورڈ کہیں محفوظ نہیں ہوتا، اس لیے بحال نہیں ہو سکتا۔ واحد راستہ یہ ہے کہ تمام اسپیسز کے تمام نوٹس سمیت اسٹوریج مٹا کر نیا بنایا جائے۔</string>

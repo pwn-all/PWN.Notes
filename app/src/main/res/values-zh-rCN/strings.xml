@@ -507,6 +507,7 @@
     <string name="vault_recovery_needed">Android 没有交出密钥：请把恢复码当作当前密码输入</string>
     <string name="recovery_unavailable">Android 暂时没有交出密钥。请稍后再试。</string>
     <string name="vault_plain_failed_code">如果密钥已永久丢失，请在密码框中输入恢复码。</string>
+    <string name="vault_plain_ended">笔记不再自动打开：已设置密码，或没有密码的空间已被删除。请输入密码。如果没有密码，请点按下方的“%1$s”。</string>
     <string name="vault_records_damaged">部分记录已损坏，无法加载。其存储块和附件已保留。</string>
     <string name="vault_forgot">忘记密码？重新开始</string>
     <string name="vault_reset_msg">密码不会保存在任何地方，因此无法恢复。唯一的办法是清除存储（包括所有空间的所有笔记）并重新创建。</string>

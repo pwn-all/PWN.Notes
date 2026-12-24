@@ -507,6 +507,7 @@
     <string name="vault_recovery_needed">Android n\'a pas fourni la clé : saisissez le code de récupération comme mot de passe actuel</string>
     <string name="recovery_unavailable">Android n\'a pas fourni la clé pour le moment. Réessayez plus tard.</string>
     <string name="vault_plain_failed_code">Si la clé est perdue pour de bon, saisissez le code de récupération dans le champ du mot de passe.</string>
+    <string name="vault_plain_ended">Les notes ne s’ouvrent plus d’elles-mêmes : un mot de passe a été défini ou l’espace sans mot de passe a été supprimé. Saisissez un mot de passe. Si vous n’en avez pas, touchez « %1$s » en bas.</string>
     <string name="vault_records_damaged">Certains enregistrements sont endommagés et n\'ont pas pu être chargés. Leurs blocs et pièces jointes sont conservés.</string>
     <string name="vault_forgot">Mot de passe oublié ? Recommencer</string>
     <string name="vault_reset_msg">Le mot de passe n\'est enregistré nulle part et ne peut pas être récupéré. La seule issue : effacer le stockage avec toutes les notes de tous les espaces et en créer un nouveau.</string>

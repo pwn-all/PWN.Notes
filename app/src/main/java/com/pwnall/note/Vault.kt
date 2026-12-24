@@ -8,6 +8,7 @@ import androidx.room.InvalidationTracker
 import androidx.room.withTransaction
 import com.pwnall.note.vault.Container
 import com.pwnall.note.vault.LowerRef
+import com.pwnall.note.vault.PlainSecret
 import com.pwnall.note.vault.QuickAccess
 import com.pwnall.note.vault.SlotPayload
 import com.pwnall.note.vault.Slots
@@ -274,6 +275,13 @@ class Vault private constructor(
 
         val current: Vault? get() = state.value
 
+        /**
+         * Пространство обычного режима удалили, и других могло не остаться: экран входа объясняет, откуда взялся
+         * пароль. Только в памяти — на диске это был бы след удалённого.
+         */
+        @Volatile var plainDeleted = false
+            private set
+
         fun db(): Db = current?.db ?: throw LockedException()
 
         fun dbOrNull(): Db? = current?.db
@@ -439,10 +447,25 @@ class Vault private constructor(
                 val old = session.payload
                 session.payload = Slots.changePassword(container, session.slot, fresh, newKpw)
                 old.wipe()
+                if (session.level == 0) endPlain(context)
             } finally {
                 newKpw.fill(0)
                 fresh.wipe()
             }
+        }
+
+        /**
+         * Обычный режим кончился: первому пространству задали пароль или его стёрли, и запечатанный секрет не открывает
+         * ничего. Уходит тем же действием, что сделало его негодным, а не у вызвавшего: тот мог уйти раньше, и секрет
+         * каждый запуск выдавал бы себя за сбой Keystore, а смену пароля — за неверный пароль.
+         */
+        private fun endPlain(context: Context) {
+            val prefs = Prefs(context)
+            if (prefs.plainSecret == null) return
+            prefs.plainSecret = null
+            PlainSecret.drop()
+            // С паролем хранилище снова запирается, когда приложение уходит в фон.
+            prefs.appLock = true
         }
 
         /**
@@ -455,6 +478,8 @@ class Vault private constructor(
             // пережили бы пространство. Уборка — пока база открыта и токены ещё вычисляются.
             session.stop()
             runCatching { Remind.forget(context, session) }
+            // До снятия с публикации: экран входа появляется сразу за ним.
+            if (session.level == 0) plainDeleted = Prefs(context).plainSecret != null
             state.value = null
             // Быстрый вход тоже открывает пространство — снимаем раньше ячейки. Привязан ли он к этому, без отпечатка
             // не узнать: снимаем в любом случае, в оставшемся включат заново. Не снялся — пространство не трогаем.
@@ -464,6 +489,7 @@ class Vault private constructor(
             Prefs(context).quickAccess = false
             // Ячейку destroy стирает первой, но его сбой close глотает: повторяем, и ошибку видит вызывающий.
             Container.open(file(context))?.use { Slots.erase(it, session.slot) }
+            if (session.level == 0) endPlain(context)
         }
 
         /**
@@ -514,7 +540,12 @@ class Vault private constructor(
                     container.close()
                     return@exclusive null
                 }
-                openFound(context, container, found.second).also { closeIfLeft(context, window) }
+                openFound(context, container, found.second).also {
+                    // Первое пространство открыл пароль, а не код — значит, запечатанный секрет устарел: смена пароля
+                    // когда-то оборвалась между ячейкой и настройками.
+                    if (it.level == 0 && !PlainSecret.isCode(secret)) endPlain(context)
+                    closeIfLeft(context, window)
+                }
             } catch (e: Throwable) {
                 container.close()
                 throw e
@@ -635,6 +666,7 @@ class Vault private constructor(
             try {
                 val (unreadable, prefs) = load(space, db)
                 val app = context.applicationContext
+                plainDeleted = false
                 return Vault(app, container, payload, space, db, unreadable, prefs).also {
                     it.persist.start()
                     state.value = it

@@ -46,6 +46,20 @@ object PlainSecret {
      * набранное как есть — пароль, случайно похожий на код, так и открывает своё пространство.
      */
     fun canonical(typed: CharArray): CharArray? {
+        val code = read(typed) ?: return null
+        if (!code.contentEquals(typed)) return code
+        code.fill('\u0000')
+        return null
+    }
+
+    /** В точности ли это код восстановления — каким бывает секрет обычного режима. */
+    fun isCode(secret: CharArray): Boolean {
+        val code = read(secret) ?: return false
+        return code.contentEquals(secret).also { code.fill('\u0000') }
+    }
+
+    /** Код, как его ни набрали, — в точном виде; null — не код. */
+    private fun read(typed: CharArray): CharArray? {
         val symbols = CharArray(CODE_CHARS)
         try {
             var count = 0
@@ -59,11 +73,7 @@ object PlainSecret {
                 if (count == CODE_CHARS) return null
                 symbols[count++] = symbol
             }
-            if (count != CODE_CHARS) return null
-            val code = grouped(symbols)
-            if (!code.contentEquals(typed)) return code
-            code.fill('\u0000')
-            return null
+            return if (count == CODE_CHARS) grouped(symbols) else null
         } finally {
             symbols.fill('\u0000')
         }

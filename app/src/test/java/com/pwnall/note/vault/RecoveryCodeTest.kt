@@ -2,6 +2,7 @@ package com.pwnall.note.vault
 
 import com.pwnall.note.Strength
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,5 +36,14 @@ class RecoveryCodeTest {
         // Знак не из алфавита и лишняя группа — не код.
         assertNull(PlainSecret.canonical((String(code) + "-abcd").toCharArray()))
         assertNull(PlainSecret.canonical(String(code).replaceFirst(String(code)[0], 'u').toCharArray()))
+    }
+
+    /** Пароль, подошедший к первому пространству, выдаёт устаревший секрет обычного режима — код его не выдаёт. */
+    @Test fun кодом_считается_только_точный_вид() {
+        val code = String(PlainSecret.generate())
+        assertTrue(PlainSecret.isCode(code.toCharArray()))
+        assertFalse(PlainSecret.isCode(code.replace("-", "").toCharArray()))
+        assertFalse(PlainSecret.isCode("correct horse battery staple".toCharArray()))
+        assertFalse(PlainSecret.isCode(CharArray(0)))
     }
 }

@@ -507,6 +507,7 @@
     <string name="vault_recovery_needed">لم يُسلّم Android المفتاح: أدخل رمز الاسترداد بوصفه كلمة المرور الحالية</string>
     <string name="recovery_unavailable">لم يُسلّم Android المفتاح الآن. حاول لاحقًا.</string>
     <string name="vault_plain_failed_code">إذا فُقد المفتاح نهائيًا، فاكتب رمز الاسترداد في حقل كلمة المرور.</string>
+    <string name="vault_plain_ended">لم تعد الملاحظات تُفتح تلقائيًا: عُيّنت كلمة مرور أو حُذفت المساحة التي بلا كلمة مرور. أدخل كلمة مرور. إن لم تكن لديك، فاضغط على «%1$s» في الأسفل.</string>
     <string name="vault_records_damaged">بعض السجلات تالفة ولم يمكن تحميلها. بقيت كتلها ومرفقاتها محفوظة.</string>
     <string name="vault_forgot">نسيت كلمة المرور؟ ابدأ من جديد</string>
     <string name="vault_reset_msg">كلمة المرور لا تُخزَّن في أي مكان، لذا لا يمكن استعادتها. السبيل الوحيد هو مسح المخزن بكل ملاحظات كل المساحات وإنشاء مخزن جديد.</string>

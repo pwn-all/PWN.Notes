@@ -507,6 +507,7 @@
     <string name="vault_recovery_needed">Android ไม่ส่งกุญแจให้: ป้อนรหัสกู้คืนเป็นรหัสผ่านปัจจุบัน</string>
     <string name="recovery_unavailable">ขณะนี้ Android ไม่ส่งกุญแจให้ ลองอีกครั้งภายหลัง</string>
     <string name="vault_plain_failed_code">หากกุญแจหายไปถาวร ให้พิมพ์รหัสกู้คืนลงในช่องรหัสผ่าน</string>
+    <string name="vault_plain_ended">โน้ตจะไม่เปิดเองอีกต่อไป เพราะมีการตั้งรหัสผ่านหรือลบพื้นที่ที่ไม่มีรหัสผ่านแล้ว ป้อนรหัสผ่าน หากไม่มี ให้แตะ “%1$s” ด้านล่าง</string>
     <string name="vault_records_damaged">บางรายการเสียหายและโหลดไม่ได้ บล็อกและไฟล์แนบของรายการเหล่านั้นถูกเก็บไว้</string>
     <string name="vault_forgot">ลืมรหัสผ่าน? เริ่มใหม่</string>
     <string name="vault_reset_msg">รหัสผ่านไม่ถูกบันทึกไว้ที่ใด จึงกู้คืนไม่ได้ ทางเดียวคือลบที่เก็บพร้อมโน้ตทั้งหมดของทุกพื้นที่ แล้วสร้างใหม่</string>

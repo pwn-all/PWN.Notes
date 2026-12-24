@@ -507,6 +507,7 @@
     <string name="vault_recovery_needed">Android 沒有交出金鑰：請把復原碼當作目前的密碼輸入</string>
     <string name="recovery_unavailable">Android 暫時沒有交出金鑰。請稍後再試。</string>
     <string name="vault_plain_failed_code">如果金鑰已永久遺失，請在密碼欄輸入復原碼。</string>
+    <string name="vault_plain_ended">筆記不再自動開啟：已設定密碼，或沒有密碼的空間已被刪除。請輸入密碼。如果沒有密碼，請點按下方的「%1$s」。</string>
     <string name="vault_records_damaged">部分記錄已損壞，無法載入。其儲存區塊和附件已保留。</string>
     <string name="vault_forgot">忘記密碼？重新開始</string>
     <string name="vault_reset_msg">密碼不會儲存在任何地方，因此無法復原。唯一的辦法是清除儲存空間（包含所有空間的所有筆記）並重新建立。</string>

@@ -507,6 +507,7 @@
     <string name="vault_recovery_needed">Android gaf de sleutel niet vrij: voer de herstelcode in als huidig wachtwoord</string>
     <string name="recovery_unavailable">Android gaf de sleutel nu niet vrij. Probeer het later opnieuw.</string>
     <string name="vault_plain_failed_code">Is de sleutel voorgoed kwijt, typ dan de herstelcode in het wachtwoordveld.</string>
+    <string name="vault_plain_ended">De notities gaan niet meer vanzelf open: er is een wachtwoord ingesteld of de ruimte zonder wachtwoord is verwijderd. Voer een wachtwoord in. Heb je er geen, tik dan onderaan op “%1$s”.</string>
     <string name="vault_records_damaged">Sommige records zijn beschadigd en konden niet worden geladen. Hun opslagblokken en bijlagen zijn bewaard.</string>
     <string name="vault_forgot">Wachtwoord vergeten? Opnieuw beginnen</string>
     <string name="vault_reset_msg">Het wachtwoord wordt nergens bewaard en kan niet worden hersteld. De enige uitweg is de opslag met alle notities van alle ruimtes wissen en een nieuwe aanmaken.</string>
