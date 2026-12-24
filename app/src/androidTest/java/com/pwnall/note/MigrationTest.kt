@@ -229,6 +229,25 @@ class MigrationTest {
         assertEquals(1, Prefs(context).toolRows)
     }
 
+    @Test fun photo_kept_only_by_an_old_version_stays_with_its_note() = runBlocking {
+        // Список файлов версии неизвестен (NULL), но тело открыто и называет снимок сам.
+        File(mediaDir, "old.jpg").writeBytes(photo)
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { db ->
+            db.execSQL(
+                "INSERT INTO revisions (noteId, title, body, at, draft, media) VALUES ('p', 'older', ?, 0, 0, NULL)",
+                arrayOf<Any>(listOf(Block(type = BlockType.IMAGE, file = "old.jpg")).encode()),
+            )
+        }
+        Migration.start(context, "main-space-pw".toCharArray(), "secret-space-pw".toCharArray(), encryptedToSecond = true, blocks = 2048)
+        withTimeout(120_000) {
+            while (Migration.state.value is Migration.State.Running || (Migration.state.value is Migration.State.Idle && Vault.current == null)) delay(100)
+        }
+        (Migration.state.value as? Migration.State.Failed)?.let { throw AssertionError("перенос не удался", it.cause) }
+        assertTrue("снимок остался у своей заметки", Vault.current!!.hasAttachment("old.jpg"))
+        Vault.lock()
+        assertFalse("и не попал в секретное", Vault.unlock(context, "secret-space-pw".toCharArray())!!.hasAttachment("old.jpg"))
+    }
+
     @Test fun wipe_interrupted_after_the_mark_is_finished_at_next_start() {
         // Процесс умер сразу после отметки: стереть не успели ничего.
         Prefs(context).dataVersion = DATA_VERSION

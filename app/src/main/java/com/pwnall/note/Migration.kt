@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import java.io.File
@@ -291,7 +292,13 @@ object Migration {
         // ---- открыть заново с диска так, как откроет вход: каждым паролем — его ячейка, пространство и все записи.
         reopen(build, listOfNotNull(secret, second), written, expected)
         if (!build.renameTo(Vault.file(app))) throw IOException("хранилище не переименовалось")
-        syncDir(app.filesDir)
+        try {
+            syncDir(app.filesDir)
+        } catch (e: ErrnoException) {
+            // Переименование могло не дойти до диска: стирать прежнюю базу рано. Копия не нужна — исходник цел.
+            Vault.file(app).renameTo(build)
+            throw IOException("каталог не записался", e)
+        }
         // ---- точка невозврата: сверено и закрыто, дальше данные — контейнер. Отметка — на диск до первого стёртого байта.
         val mark = sp.edit().putInt("data_version", DATA_VERSION)
         if (!mark.commit()) {
@@ -344,11 +351,9 @@ object Migration {
     }
 
     /** Переименование — в каталоге: на ext4 и F2FS запись каталога долговечна только после его fsync. */
-    private fun syncDir(dir: File) {
-        runCatching {
-            val fd = Os.open(dir.path, OsConstants.O_RDONLY, 0)
-            try { Os.fsync(fd) } finally { Os.close(fd) }
-        }
+    internal fun syncDir(dir: File) {
+        val fd = Os.open(dir.path, OsConstants.O_RDONLY, 0)
+        try { Os.fsync(fd) } finally { Os.close(fd) }
     }
 
     /**
@@ -560,15 +565,19 @@ private class LegacyDb(private val db: SQLiteDatabase, private val dropPlaces: B
         val short = row("notes", id, listOf("hidden", "encrypted", "folderId"))
         if (short.isEmpty()) return null
         val revisionMedia = if ("media" in columns("revisions")) {
-            db.rawQuery("SELECT media FROM revisions WHERE noteId = ?", arrayOf(id)).use { c ->
-                buildList { while (c.moveToNext()) add(if (c.isNull(0)) null else c.getString(0)) }
+            db.rawQuery("SELECT id, media FROM revisions WHERE noteId = ?", arrayOf(id)).use { c ->
+                buildList { while (c.moveToNext()) add(c.getLong(0) to if (c.isNull(1)) null else c.getString(1)) }
             }
         } else {
-            // 3.0 (схема 7) списка файлов у версий не держит: он — в самом теле. Иначе файл, оставшийся только в
-            // истории скрытой заметки, выглядел бы ничьим и уехал бы в каждое пространство.
+            // 3.0 (схема 7) списка файлов у версий не держит.
             db.rawQuery("SELECT id FROM revisions WHERE noteId = ?", arrayOf(id)).use { c ->
-                buildList { while (c.moveToNext()) add(c.getLong(0)) }
-            }.map { revision -> text("revisions", "body", revision.toString())?.let { filesIn(it).joinToString(" ") } }
+                buildList { while (c.moveToNext()) add(c.getLong(0) to null) }
+            }
+        }.map { (revision, media) ->
+            // Список неизвестен (у 3.x он бывает и NULL) — он в самом теле. Иначе файл, оставшийся только в истории,
+            // выглядел бы ничьим: у обычной заметки он уехал бы от неё в секретное пространство. В зашифрованном
+            // теле имён не видно, и такой файл остаётся ничьим.
+            media ?: text("revisions", "body", revision.toString())?.let { filesIn(it).joinToString(" ") }
         }
         return Route(
             hidden = (short["hidden"] as? Long ?: 0L) != 0L,

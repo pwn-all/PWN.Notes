@@ -115,10 +115,10 @@ class Vault private constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val persist = Persist(db, space, scope, unreadableRecords)
-
     /** Настройки этого пространства: запись PREFS, а не общий notes.xml. */
-    val prefs = SpacePrefs(space, scope, prefsLoaded, Records.PREFS_ID in unreadableRecords)
+    val prefs = SpacePrefs(prefsLoaded, Records.PREFS_ID in unreadableRecords)
+
+    val persist = Persist(db, space, scope, prefs, unreadableRecords)
 
     /** Работа клиентов сеанса ([attach]); после начала [stop] новая отменяется сразу. */
     private val clients = mutableSetOf<Job>()
@@ -234,7 +234,6 @@ class Vault private constructor(
             // записано, и не выдаёт сбой другого сеанса. Стёртому пространству доносить нечего.
             failure.value = if (destroy || persist.stop()) null else persist.error.value
             if (destroy) persist.stopQuietly()
-            prefs.stop(write = !destroy)
         } catch (e: Exception) {
             failure.value = e
         } finally {
@@ -281,7 +280,17 @@ class Vault private constructor(
             check(!needsMigration(context)) { "сначала нужен перенос прежней базы" }
             closeCurrent()
             val file = file(context)
-            val container = Container.create(file, blocks)
+            // Под рабочим именем хранилище появляется только целым: оборванное создание вело бы на экран входа, а
+            // открыть там нечего. Своё недоделанное под черновым именем стирать можно.
+            check(!file.exists()) { "хранилище уже есть" }
+            val build = File(context.filesDir, "vault.creating")
+            build.delete()
+            val container = try {
+                Container.create(build, blocks)
+            } catch (e: Throwable) {
+                build.delete()
+                throw e
+            }
             var createdPayload: SlotPayload? = null
             var createdSpace: Space? = null
             try {
@@ -306,11 +315,14 @@ class Vault private constructor(
                 } finally {
                     kpw.fill(0)
                 }
+                if (!build.renameTo(file)) throw IOException("хранилище не переименовалось")
+                Migration.syncDir(context.filesDir)
                 open(context, container, payload, space)
             } catch (e: Throwable) {
                 createdSpace?.close()
                 createdPayload?.wipe()
                 container.close()
+                build.delete()
                 file.delete()
                 throw e
             }
@@ -672,57 +684,39 @@ class Vault private constructor(
 
 /**
  * Настройки пространства: запись PREFS под его ключами. В памяти — карта строк; каждое изменение
- * уходит в хранилище с небольшой задержкой одной записью. Настройка, изменённая в одном
+ * уходит в хранилище вместе с заметками ([Persist.flush]): его сбой виден и повторяется, как у них. Настройка, изменённая в одном
  * пространстве, из другого не видна — иначе она была бы необъяснимым изменением (RFC 8.6).
  */
 class SpacePrefs internal constructor(
-    private val space: Space,
-    scope: CoroutineScope,
     initial: Map<String, String>,
     /** Запись настроек не прочлась при открытии: правки живут до замка, а поверх неё не пишутся. */
     private val readOnly: Boolean = false,
 ) {
     private val state = MutableStateFlow(initial)
-    private val requests = Channel<Unit>(Channel.CONFLATED)
-    private val mutex = Mutex()
-    private var dirty = false
+    @Volatile private var dirty = false
+
+    /** Будит запись ([Persist]). */
+    internal var onChange: () -> Unit = {}
 
     val flow: StateFlow<Map<String, String>> get() = state
-
-    private val worker: Job = scope.launch {
-        for (request in requests) {
-            delay(DELAY_MS)
-            write()
-        }
-    }
 
     operator fun get(key: String): String? = state.value[key]
 
     operator fun set(key: String, value: String?) {
         state.update { if (value == null) it - key else it + (key to value) }
         dirty = true
-        requests.trySend(Unit)
+        onChange()
     }
 
-    private suspend fun write() {
-        mutex.withLock {
-            if (!dirty || readOnly) return
-            dirty = false
-            withContext(NonCancellable + Dispatchers.IO) {
-                runCatching { space.put(Records.PREFS_ID, Records.PREFS, json.encodeToString(state.value).toByteArray()) }
-                    .onFailure { dirty = true }
-            }
-        }
+    /** Несохранённое — для коммита; null — писать нечего. Не записалось — [restore]. */
+    internal fun take(): Space.Change? {
+        if (!dirty || readOnly) return null
+        dirty = false
+        return Space.Change.Put(Records.PREFS_ID, Records.PREFS, json.encodeToString(state.value).toByteArray())
     }
 
-    internal suspend fun stop(write: Boolean) {
-        requests.close()
-        worker.cancelAndJoin()
-        if (write) write()
-    }
-
-    private companion object {
-        const val DELAY_MS = 150L
+    internal fun restore() {
+        dirty = true
     }
 }
 
@@ -740,6 +734,7 @@ class Persist(
     private val db: Db,
     private val space: Space,
     private val scope: CoroutineScope,
+    private val prefs: SpacePrefs,
     /** Записи, не прочитанные при открытии: их не переписываем — в них то, что ещё можно спасти ([Vault.unreadableRecords]). */
     private val unreadable: Set<String> = emptySet(),
 ) {
@@ -757,6 +752,7 @@ class Persist(
     fun start() {
         check(worker == null)
         db.invalidationTracker.addObserver(observer)
+        prefs.onChange = { requests.trySend(Unit) }
         worker = scope.launch {
             for (request in requests) {
                 delay(DELAY_MS)
@@ -784,6 +780,7 @@ class Persist(
         // Отмена экрана/наблюдателя между очисткой _dirty и коммитом не должна терять изменения.
         withContext(NonCancellable + Dispatchers.IO) {
             var marks = emptyList<Pair<String, String>>()
+            var settings: Space.Change? = null
             try {
                 val changes = db.withTransaction {
                     marks = db.dirty()
@@ -791,11 +788,14 @@ class Persist(
                     if (marks.isNotEmpty()) db.clearDirty()
                     changes
                 }
-                if (changes.isNotEmpty()) space.commit(changes)
+                settings = prefs.take()
+                val all = changes + listOfNotNull(settings)
+                if (all.isNotEmpty()) space.commit(all)
                 error.value = null
                 true
             } catch (e: Throwable) {
                 // Throwable: и после Error пометки должны вернуться, иначе правки молча не дойдут до диска никогда.
+                if (settings != null) prefs.restore()
                 runCatching { db.withTransaction { db.markDirty(marks) } }
                 error.value = e
                 false

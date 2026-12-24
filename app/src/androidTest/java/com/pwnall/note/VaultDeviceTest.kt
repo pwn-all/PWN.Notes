@@ -151,6 +151,13 @@ class VaultDeviceTest {
         session.container.close()
         assertFalse(session.persist.flush())
         assertNotNull(session.persist.error.value)
+        // Несохранённая настройка — такой же сбой, даже когда заметки записаны.
+        db.clearDirty()
+        session.persist.error.value = null
+        session.prefs["hide_recents"] = "true"
+        assertFalse(session.persist.flush())
+        assertNotNull(session.persist.error.value)
+        db.markDirty(listOf("notes" to "not-durable"))
         assertTrue(db.dirty().contains("notes" to "not-durable"))
         Vault.lock()
         assertNotNull(Vault.lastFailure.value)
@@ -158,6 +165,18 @@ class VaultDeviceTest {
         TestVault.ensure(context)
         assertNotNull(db.note("durable"))
         assertNull(db.note("not-durable"))
+    }
+
+    @Test fun interrupted_creation_is_started_over_and_never_takes_the_place_of_a_vault() = runBlocking {
+        // Процесс умер посреди создания: под рабочим именем ничего нет, и экран создания покажется снова.
+        val half = File(context.filesDir, "vault.creating").apply { writeText("обрывок") }
+        val existing = Vault.file(context).length()
+        assertTrue(runCatching { Vault.create(context, "another-secret-1".toCharArray(), 64) }.isFailure)
+        assertEquals("готовое хранилище не тронуто", existing, Vault.file(context).length())
+        assertTrue(Vault.file(context).delete())
+        TestVault.ensure(context)
+        assertFalse(half.exists())
+        assertTrue(Vault.exists(context))
     }
 
     @Test fun legacy_database_is_not_replaced_by_an_empty_vault() = runBlocking {
