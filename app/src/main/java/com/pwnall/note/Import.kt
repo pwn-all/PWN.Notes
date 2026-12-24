@@ -251,12 +251,14 @@ private suspend fun importJex(intake: Intake, bytes: ByteArray, name: String): I
         intake.store(stored, data)
         names[id.substringBeforeLast('.')] = stored
     }
+    val items = entries.filterKeys { it.endsWith(".md") && !it.contains("resources/") }.values
+    val job = currentCoroutineContext()
+    val shelf = JoplinShelf(items.asSequence().onEach { job.ensureActive() }.map { it.decodeToString() })
     // Ссылки Joplin на вложения — вида `:/32-hex`.
-    val notes = entries.filterKeys { it.endsWith(".md") && !it.contains("resources/") }
-        .values.mapNotNull { data ->
-            currentCoroutineContext().ensureActive()
-            parseJoplinItem(data.decodeToString()) { ref -> names[ref.removePrefix(":/")] }
-        }
+    val notes = items.mapNotNull { data ->
+        job.ensureActive()
+        parseJoplinItem(data.decodeToString(), shelf) { ref -> names[ref.removePrefix(":/")] }
+    }
     return writeAll(intake, notes) + unclaimed(names, notes) + broken
 }
 
@@ -511,7 +513,10 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
     // а заметки, добавленные этим же заходом, в снимок не попадают — внутри одного архива
     // одинаковые заголовки бывают у разных заметок.
     val before = intake.titles?.toSet() ?: dao.titles().map { it.title.trim().lowercase() }.toSet()
-    val folderIds = folders.list().associate { it.name to it.id }.toMutableMap()
+    // Имя — внутри своей папки: «Входящие» бывают в нескольких блокнотах Joplin. Папка без папок над ней находится и
+    // по одному имени, где бы она у человека ни лежала.
+    val known = folders.list()
+    val folderIds = known.associate { (it.parentId to it.name) to it.id }.toMutableMap()
 
     var report = ImportReport()
     val added = mutableListOf<Note>()
@@ -527,13 +532,13 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
             }.onFailure { lost += LostItem(label, "вложение $name не записалось") }
         }
 
-        val folderId = imported.folder.takeIf { it.isNotBlank() }?.let { name ->
-            folderIds.getOrPut(name) {
-                val folder = Folder(name = name)
-                folders.put(folder)
-                folder.id
+        val path = (imported.parents + imported.folder).filter { it.isNotBlank() }
+        val folderId = path.fold("") { parent, name ->
+            folderIds.getOrPut(parent to name) {
+                known.lastOrNull { path.size == 1 && it.name == name }?.id
+                    ?: Folder(name = name, parentId = parent).also { folders.put(it) }.id
             }
-        }.orEmpty()
+        }
 
         // Повтор определяем по заголовку: стабильного идентификатора нет ни у Keep, ни у ENEX,
         // а у тех, у кого он есть, он всё равно чужой и в нашей базе не хранится.

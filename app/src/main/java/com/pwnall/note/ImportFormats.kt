@@ -37,8 +37,10 @@ data class ImportedNote(
     val updatedAt: Long = 0,
     val pinned: Boolean = false,
     val archived: Boolean = false,
-    /** Имя папки в исходном приложении: блокнот Evernote, папка Joplin, тетрадь Bear. */
+    /** Имя папки в исходном приложении: блокнот Evernote или Joplin, папка архива. */
     val folder: String = "",
+    /** Папки над ней, от верхней: блокноты Joplin вложены друг в друга. */
+    val parents: List<String> = emptyList(),
     /** Идентификатор в исходном приложении — по нему повторный ввоз не плодит дублей. */
     val sourceId: String = "",
     /** Вложения: имя файла внутри архива или хэш — и байты. */
@@ -627,11 +629,15 @@ fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? 
 // ---------------------------------------------------------------- Joplin RAW / JEX
 
 /**
- * Один файл из `.jex`. Формат: заголовок, пустая строка, тело, пустая строка и хвост
- * из пар `ключ: значение`. Тип объекта лежит в `type_`: 1 — заметка, 2 — папка. [attachment] — наше имя файла по
- * ссылке `:/id`.
+ * Объект выгрузки Joplin — один файл из `.jex`. Формат: заголовок, пустая строка, тело, пустая строка и хвост
+ * из пар `ключ: значение`. Тип объекта лежит в `type_`: 1 — заметка, 2 — блокнот, 5 — метка, 6 — метка у заметки.
  */
-fun parseJoplinItem(text: String, attachment: ((String) -> String?)? = null): ImportedNote? {
+private class JoplinItem(val head: List<String>, private val meta: Map<String, String>) {
+    val title get() = head.firstOrNull().orEmpty()
+    operator fun get(key: String) = meta[key].orEmpty()
+}
+
+private fun joplinItem(text: String): JoplinItem {
     // Файл, прошедший через чужой редактор, кончается переводом строки — и хвост начинался бы с пустой.
     val lines = text.replace("\r\n", "\n").trimEnd().split('\n')
     // Хвост — последний блок строк вида `ключ: значение` без пустых строк внутри.
@@ -646,19 +652,62 @@ fun parseJoplinItem(text: String, attachment: ((String) -> String?)? = null): Im
         meta[key] = if (colon > 0) line.substring(colon + 2) else ""
         start = i
     }
-    if (meta["type_"] != "1") return null
-    val head = lines.take(start).dropLastWhile { it.isBlank() }
-    val title = head.firstOrNull().orEmpty()
-    val body = head.drop(1).dropWhile { it.isBlank() }.joinToString("\n")
+    return JoplinItem(lines.take(start).dropLastWhile { it.isBlank() }, meta)
+}
+
+/**
+ * Блокноты и метки выгрузки Joplin: они лежат отдельными объектами, в любом порядке, и заметка знает только номер
+ * своего блокнота. Поэтому сначала собираются они, а заметки разбирает [parseJoplinItem].
+ */
+class JoplinShelf(items: Sequence<String> = emptySequence()) {
+    private val folders = HashMap<String, JoplinItem>()
+    private val tags = HashMap<String, String>()
+    private val tagged = HashMap<String, MutableList<String>>()
+
+    init {
+        items.map(::joplinItem).forEach { item ->
+            when (item["type_"]) {
+                "2" -> folders[item["id"]] = item
+                "5" -> tags[item["id"]] = item.title
+                "6" -> tagged.getOrPut(item["note_id"]) { mutableListOf() } += item["tag_id"]
+            }
+        }
+    }
+
+    /** Имена блокнотов от верхнего до блокнота [id]. Кольцо из чужого файла обрывается на первом повторе. */
+    internal fun path(id: String): List<String> {
+        val seen = HashSet<String>()
+        return generateSequence(folders[id]) { folders[it["parent_id"]] }.takeWhile { seen.add(it["id"]) }
+            .map { it.title }.filter { it.isNotBlank() }.toList().asReversed()
+    }
+
+    internal fun tagsOf(noteId: String): List<String> = tagged[noteId].orEmpty().mapNotNull { tags[it] }
+}
+
+/** Заметка Joplin; null — объект не заметка. [attachment] — наше имя файла по ссылке `:/id`, [shelf] — блокноты и метки. */
+fun parseJoplinItem(text: String, shelf: JoplinShelf = JoplinShelf(), attachment: ((String) -> String?)? = null): ImportedNote? {
+    val item = joplinItem(text)
+    if (item["type_"] != "1") return null
+    val body = item.head.drop(1).dropWhile { it.isBlank() }.joinToString("\n")
     val lost = mutableListOf<String>()
-    if (meta["todo_due"]?.toLongOrNull()?.takeIf { it > 0 } != null) lost += "срок задачи Joplin"
-    if (meta["source_url"]?.isNotBlank() == true) lost += "адрес источника"
+    if ((item["todo_due"].toLongOrNull() ?: 0) > 0) lost += "срок задачи Joplin"
+    if (item["source_url"].isNotBlank()) lost += "адрес источника"
+    // Задача Joplin — вся заметка с одной отметкой. У нас отметки — у пунктов: такой пункт и встаёт первым.
+    val todo = Block(
+        type = BlockType.CHECK,
+        html = escapeHtmlText(item.title),
+        done = (item["todo_completed"].toLongOrNull() ?: 0) > 0,
+    )
+    val path = shelf.path(item["parent_id"])
     return ImportedNote(
-        title = title,
-        blocks = markdownToBlocks(body, attachment),
-        createdAt = meta["user_created_time"]?.toLongOrNull() ?: 0,
-        updatedAt = meta["user_updated_time"]?.toLongOrNull() ?: 0,
-        sourceId = meta["id"].orEmpty(),
+        title = item.title,
+        blocks = listOfNotNull(todo.takeIf { item["is_todo"] == "1" }) + markdownToBlocks(body, attachment),
+        tag = shelf.tagsOf(item["id"]).toTagField(),
+        createdAt = item["user_created_time"].toLongOrNull() ?: 0,
+        updatedAt = item["user_updated_time"].toLongOrNull() ?: 0,
+        folder = path.lastOrNull().orEmpty(),
+        parents = path.dropLast(1),
+        sourceId = item["id"],
         lost = lost,
     )
 }

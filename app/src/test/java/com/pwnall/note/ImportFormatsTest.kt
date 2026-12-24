@@ -273,6 +273,45 @@ type_: 1"""
         assertNull(parseJoplinItem("Папка\n\nid: x\ntype_: 2"))
     }
 
+    @Test
+    fun `joplin - блокноты, метки и отметка задачи при любом порядке объектов`() {
+        val items = listOf(
+            "Купить <хлеб>\n\nбелый\n\nid: n1\nparent_id: f2\nis_todo: 1\ntodo_completed: 1700000000000\ntype_: 1",
+            "Позвонить\n\nid: n2\nparent_id: f1\nis_todo: 1\ntodo_completed: 0\ntype_: 1",
+            "Просто\n\nтекст\n\nid: n3\nparent_id: \nis_todo: 0\ntype_: 1",
+            "Дом\n\nid: f1\nparent_id: \ntype_: 2",
+            "Покупки\n\nid: f2\nparent_id: f1\ntype_: 2",
+            "срочно\n\nid: t1\nparent_id: \ntype_: 5",
+            "еда\n\nid: t2\nparent_id: \ntype_: 5",
+            "id: l1\nnote_id: n1\ntag_id: t2\ntype_: 6",
+            "id: l2\nnote_id: n1\ntag_id: t1\ntype_: 6",
+            "id: l3\nnote_id: n1\ntag_id: нет\ntype_: 6",
+        )
+        for (order in listOf(items, items.reversed())) {
+            val shelf = JoplinShelf(order.asSequence())
+            val notes = order.mapNotNull { parseJoplinItem(it, shelf) }.associateBy { it.sourceId }
+            assertEquals(setOf("n1", "n2", "n3"), notes.keys)
+            assertEquals(listOf("Дом") to "Покупки", notes.getValue("n1").let { it.parents to it.folder })
+            assertEquals(emptyList<String>() to "Дом", notes.getValue("n2").let { it.parents to it.folder })
+            assertEquals("", notes.getValue("n3").folder)
+            assertEquals(setOf("еда", "срочно"), notes.getValue("n1").tag.toTagList().toSet())
+            assertEquals("", notes.getValue("n2").tag)
+            assertEquals(
+                listOf(Triple(BlockType.CHECK, "Купить &lt;хлеб&gt;", true), Triple(BlockType.TEXT, "белый", false)),
+                notes.getValue("n1").blocks.map { Triple(it.type, it.html, it.done) },
+            )
+            assertEquals(listOf(BlockType.CHECK to false), notes.getValue("n2").blocks.map { it.type to it.done })
+            assertEquals(listOf(BlockType.TEXT), notes.getValue("n3").blocks.map { it.type })
+        }
+    }
+
+    @Test
+    fun `joplin - блокноты, замкнутые в кольцо, разбор не подвешивают`() {
+        val shelf = JoplinShelf(sequenceOf("А\n\nid: a\nparent_id: b\ntype_: 2", "Б\n\nid: b\nparent_id: a\ntype_: 2"))
+        val note = parseJoplinItem("X\n\nid: n\nparent_id: a\ntype_: 1", shelf)!!
+        assertEquals(listOf("Б") to "А", note.parents to note.folder)
+    }
+
     // ------------------------------------------------------------------ Standard Notes
 
     @Test

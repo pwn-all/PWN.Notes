@@ -250,6 +250,50 @@ class ImportDeviceTest {
         assertEquals(attached("Сама").map { it.file }, attached("В архиве").map { it.file })
     }
 
+    /** Объекты Joplin — в tar: заголовок в 512 байт, содержимое до целых блоков и нулевой блок в конце. */
+    private fun jex(vararg items: String): ByteArray {
+        val out = ByteArrayOutputStream()
+        items.forEachIndexed { index, item ->
+            val data = item.toByteArray()
+            val header = ByteArray(512)
+            "$index.md".toByteArray().copyInto(header)
+            data.size.toString(8).padStart(11, '0').toByteArray().copyInto(header, 124)
+            header[156] = '0'.code.toByte()
+            out.write(header)
+            out.write(data.copyOf((data.size + 511) / 512 * 512))
+        }
+        out.write(ByteArray(1024))
+        return out.toByteArray()
+    }
+
+    @Test
+    fun блокноты_Joplin_ложатся_вложенными_папками() = runBlocking {
+        val report = importFile(
+            "notes.jex",
+            jex(
+                "Молоко\n\nid: n1\nparent_id: f3\nis_todo: 1\ntodo_completed: 5\ntype_: 1",
+                "Отчёт\n\nтекст\n\nid: n2\nparent_id: f2\ntype_: 1",
+                "Входящие\n\nid: f2\nparent_id: \ntype_: 2",
+                "Входящие\n\nid: f3\nparent_id: f1\ntype_: 2",
+                "Дом\n\nid: f1\nparent_id: \ntype_: 2",
+                "еда\n\nid: t1\ntype_: 5",
+                "id: l1\nnote_id: n1\ntag_id: t1\ntype_: 6",
+            ),
+        )
+        assertTrue("$report", report.clean)
+        val folders = db.folders().list().associateBy { it.id }
+        val notes = db.notes().all().first().associateBy { it.title }
+        val milk = notes.getValue("Молоко")
+        val inbox = folders.getValue(milk.folderId)
+        assertEquals("Входящие" to "Дом", inbox.name to folders.getValue(inbox.parentId).name)
+        assertEquals("еда", milk.tag)
+        assertEquals(BlockType.CHECK to true, decodeBlocks(milk.body).single().let { it.type to it.done })
+        // Одноимённый блокнот верхнего уровня — другая папка.
+        val top = folders.getValue(notes.getValue("Отчёт").folderId)
+        assertEquals("Входящие" to "", top.name to top.parentId)
+        assertEquals(3, folders.size)
+    }
+
     @Test
     fun ввоз_не_стирает_вложений_соседнего_ввоза() = runBlocking {
         // Второй ввоз заканчивается, пока первый ещё пишет: чужих вложений без заметки он не трогает.
