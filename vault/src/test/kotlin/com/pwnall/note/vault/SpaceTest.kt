@@ -846,6 +846,95 @@ class SpaceTest {
         }
     }
 
+    /** Два секретных пространства, созданные порознь, друг о друге не знают: чужая запись в нашем блоке — живая. */
+    @Test fun `починка не трогает блок, который уже занял другой`() {
+        container().use { c ->
+            val p = payload()
+            val foreign = VaultCrypto.random(Container.BLOCK)
+            val (data, map) = Space.create(c, p).use { s ->
+                s.put("x", 1, bytes())
+                s.compact()
+                s.entry("x")!!.block(0, 1) to root(c, p).snapshot!!.blocks[1]
+            }
+            listOf(data, map).forEach { c.writeBlock(it, foreign) }
+            // Открытие чинит и карту, и запись; дальше — обычная работа со сменой карты.
+            Space.open(c, p)!!.use { s ->
+                assertEquals(1, s.openingScrub.repairedBlocks)
+                assertNotEquals(data, s.entry("x")!!.block(0, 1))
+                assertFalse(map in root(c, p).blocks)
+                assertTrue(owned(c, p).none { it == data || it == map })
+                repeat(5) { s.put("y$it", 1, bytes(100)) }
+                s.compact()
+            }
+            listOf(data, map).forEach { assertArrayEquals(foreign, c.readBlock(it)) }
+            Space.open(c, p)!!.use { assertArrayEquals(bytes(), it.get("x")) }
+        }
+    }
+
+    @Test fun `запись из потока, который читает другая запись, — отказ, а не потеря`() {
+        container(1024).use { c ->
+            val p = payload()
+            val q = payload(1)
+            Space.create(c, q).use { other ->
+                Space.create(c, p).use { s ->
+                    s.put("x", 1, bytes(50))
+                    // И в своё пространство, и в соседнее: блоков идущей транзакции не видит ни то, ни другое.
+                    listOf<(ByteArray) -> Unit>({ s.put("inner", 1, it) }, { other.put("inner", 1, it) }, { s.compact() }, { s.destroy() }).forEach { nested ->
+                        val source = object : InputStream() {
+                            override fun read(): Int { nested(bytes(10)); return 1 }
+                        }
+                        assertThrows(IllegalStateException::class.java) { s.put("outer", 1, 10, source) }
+                        assertNull(s.entry("outer"))
+                    }
+                    assertNull(s.entry("inner"))
+                    s.put("after", 1, bytes(60))
+                    other.put("after", 1, bytes(70))
+                }
+                assertNull(other.entry("inner"))
+            }
+            Space.open(c, p)!!.use {
+                assertArrayEquals(bytes(50), it.get("x"))
+                assertArrayEquals(bytes(60), it.get("after"))
+            }
+        }
+    }
+
+    @Test fun `копия записи с повреждённой репликой цела, а починка ждёт следующего чтения`() {
+        container(1024).use { c ->
+            val p = payload()
+            Space.create(c, p).use { s ->
+                s.put("x", 1, bytes())
+                // Пул не пуст: обе транзакции брали бы из него одни и те же блоки.
+                s.put("old", 1, bytes(20_000))
+                s.del("old")
+                val bad = s.entry("x")!!.block(1, 0)
+                c.randomizeBlock(bad)
+                s.put("copy", 1, bytes().size.toLong(), s.openRead("x")!!)
+                assertEquals(bad, s.entry("x")!!.block(1, 0))
+                assertArrayEquals(bytes(), s.get("x"))
+                assertNotEquals(bad, s.entry("x")!!.block(1, 0))
+            }
+            Space.open(c, p)!!.use { s ->
+                assertEquals(setOf("x", "copy"), s.entries().map { it.id }.toSet())
+                assertArrayEquals(bytes(), s.get("copy"))
+                assertEquals(0, s.openingScrub.repairedBlocks)
+            }
+        }
+    }
+
+    @Test fun `стёртое нижнее пространство больше не числится`() {
+        container().use { c ->
+            val p = payload()
+            val ref = LowerRef(0, 0, p.kMap.copyOf())
+            Space.create(c, p).use { s ->
+                s.put("x", 1, bytes())
+                assertTrue(Space.exists(c, ref))
+                s.destroy()
+            }
+            assertFalse(Space.exists(c, ref))
+        }
+    }
+
     @Test fun `скраб при открытии начинает со случайного куска и обходит круг не больше раза`() {
         container().use { c ->
             val p = payload()

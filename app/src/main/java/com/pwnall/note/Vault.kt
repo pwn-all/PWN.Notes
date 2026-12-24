@@ -359,11 +359,12 @@ class Vault private constructor(
                     known += found?.second ?: throw WrongPasswordException()
                 }
                 val all = listOf(session.payload) + known
-                // Карты: своя, введённых и всех их нижних — без повторов, по ячейке.
+                // Карты: своя, введённых и всех их нижних — без повторов, по ячейке. Удалённые нижние не в счёт: их
+                // ссылки занимали бы ячейки, и «больше не завести» приходило бы раньше времени.
                 val lower = LinkedHashMap<Int, LowerRef>()
-                all.forEach { p ->
-                    lower[p.slot] = LowerRef(p.slot, p.rootArea, p.kMap.copyOf())
-                    p.lower.forEach { l -> lower.putIfAbsent(l.slot, LowerRef(l.slot, l.rootArea, l.kMap.copyOf())) }
+                all.forEach { p -> lower[p.slot] = LowerRef(p.slot, p.rootArea, p.kMap.copyOf()) }
+                all.flatMap { it.lower }.filter { Space.exists(container, it) }.forEach { l ->
+                    lower.putIfAbsent(l.slot, LowerRef(l.slot, l.rootArea, l.kMap.copyOf()))
                 }
                 check(lower.size < Container.SLOTS) { "больше пространств не завести" }
                 val slot = Slots.pickFree(lower.keys) ?: error("нет свободной ячейки")

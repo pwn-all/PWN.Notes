@@ -89,6 +89,20 @@ class VaultCoreTest {
     }
 
     @Test
+    fun `заголовок, который просит больше памяти или работы, чем писало приложение, не открывается`() {
+        fun opens(memoryKb: Int, iterations: Int, parallelism: Int): Boolean {
+            val file = File(temp.root, "costly")
+            Container.create(file, 16, KdfParams(memoryKb, iterations, parallelism)).close()
+            return (Container.open(file)?.also { it.close() } != null).also { file.delete() }
+        }
+        assertTrue(opens(64 * 1024, 3, 1))
+        assertTrue(opens(256 * 1024, 12, 4))
+        assertFalse(opens(256 * 1024 + 1, 3, 1))
+        assertFalse(opens(64 * 1024, 13, 1))
+        assertFalse(opens(64 * 1024, 3, 5))
+    }
+
+    @Test
     fun `блок читается тем, чем записан, а рост дописывает случайные блоки`() {
         val (_, c) = create(blocks = 4)
         val bytes = VaultCrypto.random(Container.BLOCK)

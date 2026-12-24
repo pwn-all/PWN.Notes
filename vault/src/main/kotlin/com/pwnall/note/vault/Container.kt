@@ -48,6 +48,12 @@ class Container internal constructor(
     var rootWrites = 0L
         private set
 
+    /**
+     * Идёт транзакция одного из пространств ([Space]). Вторая внутри неё — из потока, который первая читает, — не видит
+     * ни её блоков, ни её карты и затёрла бы их.
+     */
+    internal var busy = false
+
     fun readBlock(index: Int, into: ByteArray = ByteArray(BLOCK)): ByteArray {
         require(index in 0 until blocks) { "блок $index" }
         readFully(into, HEADER_BYTES + index.toLong() * BLOCK)
@@ -229,8 +235,14 @@ class Container internal constructor(
         private val KDF_FLOOR = KdfParams(memoryKb = 64 * 1024, iterations = 3, parallelism = 1)
 
         /**
+         * Argon2id не дороже: из открытого заголовка нельзя заказать память, которой у телефона нет, — вход падал бы,
+         * не проверив пароля. Вчетверо выше всего, что приложение когда-либо писало (64 МиБ, 3 прохода, 1 поток).
+         */
+        private val KDF_CEILING = KdfParams(memoryKb = 256 * 1024, iterations = 12, parallelism = 4)
+
+        /**
          * Null — это не контейнер (нет сигнатуры или чужая версия). Файл короче заголовка — тоже null, и параметры
-         * Argon2id ниже [floor] — тоже. [floor] занижают только тесты.
+         * Argon2id ниже [floor] или выше [KDF_CEILING] — тоже. [floor] занижают только тесты.
          */
         fun open(file: File, floor: KdfParams = KDF_FLOOR): Container? {
             val channel = FileChannel.open(file.toPath(), StandardOpenOption.READ, StandardOpenOption.WRITE)
@@ -249,6 +261,8 @@ class Container internal constructor(
                 val salt = ByteArray(SALT_BYTES).also { header.get(it) }
                 val kdf = runCatching { KdfParams(header.getInt(), header.getInt(), header.getInt()) }.getOrElse { return null }
                 if (kdf.memoryKb < floor.memoryKb || kdf.iterations < floor.iterations) return null
+                if (kdf.memoryKb > KDF_CEILING.memoryKb || kdf.iterations > KDF_CEILING.iterations ||
+                    kdf.parallelism > KDF_CEILING.parallelism) return null
                 return Container(channel, salt, kdf, (flags and FLAG_PARTITIONED.toInt()) != 0).also {
                     it.healTail()
                     opened = true

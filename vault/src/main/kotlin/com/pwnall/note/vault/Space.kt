@@ -27,6 +27,8 @@ class Space private constructor(
     private var index: SpaceIndex,
     /** Все блоки карты текущего корня: перечисленные в нём и те, что за записями-указателями. */
     private var mapBlocks: Set<Int>,
+    /** Копии карты, не прочитавшиеся при открытии: возможно, их уже занял другой, поэтому не стираем и себе не берём. */
+    private val lostMap: Set<Int> = emptySet(),
 ) : Closeable {
     private val area = payload.rootArea
     private val slot = payload.slot
@@ -236,6 +238,7 @@ class Space private constructor(
      * пока цел корень, — место, а не данные; дочистить некому: удалённое не открыть, а живым оно для них неотличимо.
      */
     fun destroy() = synchronized(container) {
+        check(!container.busy) { NESTED }
         try {
             usable()
             // Свой блок, который заняло нижнее пространство, теперь его: такой не трогаем.
@@ -319,7 +322,7 @@ class Space private constructor(
 
     private fun transaction(compact: Boolean = false, body: (Transaction) -> Unit) {
         current()
-        guarded(Transaction(lowerOwned())) { tx ->
+        guarded { tx ->
             body(tx)
             tx.publish(compact)
         }
@@ -330,22 +333,30 @@ class Space private constructor(
      * Правило отказа для любой транзакции. До записи корня прежний коммит цел и на диске, и в памяти:
      * блоки, куда писала транзакция, снова случайны, сеанс живёт. С начала записи корня исход коммита
      * или очистки неизвестен: сеанс сломан до повторного открытия, а open повторит очистку.
+     * Вторая транзакция внутри первой ([Container.busy]) — отказ обеим, а не пропавшая запись.
      */
-    private fun guarded(tx: Transaction, body: (Transaction) -> Unit) {
+    private fun guarded(body: (Transaction) -> Unit) {
+        check(!container.busy) { NESTED }
+        container.busy = true
         try {
-            body(tx)
-        } catch (e: Throwable) {
-            if (tx.committing) {
-                failed = true
-            } else {
-                try {
-                    tx.discard()
-                } catch (d: Throwable) {
+            val tx = Transaction()
+            try {
+                body(tx)
+            } catch (e: Throwable) {
+                if (tx.committing) {
                     failed = true
-                    e.addSuppressed(d)
+                } else {
+                    try {
+                        tx.discard()
+                    } catch (d: Throwable) {
+                        failed = true
+                        e.addSuppressed(d)
+                    }
                 }
+                throw e
             }
-            throw e
+        } finally {
+            container.busy = false
         }
     }
 
@@ -359,14 +370,14 @@ class Space private constructor(
         try {
             val limit = maxOf(index.liveBlocks().toLong() * 2, container.blocks / 10L)
             while (index.reserve.size > limit) {
-                guarded(Transaction(lowerOwned())) { tx ->
+                guarded { tx ->
                     val excess = index.reserve.drop(limit.toInt()).toIntArray()
                     tx.next.apply(Op.Release(excess))
                     tx.ops += Op.Release(excess)
                     tx.publish(false)
                 }
             }
-            if (pendingScrub > SETTLE_BLOCKS) guarded(Transaction(lowerOwned())) { it.publish(false) }
+            if (pendingScrub > SETTLE_BLOCKS) guarded { it.publish(false) }
         } catch (e: IOException) {
             if (failed || e !is NoSpaceException) throw e
         }
@@ -420,7 +431,9 @@ class Space private constructor(
         return if (count <= directLimit) count else RecordBlocks.chunksFor(count * 4L) * replicas
     }
 
-    private inner class Transaction(val protected: BitSet) {
+    private inner class Transaction {
+        /** Чужое: блоки нижних и те, что могли достаться неизвестному пространству. Не стираем и в пул не берём. */
+        private val protected = lowerOwned().also { bits -> lostMap.forEach { bits.set(it) } }
         val next = SpaceIndex().also { copy ->
             copy.entries.putAll(index.entries)
             copy.reserve.addAll(index.reserve)
@@ -502,6 +515,8 @@ class Space private constructor(
         fun repair(entry: Entry, chunk: Int, bad: List<Int>, bytes: ByteArray) {
             val blocks = entry.blocks.copyOf()
             bad.forEach { replica ->
+                // Копия не прочлась — порча или блок уже под записью пространства, о котором мы не знаем.
+                protected.set(entry.block(chunk, replica))
                 val block = allocate()
                 writeBlock(kData, RecordBlocks.idHash(entry.id), chunk, entry.chunks, bytes, RecordBlocks.DATA, block)
                 blocks[chunk * entry.replicas + replica] = block
@@ -613,7 +628,9 @@ class Space private constructor(
                 } else bad += replica
             }
             if (!found) throw LostRecordException(entry.id)
-            if (bad.isNotEmpty()) try {
+            // Читают посреди записи ([Container.busy]): починка ждёт следующего чтения или скраба.
+            if (bad.isEmpty() || container.busy) return 0
+            try {
                 transaction { it.repair(entry, chunk, bad, into) }
             } catch (e: Exception) {
                 // Целая копия уже в into; починку (нет места, сбой записи) повторят следующее чтение или скраб.
@@ -695,6 +712,7 @@ class Space private constructor(
 
         /** Указатель в корне без самих блоков: длина, реплики, косвенность и число блоков. */
         private const val REF_BYTES = 13
+        private const val NESTED = "запись внутри записи"
         private val RANDOM = SecureRandom()
 
         /** Запись карты длиннее стольких блоков (куски × реплики) корень держит через запись-указатель. */
@@ -715,17 +733,21 @@ class Space private constructor(
             Space(container, payload, root, SpaceIndex(), emptySet())
         }
 
+        /** Есть ли у нижнего пространства читаемый корень. Нет — его стёрли ([destroy]), и беречь за ним нечего. */
+        fun exists(container: Container, ref: LowerRef): Boolean =
+            synchronized(container) { readRoots(container, ref.rootArea, ref.kMap).isNotEmpty() }
+
         /** Null — нет читаемого корня/карты. Потеря записи не скрывает остальные записи пространства. */
         fun open(container: Container, payload: SlotPayload, scrubBytes: Long = OPEN_SCRUB_BYTES): Space? = synchronized(container) {
             validatePayload(payload)
             require(scrubBytes >= 0)
             val loaded = load(container, readRoots(container, payload.rootArea, payload.kMap), payload.kMap)
                 ?: return@synchronized null
-            val space = Space(container, payload, loaded.root, loaded.index, loaded.map.toHashSet())
+            val space = Space(container, payload, loaded.root, loaded.index, loaded.map.toHashSet(), loaded.lost)
             try {
                 space.finishScrub(loaded.scrub)
                 // Без места починка карты и сжатие пула ждут следующего открытия: данные читаются и так.
-                if (loaded.damaged) {
+                if (loaded.lost.isNotEmpty()) {
                     try { space.compact() } catch (_: NoSpaceException) {}
                 }
                 space.trimReserve()
@@ -745,8 +767,11 @@ class Space private constructor(
             require(payload.lower.all { it.rootArea in 0 until Container.ROOT_AREAS && it.rootArea != payload.rootArea && it.kMap.size == VaultCrypto.KEY })
         }
 
-        /** [map] — все блоки карты по порядку, с повторами, если они есть; [scrub] — список очистки последней записи. */
-        private class Loaded(val root: Root, val index: SpaceIndex, val map: List<Int>, val scrub: IntArray, val damaged: Boolean)
+        /**
+         * [map] — все блоки карты по порядку, с повторами, если они есть; [scrub] — список очистки последней записи;
+         * [lost] — блоки карты, чьи копии не прочлись.
+         */
+        private class Loaded(val root: Root, val index: SpaceIndex, val map: List<Int>, val scrub: IntArray, val lost: Set<Int>)
 
         private fun readRoots(container: Container, area: Int, key: ByteArray): List<Root> =
             (0 until Container.GENERATIONS).mapNotNull { gen ->
@@ -762,7 +787,7 @@ class Space private constructor(
             val total = container.blocks
             val refs = listOfNotNull(root.snapshot) + root.deltas
             if (refs.any { !validRef(it, total) }) return null
-            var damaged = false
+            val lost = hashSetOf<Int>()
 
             // Запись карты из первой целой копии каждого куска; null — кусок потерян во всех копиях.
             fun record(blocks: IntArray, replicas: Int, length: Int): ByteArray? {
@@ -774,10 +799,11 @@ class Space private constructor(
                     for (chunk in 0 until chunks) {
                         var found = false
                         repeat(replicas) { replica ->
-                            if (RecordBlocks.read(container, key, hash, chunk, chunks, blocks[chunk * replicas + replica], buffer)) {
+                            val block = blocks[chunk * replicas + replica]
+                            if (RecordBlocks.read(container, key, hash, chunk, chunks, block, buffer)) {
                                 if (!found) buffer.copyInto(bytes, chunk * RecordBlocks.DATA, 0, minOf(RecordBlocks.DATA, length - chunk * RecordBlocks.DATA))
                                 found = true
-                            } else damaged = true
+                            } else lost += block
                         }
                         if (!found) {
                             bytes.wipe()
@@ -818,7 +844,7 @@ class Space private constructor(
             }
             // Снимок мог включить свой блок из старого reserve: блоки карты всегда имеют приоритет.
             map.forEach { index.reserve.remove(it) }
-            return if (validIndex(index, map, total)) Loaded(root, index, map, scrub, damaged) else null
+            return if (validIndex(index, map, total)) Loaded(root, index, map, scrub, lost) else null
         }
 
         /** Прямой указатель — блоки самой записи; косвенный — блоки записи-указателя на все её блоки. */
