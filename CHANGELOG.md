@@ -95,7 +95,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Text the attachment search reads from a picture stays when you go on typing in the open note. The next letter removed
   it, and the search no longer found the picture.
 - The list of licenses in the settings names everything the app contains or offers, with the authors and texts the MIT
-  and BSD licenses ask for. Bouncy Castle, the parts of the native libraries and several models were missing.
+  and BSD licenses ask for. Bouncy Castle, the parts of the native libraries and several models were missing. Speech
+  models with stricter terms, such as no commercial use, name them where you pick a model.
 - Pictures stay sharp. A screenshot is stored in full size instead of half of it, a long one stays readable, and a note
   shows pictures as wide as the screen. Pictures added earlier keep the size they were stored in. In a note with more
   than eight pictures they share the memory of the phone and are shown less sharp.

@@ -55,6 +55,21 @@ class LicensesTest {
             val line = elsewhere.entries.singleOrNull { it.key in repo }?.value
             assertTrue("$repo: нет в списке лицензий", line in list("licenses_model_list"))
         }
+        // Условия строже, чем «назови автора», видны там, где модель выбирают.
+        val strict = STT_MODELS.filter { model -> elsewhere.any { (key, line) -> key in model.repo && !line.endsWith("Apache 2.0") } }
+        assertTrue(strict.size == 4)
+        strict.forEach { model ->
+            val license = elsewhere.entries.single { it.key in model.repo }.value.substringAfter("— ")
+            assertTrue("${model.repo}: условий нет в заметке", model.note.endsWith("· $license"))
+        }
+    }
+
+    @Test
+    fun `краткая строка называет каждую лицензию из списков`() {
+        val summary = list("licenses_summary").single().split(" · ")
+        val licenses = (list("licenses_libraries") + list("licenses_model_list")).map { it.substringAfterLast("— ") }.toSet()
+        assertTrue(licenses.size > 8)
+        licenses.forEach { license -> assertTrue(license, summary.any { "$license ".startsWith("$it ") }) }
     }
 
     @Test

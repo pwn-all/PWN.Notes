@@ -27,7 +27,10 @@ data class SttModelInfo(
      * у части моделей в него сложены и fp32, и int8, и качать пришлось бы вчетверо больше.
      */
     val archiveMb: Int,
-    /** Откуда модель и чем хороша. Имена и цифры — они одинаковы на любом языке. */
+    /**
+     * Откуда модель и чем хороша; ограничивает её лицензия — и лицензия: до страницы модели её больше негде увидеть.
+     * Имена и цифры — они одинаковы на любом языке.
+     */
     val note: String,
     /**
      * SHA-256 того, что качают: архива, если он есть, иначе каждого файла модели — и fp32, и
@@ -257,12 +260,12 @@ val STT_MODELS = listOf(
     ),
     SttModelInfo(
         "mah92/sherpa-onnx-nemo-ctc-fa-shenava-koochik-v1.0-streaming-int8-2026-06-26",
-        listOf("fa"), 126, 95, "Shenava · NeMo CTC · int8",
+        listOf("fa"), 126, 95, "Shenava · NeMo CTC · int8 · CC BY-NC 4.0",
         sha256 = listOf("1c39454850efb6438536b39204289101132bd8af19d65eacac0a51f4d0260a1b"),
     ),
     SttModelInfo(
         "mah92/sherpa-onnx-nemo-ctc-fa-shenava-rizeh-v1.0-streaming-int8-2026-06-26",
-        listOf("fa"), 37, 30, "Shenava · NeMo CTC · int8",
+        listOf("fa"), 37, 30, "Shenava · NeMo CTC · int8 · CC BY-NC 4.0",
         sha256 = listOf("361457ce554643cc0384c436974b7aeb17ef2b32cf710841ae4b9a46b8ed00bc"),
     ),
     SttModelInfo(
@@ -375,12 +378,12 @@ val STT_MODELS = listOf(
     SttModelInfo(
         "csukuangfj/sherpa-onnx-nemo-fast-conformer-transducer-be-de-en-es-fr-hr-it-pl-ru-uk-20k-int8",
         listOf("uk", "pl", "hr", "be", "de", "en", "es", "fr", "it", "ru"), 132, 102,
-        "NVIDIA NeMo · FastConformer · int8",
+        "NVIDIA NeMo · FastConformer · int8 · NVIDIA NGC Terms of Use",
         sha256 = listOf("06072bad277f0f4c29cc866d7c62b0e47936da39afafeae453faa925025ccad6"),
     ),
     SttModelInfo(
         "csukuangfj/sherpa-onnx-zipformer-vi-30M-int8-2026-02-09",
-        listOf("vi"), 33, 25, "icefall · 30M · int8",
+        listOf("vi"), 33, 25, "icefall · 30M · int8 · CC BY-NC-ND 4.0",
         sha256 = listOf("da8b637947091829d7ee9eda23da2a4ec7caa399233a3f4e34eb719fb2ea6b9b"),
     ),
 )
