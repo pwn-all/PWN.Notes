@@ -270,6 +270,9 @@ internal class Tokenizer private constructor(
             )
         }
 
+        /** Вставка одной замены: у моделей каталога это один-два знака. */
+        private const val MAX_INSERT = 64
+
         private val SPECIAL_NAMES = listOf("<pad>", "<s>", "</s>", "<unk>", "<mask>")
         private const val SPACE = '▁'
         private val SPACES = Regex(" {2,}")
@@ -290,13 +293,16 @@ internal class Tokenizer private constructor(
             return node["pretokenizers"]?.jsonArray?.firstNotNullOfOrNull { it.metaspace() }
         }
 
+        /** Замены — из чужого файла: десяток «a → aa» подряд раздул бы предложение на всю память. */
+        private fun bounded(text: String): String = text.also { require(it.length <= MAX_NORMALIZED) { "normalizer output" } }
+
         private fun normalizer(json: JsonElement?): (String) -> String {
             if (json == null || json is JsonNull) return { it }
             val node = json.jsonObject
             return when (val type = node.type()) {
                 "Sequence" -> {
                     val steps = node.getValue("normalizers").jsonArray.map(::normalizer)
-                    return { text -> steps.fold(text) { acc, step -> step(acc) } }
+                    return { text -> steps.fold(text) { acc, step -> bounded(step(acc)) } }
                 }
                 // Таблица замен SentencePiece (nmt_nfkc) — та самая, с которой модель учили.
                 // Похожа на NFKC, но не равна ему: табуляцию, например, она делает пробелом.
@@ -327,6 +333,7 @@ internal class Tokenizer private constructor(
                 "Replace" -> {
                     val pattern = node.getValue("pattern").jsonObject
                     val content = node.getValue("content").jsonPrimitive.content
+                    require(content.length <= MAX_INSERT) { "Replace content" }
                     val regex = pattern["Regex"]?.jsonPrimitive?.content?.let {
                         require(it == SPACES.pattern) { "Replace regex" }
                         SPACES
@@ -342,6 +349,7 @@ internal class Tokenizer private constructor(
                 }
                 "Prepend" -> {
                     val prefix = node.getValue("prepend").jsonPrimitive.content
+                    require(prefix.length <= MAX_INSERT) { "Prepend" }
                     return { text -> if (text.isEmpty()) text else prefix + text }
                 }
                 else -> throw IllegalArgumentException("normalizer $type")
@@ -640,6 +648,9 @@ private class Bpe(
     }
 }
 
+/** Предложение на входе — тысячи знаков ([Corrector]), и нормализация его почти не меняет. */
+private const val MAX_NORMALIZED = 1 shl 16
+
 /**
  * Таблица замен SentencePiece: двойной массив-трие по байтам UTF-8 и строки замен за ним.
  * Разбор повторяет HuggingFace (spm_precompiled): сначала пробуем графему целиком — в таблице
@@ -679,6 +690,7 @@ private class Charsmap(blob: ByteArray) {
                     i += step
                 }
             }
+            require(out.length <= MAX_NORMALIZED) { "charsmap output" }
             from = to
             to = graphemes.next()
         }

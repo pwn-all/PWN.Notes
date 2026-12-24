@@ -141,7 +141,7 @@ suspend fun installModel(
     context: Context,
     tree: Uri,
     onProgress: (Float) -> Unit = {},
-): String? = withContext(Dispatchers.IO) {
+): String? = installing {
     val treeId = DocumentsContract.getTreeDocumentId(tree)
     val staging = stagingDir(context)
     val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, treeId)
@@ -165,7 +165,7 @@ suspend fun installModel(
             }
         }
     }
-    if ("tokens" !in picked) return@withContext null
+    if ("tokens" !in picked) return@installing null
     dropExtraHead(picked)
 
     val total = picked.values.sumOf { it.third }
@@ -187,7 +187,7 @@ suspend fun installModel(
     }.getOrDefault(false)
     if (!copied || !isActive || !swapIn(context, staging)) {
         staging.deleteRecursively()
-        return@withContext null
+        return@installing null
     }
     // «primary:Download/sherpa-onnx-whisper-base» — нас интересует последний кусок.
     treeId.substringAfterLast('/').substringAfterLast(':').ifEmpty { "model" }
@@ -430,6 +430,7 @@ private fun stagingDir(context: Context): File = stagedDir(context).apply {
  */
 fun dropStagedModel(context: Context) {
     stagedDir(context).deleteRecursively()
+    replacedDir(modelDir(context)).deleteRecursively()
     // И распакованный архив модели ([installModelPack]): его тоже могли оборвать вместе с процессом.
     packDir(context).deleteRecursively()
 }
@@ -471,9 +472,15 @@ internal fun installSttFiles(context: Context, sources: List<Picked>, folder: St
  * не должен оставлять половину модели там, где приложение ищет целую.
  */
 private fun swapIn(context: Context, staging: File): Boolean {
-    val dir = modelDir(context)
-    dir.deleteRecursively()
-    return staging.renameTo(dir)
+    val roles = staging.list().orEmpty().mapNotNull { modelRole(it) }.toSet()
+    return sttComplete(roles) && replaceModel(modelDir(context), staging)
+}
+
+/** Хватает ли файлов хоть одному семейству: один `tokens.txt` без весов рабочую модель не сменит. */
+internal fun sttComplete(roles: Set<String>): Boolean = "tokens" in roles && when {
+    "joiner" in roles -> "encoder" in roles && "decoder" in roles
+    "model" in roles -> true
+    else -> "encoder" in roles && ("decoder" in roles || ("uncached_decoder" in roles && "cached_decoder" in roles))
 }
 
 /**

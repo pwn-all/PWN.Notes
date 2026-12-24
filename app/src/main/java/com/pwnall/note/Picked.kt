@@ -15,8 +15,8 @@ internal fun picked(context: Context, uris: List<Uri>): List<Picked> = uris.mapN
     Picked(name, size) { context.contentResolver.openInputStream(uri) }
 }
 
-/** Распакованный файл и его SHA-256, посчитанный по ходу распаковки. */
-internal class Unzipped(val file: File, val sha256: String)
+/** Распакованный файл, его SHA-256, посчитанный по ходу распаковки, и путь, под которым он лежал в архиве. */
+internal class Unzipped(val file: File, val sha256: String, val path: String = file.name)
 
 /**
  * Распаковывает zip в [dir] плоско. Имя из архива — только последней частью: «../» и абсолютные пути никуда не
@@ -49,7 +49,7 @@ internal fun unzipFlat(input: InputStream, dir: File): List<Unzipped> {
             val file = File(dir, name)
             val hashing = Hashing(data)
             file.outputStream().use { hashing.copyTo(it, CHUNK) }
-            out += Unzipped(file, hashing.hex())
+            out += Unzipped(file, hashing.hex(), parts.joinToString("/"))
         }
     }
     return out

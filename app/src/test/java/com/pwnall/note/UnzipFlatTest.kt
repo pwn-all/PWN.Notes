@@ -38,6 +38,7 @@ class UnzipFlatTest {
         )
         assertEquals(listOf("inference.onnx", "rec_inference.onnx", "evil.txt", "path.yml", "LICENSE"), files.map { it.file.name })
         assertTrue("всё внутри папки распаковки", files.all { it.file.parentFile == dir })
+        assertEquals("rec/inference.onnx", files[1].path)
         assertEquals("rec", files[1].file.readText())
         assertEquals(sha("rec".toByteArray()), files[1].sha256)
         dir.deleteRecursively()

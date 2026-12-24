@@ -272,6 +272,11 @@ class VaultDeviceTest {
             assertArrayEquals(expected, FileInputStream(fd.fileDescriptor).use { it.readBytes() })
             fd.close()
             assertFalse(anyFileContains(context.cacheDir, data.copyOfRange(1_000, 1_064)))
+            // Запись дальше конца: пропущенное читается нулями, как в обычном файле.
+            file.write(data.size + 100_000L, patch, 0, patch.size)
+            val gap = ByteArray(100_000)
+            assertEquals(gap.size, file.read(data.size.toLong(), gap, 0, gap.size))
+            assertArrayEquals(ByteArray(gap.size), gap)
         } finally {
             file.close()
         }

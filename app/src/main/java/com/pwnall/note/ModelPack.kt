@@ -2,8 +2,12 @@ package com.pwnall.note
 
 import android.content.Context
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -46,15 +50,54 @@ private val packJson = Json { ignoreUnknownKeys = true }
 internal fun packDir(context: Context): File = File(context.filesDir, "model-pack")
 
 /**
- * Разбор `model.json` и сверка с распакованным: формат знакомый, вид известный, каждый файл модели на месте, того
- * же веса и того же SHA-256. null — архиву верить нельзя.
+ * Установка модели — по одной на весь процесс, и уборка недоделанного ([dropStagedModels]) её не трогает: рабочие
+ * папки у всех окон общие, и второе стёрло бы то, что распаковывает первое.
  */
-internal fun checkedManifest(text: String, files: Map<String, Unzipped>): Pair<PackManifest, PackType>? {
-    val manifest = runCatching { packJson.decodeFromString<PackManifest>(text) }.getOrNull() ?: return null
+private val installLock = Mutex()
+
+internal suspend fun <T> installing(block: suspend CoroutineScope.() -> T): T =
+    installLock.withLock { withContext(Dispatchers.IO, block) }
+
+/** Убирает недособранное: установку могли оборвать вместе с процессом. Идёт установка — убирать нечего. */
+fun dropStagedModels(context: Context) {
+    if (!installLock.tryLock()) return
+    try {
+        dropStagedModel(context)
+        dropStagedGrammar(context)
+        dropStagedOcr(context)
+    } finally {
+        installLock.unlock()
+    }
+}
+
+/** Ставит собранную модель на место прежней. Прежняя стирается последней: не встала новая — остаётся она. */
+internal fun replaceModel(dir: File, staging: File): Boolean {
+    val old = replacedDir(dir)
+    old.deleteRecursively()
+    dir.renameTo(old)
+    val placed = staging.renameTo(dir)
+    if (placed) old.deleteRecursively() else old.renameTo(dir)
+    return placed
+}
+
+/** Прежняя модель на время замены ([replaceModel]). */
+internal fun replacedDir(dir: File): File = File(dir.path + ".old")
+
+/** Распакованный файл по пути из описания. Одинаковые имена в разных папках различает только полный путь. */
+private fun List<Unzipped>.at(path: String): Unzipped? =
+    firstOrNull { "/${it.path}".endsWith("/$path") } ?: firstOrNull { it.file.name == path.substringAfterLast('/') }
+
+/**
+ * Разбор `model.json` и сверка с распакованным: формат знакомый, вид известный, каждый файл модели на месте, того
+ * же веса и того же SHA-256. null — архиву верить нельзя, в том числе когда описание больше разумного.
+ */
+internal fun checkedManifest(described: File, files: List<Unzipped>): Pair<PackManifest, PackType>? {
+    if (described.length() > MANIFEST_MAX_BYTES) return null
+    val manifest = runCatching { packJson.decodeFromString<PackManifest>(described.readText()) }.getOrNull() ?: return null
     val type = PackType.entries.firstOrNull { it.id == manifest.type } ?: return null
     if (manifest.format != 1 || manifest.files.isEmpty()) return null
     val ok = manifest.files.all { file ->
-        val got = files[file.path.substringAfterLast('/')] ?: return@all false
+        val got = files.at(file.path) ?: return@all false
         got.file.length() == file.size && got.sha256.equals(file.sha256, ignoreCase = true)
     }
     return if (ok) manifest to type else null
@@ -75,12 +118,12 @@ internal fun guessType(names: List<String>, ymlText: (String) -> String): PackTy
  * правилами, что выбранная по файлам. null — модели в архиве нет или он не сошёлся со своим описанием.
  */
 suspend fun installModelPack(context: Context, uri: Uri, onProgress: (Float) -> Unit = {}): PackInstalled? =
-    withContext(Dispatchers.IO) {
-        val (fileName, size) = archiveInfo(context, uri) ?: return@withContext null
+    installing {
+        val (fileName, size) = archiveInfo(context, uri) ?: return@installing null
         // Архив k2-fsa (.tar.bz2 и прочие не-zip) — прежним путём: в нём всегда модель речи.
         if (!fileName.endsWith(".zip", ignoreCase = true)) {
-            val folder = installModelArchive(context, uri, onProgress) ?: return@withContext null
-            return@withContext PackInstalled(PackType.DICTATION, folder, known = installedStt(context, folder) != null)
+            val folder = installModelArchive(context, uri, onProgress) ?: return@installing null
+            return@installing PackInstalled(PackType.DICTATION, folder, known = installedStt(context, folder) != null)
         }
         val dir = packDir(context).apply {
             deleteRecursively()
@@ -93,18 +136,17 @@ suspend fun installModelPack(context: Context, uri: Uri, onProgress: (Float) -> 
                 // За последней записью — оглавление архива: хэш считается по всему файлу.
                 drain(hashing)
                 unpacked to hashing.hex()
-            } ?: return@withContext null
-            if (!isActive) return@withContext null
+            } ?: return@installing null
+            if (!isActive) return@installing null
             val byName = files.associateBy { it.file.name }
-            val described = byName[MANIFEST]?.file?.takeIf { it.length() <= MANIFEST_MAX_BYTES }
-                ?.let { checkedManifest(it.readText(), byName) ?: return@withContext null }
+            val described = byName[MANIFEST]?.file?.let { checkedManifest(it, files) ?: return@installing null }
             val manifest = described?.first
             val type = described?.second
                 ?: guessType(files.map { it.file.name }) { name ->
                     byName.getValue(name).file.let { if (it.length() <= MANIFEST_MAX_BYTES * 4) it.readText() else "" }
                 }
-                ?: return@withContext null
-            val sources = (manifest?.files?.map { byName.getValue(it.path.substringAfterLast('/')) } ?: files)
+                ?: return@installing null
+            val sources = (manifest?.files?.mapNotNull { files.at(it.path) } ?: files)
                 .filter { it.file.name != MANIFEST }
                 .map { unzipped -> Picked(unzipped.file.name, unzipped.file.length()) { unzipped.file.inputStream() } }
             val name = when (type) {
@@ -115,8 +157,15 @@ suspend fun installModelPack(context: Context, uri: Uri, onProgress: (Float) -> 
                 }
                 PackType.OCR -> installOcrFrom(context, sources, onProgress)
                 PackType.SPELLCHECK -> installGrammarFrom(context, sources, onProgress)
-            } ?: return@withContext null
+            } ?: return@installing null
             PackInstalled(type, name, known = MODEL_ZIPS.values.any { it.sha256 == zipSha })
+        } catch (e: ArchiveTooBig) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Битый zip, отозванный доступ к файлу, кончившееся место: модель не встала, а не «приложение упало».
+            null
         } finally {
             dir.deleteRecursively()
         }

@@ -58,6 +58,7 @@ fun ocrInstalled(context: Context, prefs: Prefs): Boolean =
 /** Убирает недособранную модель: установку могли оборвать вместе с процессом. */
 fun dropStagedOcr(context: Context) {
     ocrStaged(context).deleteRecursively()
+    replacedDir(ocrDir(context)).deleteRecursively()
 }
 
 /** Убирает модель с диска. */
@@ -371,7 +372,7 @@ private fun classes(file: File): Int? = runCatching {
  * по `model_name`, у любой — по числу классов.
  */
 suspend fun installOcr(context: Context, files: List<Uri>, onProgress: (Float) -> Unit = {}): String? =
-    withContext(Dispatchers.IO) { installOcrFrom(context, picked(context, files), onProgress) }
+    installing { installOcrFrom(context, picked(context, files), onProgress) }
 
 /** То же из файлов, которые уже под рукой: выбранных человеком или распакованных из архива модели. */
 internal suspend fun installOcrFrom(
@@ -431,7 +432,7 @@ internal suspend fun installOcrFrom(
         reader?.second?.repo ?: rec.third.substringBeforeLast('.')
     }.getOrNull()
     val dir = ocrDir(context)
-    if (result == null || !isActive || !run { dir.deleteRecursively(); staging.renameTo(dir) }) {
+    if (result == null || !isActive || !replaceModel(dir, staging)) {
         staging.deleteRecursively()
         return@withContext null
     }

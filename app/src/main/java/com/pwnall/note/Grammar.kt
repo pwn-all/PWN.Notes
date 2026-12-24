@@ -96,7 +96,7 @@ suspend fun installGrammar(
     context: Context,
     files: List<Uri>,
     onProgress: (Float) -> Unit = {},
-): String? = withContext(Dispatchers.IO) { installGrammarFrom(context, picked(context, files), onProgress) }
+): String? = installing { installGrammarFrom(context, picked(context, files), onProgress) }
 
 /** То же из файлов, которые уже под рукой: выбранных человеком или распакованных из архива модели. */
 internal suspend fun installGrammarFrom(
@@ -138,7 +138,7 @@ internal suspend fun installGrammarFrom(
         true
     }.getOrDefault(false)
     val dir = grammarDir(context)
-    if (!copied || !isActive || !run { dir.deleteRecursively(); staging.renameTo(dir) }) {
+    if (!copied || !isActive || !replaceModel(dir, staging)) {
         staging.deleteRecursively()
         return@withContext null
     }
@@ -169,6 +169,7 @@ private fun grammarHashes(dir: File): Map<String, String> = readHashes(dir)
 /** Убирает недособранную модель: установку могли оборвать вместе с процессом. */
 fun dropStagedGrammar(context: Context) {
     grammarStaged(context).deleteRecursively()
+    replacedDir(grammarDir(context)).deleteRecursively()
 }
 
 /** Убирает модель с диска — сотни мегабайт, которые незачем хранить после отказа от неё. */
@@ -487,9 +488,7 @@ private class CharCorrector(
                 Json.parseToJsonElement(json.readText()).jsonObject.getValue("model").jsonObject
                     .getValue("vocab").jsonObject.mapValues { it.value.jsonPrimitive.int }
             }
-            val pieces = arrayOfNulls<String>((vocab.values.maxOrNull() ?: 0) + 1)
-            vocab.forEach { (piece, id) -> pieces[id] = piece }
-            return CharCorrector(vocab, pieces, Session(File(dir, "model.onnx")))
+            return CharCorrector(vocab, piecesById(vocab), Session(File(dir, "model.onnx")))
         }
 
         /** Как BertNormalizer: строчные и без диакритики. */
@@ -499,6 +498,17 @@ private class CharCorrector(
         private val MARKS = Regex("\\p{Mn}+")
     }
 }
+
+/** Слова по номерам. Номера — из чужого файла: один номер в два миллиарда занял бы всю память. */
+internal fun piecesById(vocab: Map<String, Int>): Array<String?> {
+    require(vocab.values.all { it in 0 until MAX_PIECES }) { "vocab id" }
+    val pieces = arrayOfNulls<String>((vocab.values.maxOrNull() ?: 0) + 1)
+    vocab.forEach { (piece, id) -> pieces[id] = piece }
+    return pieces
+}
+
+/** Больше слов, чем у любой модели: у многоязычных их четверть миллиона. */
+private const val MAX_PIECES = 1 shl 20
 
 /** Иероглиф CJK — те же диапазоны, что у BERT. */
 private fun ideograph(code: Int): Boolean =
@@ -526,8 +536,10 @@ fun fixesOf(text: String, alive: () -> Boolean = { true }, correct: (String) -> 
         if (!alive()) break
         val sentence = text.substring(range)
         val corrected = correct(sentence)?.takeIf { it.isNotBlank() }?.let { keepTail(sentence, it) } ?: continue
+        // До сравнения: таблица n×m на ответе в сотни тысяч слов заняла бы всю память.
+        if (outgrown(sentence, corrected)) continue
         val fixes = diff(sentence, corrected)
-        if (fixes.isEmpty() || rewritten(sentence, corrected, fixes)) continue
+        if (fixes.isEmpty() || rewritten(sentence, fixes)) continue
         for (fix in fixes) {
             val moved = Fix(fix.start + range.first, fix.end + range.first, fix.text)
             if (!noise(text, moved)) out += moved
@@ -642,12 +654,15 @@ private fun pieces(text: String): List<Piece> {
 private fun solo(code: Int): Boolean =
     ideograph(code) || code in 0x3040..0x30FF || code in 0x0E00..0x0E7F
 
+/** Ответ намного длиннее или короче предложения: это не правка. */
+private fun outgrown(original: String, corrected: String): Boolean =
+    corrected.length > original.length * 3 / 2 + 10 || corrected.length < original.length / 2
+
 /**
  * Модель переписала предложение, а не поправила: сменила больше половины текста. Так
  * выглядит галлюцинация, а не опечатки, — и такое предложение лучше не трогать совсем.
  */
-private fun rewritten(original: String, corrected: String, fixes: List<Fix>): Boolean {
-    if (corrected.length > original.length * 3 / 2 + 10 || corrected.length < original.length / 2) return true
+private fun rewritten(original: String, fixes: List<Fix>): Boolean {
     if (original.length < 20) return false
     return fixes.sumOf { it.end - it.start } * 5 > original.length * 3
 }

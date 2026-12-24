@@ -180,9 +180,7 @@ class MainActivity : FragmentActivity() {
             // deleteRecursively здесь считался бы до первого кадра. StrictMode ловил это
             // как DiskReadViolation прямо в onCreate.
             lifecycleScope.launch(Dispatchers.IO) {
-                dropStagedModel(this@MainActivity)
-                dropStagedGrammar(this@MainActivity)
-                dropStagedOcr(this@MainActivity)
+                dropStagedModels(this@MainActivity)
                 // Ключ быстрого входа заводится при первом запуске на телефоне с биометрией, а не при
                 // включении: его существование в Keystore тогда говорит о телефоне, не о выборе человека.
                 if (strongBiometricsAvailable(this@MainActivity)) QuickAccess.ensureKey()

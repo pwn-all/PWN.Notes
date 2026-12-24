@@ -1,7 +1,9 @@
 package com.pwnall.note
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -85,5 +87,19 @@ class GrammarTest {
             model.files.first { grammarRole(it.path.substringAfterLast('/')) in listOf("encoder.onnx", "model.onnx") }.bytes
         }
         assertEquals(main.size, main.toSet().size)
+    }
+
+    @Test
+    fun `раздутый ответ отбрасывается до сравнения`() {
+        // Таблица сравнения на таком ответе заняла бы гигабайты.
+        val sentence = "а б ".repeat(1_000).trim()
+        assertEquals(emptyList<Fix>(), fixesOf(sentence) { "в г ".repeat(200_000).trim() })
+    }
+
+    @Test
+    fun `номер слова из чужого словаря не заказывает память`() {
+        assertArrayEquals(arrayOf("а", null, "б"), piecesById(mapOf("а" to 0, "б" to 2)))
+        assertThrows(IllegalArgumentException::class.java) { piecesById(mapOf("а" to Int.MAX_VALUE - 8)) }
+        assertThrows(IllegalArgumentException::class.java) { piecesById(mapOf("а" to -1)) }
     }
 }

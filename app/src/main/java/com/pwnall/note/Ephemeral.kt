@@ -145,7 +145,7 @@ class EphemeralFile(context: Context) : RandomSource {
         var at = position
         while (buffer.hasRemaining()) {
             val read = channel.read(buffer, at)
-            if (read < 0) break
+            if (read < 0) throw IOException("временный файл короче записанного")
             at += read
         }
         crypt(position, raw, 0, take, into, offset)
@@ -157,6 +157,9 @@ class EphemeralFile(context: Context) : RandomSource {
     fun write(position: Long, from: ByteArray, offset: Int, count: Int) {
         ensureOpen()
         if (count == 0) return
+        // Запись дальше конца: пропущенное — нули, как в обычном файле, а не расшифрованная пустота диска.
+        val zeros = ByteArray(minOf(position - size, CHUNK.toLong()).coerceAtLeast(0).toInt())
+        while (size < position) write(size, zeros, 0, minOf(position - size, zeros.size.toLong()).toInt())
         val sealed = ByteArray(count)
         crypt(position, from, offset, count, sealed, 0)
         val buffer = ByteBuffer.wrap(sealed)

@@ -1,6 +1,7 @@
 package com.pwnall.note
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -28,6 +29,18 @@ class TokenizerTest {
         // Катастрофический шаблон из чужой модели вешал бы проверку текста: такую модель не берём.
         val evil = json.replace(""""pattern":{"String":" {2,}"}""", """"pattern":{"Regex":"(a+)+$"}""")
         assertThrows(IllegalArgumentException::class.java) { Tokenizer.fromJson(evil) }
+    }
+
+    /** Замены подряд, каждая вдвое длиннее: без предела короткое предложение раздулось бы на всю память. */
+    @Test
+    fun `раздувающая нормализация — отказ`() {
+        val json = Json.parseToJsonElement(javaClass.getResource("/tokenizer/unigram.json")!!.readText()).jsonObject
+        fun with(steps: List<String>) = Tokenizer.fromJson(
+            JsonObject(json + ("normalizer" to Json.parseToJsonElement("""{"type":"Sequence","normalizers":[${steps.joinToString()}]}"""))).toString(),
+        )
+        fun replace(to: String) = """{"type":"Replace","pattern":{"String":"a"},"content":"$to"}"""
+        assertThrows(IllegalArgumentException::class.java) { with(List(17) { replace("aa") }).encode("a") }
+        assertThrows(IllegalArgumentException::class.java) { with(listOf(replace("b".repeat(1_000)))) }
     }
 
     @Test
