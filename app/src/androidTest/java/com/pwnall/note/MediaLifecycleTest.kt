@@ -1047,4 +1047,18 @@ class MediaLifecycleTest {
 
         assertArrayEquals(photo, raw(mine))
     }
+
+    /** Рабочие папки у установок общие: удаление модели речи стёрло бы то, что распаковывает установка другой. */
+    @Test
+    fun удаление_модели_не_трогает_идущую_установку() = runBlocking {
+        val unpacked = File(packDir(context).apply { mkdirs() }, "det.onnx").apply { writeText("распаковано") }
+        try {
+            installing { removeModel(context) }
+            assertTrue("удаление стёрло файлы идущей установки", unpacked.exists())
+            removeModel(context)
+            assertFalse("недособранное осталось после удаления", unpacked.exists())
+        } finally {
+            packDir(context).deleteRecursively()
+        }
+    }
 }
