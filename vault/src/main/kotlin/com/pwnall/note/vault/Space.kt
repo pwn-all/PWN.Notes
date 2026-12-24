@@ -44,7 +44,7 @@ class Space private constructor(
 
     /**
      * Блоки записей, где в этом сеансе лежала не наша копия: порча или уже запись пространства, о котором мы не
-     * знаем. Ни починка, ни замена, ни удаление записи их не стирает.
+     * знаем. Ни починка, ни замена, ни удаление записи или всего пространства их не стирает.
      * shortcut: непрочитанное не проверяется — читать каждый освобождаемый блок стоило бы десятков секунд на
      * вложение в 100 МБ.
      */
@@ -249,10 +249,10 @@ class Space private constructor(
         check(!container.busy) { NESTED }
         try {
             usable()
-            // Свой блок, который заняло нижнее пространство, теперь его: такой не трогаем.
-            val lowers = lowerOwned()
-            val data = index.owned().also { it.andNot(lowers) }.stream().toArray().asList()
-            val map = mapBlocks.filter { !lowers[it] }
+            // Свой блок, который заняло другое пространство, теперь его: такой не трогаем.
+            val foreign = foreign()
+            val data = index.owned().also { it.andNot(foreign) }.stream().toArray().asList()
+            val map = mapBlocks.filter { !foreign[it] }
             Slots.erase(container, slot)
             container.randomizeBlocks(data)
             container.force()
@@ -295,6 +295,9 @@ class Space private constructor(
         }
         verified = rootWrites
     }
+
+    /** Чужое: блоки нижних и те, что могли достаться неизвестному пространству. Не стираем и в пул не берём. */
+    private fun foreign(): BitSet = lowerOwned().also { bits -> (lostMap + lostData).forEach { bits.set(it) } }
 
     private fun lowerOwned(): BitSet = BitSet().also { occupied ->
         lower.forEach { ref ->
@@ -440,8 +443,7 @@ class Space private constructor(
     }
 
     private inner class Transaction {
-        /** Чужое: блоки нижних и те, что могли достаться неизвестному пространству. Не стираем и в пул не берём. */
-        private val protected = lowerOwned().also { bits -> (lostMap + lostData).forEach { bits.set(it) } }
+        private val protected = foreign()
         val next = SpaceIndex().also { copy ->
             copy.entries.putAll(index.entries)
             copy.reserve.addAll(index.reserve)

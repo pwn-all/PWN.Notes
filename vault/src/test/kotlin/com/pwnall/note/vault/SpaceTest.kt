@@ -905,6 +905,29 @@ class SpaceTest {
         }
     }
 
+    /** То же при удалении всего пространства: и запись, и копия карты, на чьё место лёг неизвестный сосед. */
+    @Test fun `удаление пространства не трогает блоков, которые уже занял другой`() {
+        container().use { c ->
+            val p = payload()
+            val foreign = VaultCrypto.random(Container.BLOCK)
+            val (record, own) = Space.create(c, p).use { s ->
+                s.put("x", 1, bytes())
+                s.put("y", 1, bytes())
+                List(2) { s.entry("x")!!.block(1, it) } to List(2) { s.entry("y")!!.block(1, it) }
+            }
+            val map = mapBlocks(c, p).first()
+            (record + map).forEach { c.writeBlock(it, foreign) }
+            val before = own.map { c.readBlock(it) }
+            Space.open(c, p)!!.use { s ->
+                assertEquals(setOf("x"), s.openingScrub.lostRecords)
+                s.destroy()
+            }
+            (record + map).forEach { assertArrayEquals(foreign, c.readBlock(it)) }
+            // Своё, целое, стёрто как прежде.
+            own.forEachIndexed { i, block -> assertFalse(before[i].contentEquals(c.readBlock(block))) }
+        }
+    }
+
     @Test fun `запись из потока, который читает другая запись, — отказ, а не потеря`() {
         container(1024).use { c ->
             val p = payload()
