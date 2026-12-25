@@ -853,15 +853,24 @@ private fun String.replaceEscapedOrCode(escaped: (Char) -> String, code: (String
     return out.append(this, at, length).toString()
 }
 
+/** Адрес ссылки: между `](<` и `>` или между `](` и `)`, как у [FILE_LINK]. */
+private val LINK_ADDRESS =
+    Regex("""(?<=]\(<)[^<>]+(?=>)|(?<=]\()(?!<)[^()\s\[]+(?:\([^()\s\[]*\)[^()\s\[]*){0,50}(?=\)|\s+"[^"]*"\))""")
+
+/** Адрес прямо в тексте. Знаки препинания и метки на его конце — уже не он: `**https://a.b**`. */
+private val BARE_ADDRESS =
+    Regex("""(?:https?://|www\.)[^\s<>"\[\]]*[^\s<>"\[\]*_~=^.,:;!?)]""", RegexOption.IGNORE_CASE)
+
 /**
  * Правка чужой разметки до разбора — только там, где она разметка. [change] не получает ни блоков кода, ни кода внутри
- * строки: тот заменён меткой, и правка переступает через него; каким он был, вернёт второй её аргумент.
+ * строки, ни адресов: те заменены меткой, и правка переступает через них; каким кусок был, вернёт второй её аргумент.
  */
 internal fun List<String>.outsideCode(change: (String, original: (String) -> String) -> String): List<String> {
     val code = codeLines(this)
     return mapIndexed { at, line ->
         if (code[at]) return@mapIndexed line
-        if ('`' !in line) return@mapIndexed change(line) { it }
+        val plain = '`' !in line && !LINK_ADDRESS.containsMatchIn(line) && !BARE_ADDRESS.containsMatchIn(line)
+        if (plain) return@mapIndexed change(line) { it }
         val kept = mutableListOf<String>()
         fun keep(text: String): String {
             kept += text
@@ -870,6 +879,8 @@ internal fun List<String>.outsideCode(change: (String, original: (String) -> Str
         fun original(text: String) = MARKED.replace(text) { kept[it.groupValues[1].toInt()] }
         val masked = OWN_MARKS.replace(line) { keep(it.value) }
             .replaceEscapedOrCode(escaped = { "\\$it" }, code = { fence, inner -> keep(fence + original(inner) + fence) })
+            .replace(LINK_ADDRESS) { keep(original(it.value)) }
+            .replace(BARE_ADDRESS) { keep(original(it.value)) }
         original(change(masked, ::original))
     }
 }
@@ -882,6 +893,8 @@ private val AUTO_LINK = Regex(
     """&lt;((?:https?|mailto):(?!&gt;)[^\s<>&]*(?:&(?![lg]t;)[^\s<>&]*){0,200})&gt;""",
     RegexOption.IGNORE_CASE,
 )
+
+private fun escapedSign(sign: Char): String = (ESCAPE_BASE + sign.code).toChar().toString()
 
 /** Возвращает снятый обратной чертой знак — снова как текст, а не как разметку. */
 private fun restoreEscapes(text: String): String {
@@ -906,35 +919,39 @@ internal fun inlineToHtml(line: String): String {
     fun href(address: String) = restored(address).replace("\"", "&quot;")
     // Знаки меток из текста уезжают первыми. Знаки, снятые обратной чертой, — следом, а возвращаются
     // последними — до экранирования, иначе черта осталась бы висеть перед `&lt;`.
-    val withoutCode = escapeHtmlText(
-        OWN_MARKS.replace(line) { keep(it.value) }.replaceEscapedOrCode(
-            escaped = { sign -> (ESCAPE_BASE + sign.code).toChar().toString() },
-            // Код вынимается до всего остального: внутри кавычек разметки нет, там текст как есть.
-            // Возвращается он тегом `tt`: и Html, и просмотр разметки знают его как моноширинный.
-            // Пробел с обеих сторон — часть ограды: он отделяет её от кавычки на краю самого кода.
-            code = { _, code ->
-                val padded = code.startsWith(' ') && code.endsWith(' ') && code.isNotBlank()
-                keep("<tt>" + restored(escapeHtmlText(if (padded) code.substring(1, code.length - 1) else code)) + "</tt>")
-            },
-        )
+    val withoutCode = OWN_MARKS.replace(line) { keep(it.value) }.replaceEscapedOrCode(
+        escaped = { sign -> escapedSign(sign) },
+        // Код вынимается до всего остального: внутри кавычек разметки нет, там текст как есть.
+        // Возвращается он тегом `tt`: и Html, и просмотр разметки знают его как моноширинный.
+        // Пробел с обеих сторон — часть ограды: он отделяет её от кавычки на краю самого кода.
+        code = { _, code ->
+            val padded = code.startsWith(' ') && code.endsWith(' ') && code.isNotBlank()
+            keep("<tt>" + restored(escapeHtmlText(if (padded) code.substring(1, code.length - 1) else code)) + "</tt>")
+        },
     )
+    // Ссылка идёт первой, и адрес уходит в сторону: звёздочки и чёрточки в нём разметкой не станут.
+    val withoutLinks = withoutCode.replace(FILE_LINK) { link ->
+        val (picture, label, spaced, plain) = link.destructured
+        val address = escapeHtmlText(spaced.ifBlank { plain })
+        // Вложение, точка на карте и чужая картинка ссылками не становятся: по этим же строкам
+        // заметка потом находит свой блок обратно, и текста в них не остаётся. Код в скобках — тоже не адрес.
+        val own = address.startsWith("media/") || address.startsWith("geo:")
+        when {
+            picture.isNotEmpty() || own || address.isEmpty() || MARK_OPEN in address ->
+                "$picture[$label]" + keep(restored(escapeHtmlText(link.value.substring(picture.length + label.length + 2))))
+            label.isBlank() -> keep("<a href=\"${href(address)}\">${restored(address)}</a>")
+            else -> keep("<a href=\"${href(address)}\">") + label + keep("</a>")
+        }
+    }
     // Буква — это \p{L}, а не \w: у \w в Java по умолчанию только латиница, и подчёркивание
     // внутри кириллического слова превращалось в курсив.
-    return withoutCode
-        // Голый адрес в угловых скобках — тоже ссылка, и разбирается до всего прочего.
+    return escapeHtmlText(withoutLinks)
+        // Голый адрес в угловых скобках — тоже ссылка.
         .replace(AUTO_LINK) { keep("<a href=\"${href(it.groupValues[1])}\">${restored(it.groupValues[1])}</a>") }
-        // Ссылка идёт первой, и адрес уходит в сторону: звёздочки и чёрточки в нём разметкой не станут.
-        // Адрес обрывается на «[»: иначе каждая «[» строки `[a]([a]([a](…` без «)» искала бы до её конца — квадрат.
-        .replace(Regex("""(?<!!)\[([^\[\]]*)]\(([^)\s\[]+)\)""")) { link ->
-            val label = link.groupValues[1]
-            val address = link.groupValues[2]
-            when {
-                // Вложение и точка на карте ссылками не становятся: по этим же строкам
-                // заметка потом находит свой блок обратно, и текста в них не остаётся.
-                address.startsWith("media/") || address.startsWith("geo:") -> link.value
-                label.isBlank() -> keep("<a href=\"${href(address)}\">${restored(address)}</a>")
-                else -> keep("<a href=\"${href(address)}\">") + label + "</a>"
-            }
+        // А без скобок — текст, но `…/__init__.py` не жирный и `/~имя` не индекс. Остальные метки в адресе метками и
+        // остаются: ими сам [inlineToMarkdown] пишет его оформленную часть, а этими — никогда.
+        .replace(BARE_ADDRESS) { address ->
+            address.value.replace(Regex("_|(?<=/)~(?!~)")) { escapedSign(it.value[0]) }
         }
         // Тройная метка — жирный курсив; она идёт до двойной, иначе от неё осталась бы звёздочка.
         // У меток с проверкой по сторонам ветка `|.*` забирает остаток строки как есть, если
@@ -1065,7 +1082,11 @@ internal fun markdownToBlocks(text: String, attachment: ((String) -> String?)? =
         .dropLastWhile { it.html.isBlank() && it.type == BlockType.TEXT && it.rows.isEmpty() }
 }
 
-/** Ссылка на файл: `[подпись](путь)`, `[подпись](<путь с пробелами>)`, `[подпись](путь "название")`; у картинки впереди `!`. */
+/**
+ * Ссылка: `[подпись](адрес)`, `[подпись](<адрес с пробелами>)`, `[подпись](адрес "название")`; у картинки впереди `!`.
+ * Скобки в адресе — только парные. На «[» он обрывается: иначе каждая «[» строки `[a]([a]([a](…` без «)» искала бы до
+ * её конца — квадрат.
+ */
 private val FILE_LINK =
     Regex("""(!?)\[([^\[\]]*)]\((?:<([^<>]*)>|([^()\s\[]+(?:\([^()\s\[]*\)[^()\s\[]*){0,50}))(?:\s+"[^"]*")?\)""")
 
@@ -1191,13 +1212,13 @@ private fun resolveReferenceLinks(lines: List<String>): List<String> {
     val resolved = lines.outsideCode { line, original ->
         // В самом определении ссылок не ищут.
         if (linkDefinition(original(line)) != null) return@outsideCode line
-        line.replace(Regex("""(!?)\[([^\[\]]+)]\[([^\[\]]*)]""")) { link ->
-            val label = link.groupValues[2]
-            val address = address(original(link.groupValues[3].ifBlank { label })) ?: return@replace link.value
-            "${link.groupValues[1]}[$label]($address)"
-        }.replace(Regex("""(?<![\[\]])\[([^\[\]]+)](?![(\[\]])""")) { link ->
-            val address = address(original(link.groupValues[1])) ?: return@replace link.value
-            "[${link.groupValues[1]}]($address)"
+        // Оба вида — одним проходом: второй искал бы метки и в адресе, который вписал первый.
+        line.replace(Regex("""(!?)\[([^\[\]]+)]\[([^\[\]]*)]|(?<![\[\]])\[([^\[\]]+)](?![(\[\]])""")) { link ->
+            val (picture, named, reference, short) = link.destructured
+            val label = named.ifEmpty { short }
+            val address = address(original(reference.ifBlank { label })) ?: return@replace link.value
+            // Скобки, которых [FILE_LINK] в голом адресе не ждёт, — в угловых.
+            "$picture[$label](${if (address.none { it in "()[]" }) address else "<$address>"})"
         }
     }
     return resolved.filterIndexed { at, _ -> at !in used }

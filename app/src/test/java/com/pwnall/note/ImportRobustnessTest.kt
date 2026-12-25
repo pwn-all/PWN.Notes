@@ -32,6 +32,68 @@ class ImportRobustnessTest {
         assertEquals(cases.map { it.second }, cases.map { inlineToHtml(it.first) })
     }
 
+    @Test
+    fun `чужая ссылка со скобками в адресе и с названием не режется`() {
+        val planet = "https://en.wikipedia.org/wiki/Mercury_(planet)"
+        val cases = listOf(
+            "см. [Меркурий]($planet), дальше" to """см. <a href="$planet">Меркурий</a>, дальше""",
+            "(и [Меркурий]($planet))" to """(и <a href="$planet">Меркурий</a>)""",
+            "[Меркурий]($planet \"Планета\")" to """<a href="$planet">Меркурий</a>""",
+            "[x](https://e.org \"Название\") и [y](https://i.ru)" to
+                """<a href="https://e.org">x</a> и <a href="https://i.ru">y</a>""",
+            "[x](<https://e.org/a (b>)" to """<a href="https://e.org/a (b">x</a>""",
+            // Текст с разметкой внутри ссылки разметкой и остаётся.
+            "[**x** & y](https://e.org/?a=1&b=2)" to """<a href="https://e.org/?a=1&amp;b=2"><b>x</b> &amp; y</a>""",
+            "[x](a`b`)" to "[x](a<tt>b</tt>)",
+            "[]($planet)" to """<a href="$planet">$planet</a>""",
+        )
+        assertEquals(cases.map { it.second }, cases.map { inlineToHtml(it.first) })
+        // То же через метку: адрес с такими скобками, каких голым не записать, — тоже целиком.
+        for (address in listOf(planet, "https://e.org/F((x))", "https://e.org/?q[t]=1")) {
+            assertEquals(
+                """<a href="$address">текст</a> и <a href="https://t.org">t</a>""",
+                markdownToBlocks("[текст][m] и [t]\n\n[m]: $address\n[t]: https://t.org").first().html,
+            )
+        }
+    }
+
+    /** Ни одна правка чужой разметки в адрес не заходит: ни в ссылке, ни в картинке, ни прямо в тексте. */
+    @Test
+    fun `знаки разметки в адресе остаются адресом`() {
+        val init = "https://e.org/pkg/__init__.py"
+        val same = listOf(
+            "$init и https://e.org/_a_/_b_.", "https://e.org/~bob/~al/", "![кот](https://e.org/_a_/*b*.png)",
+            "[x.pdf](media/~a~*b*.pdf)",
+        )
+        assertEquals(same, same.map(::inlineToHtml))
+        assertEquals("<b>https://e.org/a</b>, <i>$init</i> и <b>да</b>", inlineToHtml("**https://e.org/a**, _${init}_ и __да__"))
+        // Метка с таким именем есть, но в адресе это не метка.
+        assertEquals(
+            """<a href="https://e.org/a [b] c">x</a>""",
+            markdownToBlocks("[x](<https://e.org/a [b] c>)\n\n[b]: https://b.org").first().html,
+        )
+    }
+
+    @Test
+    fun `тильды Bear в адресах и перед числами остаются тильдами`() {
+        fun html(line: String) = markdownToBlocks(bearToMarkdown(line).first).single().html
+        val same = listOf("около ~100 МБ, потом ~200 МБ", "~100 МБ (потом ~200 МБ)", "~5-~10 минут", "https://e.org/~bob/ и https://e.org/~al/")
+        assertEquals(same, same.map(::html))
+        assertEquals(
+            """<a href="https://e.org/~bob/">a</a> и <u>важный <a href="https://e.org/~al/">b</a></u>""",
+            html("[a](https://e.org/~bob/) и ~важный [b](https://e.org/~al/)~"),
+        )
+        assertEquals("<u>https://e.org/~a</u> <s>нет</s> ~x~", html("~https://e.org/~a~ ~~нет~~ \\~x\\~"))
+        // Ячейка таблицы — текст: ни тега, ни черты в ней не появляется.
+        assertEquals(listOf(listOf("~раз~", "~5-~10")), markdownToBlocks(bearToMarkdown("| ~раз~ | ~5-~10 |").first).single().rows)
+        // Файл с тильдой в имени находится.
+        val files = mapOf("assets/a~1.pdf" to "imp-1.pdf", "assets/b~2.pdf" to "imp-2.pdf")
+        val placed = markdownToBlocks(bearToMarkdown("[a](assets/a~1.pdf) и [b](assets/b~2.pdf)").first) { files[it] }
+        assertEquals(listOf("imp-1.pdf", "imp-2.pdf", ""), placed.map { it.file })
+        assertEquals("todo", bearTags("#todo см. https://e.org/#/путь"))
+        assertEquals("см https://e.org/a и", bearTags("#см https://e.org/a и#"))
+    }
+
     // Было квадратично: 80 КБ — секунды на ПК, на телефоне минуты, и всё это время ввоз держал хранилище открытым.
     @Test(timeout = 2_000)
     fun `незакрытые ссылки и картинки разбираются за линейное время`() {

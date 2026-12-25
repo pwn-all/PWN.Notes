@@ -146,8 +146,8 @@ class LinearParsingTest {
         /** Начала разметки, за которыми разбор ищет конец. Новая разметка — новая строка здесь. */
         val OPENERS = listOf(
             " ", "\n", "\\", "[", "(", "<", "a", ".", "1.", "- ", "- a\n", "#", "|", "| a |\n", "> ", "`", "``\\", "```", "```\n", "```js ", "~~~", "~~~\n", "~~~js ",
-            "*a", "**a", "***a", "_a", "__a", " __a", "~a", "~~a", "==a", "^a", "\$a", "\$\$", "\$\$a", "\$\$\n",
-            "[a](", "[a](b", "[a]: b\n", "[a]: b \"", "[a]", "[a][", "[^", "[^a", "[^a]: b\n", "[[", "![", "![[", "![[a|", "!\\",
+            "*a", "**a", "***a", "_a", "__a", " __a", "~a", "~~a", " ~a", "~a ", "==a", "^a", "\$a", "\$\$", "\$\$a", "\$\$\n",
+            "[a](", "[a](b", "[a](<", "](<b", "[a](b \"", "[a](b(", "https://e/_", "https://e/~", "[a]: b\n", "[a]: b \"", "[a]", "[a][", "[^", "[^a", "[^a]: b\n", "[[", "![", "![[", "![[a|", "!\\",
             "<b>", "</b>", "<b> ", " </b>", "<sub>", "<sub> ", "<tt>", "<a href=\"", "<a href=\"b\">", "<a href=\"https://b\">", "<a href=\"https://b\"><p>", "<a href='", "<span style=\"", "<span style=\"color:red\">",
             "<table>", "<table><tr><td>", "<pre>", "<pre><br>", "<pre><div>", "<pre>\n<div>", "<li>", "<ul>", "<ul><li>", "<ol", "<h1>", "<blockquote>", "<en-media ", "<en-todo ", "<!-- {",
             "<div style=\"--en-codeblock:true\">", "<span class=\"katex\">", "<en-crypt>", "<mark>", "<input ", "<caption>", "<table><caption>", "<summary style=\"font-size:1.5em\">",

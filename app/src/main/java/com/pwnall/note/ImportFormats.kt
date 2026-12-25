@@ -1204,6 +1204,14 @@ fun parseTextBundleInfo(text: String): BundleInfo {
 }
 
 /**
+ * Тильды Bear. Одиночная — подчёркивание, и в нашей разметке оно пишется тегом: одиночная тильда у нас занята нижним
+ * индексом. Она прилегает к тексту и не стоит посреди слова: в «~100 МБ (потом ~200)» тильды значат «около». Такие,
+ * если наш разбор счёл бы их индексом, получают черту. Двойная — зачёркивание, как у всех, а снятая чертой — просто знак.
+ */
+private val BEAR_TILDE =
+    Regex("""\\.|~~+|(?<![\p{L}\p{N}])~(?=\S)([^~\n]+)(?<=[^\s\\])~(?![~\p{L}\p{N}])|~(?=[^\s~]+~)""")
+
+/**
  * Разметка Bear («Polar Bear») в наш Markdown. Отличий от CommonMark немного, но они есть:
  * одиночная тильда — подчёркивание, а не зачёркивание, и тег может быть из нескольких слов. Код остаётся как есть:
  * `cp ~/a ~/b` — это пути.
@@ -1213,10 +1221,13 @@ fun bearToMarkdown(text: String): Pair<String, List<Loss>> {
     val note = Regex("""(\[[^\[\]]*]\([^)\[]*\))<!-- \{([^{}]*)\} -->""")
     var resized = false
     val out = text.split('\n').outsideCode { line, _ ->
-        // Подчёркивание Bear теперь не теряется: в нашей разметке оно пишется тем же тегом,
-        // что и в любом Markdown, — а одиночная тильда у нас занята нижним индексом.
-        // Двойная — зачёркивание, как у всех: её половина подчёркиванием не становится.
-        line.replace(Regex("(?<!~)~([^~\n]+)~(?!~)"), "<u>$1</u>").replace(note) {
+        // Ячейка таблицы — текст без разметки: тег в ней так и остался бы тегом.
+        val row = line.trim().let { it.startsWith('|') && it.endsWith('|') }
+        val marked = if (row) line else line.replace(BEAR_TILDE) { tilde ->
+            val underlined = tilde.groupValues[1]
+            if (underlined.isNotEmpty()) "<u>$underlined</u>" else if (tilde.value == "~") "\\~" else tilde.value
+        }
+        marked.replace(note) {
             if ("width" in it.groupValues[2]) resized = true
             it.groupValues[1]
         }
@@ -1232,8 +1243,8 @@ private val BEAR_TAG = Regex("""(?:^|\s)#(?:([^\s#](?:[^#]*[^\s#])?)#(?![\p{L}\p
 
 /** Теги Bear из текста — все они станут метками заметки. `#include` в коде — не тег. */
 fun bearTags(text: String): String = buildList {
-    text.split('\n').outsideCode { line, _ ->
-        BEAR_TAG.findAll(line).forEach { add(it.groupValues.drop(1).joinToString("").trim('/', '-')) }
+    text.split('\n').outsideCode { line, original ->
+        BEAR_TAG.findAll(line).forEach { add(original(it.groupValues.drop(1).joinToString("")).trim('/', '-')) }
         line
     }
 }.toTagField()
