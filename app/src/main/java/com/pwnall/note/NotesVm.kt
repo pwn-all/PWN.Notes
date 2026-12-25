@@ -1196,8 +1196,10 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                         // История — под тем же ключом: она уходит со своей версией, та — в [ApplyPlan.copies].
                         own != null -> {
                             val there = db.note(own)
-                            // У отдельной уже другой пароль: в её истории эту версию не открыло бы ничто — ещё одна заметка.
-                            val apart = if (there?.stale(old) == true) old.asOwnNote { it }.copy(id = UUID.randomUUID().toString()) else null
+                            // У отдельной уже другой пароль — или станет другим этой же синхронизацией: в её истории эту
+                            // версию не открыло бы ничто. Ещё одна заметка.
+                            val soon = plan.updated.firstOrNull { it.id == own } ?: there
+                            val apart = if (soon?.stale(old) == true) old.asOwnNote { it }.copy(id = UUID.randomUUID().toString()) else null
                             db.revisions().move(note.id, apart?.id ?: own)
                             if (apart != null) {
                                 db.write(apart.id, Seen()) { apart }

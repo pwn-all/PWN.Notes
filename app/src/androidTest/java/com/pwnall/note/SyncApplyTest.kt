@@ -209,6 +209,17 @@ class SyncApplyTest {
         assertEquals(locked, db.notes().byId(own.id))
         assertEquals(emptyList<Revision>(), db.revisions().byNote(own.id))
         assertEquals(setOf(own.id), skipped)
+
+        // Другой пароль у отдельной приехал этой же синхронизацией — порядок заметок в пакете ничего не решает.
+        val rekeyed = locked.copy(updatedAt = own.updatedAt + 1, past = own.version())
+        for (order in listOf(listOf(there, rekeyed), listOf(rekeyed, there))) {
+            db.clearAllTables()
+            listOf(mine, own).forEach { db.notes().put(it) }
+            val pack = readPackage(packageOf(order, "отправитель", emptyList()) { error(it) })!!
+            assertTrue(vm.applySync(planApply(listOf(mine, own), pack.payload, MergeMode.NEWER) { it }, pack))
+            val texts = db.notes().allIds().map { db.notes().byId(it)!! }.filter { it.salt == salt }.map { read(it, "прежний") }
+            assertEquals(listOf("здесь"), texts)
+        }
     }
 
     /** Строку заметки успели сменить, пока смотрели на план: не ложится ни присланная, ни наша отдельной. */
