@@ -90,6 +90,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import androidx.core.net.toUri
 import com.pwnall.note.Block
 import com.pwnall.note.BlockType
@@ -689,6 +690,7 @@ private val BOX_GAP_X = 14.dp
 private val BOX_GAP_Y = 34.dp
 private val LABEL_GAP = 96.dp
 private val TRACK_STEP = 6.dp
+private val LABEL_LINE = 16.sp
 private const val DETOURS_MAX = 8
 
 /**
@@ -736,6 +738,24 @@ internal class DiagramLayout(private val diagram: Diagram, val box: Size, gap: S
         return start + if (back) listOf(spot(along(to), lane), spot(along(to), across(to) + boxAcross / 2))
         else listOf(spot(before(level(to)), lane), spot(before(level(to)), across(to)), spot(along(to) - boxAlong / 2, across(to)))
     }
+
+    /** Левый верхний угол подписи [text] у стрелки [index]. */
+    fun labelAt(index: Int, text: Size): Offset {
+        val way = route(index)
+        val straight = way.size == 2
+        val middle = if (straight) (way[0] + way[1]) / 2f else (way[2] + way[3]) / 2f
+        return when {
+            !diagram.vertical -> Offset(middle.x - text.width / 2, middle.y - text.height)
+            // Обход у своей рамки, под своей дорожкой: дальше он в щели между столбцами, где подписи не поместиться.
+            !straight -> Offset(way[1].x + 4f, way[1].y)
+            detours == 0 -> Offset(middle.x + 4f, middle.y - text.height / 2)
+            // Последняя строка промежутка: выше — подписи обходов.
+            else -> way[1].y.let { end ->
+                val y = end - halfAlong / 2
+                Offset(way[0].x + (way[1].x - way[0].x) * (y - way[0].y) / (end - way[0].y) + 4f, y - text.height / 2)
+            }
+        }
+    }
 }
 
 /**
@@ -754,11 +774,14 @@ private fun DiagramView(chart: String) {
     val layout = remember(diagram, density) {
         with(density) {
             // Подписи стрелок, что идут вбок, стоят между рамками, а у идущих вниз — справа от линии, и за последним столбцом.
-            val labels = if (diagram.edges.any { it.label.isNotBlank() }) LABEL_GAP else 0.dp
+            val labelled = diagram.edges.any { it.label.isNotBlank() }
+            val labels = if (labelled) LABEL_GAP else 0.dp
             val gapX = if (diagram.vertical) BOX_GAP_X else maxOf(labels, BOX_GAP_Y)
+            // Дорожка с подписью — не уже строки текста, а она растёт вместе с размером шрифта.
+            val text = if (labelled) LABEL_LINE.toPx() else 0f
             DiagramLayout(
-                diagram, Size(BOX_WIDTH.toPx(), BOX_HEIGHT.toPx()), Size(gapX.toPx(), BOX_GAP_Y.toPx()), TRACK_STEP.toPx(),
-                margin = if (diagram.vertical) labels.toPx() else 0f,
+                diagram, Size(BOX_WIDTH.toPx(), BOX_HEIGHT.toPx()), Size(gapX.toPx(), maxOf(BOX_GAP_Y.toPx(), text * 2)),
+                step = maxOf(TRACK_STEP.toPx(), text), margin = if (diagram.vertical) labels.toPx() else 0f,
             )
         }
     }
@@ -813,24 +836,14 @@ private fun DiagramView(chart: String) {
                 }
                 arrowHead(way.last(), point, line)
                 if (edge.label.isNotBlank()) {
-                    val straight = way.size == 2
                     val label = measurer.measure(
                         AnnotatedString(edge.label),
                         TextStyle(fontSize = 11.sp, color = faded),
                         overflow = TextOverflow.Ellipsis,
                         maxLines = 1,
-                        constraints = Constraints(maxWidth = (if (straight && !diagram.vertical) layout.gap.width else boxW + layout.gap.width).toInt()),
+                        constraints = Constraints(maxWidth = (if (way.size == 2 && !diagram.vertical) layout.gap.width else boxW + layout.gap.width).toInt()),
                     )
-                    val middle = if (straight) (way[0] + way[1]) / 2f else (way[2] + way[3]) / 2f
-                    drawText(
-                        label,
-                        topLeft = when {
-                            !diagram.vertical -> Offset(middle.x - label.size.width / 2f, middle.y - label.size.height)
-                            straight -> Offset(middle.x + 4f, middle.y - label.size.height / 2f)
-                            // Обход у своей рамки: дальше он в щели между столбцами, где подписи не поместиться.
-                            else -> Offset(way[1].x + 4f, if (back) way[1].y else way[1].y - label.size.height)
-                        },
-                    )
+                    drawText(label, topLeft = layout.labelAt(index, label.size.toSize()))
                 }
             }
 

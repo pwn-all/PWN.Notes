@@ -1,6 +1,7 @@
 package com.pwnall.note
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import com.pwnall.note.ui.DiagramLayout
 import org.junit.Assert.assertEquals
@@ -151,6 +152,30 @@ class DiagramTest {
             // Своя дорожка у каждого обхода — по обеим осям.
             assertEquals(turns.size, turns.map { it.x }.distinct().size)
             assertEquals(turns.size, turns.map { it.y }.distinct().size)
+        }
+    }
+
+    /** Наложенные подписи не прочесть: чьё условие у какой стрелки, уже не понять. */
+    @Test
+    fun `подписи стрелок не ложатся друг на друга и под рамки`() {
+        val charts = listOf(
+            "A --> B\n B --> C\n C --> D\n A -->|x| C\n A -->|y| D",
+            "A --> B --> C --> D\n D -->|a| A\n C -->|b| B",
+            "Draft -->|submitted| Review\n Review -->|rejected| Draft",
+            "A -->|да| B\n B -->|назад| A\n A -->|мимо| C\n B -->|дальше| C",
+        )
+        val text = Size(60f, 15f)
+        for (chart in charts) for (way in listOf("TD", "LR")) {
+            val diagram = parseDiagram("graph $way\n $chart")!!
+            val layout = DiagramLayout(diagram, Size(116f, 46f), Size(if (way == "TD") 14f else 96f, 34f), 16f, margin = if (way == "TD") 96f else 0f)
+            val labels = diagram.edges.indices.filter { diagram.edges[it].label.isNotBlank() }.map { Rect(layout.labelAt(it, text), text) }
+            labels.forEachIndexed { index, label ->
+                assertTrue("$way $chart: подпись $index за краем", label.left >= 0 && label.right <= layout.size.width && label.bottom <= layout.size.height)
+                labels.drop(index + 1).forEach { assertFalse("$way $chart: $label на $it", label.overlaps(it)) }
+                diagram.nodes.indices.forEach {
+                    assertFalse("$way $chart: $label под рамкой $it", label.overlaps(Rect(layout.centre(it) - Offset(58f, 23f), layout.box)))
+                }
+            }
         }
     }
 
