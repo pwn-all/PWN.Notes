@@ -342,10 +342,16 @@ class EditorLogicTest {
             linkHtml("https://x/\" onclick=\"a", "t"),
         )
         // Окно ссылки в режиме разметки пишет её этой же записью: скобки и пробел ссылку не ломают.
-        for ((address, label) in listOf("https://a.b/c (d)" to "Отчёт [2025]", "https://a.b/)" to "*а*")) {
+        val links = listOf(
+            "https://a.b/c (d)" to "Отчёт [2025]", "https://a.b/)" to "*а*",
+            "tel:+7999" to "tel:+7999", "mailto:a_b@example.com" to "mailto:a_b@example.com",
+        )
+        for ((address, label) in links) {
             val back = markdownToBlocks(inlineToMarkdown(linkHtml(address, label))).single().html
             assertEquals(linkHtml(address.replace(" ", "%20"), label), back)
         }
+        // Адрес сайта нажимается и без скобок.
+        assertEquals("https://a.b/c?d=1&e", inlineToMarkdown(linkHtml("https://a.b/c?d=1&e", "https://a.b/c?d=1&e")))
     }
 
     @Test

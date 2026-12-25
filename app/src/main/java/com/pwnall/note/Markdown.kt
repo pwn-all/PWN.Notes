@@ -181,8 +181,8 @@ private fun tagsToMarkdown(tags: String, write: (String) -> String = { it }): St
             val address = link.name
             val label = link.inner
             when {
-                // Текст совпал с адресом — скобки только мешают: адрес и так кликается.
-                label.isBlank() || label == address -> address
+                // Текст совпал с адресом сайта — скобки только мешают: адрес и так кликается. Почта и телефон — нет.
+                label.isBlank() || label == address && linkAt(address, 0)?.text == address -> address
                 // Скобки в тексте и в адресе закрыли бы ссылку раньше времени.
                 else -> "[${label.replace(Regex("""[\[\]]"""), """\\$0""")}](" +
                     address.replace(Regex("""[\\()\[\]]"""), """\\$0""").replace(Regex("""\s"""), "%20") + ")"
