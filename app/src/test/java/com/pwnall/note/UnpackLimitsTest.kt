@@ -152,5 +152,9 @@ class UnpackLimitsTest {
             override fun read(b: ByteArray, off: Int, len: Int) = len
         }
         assertThrows(ArchiveTooBig::class.java) { UnpackBudget().counted(endless).skip(Long.MAX_VALUE) }
+        // У восстановления копии предел растёт с прочитанным: честной большой копии его хватает, бомбе — нет.
+        val copy = UnpackBudget(maxBytes = 1_000, packed = { 100 })
+        assertEquals(6_000, copy.counted(endless).skip(6_000))
+        assertThrows(ArchiveTooBig::class.java) { copy.counted(endless).skip(1) }
     }
 }

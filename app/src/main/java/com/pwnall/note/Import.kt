@@ -60,6 +60,9 @@ internal const val MAX_ENTRY_BYTES = 64L * 1024 * 1024
 internal const val UNPACK_MAX_BYTES = 2L * 1024 * 1024 * 1024
 private const val UNPACK_MAX_ENTRIES = 200_000
 
+/** Во столько раз сжимаются разве что журналы: снимки, звук и всё защищённое — почти никак, а бомба — в тысячу. */
+private const val HONEST_RATIO = 50L
+
 /**
  * Предел для архива модели речи: распакованная модель лежит на диске, а не в памяти, и большая
  * whisper в fp32 вместе с int8 честно весит больше 2 ГБ. Бомбу держит и такой предел.
@@ -78,8 +81,11 @@ class ArchiveTooBig : IOException("archive too big")
 /**
  * Счёт распаковки одного архива: объём и число записей, превышение — [ArchiveTooBig]. Считается
  * выход распаковщика, а не вход: мегабайт bzip2 разворачивается в десятки гигабайт.
+ *
+ * [packed] — сколько сжатого уже прочитано, где общего предела быть не может: он растёт вместе с прочитанным, по
+ * [HONEST_RATIO] на байт.
  */
-class UnpackBudget(private val maxBytes: Long = UNPACK_MAX_BYTES) {
+class UnpackBudget(private val maxBytes: Long = UNPACK_MAX_BYTES, private val packed: () -> Long = { 0 }) {
     private var bytes = 0L
     private var entries = 0
 
@@ -112,7 +118,7 @@ class UnpackBudget(private val maxBytes: Long = UNPACK_MAX_BYTES) {
 
     private fun take(count: Long) {
         bytes += count
-        if (bytes > maxBytes) throw ArchiveTooBig()
+        if (bytes > maxBytes + HONEST_RATIO * packed()) throw ArchiveTooBig()
     }
 }
 

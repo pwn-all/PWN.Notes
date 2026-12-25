@@ -240,6 +240,10 @@ private const val ZIP_END_BYTES = 22
 internal class ZipTail(input: InputStream) : java.io.FilterInputStream(input) {
     private var tail = ByteArray(0)
 
+    /** Сколько байт архива уже прочитано. */
+    var taken = 0L
+        private set
+
     val complete: Boolean
         get() = tail.size == ZIP_END_BYTES && tail.copyOf(ZIP_END.size).contentEquals(ZIP_END)
 
@@ -250,6 +254,7 @@ internal class ZipTail(input: InputStream) : java.io.FilterInputStream(input) {
     override fun markSupported(): Boolean = false
 
     private fun keep(b: ByteArray, off: Int, count: Int) {
+        taken += count
         val joined = tail + b.copyOfRange(off + maxOf(0, count - ZIP_END_BYTES), off + count)
         tail = joined.copyOfRange(maxOf(0, joined.size - ZIP_END_BYTES), joined.size)
     }
@@ -350,12 +355,14 @@ suspend fun importBackup(
         val received = HashMap<String, BackupFile>()
         val here = HashMap<String, BackupFile>()
         // Копия бывает чужой — и бомбой: всё, что читается в память (описи), или пропускается, считается.
-        // Вложения — нет: они пишутся на диск потоком и при сорванном восстановлении убираются, а с пределом
-        // копия большого пространства, сделанная самим приложением, не вернулась бы. Уже лежащие — тоже нет.
+        // Вложениям предел — по размеру самой копии: с постоянным копия большого пространства, сделанная самим
+        // приложением, не вернулась бы, а без него бомба заняла бы весь телефон насовсем — контейнер не сжимается.
         val budget = UnpackBudget()
+        val files = UnpackBudget(packed = { plain.taken })
         val zip = ZipInputStream(plain)
         while (true) {
             val entry = zip.nextEntry ?: break
+            budget.entry()
             val data = budget.counted(zip)
             fun text() = data.readBytes().decodeToString()
             when {
@@ -370,7 +377,7 @@ suspend fun importBackup(
                     val name = entry.name.removePrefix("media/")
                     if (validMediaName(name)) {
                         held += name
-                        val hashing = Hashing(zip)
+                        val hashing = Hashing(files.counted(zip))
                         // Вложение с тем же именем уже лежит и читается: его не трогаем, а тот ли это файл — сверяется ниже.
                         // Читается оно один раз: имя в чужом архиве повторяется сколько угодно, и данных за ним может не быть.
                         val mine = here[name] ?: stored(vault, name)
