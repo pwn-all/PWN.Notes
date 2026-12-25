@@ -306,7 +306,7 @@ fun blockLines(blocks: List<Block>): List<String> {
 fun noteToMarkdown(note: Note, blocks: List<Block>): String {
     val body = blocksToMarkdown(blocks.map { it.copy(file = outsideName(it.file)) })
     // Заголовок — такой же текст: без снятых чертой знаков «2 * 3» вернулось бы из файла курсивом.
-    return if (note.title.isBlank()) body else "# ${inlineToMarkdown(escapeHtmlText(note.title))}\n\n$body"
+    return htmlAsText(if (note.title.isBlank()) body else "# ${inlineToMarkdown(escapeHtmlText(note.title))}\n\n$body")
 }
 
 /** Текст без тегов. Адрес ссылки — рядом с её текстом: в чистом тексте он иначе пропал бы совсем. */

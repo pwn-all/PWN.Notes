@@ -235,7 +235,9 @@ private fun textless(name: String) = ImportReport(skipped = 1, textless = listOf
 
 /** Заметка из файла с разметкой, сам он пришёл или в архиве: заголовок — из текста, а нет его — из имени; null — пусто. */
 internal fun parseMarkdownFile(text: String, name: String, attachment: ((String) -> String?)? = null): ImportedNote? {
-    val blocks = markdownToBlocks(stripFrontMatter(text), attachment)
+    val body = stripFrontMatter(text)
+    // В `.txt` текст набран руками: `&nbsp;` в нём — это `&nbsp;`.
+    val blocks = if (name.endsWith(".txt", ignoreCase = true)) markdownToBlocks(body, attachment) else importedMarkdown(body, attachment)
     val head = (blocks.firstOrNull() ?: return null).takeIf { it.type == BlockType.HEAD }
     return ImportedNote(
         title = head?.html?.htmlToPlainText()?.trim().orEmpty().ifBlank { name.substringBeforeLast('.') },
@@ -395,7 +397,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
                 val (markdown, lost) = bearToMarkdown(data.decodeToString())
                 notes += ImportedNote(
                     title = info.title.ifBlank { bundle.substringAfterLast('/').removeSuffix(".textbundle") },
-                    blocks = markdownToBlocks(markdown, attachment),
+                    blocks = importedMarkdown(markdown, attachment),
                     tag = bearTags(markdown),
                     createdAt = info.createdAt,
                     updatedAt = info.updatedAt.takeIf { it > 0 } ?: times[path] ?: 0,
@@ -816,7 +818,10 @@ private val MARKED = Regex("$MARK_OPEN(\\d+)$MARK_CLOSE")
  */
 private val OWN_MARKS = Regex("[$MARK_OPEN$MARK_CLOSE${ESCAPE_BASE.toChar()}-${(ESCAPE_BASE + 127).toChar()}]")
 
-/** Обратная черта перед знаком разметки — `\*звёздочка\*` остаётся звёздочками — или ряд обратных кавычек. */
+/** Знаки, которые снимает обратная черта. */
+private val SIGN = Regex("""[\\`*_{}\[\]()#+\-.!<>~^=|"'&]""")
+
+/** Обратная черта перед знаком разметки ([SIGN]) — `\*звёздочка\*` остаётся звёздочками — или ряд обратных кавычек. */
 private val ESCAPED_OR_TICKS = Regex("""\\([\\`*_{}\[\]()#+\-.!<>~^=|"'&])|`+""")
 
 /**
@@ -863,9 +868,9 @@ private fun String.replaceEscapedOrCode(escaped: (Char) -> String, code: (String
 private val LINK_ADDRESS =
     Regex("""(?<=]\(<)[^<>]+(?=>)|(?<=]\()(?!<)[^()\s\[]+(?:\([^()\s\[]*\)[^()\s\[]*){0,50}(?=\)|\s+"[^"]*"\))""")
 
-/** Адрес прямо в тексте. Знаки препинания и метки на его конце — уже не он: `**https://a.b**`. */
+/** Адрес прямо в тексте. Знаки препинания, метки и черта на его конце — уже не он: `**https://a.b**`, `https://a.b\<br>`. */
 private val BARE_ADDRESS =
-    Regex("""(?:https?://|www\.)[^\s<>"\[\]]*[^\s<>"\[\]*_~=^.,:;!?)]""", RegexOption.IGNORE_CASE)
+    Regex("""(?:https?://|www\.)[^\s<>"\[\]]*[^\s<>"\[\]*_~=^.,:;!?)\\]""", RegexOption.IGNORE_CASE)
 
 /**
  * Правка чужой разметки до разбора — только там, где она разметка. [change] не получает ни блоков кода, ни кода внутри
@@ -893,10 +898,11 @@ internal fun List<String>.outsideCode(change: (String, original: (String) -> Str
 
 /**
  * Голая ссылка в угловых скобках: `<https://…>`. Скобки к этому моменту уже экранированы, и адрес кончается на
- * первой же из них: на тысячах `<http:` без закрывающей поиск иначе шёл бы до конца строки от каждой.
+ * первой же из них: на тысячах `<http:` без закрывающей поиск иначе шёл бы до конца строки от каждой. Снятая чертой
+ * (U+E13C и U+E13E, [ESCAPE_BASE]) адрес тоже кончает.
  */
 private val AUTO_LINK = Regex(
-    """&lt;((?:https?|mailto):(?!&gt;)[^\s<>&]*(?:&(?![lg]t;)[^\s<>&]*){0,200})&gt;""",
+    """&lt;((?:https?|mailto):(?!&gt;)[^\s<>&\uE13C\uE13E]*(?:&(?![lg]t;)[^\s<>&\uE13C\uE13E]*){0,200})&gt;""",
     RegexOption.IGNORE_CASE,
 )
 
@@ -1086,6 +1092,90 @@ internal fun markdownToBlocks(text: String, attachment: ((String) -> String?)? =
     }
     return (if (attachment == null) blocks else blocks.flatMap(::withAttachments))
         .dropLastWhile { it.html.isBlank() && it.type == BlockType.TEXT && it.rows.isEmpty() }
+}
+
+/**
+ * HTML внутри строки Markdown: сущность, перевод строки, тег вместе с его текстом, прочий тег. Снятый чертой берётся
+ * вместе с ней: `\&nbsp;` и `\<br>` набраны буквами. Через прочие снятые знаки поиск переступает: `\\<br>` — черта и перевод.
+ */
+private val HTML_IN_LINE = tagRegex(
+    """\\?(?:&[#a-z0-9]+;|<br\s*/?>\s*|<(a|audio|video|iframe)\s[^<>]*>([^<>]*)</\1>|<[a-z/!][^<>]*>)|\\.""",
+)
+
+/** То же в строке таблицы: там черта снимает только `|` и `<br>` ([CELL_MARK]), и перед прочими знаками она просто черта. */
+private val HTML_IN_ROW = tagRegex(
+    """\\?(?:&[#a-z0-9]+;|<(a|audio|video|iframe)\s[^<>]*>([^<>]*)</\1>|<[a-z/!][^<>]*>)""",
+)
+
+private val BREAK = tagRegex("""<br\s*/?>\s*""")
+
+/** Начало строки цитаты. Не длиннее двух десятков знаков: оно повторяется за каждым `<br>`, и файл из них раздулся бы в квадрат. */
+private val QUOTED = Regex("""^\s{0,9}>[>\s]{0,9}""")
+private val SRC = attribute("src")
+private val ALT = attribute("alt")
+
+/** Каждый кусок HTML в разметке вне кода и адресов — через [write]: кусок, его строка, таблица ли она, каким он был. */
+private fun List<String>.eachHtml(write: (MatchResult, String, Boolean, (String) -> String) -> String): String =
+    outsideCode { line, original ->
+        val row = line.trimStart().startsWith("|")
+        line.replaceEach(if (row) HTML_IN_ROW else HTML_IN_LINE) { write(it, line, row, original) }
+    }.joinToString("\n")
+
+/** Сущности — знаками. Знак наших меток сущностью и остаётся: номер за ним приняли бы за отложенный кусок. */
+private fun String.revealed(): String =
+    replaceEach(ENTITY) { it.value.decodeEntities().takeUnless(OWN_MARKS::containsMatchIn) ?: it.value }
+
+/** Прочтёт ли ввоз кусок как HTML: известная сущность или тег с адресом. Перевод строки — отдельно ([BREAK]). */
+private fun readAsHtml(piece: String): Boolean = when (piece[0]) {
+    '&' -> piece.revealed() != piece
+    '<' -> SRC.containsMatchIn(piece) || HREF.containsMatchIn(piece)
+    else -> false
+}
+
+/**
+ * Markdown из чужого файла. Редакторы Joplin, Bear и Obsidian пишут прямо в него HTML: сущности, `<br>`, а тегом —
+ * картинку, которой задали размер (`<img src=":/id" width="300">`), и вложенный файл. Сущности становятся знаками, но не
+ * разметкой, `<br>` — концом строки, а тег с файлом выгрузки — вложением: иначе файл стёрся бы как ничей. Прочие теги
+ * остаются текстом. В режиме разметки такое набирает человек, и там это текст ([markdownToBlocks]).
+ */
+internal fun importedMarkdown(text: String, attachment: ((String) -> String?)? = null): List<Block> {
+    val lines = text.removePrefix(BOM).replace("\r\n", "\n").split('\n')
+    val markdown = lines.eachHtml { piece, line, row, original ->
+        val found = piece.value
+        val typed = found.removePrefix("\\")
+        when {
+            typed != found -> if (row && readAsHtml(typed)) typed else found
+            BREAK.matches(found) -> when {
+                row -> found
+                // В конце строки она и так кончается.
+                piece.range.last == line.lastIndex -> ""
+                else -> "\n" + QUOTED.find(line)?.value.orEmpty()
+            }
+            !readAsHtml(found) -> found
+            found[0] == '<' -> fileTag(found, piece.groupValues[2], original, attachment) ?: found
+            row -> found.revealed().replace('\n', ' ').replace("|", "\\|")
+            else -> found.revealed().replace(SIGN, "\\\\$0")
+        }
+    }
+    return markdownToBlocks(markdown, attachment)
+}
+
+/** Тег с файлом выгрузки — ссылкой на него; null — в нём не файл. [inner] — текст внутри тега. */
+private fun fileTag(tag: String, inner: String, original: (String) -> String, attachment: ((String) -> String?)?): String? {
+    val opening = tag.substringBefore('>')
+    val address = (SRC.find(opening) ?: HREF.find(opening))?.attributeValue?.revealed() ?: return null
+    val file = attachment?.invoke(original(address)) ?: return null
+    val label = (ALT.find(opening)?.attributeValue ?: inner).revealed()
+        // Номер файла Joplin человеку ничего не говорит.
+        .ifBlank { if (address.startsWith(":/")) "" else address.substringAfterLast('/') }
+    return "![${label.replace(Regex("""[\[\]|\\\s]"""), " ")}](media/$file)"
+}
+
+/** Разметка файла, из которого набранное буквами `&nbsp;`, `<br>` или `<img …>` буквами и вернётся: перед ним черта. */
+internal fun htmlAsText(markdown: String): String = markdown.split('\n').eachHtml { piece, _, row, _ ->
+    val found = piece.value
+    val read = if (row) readAsHtml(found.removePrefix("\\")) else readAsHtml(found) || BREAK.matches(found)
+    if (read) "\\" + found else found
 }
 
 /**

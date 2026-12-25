@@ -1179,6 +1179,44 @@ type_: 1"""
     }
 
     @Test
+    fun `картинка и файл, записанные в markdown тегом, становятся вложениями`() {
+        val text = """
+            |до <img src="img/кот%20на%20окне.png" alt="Кот" width="300"> после
+            |<IMG width=10 src=/media/x.jpg>
+            |<a href='files/doc.pdf'>Счёт &amp; акт</a>, <a href="files/doc.pdf"><b>он же</b></a>
+            |<video src="files/doc.pdf" controls></video>
+            |<a href="files/doc.pdf">где src = x</a>
+        """.trimMargin()
+        val blocks = importedMarkdown(text) { ref -> attachmentFor(stored, "vault/a.md", ref) }
+        assertEquals(
+            listOf(
+                Triple(BlockType.IMAGE, "imp-1.png", ""), Triple(BlockType.TEXT, "", "до  после"),
+                Triple(BlockType.IMAGE, "imp-3.jpg", ""),
+                Triple(BlockType.FILE, "imp-2.pdf", "Счёт & акт"), Triple(BlockType.FILE, "imp-2.pdf", "doc.pdf"),
+                Triple(BlockType.TEXT, "", ", &lt;b&gt;он же&lt;/b&gt;&lt;/a&gt;"),
+                Triple(BlockType.FILE, "imp-2.pdf", "doc.pdf"),
+                Triple(BlockType.FILE, "imp-2.pdf", "где src = x"),
+            ),
+            blocks.map { Triple(it.type, it.file, it.html) },
+        )
+
+        val table = importedMarkdown("| <img src='doc.pdf' alt='Счёт'> &amp; | \\<img src='doc.pdf'> |") { "imp-2.pdf" }
+        assertEquals(listOf(listOf("Счёт &", "<img src='doc.pdf'>")), table.first().rows)
+        assertEquals(listOf("", "imp-2.pdf"), table.map { it.file })
+
+        // Код, снятое чертой, сеть, ненайденное и `data-src` остаются текстом.
+        val kept = listOf(
+            "`<img src=\"doc.pdf\">`", "```\n<img src=\"doc.pdf\"> &nbsp; <br>\n```", "\\<img src=\"doc.pdf\">",
+            "<img src=\"https://e.org/doc.pdf\">", "<img src=\"нет.pdf\">", "<img data-src=\"doc.pdf\">", "<span title=\"doc.pdf\">",
+        )
+        for (line in kept) {
+            val block = importedMarkdown(line) { ref -> attachmentFor(stored, "vault/a.md", ref) }.single()
+            assertEquals(line, "", block.file)
+            assertEquals(line, line.trim('`', '\n').removePrefix("\\"), block.html.htmlToPlainText())
+        }
+    }
+
+    @Test
     fun `вложения из ячеек таблицы встают под ней`() {
         val text = """
             || Что | Файл |
@@ -1197,6 +1235,39 @@ type_: 1"""
             listOf("" to "", "imp-1.png" to "", "imp-2.pdf" to "Договор", "imp-3.jpg" to "", "imp-2.pdf" to "doc.pdf", "" to "после"),
             blocks.map { it.file to it.html },
         )
+    }
+
+    @Test
+    fun `сущности и br в чужом markdown - знаки и конец строки, а не буквы`() {
+        fun lines(text: String) = importedMarkdown(text).map { "${it.type} ${it.html}" }
+        assertEquals(listOf("TEXT 10 кг — <b>всё</b>"), lines("10&nbsp;кг &mdash; **всё**"))
+        assertEquals(listOf("TEXT раз", "TEXT два", "TEXT три"), lines("раз<br>два<BR />  три<br>"))
+        assertEquals(listOf("QUOTE раз", "QUOTE два"), lines("> раз<br/>два"))
+        // Знак из сущности — текст: ни пометкой, ни тегом он не становится.
+        assertEquals(listOf("TEXT *а* &lt;u&gt;б&lt;/u&gt; &amp;nbsp;"), lines("&#42;а&#42; &lt;u&gt;б&lt;/u&gt; &amp;nbsp;"))
+        // Незнакомая сущность, снятая чертой и та, что в коде, — как есть.
+        assertEquals(listOf("TEXT &amp;foo; &amp;nbsp; &lt;br&gt; <tt>&amp;nbsp;&lt;br&gt;</tt>"), lines("&foo; \\&nbsp; \\<br> `&nbsp;<br>`"))
+        assertEquals(
+            listOf(listOf("а | б", "в\nг", "&nbsp;")),
+            importedMarkdown("| а &#124; б | в<br>г | \\&nbsp; |").single().rows,
+        )
+        // Сущность не подделает нашу метку отложенного куска.
+        assertEquals(listOf("TEXT &amp;#xE020;7&amp;#57377; <tt>к</tt>"), lines("&#xE020;7&#57377; `к`"))
+
+        // Чужой файл — это `.md`, Joplin и Markdown из Standard Notes, а `.txt` и режим разметки человек набирает сам.
+        val text = "а&nbsp;б<br>в"
+        assertEquals(listOf("а б", "в"), parseMarkdownFile(text, "a.md")!!.blocks.map { it.html })
+        assertEquals(listOf("а б", "в"), parseJoplinItem("Т\n\n$text\n\nid: 1\ntype_: 1")!!.blocks.map { it.html })
+        assertEquals(listOf("а&amp;nbsp;б&lt;br&gt;в"), parseMarkdownFile(text, "a.txt")!!.blocks.map { it.html })
+        assertEquals(listOf("а&amp;nbsp;б&lt;br&gt;в"), markdownToNoteBlocks(text, emptyList()).map { it.html })
+    }
+
+    @Test
+    fun `joplin - картинка, которой задали размер, остаётся в заметке`() {
+        val id = "1b175bb38bba47baac22b0b47f778113"
+        val raw = "Т\n\n<img src=\":/$id\" alt=\"\" width=\"300\" height=\"200\" class=\"jop-noMdConv\">\n\nid: a\ntype_: 1"
+        val note = parseJoplinItem(raw) { ref -> "imp-1.png".takeIf { ref == ":/$id" } }!!
+        assertEquals(listOf(BlockType.IMAGE to "imp-1.png"), note.blocks.map { it.type to it.file })
     }
 
     @Test

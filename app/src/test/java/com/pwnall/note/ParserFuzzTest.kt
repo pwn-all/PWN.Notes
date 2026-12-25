@@ -72,6 +72,7 @@ class ParserFuzzTest {
         stripFrontMatter(s)
         frontMatterTag(s)
         markdownToNoteBlocks(s, blocks)
+        importedMarkdown(s) { "imp-1.png" }
         val everyType = BlockType.entries.map {
             Block(type = it, html = s, file = s, lang = s, transcript = s, rows = listOf(listOf(s, s)))
         }

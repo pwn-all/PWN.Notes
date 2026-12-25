@@ -94,6 +94,13 @@ class ImportRobustnessTest {
         assertEquals("см https://e.org/a и", bearTags("#см https://e.org/a и#"))
     }
 
+    @Test
+    fun `начало цитаты не повторяется целиком за каждым br`() {
+        val blocks = importedMarkdown(">".repeat(20_000) + "а<br>".repeat(20_000) + "б")
+        assertEquals(20_001, blocks.size)
+        assertEquals(true, blocks.drop(1).sumOf { it.html.length } < 2_000_000)
+    }
+
     // Было квадратично: 80 КБ — секунды на ПК, на телефоне минуты, и всё это время ввоз держал хранилище открытым.
     @Test(timeout = 2_000)
     fun `незакрытые ссылки и картинки разбираются за линейное время`() {

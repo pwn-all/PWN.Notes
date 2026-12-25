@@ -191,10 +191,10 @@ private fun ownBlock(marked: String) = "<div>$marked</div>"
 private val KEPT_TAG = tagRegex("<(/?)(a|b|strong|i|em|u|ins|s|strike|del|sub|sup|mark|code|tt|span)\\b[^>]*>")
 
 /** Значение атрибута [name] в его теге: в кавычках любого вида или без них — в одной из трёх групп. */
-private fun attribute(name: String) = tagRegex("""\s$name\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))""")
+internal fun attribute(name: String) = tagRegex("""\s$name\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))""")
 
 /** Что прочла [attribute]: из трёх групп заполнена одна. */
-private val MatchResult.attributeValue get() = groupValues.drop(1).joinToString("")
+internal val MatchResult.attributeValue get() = groupValues.drop(1).joinToString("")
 
 private val STYLE = attribute("style")
 
@@ -270,7 +270,7 @@ private val SPACING = Regex("[ \t\r\n]+")
 private val ANCHOR_OPEN = tagRegex("<a\\s[^>]*>")
 private val ANCHOR_CLOSE = tagRegex("</a>")
 
-private val HREF = attribute("href")
+internal val HREF = attribute("href")
 
 /** Адрес ссылки из её тега, раскрытый; null — его нет (якорь `<a name>`). */
 private fun hrefOf(tag: String): String? =
@@ -563,7 +563,7 @@ private val ENTITIES = (
     "hellip" to "…", "bull" to "•", "euro" to "€", "trade" to "™", "larr" to "←", "rarr" to "→", "minus" to "−",
 )
 
-private val ENTITY = Regex("&(?:#[xX]([0-9a-fA-F]+)|#(\\d+)|([a-zA-Z]+\\d{0,2}));")
+internal val ENTITY = Regex("&(?:#[xX]([0-9a-fA-F]+)|#(\\d+)|([a-zA-Z]+\\d{0,2}));")
 
 /** Сущности HTML — знаками. За один проход: `&amp;lt;` — это написанное человеком `&lt;`, а не `<`. Незнакомая остаётся как была. */
 internal fun String.decodeEntities(): String = replaceEach(ENTITY) { entity ->
@@ -1130,7 +1130,7 @@ fun parseJoplinItem(text: String, shelf: JoplinShelf = JoplinShelf(), attachment
         lost += gone
         parsed
     } else {
-        markdownToBlocks(body, attachment)
+        importedMarkdown(body, attachment)
     }
     return ImportedNote(
         title = item.title,
@@ -1215,6 +1215,8 @@ fun parseStandardNotes(text: String, alive: () -> Unit = {}): List<ImportedNote>
             editor == "code" -> listOf(Block(type = BlockType.CODE, html = escapeHtmlText(body)))
             editor in STANDARD_DATA && body.trimStart().take(1) in listOf("{", "[") ->
                 listOf(Block(type = BlockType.CODE, lang = "json", html = escapeHtmlText(body)))
+            // Сущности и `<br>` пишет её визуальный редактор разметки; прочий текст набран руками.
+            editor == "markdown" -> importedMarkdown(body)
             else -> markdownToBlocks(body)
         }
         // Правку человека время сервера не знает: оно меняется и от синхронизации.

@@ -185,6 +185,25 @@ class MarkdownRoundTripTest {
     }
 
     @Test
+    fun `набранный буквами html возвращается из своего файла буквами`() {
+        val random = Random(15)
+        val atoms = listOf(
+            "&nbsp;", "&amp;", "&#42;", "&lt;", "&foo;", "&", ";", "<br>", "<br/>", "<img src=\"a.png\">", "<a href='b.pdf'>", "</a>", "<", ">",
+            "\\", "|", "`", "*", " ", "а", "https://e.org/?a=1&amp;b=2", "[", "](", ")", "\uE0200\uE021",
+        )
+        fun text(from: String) = from.replace(Regex("\\s+"), " ").trim()
+        repeat(20_000) {
+            val typed = List(1 + random.nextInt(6)) { atoms.random(random) }.joinToString("")
+            if (typed.isBlank()) return@repeat
+            val note = listOf(Block(html = escapeHtmlText(typed)), Block(type = BlockType.TABLE, rows = listOf(listOf(typed, "x"))))
+            val back = importedMarkdown(noteToMarkdown(Note(title = typed), note)) { ref -> "imp-1.png".takeIf { ref == "a.png" || ref == "b.pdf" } }
+            assertEquals(typed, listOf(BlockType.HEAD, BlockType.TEXT, BlockType.TABLE), back.map { it.type })
+            assertEquals(listOf(text(typed), text(typed)), back.take(2).map { text(it.html.htmlToPlainText()) })
+            assertEquals(text(typed), text(back.last().rows.single().first()))
+        }
+    }
+
+    @Test
     fun `заголовок заметки и расшифровка записи проходят круг как есть`() {
         val file = markdownToBlocks(noteToMarkdown(Note(title = "Итог *5* и `x`"), listOf(Block(html = "тело"))))
         assertEquals("Итог *5* и `x`", file.first().html.htmlToPlainText())
