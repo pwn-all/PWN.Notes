@@ -196,9 +196,33 @@ class EditorBlocksTest {
         assertEquals("удалена нижняя из видимых", rows.filterIndexed { r, _ -> r != 200 }, rows())
 
         compose.onNodeWithContentDescription(text(R.string.table_add_row)).performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals("новая — под видимыми", listOf("", ""), rows()[201])
-        assertEquals(20_000, rows().size)
-        cells.assertCountEquals(802)
+        assertEquals("новая — в конце", listOf("", ""), rows()[19_999])
+        cells.assertCountEquals(404)
+    }
+
+    @Test
+    fun новая_строка_большой_таблицы_под_сортировкой_видна_и_заполняется() {
+        table(List(1_000) { r -> listOf("a$r", "b$r") })
+        compose.runOnIdle { block = block.copy(table = TableMeta(columns = listOf("text", "text"), sort = 0)) }
+        cells.assertCountEquals(402)
+
+        repeat(2) { compose.onNodeWithContentDescription(text(R.string.table_add_row)).performSemanticsAction(SemanticsActions.OnClick) }
+        cells.assertCountEquals(406)
+        cells[402].performTextInput("новое")
+
+        assertEquals(listOf("новое", ""), rows()[1_000])
+        cells.assertCountEquals(406)
+    }
+
+    /** Такую таблицу приносит только подделанная копия: ввод в неё закрывал приложение. */
+    @Test
+    fun таблица_без_единой_ячейки_принимает_ввод() {
+        table(listOf(emptyList(), emptyList()))
+        cells.assertCountEquals(4)
+
+        cells[0].performTextInput("Имя")
+
+        assertEquals(listOf(listOf("Имя", ""), listOf("", "")), rows())
     }
 
     @Test

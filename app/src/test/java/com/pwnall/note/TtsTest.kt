@@ -22,6 +22,14 @@ class TtsTest {
         assertEquals("ru", parts[0].language)
     }
 
+    /** Склейка строк на каждой смене письменности копировала бы прочитанное заново: на мегабайте — минуты. */
+    @Test(timeout = 5_000)
+    fun `длинный текст вперемешку режется за один проход`() {
+        val text = "да ok ".repeat(200_000)
+        assertEquals(listOf("ru"), spoken(text).map { it.language })
+        assertEquals(text, chunk(text, 4_000).joinToString(""))
+    }
+
     @Test
     fun `русский и английский читаются каждый своим голосом`() {
         val parts = spoken("Привет. Hello world, my friend")

@@ -326,13 +326,16 @@ fun TableBlockView(
     onChange: (Block) -> Unit,
     onDelete: () -> Unit,
 ) {
-    val rows = block.rows.ifEmpty { listOf(listOf("", ""), listOf("", "")) }
+    // Строки без единой ячейки бывают в чужой копии: писать в них некуда, это та же пустая таблица.
+    val rows = block.rows.takeIf { stored -> stored.any { it.isNotEmpty() } } ?: listOf(listOf("", ""), listOf("", ""))
     val columns = rows.maxOf { it.size }
     val meta = block.table
     val shown = remember(rows, meta) { tableView(rows, meta) }
     var pages by remember { mutableIntStateOf(1) }
     val (high, wide) = visibleCells(shown.size, columns, pages)
-    val visible = shown.take(high)
+    // Добавленное, пока видна порция, видно всё: пустую строку сортировка держит в самом низу.
+    var fresh by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    val visible = shown.take(high) + shown.drop(high).filter { it >= fresh }
     val border = MaterialTheme.colorScheme.outlineVariant
     var menuFor by remember { mutableStateOf<Int?>(null) }
     var filtering by remember { mutableStateOf<Int?>(null) }
@@ -363,12 +366,10 @@ fun TableBlockView(
             Box(Modifier.weight(1f))
             TableAction(R.drawable.ic_add, R.string.table_add_row) {
                 // Новая строка под фильтром сразу видна: в его столбце уже то, что он ищет.
-                val fresh = MutableList(columns) { "" }
-                if (meta != null && meta.filter in 0 until columns) fresh[meta.filter] = meta.filterValue
-                // И под порцией: в самом конце большой таблицы новой строки никто бы не увидел.
-                val at = if (high < shown.size) visible.last() + 1 else rows.size
-                if (high < shown.size) pages++
-                onChange(block.copy(rows = rows.take(at) + listOf(fresh) + rows.drop(at)))
+                val added = MutableList(columns) { "" }
+                if (meta != null && meta.filter in 0 until columns) added[meta.filter] = meta.filterValue
+                fresh = minOf(fresh, rows.size)
+                onChange(block.copy(rows = rows + listOf(added)))
             }
             TableAction(R.drawable.ic_table, R.string.table_add_column) {
                 onChange(block.copy(rows = rows.map { it + "" }))
@@ -535,7 +536,7 @@ fun TableBlockView(
                 }
             }
         }
-        if (high < shown.size) ShowMore(high, shown.size) { pages++ } else ShowMore(wide, columns) { pages++ }
+        if (visible.size < shown.size) ShowMore(visible.size, shown.size) { pages++ } else ShowMore(wide, columns) { pages++ }
         // Удалять последнюю строку и последний столбец нечем — таблица из нуля ячеек не таблица.
         if (shown.isNotEmpty() || columns > 1) {
             Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

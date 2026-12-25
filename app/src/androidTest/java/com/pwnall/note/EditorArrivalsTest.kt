@@ -440,13 +440,15 @@ class EditorArrivalsTest {
     }
 
     @Test fun файл_пришедший_в_просмотре_переживает_правку_разметки() {
-        open(Block(html = "текст"))
+        // Длиннее порции редактора: пришедшее при просмотре ложится в конец заметки, а не под неё.
+        open(*Array(700) { Block(type = BlockType.BULLET, html = "п$it") })
         compose.waitUntil(15_000) { compose.onAllNodes(hasContentDescription(text(R.string.add_photo))).fetchSemanticsNodes().isNotEmpty() }
         compose.switchMode(R.string.mode_visual)
         pickSlowFile()
         compose.onNodeWithContentDescription(text(R.string.mode_preview)).performClick()
         deliver()
         compose.waitUntil(30_000) { arrived(BlockType.FILE) != null }
+        assertEquals(700, decodeBlocks(stored().body).indexOfFirst { it.type == BlockType.FILE })
 
         compose.onNodeWithContentDescription(text(R.string.mode_preview)).performClick()
         compose.onNode(hasSetTextAction() and !hasContentDescription(text(R.string.note_title_field))).performTextInput("\nещё")

@@ -662,9 +662,11 @@ fun EditorScreen(
         return at - range.first
     }
 
-    /** Сколько первых строк видно: остальные — под «Ещё». */
-    fun visibleEnd(): Int = textRuns(blocks).let { runs ->
-        runs.getOrNull(visibleCount(runs, pages) { blocks[it.first] } - 1)?.last?.plus(1) ?: 0
+    /** Сколько первых строк видно: остальные — под «Ещё». Порции просмотра свои, и пришедшее при нём ложится в конец. */
+    fun visibleEnd(): Int {
+        if (mode != EditMode.VISUAL) return blocks.size
+        val runs = textRuns(blocks)
+        return runs.getOrNull(visibleCount(runs, pages) { blocks[it.first] } - 1)?.last?.plus(1) ?: 0
     }
 
     /** Новое ложится на вид: строку [at], ушедшую под «Ещё», показывает следующая порция. */

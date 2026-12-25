@@ -89,16 +89,23 @@ internal fun byScript(text: String, fallback: String): List<Spoken> {
 /** Склеивает соседей на одном языке и слишком короткие вкрапления. */
 private fun glue(parts: List<Spoken>): List<Spoken> {
     val out = mutableListOf<Spoken>()
-    for (part in parts) {
-        val previous = out.lastOrNull()
-        val short = part.text.count(Char::isLetter) < MIN_LETTERS
-        if (previous != null && (previous.language == part.language || short)) {
-            out[out.lastIndex] = previous.copy(text = previous.text + part.text)
-        } else {
-            out += part
-        }
+    // Кусок копится, а не склеивается заново на каждой смене письменности: иначе цена — квадрат длины.
+    val text = StringBuilder()
+    var language: String? = null
+    fun close() {
+        language?.takeIf { text.isNotBlank() }?.let { out += Spoken(text.toString(), it) }
+        text.setLength(0)
     }
-    return out.filter { it.text.isNotBlank() }
+    for (part in parts) {
+        val short = part.text.count(Char::isLetter) < MIN_LETTERS
+        if (language == null || language != part.language && !short) {
+            close()
+            language = part.language
+        }
+        text.append(part.text)
+    }
+    close()
+    return out
 }
 
 /**
@@ -285,16 +292,18 @@ internal fun chunk(text: String, limit: Int): List<String> {
             parts += text.substring(from)
             break
         }
-        // Граница предложения звучит естественнее паузы посреди фразы, пробел — уже запасной вариант.
-        val sentence = text.lastIndexOfAny(charArrayOf('.', '!', '?', '\n'), to - 1)
-        val space = text.lastIndexOf(' ', to - 1)
+        // Граница предложения звучит естественнее паузы посреди фразы, пробел — уже запасной вариант. Ищем в самом
+        // куске: в тексте без точек поиск назад доходил бы каждый раз до его начала.
+        val piece = text.substring(from, to)
+        val sentence = piece.lastIndexOfAny(charArrayOf('.', '!', '?', '\n'))
+        val space = piece.lastIndexOf(' ')
         val end = when {
-            sentence > from -> sentence + 1
-            space > from -> space + 1
-            else -> to
+            sentence > 0 -> sentence + 1
+            space > 0 -> space + 1
+            else -> piece.length
         }
-        parts += text.substring(from, end)
-        from = end
+        parts += piece.take(end)
+        from += end
     }
     return parts.filter { it.isNotBlank() }
 }
