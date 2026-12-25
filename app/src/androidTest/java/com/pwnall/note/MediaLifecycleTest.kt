@@ -1103,11 +1103,19 @@ class MediaLifecycleTest {
         }.toByteArray().inputStream()
         val before = names().toSet()
 
-        assertThrows(ArchiveTooBig::class.java) {
+        assertThrows(Space.NoSpaceException::class.java) {
             runBlocking { importBackup(context, copy(ByteArray(1 shl 20), ByteArray(1 shl 20)), null, spare = 1L shl 20) }
         }
+        // И россыпь пустых вложений: каждое занимает блок.
+        assertThrows(Space.NoSpaceException::class.java) {
+            runBlocking { importBackup(context, copy(*Array(200) { ByteArray(0) }), null, spare = 100_000) }
+        }
         assertEquals(before, names().toSet())
-        assertEquals(0, importBackup(context, copy(kotlin.random.Random(1).nextBytes(1 shl 20)), null, spare = 0))
+        // Своя копия возвращается, как бы хорошо вложение ни сжималось.
+        val own = ByteArrayOutputStream()
+        exportNotes(own, BackupContent(listOf(Note(id = "log", media = "log.bin")), attachments = listOf("log.bin")), null) { ByteArray(1 shl 20).inputStream() }
+        assertEquals(1, importBackup(context, own.toByteArray().inputStream(), null, spare = 0))
+        assertEquals(1 shl 20, vault.openAttachment("log.bin")!!.use { it.readBytes() }.size)
     }
 
     /** Размер и хэш вложения сверяются с описью: испорченное вложение — не восстановление. */

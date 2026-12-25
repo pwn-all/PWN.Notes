@@ -83,9 +83,13 @@ class ArchiveTooBig : IOException("archive too big")
  * выход распаковщика, а не вход: мегабайт bzip2 разворачивается в десятки гигабайт.
  *
  * [packed] — сколько сжатого уже прочитано, где общего предела быть не может: он растёт вместе с прочитанным, по
- * [HONEST_RATIO] на байт.
+ * [HONEST_RATIO] на байт. [over] — чем кончается превышение.
  */
-class UnpackBudget(private val maxBytes: Long = UNPACK_MAX_BYTES, private val packed: () -> Long = { 0 }) {
+class UnpackBudget(
+    private val maxBytes: Long = UNPACK_MAX_BYTES,
+    private val packed: () -> Long = { 0 },
+    private val over: () -> IOException = ::ArchiveTooBig,
+) {
     private var bytes = 0L
     private var entries = 0
 
@@ -116,9 +120,9 @@ class UnpackBudget(private val maxBytes: Long = UNPACK_MAX_BYTES, private val pa
         }
     }
 
-    private fun take(count: Long) {
+    fun take(count: Long) {
         bytes += count
-        if (bytes > maxBytes + HONEST_RATIO * packed()) throw ArchiveTooBig()
+        if (bytes > maxBytes + HONEST_RATIO * packed()) throw over()
     }
 }
 

@@ -3,6 +3,7 @@ package com.pwnall.note
 import org.apache.commons.compress.archivers.zip.Zip64Mode
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
+import com.pwnall.note.vault.Space
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -153,8 +154,8 @@ class UnpackLimitsTest {
         }
         assertThrows(ArchiveTooBig::class.java) { UnpackBudget().counted(endless).skip(Long.MAX_VALUE) }
         // У восстановления копии предел растёт с прочитанным: честной большой копии его хватает, бомбе — нет.
-        val copy = UnpackBudget(maxBytes = 1_000, packed = { 100 })
+        val copy = UnpackBudget(maxBytes = 1_000, packed = { 100 }, over = Space::NoSpaceException)
         assertEquals(6_000, copy.counted(endless).skip(6_000))
-        assertThrows(ArchiveTooBig::class.java) { copy.counted(endless).skip(1) }
+        assertThrows(Space.NoSpaceException::class.java) { copy.counted(endless).skip(1) }
     }
 }

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.room.withTransaction
 import com.pwnall.note.ui.hasClearPixels
+import com.pwnall.note.vault.Container
 import com.pwnall.note.vault.Space
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -161,6 +162,8 @@ suspend fun exportNotes(
         content.notes.map { "${it.media} ${it.bgPhoto}" } + content.revisions.mapNotNull { it.media } + listOfNotNull(content.prefs[LIST_BG_PHOTO]),
         content.attachments,
     ).minus(content.attachments.toSet()).toMutableList()
+    // Снимки, звук и всё защищённое не сжимаются и так, а сжатое во много раз восстановление приняло бы за бомбу.
+    zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
     val files = content.attachments.distinct().mapNotNull { name ->
         // Имя из заметки, а заметка могла приехать чужая: путь в нём испортил бы архив. Читается ли вложение, надо
         // знать до начала записи zip: начатую не отменить, и в копии остался бы обрывок под именем целого.
@@ -305,8 +308,12 @@ private fun openBackup(source: InputStream, password: String?): InputStream? {
     }
 }
 
-/** Столько вложений копия может принести, как бы они ни сжались; дальше предел растёт с её размером ([UnpackBudget]). */
-private const val BACKUP_SPARE_BYTES = 64L shl 20
+/**
+ * Столько вложений копия может принести, как бы они ни сжались; дальше предел растёт с её размером ([UnpackBudget]).
+ * Доля свободного места, а не число: в копиях до 4.0.5 вложения сжаты, и честное бывает сжато в сотни раз, а бомбе
+ * такой доли, чтобы занять телефон, не хватит — хранилище берёт до восьми раз больше самих вложений.
+ */
+private fun backupSpare(context: Context): Long = maxOf(64L shl 20, android.os.StatFs(context.filesDir.path).availableBytes / 32)
 
 /**
  * Восстановление из копии: тот же zip, только наоборот. Заметки с уже известным `id` не трогаем —
@@ -332,7 +339,7 @@ suspend fun importBackup(
     context: Context,
     source: InputStream,
     password: String?,
-    spare: Long = BACKUP_SPARE_BYTES,
+    spare: Long = backupSpare(context),
     onFolders: (List<String>) -> Unit = {},
     onNotes: (Int) -> Unit = {},
     onKept: (List<String>) -> Unit = {},
@@ -362,11 +369,11 @@ suspend fun importBackup(
         // Вложениям предел — по размеру самой копии: с постоянным копия большого пространства, сделанная самим
         // приложением, не вернулась бы, а без него бомба заняла бы весь телефон насовсем — контейнер не сжимается.
         val budget = UnpackBudget()
-        val files = UnpackBudget(spare) { plain.taken }
+        // Места на диске хватит не всякой копии, и сказано так же: освободить место помогает, предел растёт с ним.
+        val files = UnpackBudget(spare, { plain.taken }, Space::NoSpaceException)
         val zip = ZipInputStream(plain)
         while (true) {
             val entry = zip.nextEntry ?: break
-            budget.entry()
             val data = budget.counted(zip)
             fun text() = data.readBytes().decodeToString()
             when {
@@ -392,6 +399,8 @@ suspend fun importBackup(
                             sameSpace()
                             // До записи: оборванная посреди тоже наша.
                             written += name
+                            // Меньше блока вложение в хранилище не занимает, даже пустое.
+                            files.take(Container.BLOCK.toLong())
                             putAttachmentStreamed(context, name, hashing)
                         }
                         received[name] = BackupFile(name, size, hashing.hex())
