@@ -475,6 +475,8 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
             onDismiss = { resetAsk = false },
         ) {
             resetAsk = false
+            // Войти в стираемое нельзя: сеанс писал бы в файл, которого уже нет.
+            busy = true
             scope.launch {
                 withContext(Dispatchers.IO) {
                     runCatching { Vault.disableQuick(context) }
@@ -493,6 +495,7 @@ fun VaultLockScreen(activity: FragmentActivity, prefs: Prefs, onReset: () -> Uni
                         Attempts.succeeded(prefs, "note")
                     }
                 }
+                busy = false
                 onReset()
             }
         }

@@ -166,7 +166,7 @@ suspend fun exportNotes(
     val guarded = if (password == null) content.notes.filter { it.encrypted }.associateBy { it.id } else emptyMap()
     val (open, revisions) = content.revisions.partition { it.noteId in guarded && it.body.startsWith("[") }
     val named = content.notes.map { "${it.media} ${it.bgPhoto}" } + revisions.mapNotNull { it.media } + listOfNotNull(content.prefs[LIST_BG_PHOTO])
-    val attachments = content.attachments - (namedIn(open.mapNotNull { it.media }, content.attachments) - namedIn(named, content.attachments))
+    val attachments = content.attachments - (namedIn(open.map(Revision::files), content.attachments) - namedIn(named, content.attachments))
     entry("notes.json", json.encodeToString(content.notes.map { it.portable() }).toByteArray())
     entry("revisions.json", json.encodeToString(revisions).toByteArray())
     entry("folders.json", json.encodeToString(content.folders).toByteArray())
@@ -199,6 +199,9 @@ suspend fun exportNotes(
     target.flush()
     manifest
 }
+
+/** Файлы открытой версии. Прежние выпуски их у неё не писали (null) — тогда по телу. */
+private fun Revision.files(): String = media ?: filesIn(body).joinToString(" ")
 
 /** Вложение есть и читается до конца. Потерянные блоки — «нет»; прочее (замок посреди работы) — ошибка всей работы. */
 internal fun readable(name: String, attachment: (String) -> InputStream?): Boolean = try {
@@ -412,13 +415,13 @@ suspend fun importBackup(
                 entry.name.startsWith("media/") -> {
                     // Имя из чужого архива с путём внутри прежде вело к базе заметок; здесь оно только
                     // имя записи, но чужое имя с «..» всё равно не берём.
+                    // Имя, повторённое в чужом архиве, — только первое: по нему записано, с ним и сверяется опись.
                     val name = entry.name.removePrefix("media/")
-                    if (validMediaName(name)) {
+                    if (validMediaName(name) && name !in received) {
                         held += name
                         val hashing = Hashing(files.counted(zip))
                         // Вложение с тем же именем уже лежит и читается: его не трогаем, а тот ли это файл — сверяется ниже.
-                        // Читается оно один раз: имя в чужом архиве повторяется сколько угодно, и данных за ним может не быть.
-                        val mine = here[name] ?: stored(vault, name, alive)
+                        val mine = stored(vault, name, alive)
                         val size = if (mine != null) {
                             here[name] = mine
                             hashing.copyTo(NOWHERE)
@@ -430,7 +433,7 @@ suspend fun importBackup(
                             files.take(Container.BLOCK.toLong())
                             if (vault.hasAttachment(name)) {
                                 val buffer = EphemeralFile(context)
-                                repairs.put(name, buffer)?.close()
+                                repairs[name] = buffer
                                 buffer.outputStream().use { hashing.whileAlive(alive).copyTo(it) }
                             } else {
                                 putAttachmentStreamed(context, vault, name, hashing, alive)
@@ -471,7 +474,7 @@ suspend fun importBackup(
             // История — только у добавленных заметок; номера версий здесь свои, чужие могли бы совпасть.
             // Прежние выпуски файлов у версии не писали, а с одной неизвестной ни один лишний файл не стирается.
             revisions.filter { it.noteId in ids }.forEach {
-                val media = it.media ?: it.body.takeIf { body -> body.startsWith("[") }?.let { body -> filesIn(body).joinToString(" ") }
+                val media = if (it.body.startsWith("[")) it.files() else it.media
                 db.revisions().put(it.copy(id = 0, media = media?.let(::readableFiles)))
             }
             folders.filter { validRecordId(it.id) && db.folders().byId(it.id) == null }.forEach {
@@ -506,6 +509,8 @@ suspend fun importBackup(
         }
     }
     Widget.refresh(context)
+    // Описи меньше своего предела ([readListing]), а разобранные в память не влезли: копия велика, а не пароль не тот.
+    if (restored.exceptionOrNull() is OutOfMemoryError) throw ArchiveTooBig()
     restored.exceptionOrNull()?.takeIf { it is CancellationException || it is ArchiveTooBig || it is Space.NoSpaceException }?.let { throw it }
     if (!vault.persist.flush() && restored.getOrNull() != null) {
         // Заметки в памяти, а замок их потеряет: «восстановлено» было бы неправдой.

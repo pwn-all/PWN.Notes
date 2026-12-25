@@ -279,8 +279,10 @@ class ExportTest {
                 Revision(noteId = notes[1].id, title = "Личное", body = open.encode(), at = 1, media = "b.jpg a.jpg"),
                 Revision(noteId = notes[1].id, title = "Личное", body = "Y2lwaGVy", at = 2, media = ""),
                 Revision(noteId = notes[0].id, title = "План", body = open.encode(), at = 3, media = ""),
+                // Версия прежнего выпуска: её файлы известны только из тела.
+                Revision(noteId = notes[1].id, title = "Личное", body = listOf(Block(type = BlockType.IMAGE, file = "c.jpg")).encode(), at = 4),
             ),
-            attachments = listOf("a.jpg", "b.jpg"),
+            attachments = listOf("a.jpg", "b.jpg", "c.jpg"),
         )
         fun made(password: String?) = runBlocking {
             val out = ByteArrayOutputStream()
@@ -299,8 +301,8 @@ class ExportTest {
         )
         val (sealed, _) = made("archive-pass")
         assertEquals(emptyList<String>(), sealed.unsealed)
-        assertEquals(3, sealed.revisions)
-        assertEquals(2, sealed.files.size)
+        assertEquals(4, sealed.revisions)
+        assertEquals(3, sealed.files.size)
     }
 
     /** Такие имена бывают у вложений из 3.x: в копии им место, а не в списке недостающего. */

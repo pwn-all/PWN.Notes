@@ -747,8 +747,8 @@ private fun App(
                             val before = vm.closings
                             // Соль и тело приезжают и в чужой копии: битые — это «не тот пароль», а не падение.
                             val key = withContext(Dispatchers.Default) {
-                                runCatching { Crypto.noteKey(password, target.salt) }.getOrNull()
-                            }?.takeIf { runCatching { Crypto.decrypt(it, target.body.unb64()) }.getOrNull() != null }
+                                runCatching { Crypto.noteKey(password, target.salt).takeIf { Crypto.decrypt(it, target.body.unb64()) != null } }.getOrNull()
+                            }
                             if (key != null) {
                                 // Заметка прежнего формата — переводим на нынешний, пока пароль в руках. Не вышло
                                 // (кончилось место) — откроется и так, а перевод повторится в следующий раз.

@@ -405,7 +405,8 @@ private class CharCorrector(
                 Character.isWhitespace(code) -> Unit
                 ideograph(code) || punctuation(code) -> {
                     ids += vocab[sentence.substring(i, i + step)] ?: unk
-                    at += if (ideograph(code)) i else -1
+                    // Редкий иероглиф из двух знаков UTF-16 одним не заменить.
+                    at += if (step == 1 && ideograph(code)) i else -1
                 }
                 else -> {
                     // Слово латиницей или цифрами — целиком, WordPiece, как у BERT.

@@ -505,7 +505,8 @@ class Dictation(private val context: Context, private val prefs: Prefs) {
         level = 0
         // Свою модель останавливает сам снятый флаг. Очередь главного потока при этом не трогаем:
         // в ней лежит уже разобранный текст, и стереть её значило бы потерять последнюю фразу.
-        if (prefs.recognizer == MODEL) {
+        // По движку, а не по настройке: её могло сменить другое окно, и микрофон чужого движка остался бы открыт.
+        if (engine == null) {
             finishing = working
             return
         }
@@ -524,6 +525,8 @@ class Dictation(private val context: Context, private val prefs: Prefs) {
         // Экран закрывается — писать больше некуда. Своя модель ещё может дочитывать фразу в
         // своём потоке, и её хвост ушёл бы в заметку, которую уже закрыли и сохранили.
         onHeard = {}
+        run = null
+        working = false
         runCatching { engine?.destroy() }
         engine = null
         main.removeCallbacks(answered)

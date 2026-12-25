@@ -438,6 +438,19 @@ class EditorArrivalsTest {
         assertTrue(stored().encrypted)
     }
 
+    /** Здесь ничего не набрано: в корзину уходит то, что лежит, а прежний текст не ложится открытым рядом с новой защитой. */
+    @Test fun удаление_без_правок_не_откладывает_прежнего_текста() {
+        open(Block(html = "тайна"))
+        awaitTitle()
+        runBlocking { db.write("n", Seen(stored().updatedAt)) { it!!.copy(encrypted = true, salt = "c29sdA==", body = "шифр", updatedAt = it.updatedAt + 1) } }
+        tap(hasContentDescription(text(R.string.menu)))
+        repeat(2) { tap(hasText(text(R.string.delete))) }
+        compose.waitUntil(15_000) { stored().deletedAt > 0 }
+
+        assertEquals("шифр", stored().body)
+        assertFalse(runBlocking { db.revisions().byNote("n") }.any { "тайна" in it.body })
+    }
+
     /** Дата другого окна — ровно на миллисекунду позже виденной: так ложится правка, когда часы отстают от даты заметки. */
     @Test fun избранное_из_списка_не_выдаёт_текст_другого_окна_за_виденный() {
         val vm = open(Block(html = "текст"))

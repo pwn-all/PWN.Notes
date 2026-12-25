@@ -571,10 +571,8 @@ class Vault private constructor(
          */
         suspend fun deleteSpace(context: Context): Unit = exclusive {
             val session = state.value ?: throw LockedException()
-            // Сначала клиенты и напоминания: посреди уборки они завели бы будильник или карточку снова, и
-            // пережили бы пространство. Уборка — пока база открыта и токены ещё вычисляются.
+            // Сначала клиенты: посреди уборки они завели бы будильник или карточку снова, и те пережили бы пространство.
             session.stop()
-            runCatching { Remind.forget(context, session) }
             // До снятия с публикации: экран входа появляется сразу за ним.
             if (session.level == 0) plainEnded = Prefs(context).plainSecret != null
             // И флаг: иначе экран тут же попросил бы отпечаток к пространству, которое стирается.
@@ -584,6 +582,8 @@ class Vault private constructor(
             // Быстрый вход тоже открывает пространство — снимаем раньше ячейки. Привязан ли он к этому, без отпечатка
             // не узнать: снимаем в любом случае, в оставшемся включат заново. Не снялся — пространство не трогаем.
             val unbound = runCatching { QuickAccess.disable(session.container) }
+            // Напоминания — пока база открыта и токены ещё вычисляются. Оставшемуся пространству они нужны.
+            if (unbound.isSuccess) runCatching { Remind.forget(context, session) }
             val failed = session.close(destroy = unbound.isSuccess)
             try {
                 unbound.getOrThrow()

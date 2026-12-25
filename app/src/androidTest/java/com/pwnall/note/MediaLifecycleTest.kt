@@ -1191,6 +1191,29 @@ class MediaLifecycleTest {
         assertFalse(exists("big.bin"))
     }
 
+    /** Имя в чужой копии дважды: записано первое, и опись сверяется с ним, а не с тем, что прочитано вторым. */
+    @Test
+    fun второе_вложение_под_тем_же_именем_не_сходит_за_записанное() {
+        val (first, second) = List(2) { n -> ByteArray(5_000) { (it + n).toByte() } }
+        val sum = java.security.MessageDigest.getInstance("SHA-256").digest(second).joinToString("") { "%02x".format(it) }
+        val backup = ByteArrayOutputStream()
+        ZipOutputStream(backup).use { zip ->
+            fun put(name: String, bytes: ByteArray) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+            }
+            put("notes.json", "[]".toByteArray())
+            put("media/one.bin", first)
+            put("media/two.bin", second)
+            put("manifest.json", json.encodeToString(BackupManifest(files = listOf(BackupFile("one.bin", 5_000, sum)))).toByteArray())
+        }
+        // ZipOutputStream одного имени дважды не пишет, а разборщик читает.
+        val doubled = backup.toString("ISO-8859-1").replace("media/two.bin", "media/one.bin").toByteArray(Charsets.ISO_8859_1)
+
+        assertNull(runBlocking { importBackup(context, doubled.inputStream(), null) })
+        assertFalse(exists("one.bin"))
+    }
+
     /** Опись, которая не влезает в память, — отказ, а не падение посреди восстановления или проверки. */
     @Test
     fun опись_больше_памяти_это_отказ() {
@@ -1202,7 +1225,7 @@ class MediaLifecycleTest {
                 repeat((Runtime.getRuntime().maxMemory() / 4 shr 20).toInt() + 2) { zip.write(zeros) }
             }
             assertThrows(ArchiveTooBig::class.java) { runBlocking { file.inputStream().use { importBackup(context, it, null) } } }
-            assertThrows(ArchiveTooBig::class.java) { file.inputStream().use { verifyBackup(it, null, BackupManifest()) } }
+            assertFalse(file.inputStream().use { verifyBackup(it, null, BackupManifest()) })
         } finally {
             file.delete()
         }

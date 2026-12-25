@@ -3387,8 +3387,9 @@ fun EditorScreen(
                     // с экрана вернуло бы её из корзины.
                     deleted = true
                     // В корзину — то, что на экране: правки последних секунд и только что вставленные
-                    // вложения, иначе восстановление из корзины вернуло бы заметку без них.
-                    current?.let { vm.delete(it, typed = buildNote(), key = files.keyNow, seen = files.seen) }
+                    // вложения, иначе восстановление из корзины вернуло бы заметку без них. А без правок — то, что лежит:
+                    // другое окно могло дописать заметку или сменить ей защиту.
+                    current?.let { vm.delete(it, typed = buildNote().takeIf { snapshot() != savedSnapshot }, key = files.keyNow, seen = files.seen) }
                     onBack()
                 }
             }

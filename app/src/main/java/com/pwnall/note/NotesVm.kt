@@ -352,8 +352,10 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
     private suspend fun keepAside(typed: Note, key: SecretKey?) = mediaLock.withLock {
         val blocks = withContext(Dispatchers.Default) { blocksOf(typed.body, key) } ?: return@withLock
         val moved = mutableMapOf<String, String>()
-        // Кончилось место — текст важнее: файлы остаются под прежним ключом.
-        if (key != null) bestEffort { moveOrUndo(blocks.map { it.file } + typed.bgPhoto, key, null, moved) }
+        // Файл не переложить (кончилось место, не хватило памяти) — он остаётся под прежним ключом, а текст и прочие файлы важнее.
+        if (key != null) (blocks.map { it.file } + typed.bgPhoto).forEach { name ->
+            bestEffort { withContext(Dispatchers.IO) { moveFiles(listOf(name), key, null, moved) } }
+        }
         val list = blocks.renamed(moved)
         val files = mediaOf(list, moved[typed.bgPhoto] ?: typed.bgPhoto)
         val trimmed = db.withTransaction {

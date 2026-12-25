@@ -132,6 +132,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A backup without a password leaves out versions of a protected note that are still open text, such as an edit that came
   with a sync, and names the note. The app protects them when you open it.
 - A picture of a protected note that another app has open can no longer be read there after the lock.
+- Deleting a note from a window where you typed nothing moves the note to the trash as it is. The older text of that window
+  used to replace an edit from another window, and lay unprotected in the history if the password was changed there.
 - If the settings of a space are damaged, reminders in the background, note titles in them and the widget are off until
   you turn them on again, and the app says so. It used to allow all of them, and forgot changed settings at each lock.
 - The upgrade from 3.x no longer leaves the number of a hidden note in an ordinary note that was chained to it.
