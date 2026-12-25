@@ -48,6 +48,7 @@ import com.pwnall.note.ui.NotesTheme
 import com.pwnall.note.ui.SettingsScreen
 import com.pwnall.note.ui.SyncScreen
 import com.pwnall.note.ui.TopSheet
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -306,6 +307,45 @@ class DialogsTest {
             assertEquals(asked + 1, results.asked)
         } finally {
             slow.delete()
+        }
+    }
+
+    /** Корзина едет в копию вместе со всеми: окно обещает столько же заметок, сколько назовёт итог, и о корзине говорит. */
+    @Test
+    fun окно_копии_считает_и_корзину() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        TestVault.ensure(context)
+        val vm = NotesVm(context.applicationContext as Application)
+        val target = File.createTempFile("copy", ".zip", context.cacheDir)
+        val results = Results()
+        val window = compose.runOnUiThread { FragmentActivity() }
+        runBlocking {
+            vm.startup.join()
+            Vault.db().clearAllTables()
+            Vault.db().notes().put(Note(id = "live", title = "живая"))
+            Vault.db().notes().put(Note(id = "gone", title = "удалённая", deletedAt = System.currentTimeMillis()))
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides results) {
+                NotesTheme { SettingsScreen(vm, window, {}, {}, {}) }
+            }
+        }
+        try {
+            for (step in listOf(R.string.import_export, R.string.export_notes, R.string.export_backup)) {
+                compose.onNodeWithText(text(step)).performSemanticsAction(SemanticsActions.OnClick)
+                compose.waitForIdle()
+            }
+            val promised = context.getString(R.string.export_dialog_msg, 2) + "\n" + text(R.string.trash) + ": 1"
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(promised).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(text(R.string.encrypt_archive)).performSemanticsAction(SemanticsActions.OnClick)
+            compose.onNodeWithText(text(R.string.export)).performSemanticsAction(SemanticsActions.OnClick)
+            compose.runOnUiThread { results.answer(target) }
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithText(context.getString(R.string.export_done, 2)).fetchSemanticsNodes().isNotEmpty()
+            }
+        } finally {
+            target.delete()
+            Vault.db().clearAllTables()
         }
     }
 

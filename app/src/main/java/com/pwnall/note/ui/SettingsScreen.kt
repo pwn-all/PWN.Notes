@@ -204,7 +204,7 @@ fun SettingsScreen(
     val notes by vm.notes.collectAsStateWithLifecycle()
     var deviceWarning by remember { mutableStateOf(if (prefs.deviceWarningSeen) null else weakDevice(context, resources)) }
 
-    /** Что уходит в выгрузку: всё открытое пространство и только оно. */
+    /** Что уходит в PDF и Markdown: живые заметки открытого пространства и только они. */
     fun exportable() = notes
 
     // Погасший посреди выгрузки экран увёл бы приложение в фон, а замок её оборвал бы.
@@ -1138,6 +1138,7 @@ fun SettingsScreen(
         var password by remember { mutableStateOf("") }
         var repeat by remember { mutableStateOf("") }
         var error by remember { mutableStateOf<String?>(null) }
+        val trashed by vm.trash.collectAsStateWithLifecycle()
         AlertDialog(
             onDismissRequest = { exportDialog = false },
             // Пароль копии — тоже пароль: окну диалога запрет снимков экрана ставим явно.
@@ -1147,9 +1148,11 @@ fun SettingsScreen(
                 // Изнутри содержимого: пароль копии — тоже пароль, чужое окно поверх не ловит его и не жмёт за нас.
                 GuardScreen(secure = true, noOverlay = true)
                 Column {
-                    // Число — ровно то, что уйдёт в архив: всё открытое пространство.
+                    // Число — ровно то, что уйдёт в архив ([backupOf]): всё открытое пространство, и корзина тоже. О ней —
+                    // отдельно: незашифрованную копию отдают другому, а удалённое в ней осталось.
                     Text(
-                        stringResource(R.string.export_dialog_msg, exportable().size),
+                        stringResource(R.string.export_dialog_msg, notes.size + trashed.size) +
+                            if (trashed.isEmpty()) "" else "\n" + stringResource(R.string.trash) + ": " + trashed.size,
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
