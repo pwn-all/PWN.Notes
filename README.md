@@ -26,7 +26,7 @@ Most note apps promise privacy. This one cannot break the promise: the app has *
 Android itself stops it from sending anything anywhere. Check any build yourself:
 
 ```sh
-aapt2 dump permissions notes-arm64-v8a.apk | grep -iE 'internet|network'   # prints nothing
+aapt2 dump permissions app-arm64-v8a-release.apk | grep -iE 'internet|network'   # prints nothing
 ```
 
 The build enforces it too — `./gradlew :app:checkNoNetwork` fails if any dependency sneaks the permission in.

@@ -430,10 +430,11 @@ fun mdIndent(text: String, cursor: Int, deeper: Boolean): MdEdit {
 /**
  * Кусок, которому нужны свои строки, — вложение или таблица — туда, где курсор. Посреди блока кода он стал бы кодом, а
  * вложение пропало бы из заметки: ложится за ограду, у незакрытой — перед ней. Посреди таблицы — за таблицу: она
- * разорвалась бы надвое. А новая таблица отделяется от соседней пустой строкой, иначе они срослись бы.
+ * разорвалась бы надвое. У заголовка с чертой снизу — за черту. А новая таблица отделяется от соседней пустой строкой,
+ * иначе они срослись бы.
  */
 fun mdInsert(text: String, cursor: Int, piece: String): MdEdit {
-    val at = outsideBlock(text, cursor.coerceIn(0, text.length))
+    val at = pastUnderline(text, outsideBlock(text, cursor.coerceIn(0, text.length)))
     val before = text.substring(0, at)
     val after = text.substring(at)
     fun gap(beside: String) = if (isTableRow(beside) && isTableRow(piece.lineSequence().first())) "\n" else ""
@@ -441,6 +442,20 @@ fun mdInsert(text: String, cursor: Int, piece: String): MdEdit {
     val tail = (if (after.isEmpty() || after.startsWith("\n")) "" else "\n") + gap(after.removePrefix("\n").substringBefore('\n'))
     val moved = at + head.length + piece.length
     return MdEdit(before + head + piece + tail + after, moved, moved)
+}
+
+/** Место [at], а между строкой и чертой, которая делает её заголовком, — за чертой: иначе заголовок стал бы абзацем. */
+private fun pastUnderline(text: String, at: Int): Int {
+    fun head(from: Int, to: Int) = markdownToBlocks(text.substring(from, to)).singleOrNull()?.type == BlockType.HEAD
+    fun underlined(start: Int): Int? {
+        val end = text.indexOf('\n', start).takeIf { it >= 0 } ?: return null
+        val next = text.indexOf('\n', end + 1).let { if (it < 0) text.length else it }
+        return next.takeIf { SETEXT.matches(text.substring(end + 1, next)) && head(start, next) && !head(start, end) }
+    }
+    val start = text.lastIndexOf('\n', at - 1) + 1
+    return (if (at > start) underlined(start) else null)
+        ?: (if (start > 0) underlined(text.lastIndexOf('\n', start - 2) + 1) else null)
+        ?: at
 }
 
 private fun outsideBlock(text: String, cursor: Int): Int {

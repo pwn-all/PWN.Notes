@@ -11,7 +11,7 @@ package com.pwnall.note
  *
  * Размеры и SHA-256 настоящие, из API HuggingFace; проверено 29.09.2026. По хэшам установленная
  * модель и узнаётся — поэтому, если автор перевыложит файлы, строку придётся пересчитать:
- * `python3 scripts/grammar-catalog.py [--write]`.
+ * `python3 scripts/grammar-catalog.py --write` вписывает новые хэши, размер правят руками.
  */
 data class GrammarModelInfo(
     /** Репозиторий на HuggingFace. */

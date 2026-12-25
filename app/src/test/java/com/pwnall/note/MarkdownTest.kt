@@ -519,6 +519,24 @@ class MarkdownTest {
         assertEquals("X", mdInsert("", 5, "X").text)
     }
 
+    /** Заголовок с чертой снизу держится на соседстве двух строк: вставка между ними разжаловала бы его в абзац. */
+    @Test
+    fun `вставка у подчёркнутого заголовка ложится за черту`() {
+        val photo = "![](media/a.jpg)"
+        for (line in listOf("===", "---")) {
+            val text = "до\n\nТема\n$line\nпосле"
+            val from = text.indexOf("Тема")
+            for (cursor in from + 1..from + "Тема\n$line".length) {
+                assertEquals("$cursor", "до\n\nТема\n$line\n$photo\nпосле", mdInsert(text, cursor, photo).text)
+            }
+            assertEquals("до\n\n$photo\nТема\n$line\nпосле", mdInsert(text, from, photo).text)
+            assertEquals("Тема\n$line\n$photo", mdInsert("Тема\n$line", 4, photo).text)
+        }
+        // Черта сама по себе — не заголовок, и место у обычного прежнее.
+        assertEquals("# Тема\n$photo\n---", mdInsert("# Тема\n---", 6, photo).text)
+        assertEquals("# Тема\n$photo\n\nпосле", mdInsert("# Тема\n\nпосле", 6, photo).text)
+    }
+
     @Test
     fun `вставка посреди таблицы ложится за неё и не рвёт её`() {
         val table = "| а | б |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |"

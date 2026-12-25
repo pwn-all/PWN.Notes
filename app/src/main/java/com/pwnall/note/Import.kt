@@ -1390,7 +1390,7 @@ private fun tableCells(row: String): List<String> {
 private val RULE = Regex("""^\s*([-*_])\1{2,}\s*$""")
 
 /** Черта под строкой, делающая её заголовком: `===` или `---`. */
-private val SETEXT = Regex("""^ {0,3}(=+|-+)\s*$""")
+internal val SETEXT = Regex("""^ {0,3}(=+|-+)\s*$""")
 
 /** Определение ссылки внизу файла: `[метка]: адрес "подпись"`. */
 private val LINK_DEF = Regex("""^ {0,3}\[([^\[\]]+)]:\s*<?(\S+?)>?(?:\s+["'(].*|\s*)$""")
