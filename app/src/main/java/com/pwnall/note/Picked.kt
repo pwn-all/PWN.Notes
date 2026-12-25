@@ -28,6 +28,8 @@ internal fun unzipFlat(input: InputStream, dir: File): List<Unzipped> {
     dir.mkdirs()
     val budget = UnpackBudget(MODEL_UNPACK_MAX_BYTES)
     val out = ArrayList<Unzipped>()
+    val taken = HashSet<String>()
+    var number = 0
     val zip = ZipInputStream(object : java.io.FilterInputStream(input) {
         override fun close() = Unit
     }.buffered(CHUNK))
@@ -40,12 +42,10 @@ internal fun unzipFlat(input: InputStream, dir: File): List<Unzipped> {
             if (entry.isDirectory) continue
             val parts = entry.name.split('/', '\\').filter { it.isNotEmpty() && it != "." && it != ".." }
             val base = parts.lastOrNull() ?: continue
-            val taken = out.mapTo(HashSet()) { it.file.name }
-            val name = when {
-                base !in taken -> base
-                parts.size > 1 && "${parts[parts.size - 2]}_$base" !in taken -> "${parts[parts.size - 2]}_$base"
-                else -> "${out.size}_$base"
-            }
+            var name = base
+            if (name in taken && parts.size > 1) name = "${parts[parts.size - 2]}_$base"
+            // Номер идёт дальше, а не с начала: повторов бывает и двести тысяч.
+            while (!taken.add(name)) name = "${number++}_$base"
             val file = File(dir, name)
             val hashing = Hashing(data)
             file.outputStream().use { hashing.copyTo(it, CHUNK) }

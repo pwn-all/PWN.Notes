@@ -45,6 +45,23 @@ class UnzipFlatTest {
     }
 
     @Test
+    fun повтор_имени_не_ложится_поверх_прежнего_файла() {
+        val dir = Files.createTempDirectory("unzip").toFile()
+        // Номер, под который лёг бы повтор, в архиве бывает уже занят. Два `x` здесь — из-за косой черты: одинаковых имён ZipOutputStream не пишет.
+        val files = unzipFlat(zip("x" to "1", "2_x" to "2", "/x" to "3", "0_x" to "4", "a/x" to "5", "/a/x" to "6").inputStream(), dir)
+        assertEquals(listOf("1", "2", "3", "4", "5", "6"), files.map { it.file.readText() })
+        dir.deleteRecursively()
+    }
+
+    /** Имена собирались заново на каждый файл: двести тысяч пустых держали установку десятки минут. */
+    @Test(timeout = 20_000)
+    fun много_пустых_файлов_распаковываются_за_линейное_время() {
+        val dir = Files.createTempDirectory("unzip").toFile()
+        assertEquals(40_000, unzipFlat(zip(*Array(40_000) { "$it" to "" }).inputStream(), dir).size)
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun поток_не_закрывается_оглавление_дочитывает_вызывающий() {
         var closed = false
         val input = object : java.io.ByteArrayInputStream(zip("a.txt" to "a")) {
