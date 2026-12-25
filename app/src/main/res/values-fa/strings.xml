@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android کلید یادآورهای مکانی یادداشت‌های محافظت‌شده را تحویل نداد. بعداً دوباره امتحان کنید یا یادداشت‌ها را بدون این یادآورها منتقل کنید (بعداً قابل بازگرداندن نیستند).</string>
     <string name="migration_without_places">انتقال بدون یادآورهای مکانی</string>
     <string name="migration_no_space">فضای خالی گوشی کافی نیست. کمی فضا آزاد کنید و دوباره تلاش کنید</string>
-    <string name="migration_reserve_small">ذخیرهٔ انتخاب‌شده برای یادداشت‌های شما کوچک است. اندازهٔ بزرگ‌تری انتخاب کنید.</string>
     <string name="migration_note">پایگاه دادهٔ قدیمی و پیوست‌ها فقط پس از بررسی همه‌چیز در انبار تازه پاک می‌شوند.</string>
     <string name="drawing_canvas">محیط نقاشی</string>
     <string name="ink_colour_of">رنگ %1$d از %2$d</string>

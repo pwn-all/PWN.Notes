@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android가 보호된 메모의 위치 알림 키를 넘겨주지 않았습니다. 나중에 다시 시도하거나 이 알림 없이 메모를 옮기세요(나중에 되돌릴 수 없습니다).</string>
     <string name="migration_without_places">위치 알림 없이 옮기기</string>
     <string name="migration_no_space">휴대폰의 여유 공간이 부족합니다. 공간을 확보한 뒤 다시 시도하세요</string>
-    <string name="migration_reserve_small">선택한 저장소 예약 공간이 메모를 담기에 작습니다. 더 큰 크기를 선택하세요.</string>
     <string name="migration_note">이전 데이터베이스와 첨부 파일은 새 저장소에서 모든 것이 확인된 후에만 지워집니다.</string>
     <string name="drawing_canvas">그림 영역</string>
     <string name="ink_colour_of">%2$d개 중 색 %1$d</string>

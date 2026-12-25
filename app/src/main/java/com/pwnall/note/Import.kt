@@ -1116,13 +1116,12 @@ internal fun markdownToBlocks(text: String, attachment: ((String) -> String?)? =
         }
 
         // --- таблица ---
-        if (line.trimStart().startsWith("|") && line.trimEnd().endsWith("|")) {
+        if (isTableRow(line)) {
             val rows = mutableListOf<List<String>>()
             val header = i
             while (i < lines.size) {
-                val row = lines[i].trim()
-                if (!row.startsWith("|") || !row.endsWith("|")) break
-                val cells = tableCells(row)
+                if (!isTableRow(lines[i])) break
+                val cells = tableCells(lines[i].trim())
                 // Разделитель `|---|---|` служебный и бывает один — сразу под заголовком; ниже такая строка — данные.
                 val divider = i == header + 1 && cells.all { it.isNotEmpty() && it.all { ch -> ch == '-' || ch == ':' } }
                 if (!divider) rows += cells
@@ -1365,6 +1364,8 @@ internal fun cellToMarkdown(cell: String): String = cell.replaceEach(CELL_MARK) 
     val (slashes, sign) = mark.destructured
     slashes + slashes + if (sign[0] == '\r' || sign[0] == '\n') "<br>" else "\\$sign"
 }
+
+internal fun isTableRow(line: String): Boolean = line.trim().let { it.startsWith("|") && it.endsWith("|") }
 
 /** Ячейки строки таблицы: крайние черты сняты, остальные делят строку. */
 private fun tableCells(row: String): List<String> {

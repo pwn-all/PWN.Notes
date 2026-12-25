@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android gaf de sleutel voor de locatieherinneringen van beveiligde notities niet vrij. Probeer het later opnieuw, of zet de notities over zonder die herinneringen (ze zijn daarna niet terug te halen).</string>
     <string name="migration_without_places">Overzetten zonder locatieherinneringen</string>
     <string name="migration_no_space">Niet genoeg vrije ruimte op de telefoon. Maak ruimte vrij en probeer het opnieuw</string>
-    <string name="migration_reserve_small">De gekozen opslagreserve is te klein voor je notities. Kies een grotere.</string>
     <string name="migration_note">De oude database en bijlagen worden pas gewist nadat alles in de nieuwe opslag is gecontroleerd.</string>
     <string name="drawing_canvas">Tekenvlak</string>
     <string name="ink_colour_of">Kleur %1$d van %2$d</string>

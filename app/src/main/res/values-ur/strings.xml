@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android نے محفوظ نوٹس کی مقام والی یاد دہانیوں کی کلید نہیں دی۔ بعد میں دوبارہ کوشش کریں، یا نوٹس کو ان یاد دہانیوں کے بغیر منتقل کریں (بعد میں انہیں واپس نہیں لایا جا سکے گا)۔</string>
     <string name="migration_without_places">مقام والی یاد دہانیوں کے بغیر منتقل کریں</string>
     <string name="migration_no_space">فون میں خالی جگہ کافی نہیں۔ جگہ بنائیں اور دوبارہ کوشش کریں</string>
-    <string name="migration_reserve_small">منتخب کردہ اسٹوریج کا ذخیرہ آپ کے نوٹس کے لیے چھوٹا ہے۔ بڑا منتخب کریں۔</string>
     <string name="migration_note">پرانا ڈیٹابیس اور منسلکات تبھی مٹائے جاتے ہیں جب نئے اسٹوریج میں سب کچھ تصدیق ہو جائے۔</string>
     <string name="drawing_canvas">ڈرائنگ کی جگہ</string>
     <string name="ink_colour_of">%2$d میں سے رنگ %1$d</string>

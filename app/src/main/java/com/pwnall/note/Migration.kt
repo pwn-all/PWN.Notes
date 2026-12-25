@@ -134,9 +134,8 @@ object Migration {
                     staging(app).delete()
                     State.Failed(
                         when (it) {
-                            is NoSpaceException -> R.string.migration_no_space
-                            // Места на телефоне хватило, а резерв мал: блоки заняты на три четверти — нужен больший.
-                            is Space.NoSpaceException -> R.string.migration_reserve_small
+                            // И посреди переноса: резерв растёт сам, пока место есть у телефона.
+                            is NoSpaceException, is Space.NoSpaceException -> R.string.migration_no_space
                             is PasswordInUseException -> R.string.password_in_use
                             is PlaceUnreadableException -> R.string.migration_places_unreadable
                             else -> R.string.migration_failed

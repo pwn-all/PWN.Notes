@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android 没有交出受保护笔记的位置提醒密钥。请稍后再试，或不带这些提醒迁移笔记（之后无法恢复）。</string>
     <string name="migration_without_places">不带位置提醒迁移</string>
     <string name="migration_no_space">手机可用空间不足。请释放空间后重试</string>
-    <string name="migration_reserve_small">所选的存储预留放不下您的笔记。请选择更大的。</string>
     <string name="migration_note">只有在新存储中全部校验完成后，旧数据库和附件才会被清除。</string>
     <string name="drawing_canvas">手绘区域</string>
     <string name="ink_colour_of">颜色 %1$d，共 %2$d 种</string>

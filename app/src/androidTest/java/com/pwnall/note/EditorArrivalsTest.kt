@@ -451,6 +451,21 @@ class EditorArrivalsTest {
         assertFalse(runBlocking { db.revisions().byNote("n") }.any { "тайна" in it.body })
     }
 
+    /** Набранное в другом окне под прежним паролем лежит в истории открытым, пока заметку не откроют заново: видно и его. */
+    @Test fun отложенное_другим_окном_возвращается_из_истории_защищённой_заметки() {
+        val salt = Crypto.newNoteSalt()
+        val key = Crypto.noteKey("пароль", salt)
+        fun sealed(text: String) = Crypto.encrypt(key, listOf(Block(html = text)).encode().toByteArray()).b64()
+        open(note = Note(id = "n", encrypted = true, salt = salt, body = sealed("текст")), key = key)
+        awaitTitle()
+        runBlocking { db.revisions().put(Revision(noteId = "n", title = "Другое окно", body = listOf(Block(html = "набрано там")).encode(), at = 5, media = "")) }
+        tap(hasContentDescription(text(R.string.menu)))
+        tap(hasText(text(R.string.history)))
+        tap(hasText("Другое окно"))
+        tap(hasText(text(R.string.restore)))
+        compose.waitUntil(15_000) { "набрано там" in Crypto.decrypt(key, stored().body.unb64())!!.decodeToString() }
+    }
+
     /** Дата другого окна — ровно на миллисекунду позже виденной: так ложится правка, когда часы отстают от даты заметки. */
     @Test fun избранное_из_списка_не_выдаёт_текст_другого_окна_за_виденный() {
         val vm = open(Block(html = "текст"))

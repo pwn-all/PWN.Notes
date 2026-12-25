@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android no entregó la clave de los recordatorios por ubicación de las notas protegidas. Inténtalo más tarde o traslada las notas sin esos recordatorios (después no se podrán recuperar).</string>
     <string name="migration_without_places">Trasladar sin recordatorios por ubicación</string>
     <string name="migration_no_space">No hay suficiente espacio libre en el teléfono. Libera espacio e inténtalo de nuevo</string>
-    <string name="migration_reserve_small">La reserva de almacenamiento elegida es demasiado pequeña para tus notas. Elige una mayor.</string>
     <string name="migration_note">La base de datos antigua y los adjuntos se borran solo después de comprobar todo en el nuevo almacenamiento.</string>
     <string name="drawing_canvas">Área de dibujo</string>
     <string name="ink_colour_of">Color %1$d de %2$d</string>

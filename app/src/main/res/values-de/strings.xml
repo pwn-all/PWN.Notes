@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android hat den Schlüssel für die Ortserinnerungen geschützter Notizen nicht herausgegeben. Versuchen Sie es später erneut – oder übertragen Sie die Notizen ohne diese Erinnerungen (sie lassen sich danach nicht zurückholen).</string>
     <string name="migration_without_places">Ohne Ortserinnerungen übertragen</string>
     <string name="migration_no_space">Nicht genug freier Speicher auf dem Telefon. Schaffe Platz und versuche es erneut</string>
-    <string name="migration_reserve_small">Die gewählte Speicherreserve ist zu klein für deine Notizen. Wähle eine größere.</string>
     <string name="migration_note">Die alte Datenbank und die Anhänge werden erst gelöscht, nachdem alles im neuen Speicher geprüft wurde.</string>
     <string name="drawing_canvas">Zeichenfläche</string>
     <string name="ink_colour_of">Farbe %1$d von %2$d</string>

@@ -132,6 +132,10 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A backup without a password leaves out versions of a protected note that are still open text, such as an edit that came
   with a sync, and names the note. The app protects them when you open it.
 - A picture of a protected note that another app has open can no longer be read there after the lock.
+- Text that another window put into the history of a protected note can be read and restored while the note is open. It
+  looked empty until the note was opened again.
+- In Markdown, a table, picture or file inserted while the cursor is in a table goes below that table. It split the table.
+- An upgrade from 3.x that runs out of storage says so. It asked you to choose a larger reserve, which the app no longer has.
 - Deleting a note from a window where you typed nothing moves the note to the trash as it is. The older text of that window
   used to replace an edit from another window, and lay unprotected in the history if the password was changed there.
 - If the settings of a space are damaged, reminders in the background, note titles in them and the widget are off until

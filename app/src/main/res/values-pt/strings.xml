@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">O Android não entregou a chave dos lembretes por local das notas protegidas. Tente mais tarde ou transfira as notas sem esses lembretes (depois não será possível recuperá-los).</string>
     <string name="migration_without_places">Transferir sem lembretes por local</string>
     <string name="migration_no_space">Não há espaço livre suficiente no telemóvel. Liberte espaço e tente novamente</string>
-    <string name="migration_reserve_small">A reserva de armazenamento escolhida é pequena demais para as suas notas. Escolha uma maior.</string>
     <string name="migration_note">A base de dados antiga e os anexos só são apagados depois de tudo ter sido verificado no novo armazenamento.</string>
     <string name="drawing_canvas">Área de desenho</string>
     <string name="ink_colour_of">Cor %1$d de %2$d</string>

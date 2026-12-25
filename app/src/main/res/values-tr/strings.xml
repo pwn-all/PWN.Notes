@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android, korumalı notların konum hatırlatıcılarının anahtarını vermedi. Daha sonra tekrar deneyin ya da notları bu hatırlatıcılar olmadan taşıyın (sonradan geri getirilemezler).</string>
     <string name="migration_without_places">Konum hatırlatıcıları olmadan taşı</string>
     <string name="migration_no_space">Telefonda yeterli boş alan yok. Yer açıp yeniden deneyin</string>
-    <string name="migration_reserve_small">Seçilen depolama rezervi notlarınız için çok küçük. Daha büyüğünü seçin.</string>
     <string name="migration_note">Eski veritabanı ve ekler, yeni depoda her şey doğrulandıktan sonra silinir.</string>
     <string name="drawing_canvas">Çizim alanı</string>
     <string name="ink_colour_of">Renk %1$d / %2$d</string>

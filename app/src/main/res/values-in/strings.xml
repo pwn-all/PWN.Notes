@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android tidak memberikan kunci pengingat lokasi untuk catatan yang dilindungi. Coba lagi nanti, atau pindahkan catatan tanpa pengingat tersebut (setelah itu tidak bisa dipulihkan).</string>
     <string name="migration_without_places">Pindahkan tanpa pengingat lokasi</string>
     <string name="migration_no_space">Ruang kosong di ponsel tidak cukup. Kosongkan ruang dan coba lagi</string>
-    <string name="migration_reserve_small">Cadangan penyimpanan yang dipilih terlalu kecil untuk catatan Anda. Pilih yang lebih besar.</string>
     <string name="migration_note">Basis data lama dan lampiran dihapus hanya setelah semuanya diperiksa di penyimpanan baru.</string>
     <string name="drawing_canvas">Area gambar</string>
     <string name="ink_colour_of">Warna %1$d dari %2$d</string>

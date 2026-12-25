@@ -589,7 +589,6 @@
     <string name="migration_places_unreadable">Android не отдал ключ к напоминаниям по месту у защищённых заметок. Повторите позже — или перенесите заметки без этих напоминаний (вернуть их потом будет нельзя).</string>
     <string name="migration_without_places">Перенести без напоминаний по месту</string>
     <string name="migration_no_space">На телефоне мало свободного места. Освободите и попробуйте снова</string>
-    <string name="migration_reserve_small">Выбранный резерв хранилища мал для ваших заметок. Выберите больше.</string>
     <string name="migration_note">Прежняя база и вложения стираются только после того, как всё сверено в новом хранилище.</string>
     <string name="drawing_canvas">Область рисования</string>
     <string name="ink_colour_of">Цвет %1$d из %2$d</string>

@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android non ha fornito la chiave dei promemoria di luogo delle note protette. Riprova più tardi oppure trasferisci le note senza questi promemoria (dopo non si potranno recuperare).</string>
     <string name="migration_without_places">Trasferisci senza promemoria di luogo</string>
     <string name="migration_no_space">Spazio libero insufficiente sul telefono. Liberane un po\' e riprova</string>
-    <string name="migration_reserve_small">La riserva di spazio scelta è troppo piccola per le tue note. Scegline una più grande.</string>
     <string name="migration_note">Il vecchio database e gli allegati vengono cancellati solo dopo la verifica completa nel nuovo archivio.</string>
     <string name="drawing_canvas">Area di disegno</string>
     <string name="ink_colour_of">Colore %1$d di %2$d</string>

@@ -611,7 +611,6 @@
     <string name="migration_places_unreadable">Android didn\'t hand over the key to the place reminders of protected notes. Try again later — or move the notes without those reminders (they can\'t be brought back afterwards).</string>
     <string name="migration_without_places">Move without place reminders</string>
     <string name="migration_no_space">Not enough free space on the phone. Free some and try again</string>
-    <string name="migration_reserve_small">The chosen storage reserve is too small for your notes. Choose a larger one.</string>
     <string name="migration_note">The old database and attachments are erased only after everything has been verified in the new storage.</string>
     <string name="drawing_canvas">Drawing area</string>
     <string name="ink_colour_of">Colour %1$d of %2$d</string>

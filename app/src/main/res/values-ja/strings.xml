@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">保護されたメモの場所リマインダーの鍵を Android が渡しませんでした。後でもう一度試すか、これらのリマインダーなしでメモを移してください（後から元に戻すことはできません）。</string>
     <string name="migration_without_places">場所リマインダーなしで移す</string>
     <string name="migration_no_space">端末の空き容量が足りません。空き容量を確保してもう一度お試しください</string>
-    <string name="migration_reserve_small">選んだ保存領域の予約ではメモが入りきりません。もっと大きいものを選んでください。</string>
     <string name="migration_note">古いデータベースと添付ファイルは、新しい保存領域ですべて検証された後にのみ消去されます。</string>
     <string name="drawing_canvas">手書きエリア</string>
     <string name="ink_colour_of">色 %1$d / %2$d</string>

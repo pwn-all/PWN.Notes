@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">రక్షిత గమనికల స్థాన రిమైండర్‌ల కీని Android ఇవ్వలేదు. తర్వాత మళ్లీ ప్రయత్నించండి, లేదా ఈ రిమైండర్‌లు లేకుండా గమనికలను తరలించండి (తర్వాత వాటిని తిరిగి పొందలేరు).</string>
     <string name="migration_without_places">స్థాన రిమైండర్‌లు లేకుండా తరలించు</string>
     <string name="migration_no_space">ఫోన్‌లో తగినంత ఖాళీ స్థలం లేదు. స్థలం ఖాళీ చేసి మళ్లీ ప్రయత్నించండి</string>
-    <string name="migration_reserve_small">ఎంచుకున్న నిల్వ రిజర్వ్ మీ నోట్స్‌కు చిన్నది. పెద్దదాన్ని ఎంచుకోండి.</string>
     <string name="migration_note">కొత్త నిల్వలో అన్నీ సరిచూసిన తర్వాతే పాత డేటాబేస్, జోడింపులు తుడిచివేయబడతాయి.</string>
     <string name="drawing_canvas">డ్రాయింగ్ ప్రాంతం</string>
     <string name="ink_colour_of">%2$d లో రంగు %1$d</string>

@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android ไม่ส่งกุญแจของการแจ้งเตือนตามสถานที่ของโน้ตที่ป้องกันไว้ ลองอีกครั้งภายหลัง หรือย้ายโน้ตโดยไม่มีการแจ้งเตือนเหล่านี้ (จะกู้คืนภายหลังไม่ได้)</string>
     <string name="migration_without_places">ย้ายโดยไม่มีการแจ้งเตือนตามสถานที่</string>
     <string name="migration_no_space">พื้นที่ว่างในโทรศัพท์ไม่พอ กรุณาเพิ่มพื้นที่ว่างแล้วลองใหม่</string>
-    <string name="migration_reserve_small">พื้นที่สำรองสำหรับที่เก็บที่เลือกเล็กเกินไปสำหรับโน้ตของคุณ กรุณาเลือกขนาดที่ใหญ่กว่า</string>
     <string name="migration_note">ฐานข้อมูลเก่าและไฟล์แนบจะถูกลบหลังจากตรวจสอบทุกอย่างในที่เก็บใหม่แล้วเท่านั้น</string>
     <string name="drawing_canvas">พื้นที่วาด</string>
     <string name="ink_colour_of">สี %1$d จาก %2$d</string>

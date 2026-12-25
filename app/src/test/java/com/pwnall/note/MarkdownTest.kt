@@ -520,6 +520,25 @@ class MarkdownTest {
     }
 
     @Test
+    fun `вставка посреди таблицы ложится за неё и не рвёт её`() {
+        val table = "| а | б |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |"
+        val text = "до\n$table\nпосле"
+        val photo = "![](media/a.jpg)"
+        val from = text.indexOf('|')
+        for (cursor in from + 1..from + table.length) {
+            assertEquals("$cursor", "до\n$table\n$photo\nпосле", mdInsert(text, cursor, photo).text)
+            assertEquals("$cursor", "до\n$table\n\n${markdownTable()}\nпосле", mdInsert(text, cursor, markdownTable()).text)
+        }
+        assertEquals("$table\n$photo", mdInsert(table, 20, photo).text)
+        // Перед таблицей место есть, но и там новая от неё отделена.
+        assertEquals("до\n$photo\n$table\nпосле", mdInsert(text, from, photo).text)
+        assertEquals("до\n${markdownTable()}\n\n$table\nпосле", mdInsert(text, from, markdownTable()).text)
+        assertEquals("до\n$table\n\n${markdownTable()}\nпосле", mdInsert(text, text.indexOf("после"), markdownTable()).text)
+        val tables = markdownToBlocks(mdInsert(text, from + 30, markdownTable()).text).filter { it.type == BlockType.TABLE }
+        assertEquals(listOf(3, 2), tables.map { it.rows.size })
+    }
+
+    @Test
     fun `таблица из тулбара разметки читается таблицей`() {
         val block = markdownToBlocks(markdownTable()).single()
         assertEquals(BlockType.TABLE, block.type)

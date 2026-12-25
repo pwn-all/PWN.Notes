@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">لم يُسلّم Android مفتاح تذكيرات الموقع للملاحظات المحمية. حاول لاحقًا، أو انقل الملاحظات دون هذه التذكيرات (لن يمكن استعادتها بعد ذلك).</string>
     <string name="migration_without_places">النقل دون تذكيرات الموقع</string>
     <string name="migration_no_space">لا توجد مساحة حرة كافية على الهاتف. حرّر بعض المساحة وحاول مجددًا</string>
-    <string name="migration_reserve_small">احتياطي التخزين المختار أصغر من أن يتّسع لملاحظاتك. اختر حجمًا أكبر.</string>
     <string name="migration_note">لا تُمحى قاعدة البيانات القديمة والمرفقات إلا بعد التحقق من كل شيء في المخزن الجديد.</string>
     <string name="drawing_canvas">مساحة الرسم</string>
     <string name="ink_colour_of">اللون %1$d من %2$d</string>

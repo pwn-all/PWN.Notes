@@ -429,24 +429,35 @@ fun mdIndent(text: String, cursor: Int, deeper: Boolean): MdEdit {
 
 /**
  * Кусок, которому нужны свои строки, — вложение или таблица — туда, где курсор. Посреди блока кода он стал бы кодом, а
- * вложение пропало бы из заметки: ложится за ограду, у незакрытой — перед ней.
+ * вложение пропало бы из заметки: ложится за ограду, у незакрытой — перед ней. Посреди таблицы — за таблицу: она
+ * разорвалась бы надвое. А новая таблица отделяется от соседней пустой строкой, иначе они срослись бы.
  */
 fun mdInsert(text: String, cursor: Int, piece: String): MdEdit {
-    val at = outsideCode(text, cursor.coerceIn(0, text.length))
-    val head = if (at == 0 || text[at - 1] == '\n') "" else "\n"
-    val tail = if (at == text.length || text[at] == '\n') "" else "\n"
+    val at = outsideBlock(text, cursor.coerceIn(0, text.length))
+    val before = text.substring(0, at)
+    val after = text.substring(at)
+    fun gap(beside: String) = if (isTableRow(beside) && isTableRow(piece.lineSequence().first())) "\n" else ""
+    val head = (if (before.isEmpty() || before.endsWith("\n")) "" else "\n") + gap(before.removeSuffix("\n").substringAfterLast('\n'))
+    val tail = (if (after.isEmpty() || after.startsWith("\n")) "" else "\n") + gap(after.removePrefix("\n").substringBefore('\n'))
     val moved = at + head.length + piece.length
-    return MdEdit(text.replaceRange(at, at, head + piece + tail), moved, moved)
+    return MdEdit(before + head + piece + tail + after, moved, moved)
 }
 
-private fun outsideCode(text: String, cursor: Int): Int {
+private fun outsideBlock(text: String, cursor: Int): Int {
     var fence = ""
     var opened = 0
     var from = 0
+    // Прошлая строка — таблица; курсор в ней или в строках выше.
+    var table = false
+    var inTable = false
     text.split('\n').forEach { line ->
         val end = from + line.length
         if (fence.isEmpty()) {
-            if (cursor <= from) return cursor
+            val row = isTableRow(line)
+            if (inTable && !row) return from - 1
+            if (cursor <= from && !(table && row)) return cursor
+            if (row && cursor <= end) inTable = true
+            table = row
             fence = fenceOf(line)
             opened = from
         } else if (closesFence(line, fence)) {
@@ -455,7 +466,7 @@ private fun outsideCode(text: String, cursor: Int): Int {
         }
         from = end + 1
     }
-    return if (fence.isEmpty()) cursor else opened
+    return if (inTable) text.length else if (fence.isEmpty()) cursor else opened
 }
 
 /** Пустая таблица разметкой: шапка, разделитель и строка данных. */

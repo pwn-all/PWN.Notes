@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android không cấp khóa cho các lời nhắc theo vị trí của ghi chú được bảo vệ. Hãy thử lại sau, hoặc chuyển ghi chú mà không có các lời nhắc này (sau đó không thể khôi phục).</string>
     <string name="migration_without_places">Chuyển mà không có lời nhắc theo vị trí</string>
     <string name="migration_no_space">Điện thoại không đủ dung lượng trống. Hãy giải phóng dung lượng rồi thử lại</string>
-    <string name="migration_reserve_small">Dung lượng dự trữ đã chọn quá nhỏ cho ghi chú của bạn. Hãy chọn mức lớn hơn.</string>
     <string name="migration_note">Cơ sở dữ liệu cũ và tệp đính kèm chỉ bị xóa sau khi mọi thứ đã được kiểm tra trong kho lưu trữ mới.</string>
     <string name="drawing_canvas">Vùng vẽ</string>
     <string name="ink_colour_of">Màu %1$d trên %2$d</string>

@@ -3152,8 +3152,9 @@ fun EditorScreen(
             // Версию под давно сменённым ключом — защиту снимали и ставили заново в прежних выпусках —
             // не открыть ничем, а битый base64 роняет `unb64` прямо в композиции. Не прочиталась —
             // пустая версия в списке, а не падение приложения на пункте «История».
+            // А отложенная другим окном ([NotesVm.setAside]) лежит открытой, пока заметку не откроют заново.
             fun opened(body: String): String =
-                if (key == null) body
+                if (key == null || body.startsWith("[")) body
                 else runCatching { Crypto.decrypt(key, body.unb64()) }.getOrNull()?.decodeToString().orEmpty()
             val versions = remember(history, blocks.toList(), title) {
                 // Время нынешнего состояния нигде не показывается — вместо него стоит «Сейчас»,

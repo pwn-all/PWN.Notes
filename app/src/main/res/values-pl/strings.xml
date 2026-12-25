@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android nie wydał klucza do przypomnień o miejscu w chronionych notatkach. Spróbuj później albo przenieś notatki bez tych przypomnień (nie da się ich potem odzyskać).</string>
     <string name="migration_without_places">Przenieś bez przypomnień o miejscu</string>
     <string name="migration_no_space">Za mało wolnego miejsca w telefonie. Zwolnij miejsce i spróbuj ponownie</string>
-    <string name="migration_reserve_small">Wybrana rezerwa pamięci jest za mała na Twoje notatki. Wybierz większą.</string>
     <string name="migration_note">Stara baza i załączniki są kasowane dopiero po sprawdzeniu wszystkiego w nowym magazynie.</string>
     <string name="drawing_canvas">Obszar rysowania</string>
     <string name="ink_colour_of">Kolor %1$d z %2$d</string>

@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android n\'a pas fourni la clé des rappels de lieu des notes protégées. Réessayez plus tard, ou transférez les notes sans ces rappels (impossible de les récupérer ensuite).</string>
     <string name="migration_without_places">Transférer sans les rappels de lieu</string>
     <string name="migration_no_space">Pas assez d\'espace libre sur le téléphone. Libérez de la place et réessayez</string>
-    <string name="migration_reserve_small">La réserve de stockage choisie est trop petite pour vos notes. Choisissez-en une plus grande.</string>
     <string name="migration_note">L\'ancienne base et les pièces jointes ne sont effacées qu\'après vérification complète dans le nouveau stockage.</string>
     <string name="drawing_canvas">Zone de dessin</string>
     <string name="ink_colour_of">Couleur %1$d sur %2$d</string>

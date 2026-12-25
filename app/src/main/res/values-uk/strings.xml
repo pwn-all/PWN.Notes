@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">Android не віддав ключ до нагадувань за місцем у захищених нотатках. Спробуйте пізніше — або перенесіть нотатки без цих нагадувань (повернути їх потім буде неможливо).</string>
     <string name="migration_without_places">Перенести без нагадувань за місцем</string>
     <string name="migration_no_space">На телефоні замало вільного місця. Звільніть його та спробуйте знову</string>
-    <string name="migration_reserve_small">Обраний резерв сховища замалий для ваших нотаток. Виберіть більший.</string>
     <string name="migration_note">Стара база та вкладення стираються лише після того, як усе звірено в новому сховищі.</string>
     <string name="drawing_canvas">Область малювання</string>
     <string name="ink_colour_of">Колір %1$d з %2$d</string>

@@ -587,7 +587,6 @@
     <string name="migration_places_unreadable">பாதுகாக்கப்பட்ட குறிப்புகளின் இட நினைவூட்டல்களுக்கான சாவியை Android தரவில்லை. பிறகு மீண்டும் முயலவும், அல்லது இந்த நினைவூட்டல்கள் இல்லாமல் குறிப்புகளை மாற்றவும் (பின்னர் அவற்றை மீட்க முடியாது).</string>
     <string name="migration_without_places">இட நினைவூட்டல்கள் இல்லாமல் மாற்று</string>
     <string name="migration_no_space">தொலைபேசியில் போதிய காலி இடம் இல்லை. இடத்தை விடுவித்து மீண்டும் முயலுங்கள்</string>
-    <string name="migration_reserve_small">தேர்ந்த சேமிப்பக ஒதுக்கீடு உங்கள் குறிப்புகளுக்குச் சிறியது. பெரியதைத் தேர்ந்தெடுங்கள்.</string>
     <string name="migration_note">புதிய சேமிப்பகத்தில் எல்லாம் சரிபார்க்கப்பட்ட பிறகே பழைய தரவுத்தளமும் இணைப்புகளும் அழிக்கப்படும்.</string>
     <string name="drawing_canvas">வரையும் பகுதி</string>
     <string name="ink_colour_of">%2$d இல் நிறம் %1$d</string>
