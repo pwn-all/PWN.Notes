@@ -703,12 +703,12 @@ interface NoteDao {
     suspend fun remindDone(id: String, at: Long): Int
 
     /** Живые заметки с напоминанием по времени — для очереди при открытии пространства. */
-    @Query("SELECT id, remindAt, title, encrypted FROM notes WHERE remindAt > 0 AND deletedAt = 0")
+    @Query("SELECT id, remindAt, $SHORT_TITLE, encrypted FROM notes WHERE remindAt > 0 AND deletedAt = 0")
     suspend fun reminderRows(): List<ReminderRow>
 
     /** Живые заметки с напоминанием по месту — геозоны заводятся заново при открытии и после перезагрузки. */
     @Query(
-        "SELECT id, placeLat AS lat, placeLon AS lon, placeRadius AS radius, title, encrypted FROM notes " +
+        "SELECT id, placeLat AS lat, placeLon AS lon, placeRadius AS radius, $SHORT_TITLE, encrypted FROM notes " +
             "WHERE placeRadius > 0 AND deletedAt = 0"
     )
     suspend fun placeRows(): List<PlaceRow>
@@ -798,11 +798,11 @@ interface NoteDao {
     suspend fun delete(note: Note)
 
     /** Заголовки всех живых заметок: по ним разрешаются ссылки вида `[[заголовок]]`. */
-    @Query("SELECT id, title FROM notes WHERE deletedAt = 0 AND title != ''")
+    @Query("SELECT id, $SHORT_TITLE FROM notes WHERE deletedAt = 0 AND title != ''")
     suspend fun titles(): List<NoteTitle>
 
     /** Живые заметки, чей текст можно сравнить, — и без заголовка: среди них ввоз ищет повторы. */
-    @Query("SELECT id, title FROM notes WHERE deletedAt = 0 AND encrypted = 0")
+    @Query("SELECT id, $SHORT_TITLE FROM notes WHERE deletedAt = 0 AND encrypted = 0")
     suspend fun comparable(): List<NoteTitle>
 
     @Query("UPDATE notes SET folderId = '' WHERE folderId = :folderId")
@@ -852,6 +852,26 @@ private const val SHORT = "id, '' AS title, '' AS body, '' AS preview, substr(ta
     "placeLat, placeLon, placeRadius, substr(prevId, 1, 4096) AS prevId, substr(nextId, 1, 4096) AS nextId, " +
     "bgColour, substr(bgPhoto, 1, 4096) AS bgPhoto, bgOpacity, bgBlur, substr(bioWrapped, 1, 4096) AS bioWrapped, " +
     "'' AS attached, substr(past, 1, 4096) AS past"
+
+/**
+ * Заметка и папка из чужой копии или пакета — такими, чтобы строку прочёл любой запрос. Списки файлов и папок читаются
+ * целиком, и строка больше окна курсора роняла бы приложение при каждом запуске. Настоящие далеко не так длинны.
+ */
+internal fun Note.readable() = copy(media = readableFiles(media), bgPhoto = bgPhoto.take(NAME_MAX))
+
+/** Мегабайт имён файлов — это десятки тысяч вложений: больше бывает только в подделке. Знак — до трёх байт. */
+internal fun readableFiles(media: String): String =
+    if (media.toByteArray().size <= PART_BYTES) media else media.take(PART_BYTES / 3)
+
+internal fun Folder.readable() = copy(name = name.take(NAME_MAX), parentId = parentId.take(NAME_MAX))
+
+/**
+ * Самый длинный заголовок, знаков. Ввоз уносит заголовок длиннее в текст заметки ([ImportedNote.withShortTitle]), но
+ * длинный приходит и с копией, и с другого телефона: списки заголовков читают его началом ([SHORT_TITLE]).
+ */
+internal const val TITLE_MAX = 4096
+
+private const val SHORT_TITLE = "substr(title, 1, $TITLE_MAX) AS title"
 
 /** Сколько байт длинного поля читает один запрос: мегабайт — с запасом в окне курсора. */
 private const val PART_BYTES = 1 shl 20

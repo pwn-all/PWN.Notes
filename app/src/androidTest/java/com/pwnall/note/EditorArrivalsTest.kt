@@ -332,6 +332,28 @@ class EditorArrivalsTest {
         assertTrue("more" in Crypto.decrypt(key, stored().body.unb64())!!.decodeToString())
     }
 
+    /** Заметку закрыл уход, а ответ «Сохранить как» пришёл, пока экран ещё не убран: расшифрованное наружу не идёт. */
+    @Test fun закрытая_защищённая_заметка_не_выгружается() {
+        val salt = Crypto.newNoteSalt()
+        val key = Crypto.noteKey("пароль", salt)
+        val body = Crypto.encrypt(key, listOf(Block(html = "тайна")).encode().toByteArray()).b64()
+        val vm = open(note = Note(id = "n", encrypted = true, salt = salt, body = body), key = key)
+        awaitTitle()
+        fun export(outcome: Int): String {
+            slow.writeText("")
+            tap(hasContentDescription(text(R.string.menu)))
+            tap(hasText(text(R.string.export_note)))
+            tap(hasText(text(R.string.export_markdown)))
+            compose.runOnUiThread { answer(Uri.fromFile(slow)) }
+            compose.waitUntil(15_000) { compose.onAllNodes(hasText(text(outcome))).fetchSemanticsNodes().isNotEmpty() }
+            tap(hasText(text(R.string.got_it)))
+            return slow.readText()
+        }
+        assertTrue("тайна" in export(R.string.done))
+        compose.runOnUiThread { vm.closings++ }
+        assertEquals("", export(R.string.export_failed))
+    }
+
     /** Дата другого окна — ровно на миллисекунду позже виденной: так ложится правка, когда часы отстают от даты заметки. */
     @Test fun избранное_из_списка_не_выдаёт_текст_другого_окна_за_виденный() {
         val vm = open(Block(html = "текст"))

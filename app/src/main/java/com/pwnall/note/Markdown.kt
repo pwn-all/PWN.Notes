@@ -28,38 +28,41 @@ fun markdownFileName(note: Note, taken: Set<String>, untitled: String): String {
     return name
 }
 
-/**
- * Самый внутренний `<span style=…>` — тот, внутри которого другого span уже нет.
- * Так вложенные пометки разбираются изнутри наружу и не путают свои границы.
- */
-private val INNER_SPAN = Regex(
-    """<span style="([^"]*)">((?:(?!<span)[\s\S])*?)</span>""",
-    RegexOption.IGNORE_CASE,
-)
+/** Открывающий `<span`, у нашего — и с его стилем, или закрывающий. */
+private val SPAN_TAG = Regex("""<span(?: style="([^"]*)">)?|</span>""", RegexOption.IGNORE_CASE)
 
 /**
  * Зачёркивание и выделение [android.text.Html] пишет как `<span style=…>`, а цвет букв поверх
- * выделения — отдельным вложенным span. Здесь они становятся обычными тегами. Разбираем изнутри
- * наружу: иначе у пары «выделено и зачёркнуто» перепутались бы концы.
+ * выделения — отдельным вложенным span. Здесь они становятся обычными тегами. Пары ищет стопка открытых, одним
+ * проходом: проход на каждый уровень вложенности шёл бы на тысячах уровней квадратом.
  */
 private fun spansToTags(html: String): String {
-    var out = html
-    while (true) {
-        val next = out.replaceEach(INNER_SPAN) { match ->
-            val style = match.groupValues[1].lowercase()
-            val inner = match.groupValues[2]
-            when {
-                "background-color" in style -> "<mark>$inner</mark>"
-                "line-through" in style -> "<s>$inner</s>"
-                // Часть прошивок пишет моноширинный шрифт стилем, а не тегом `tt`.
-                "monospace" in style -> "<tt>$inner</tt>"
-                // Цвет букв — наш же служебный span поверх выделения: в Markdown его нет.
-                else -> inner
-            }
+    val out = mutableListOf<String>()
+    val open = ArrayDeque<Pair<Int, String?>>()
+    var at = 0
+    html.eachMatch(SPAN_TAG) { tag ->
+        out += html.substring(at, tag.range.first)
+        out += tag.value
+        at = tag.range.last + 1
+        if (tag.value[1] != '/') {
+            // Чужой `<span class=…>` пару занимает, но остаётся как есть.
+            open.addLast(out.lastIndex to tag.groupValues[1].lowercase().takeIf { tag.value.endsWith('>') })
+            return@eachMatch
         }
-        if (next == out) return out
-        out = next
+        val (from, style) = open.removeLastOrNull() ?: return@eachMatch
+        val name = when {
+            style == null -> return@eachMatch
+            "background-color" in style -> "mark"
+            "line-through" in style -> "s"
+            // Часть прошивок пишет моноширинный шрифт стилем, а не тегом `tt`.
+            "monospace" in style -> "tt"
+            // Цвет букв — наш же служебный span поверх выделения: в Markdown его нет.
+            else -> null
+        }
+        out[from] = name?.let { "<$it>" }.orEmpty()
+        out[out.lastIndex] = name?.let { "</$it>" }.orEmpty()
     }
+    return if (at == 0) html else out.joinToString("") + html.substring(at)
 }
 
 /**
@@ -477,6 +480,7 @@ fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
         .groupBy { it.rows.firstOrNull()?.map(String::trim) }
         .mapValues { ArrayDeque(it.value) }
     val out = mutableListOf<Block>()
+    val used = HashSet<String>()
     // Расшифровка записи идёт в файле следом за ссылкой на неё — вторым блоком она не нужна.
     var transcript = ""
     markdownToBlocks(text).forEach { block ->
@@ -491,7 +495,8 @@ fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
                 ?.let { table ->
                     tables[table.rows.firstOrNull()?.map(String::trim)]?.removeFirstOrNull()?.let { table.copy(table = it.table) }
                 }
-        out += restored ?: block
+        // Строку вложения вставили дважды: у второго блока своё имя, иначе вместе с одним удалились бы оба.
+        out += restored?.let { if (used.add(it.id)) it else it.copy(id = Block().id) } ?: block
         // Только у записи: её расшифровка пишется в разметку следом. Текст снимка там не пишется, и абзац, совпавший с
         // ним, — настоящий абзац заметки.
         transcript = restored?.takeIf { it.type == BlockType.AUDIO }?.transcript?.let(::oneLine).orEmpty()

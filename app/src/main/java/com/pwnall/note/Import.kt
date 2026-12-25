@@ -726,6 +726,14 @@ private fun sameFiles(vault: Vault, sums: MutableMap<String, BackupFile?>, mine:
     }
 }
 
+/** Заголовок длиннее [TITLE_MAX] целиком становится первым абзацем, а названием — его начало: ничего не пропадает. */
+internal fun ImportedNote.withShortTitle(): ImportedNote {
+    if (title.length <= TITLE_MAX) return this
+    // Знак из двух половин пополам не режем.
+    val end = if (title[TITLE_MAX - 1].isHighSurrogate()) TITLE_MAX - 1 else TITLE_MAX
+    return copy(title = title.substring(0, end), blocks = listOf(Block(html = escapeHtmlText(title))) + blocks)
+}
+
 private fun fileNames(blocks: List<Block>): List<String> = blocks.map { it.file }.filter { it.isNotBlank() }
 
 private const val MAX_FOLDER_DEPTH = 64
@@ -754,7 +762,8 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
     val sums = HashMap<String, BackupFile?>()
     val lists = HashMap<String, List<String>>()
     suspend fun filesOf(id: String) = lists[id] ?: db.note(id)?.let { fileNames(decodeBlocks(it.body)) }?.also { lists[id] = it }
-    notes.forEachIndexed { at, imported ->
+    notes.forEachIndexed { at, found ->
+        val imported = found.withShortTitle()
         val lost = mutableListOf<LostItem>()
         val label = imported.title
         if (imported.trashed) {

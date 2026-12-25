@@ -227,7 +227,7 @@ class ImportDeviceTest {
     /** Архивы в архиве: в память помещается каждый, а хранилище назад не сжимается. Записанное до предела остаётся. */
     @Test
     fun маленький_архив_не_занимает_весь_телефон() {
-        val many = "a\n".repeat(20_000).toByteArray()
+        val many = "a ".repeat(100_000).toByteArray()
         val export = zip(
             "1.zip" to zip("А.md" to "см. [[Б]]".toByteArray(), "Б.md" to "текст".toByteArray(), "В.md" to many),
             "2.zip" to zip("Г.md" to many),
@@ -260,6 +260,28 @@ class ImportDeviceTest {
         assertTrue(runBlocking { db.folders().list().size } - before < 60 * 62)
         val title = importFile("title.zip", zip("t.md" to "# ${"я".repeat(1_000_000)}".toByteArray()), spare = 100_000)
         assertEquals(0 to 1, title.added to title.failed)
+    }
+
+    /** Строку длиннее двух мегабайт не прочёл бы список заголовков, а с ним — ни редактор, ни следующий ввоз. */
+    @Test
+    fun заголовок_в_мегабайты_не_запирает_ни_списка_ни_следующего_ввоза() {
+        val long = "а".repeat(1_500_000)
+        val bytes = "# $long\n\nтекст".toByteArray()
+        assertEquals(1, importFile("long.md", bytes).added)
+        assertEquals(listOf("а".repeat(TITLE_MAX)), titles())
+        assertEquals(1, importFile("long.md", bytes).skipped)
+        assertEquals(1, importFile("next.md", "# Вторая".toByteArray()).added)
+        val kept = runBlocking { db.note(db.notes().titles().first { it.title != "Вторая" }.id)!! }
+        assertEquals(listOf(long, "текст"), decodeBlocks(kept.body).map { it.html })
+
+        // Длинный заголовок приходит и мимо ввоза — из копии и с другого телефона.
+        runBlocking { db.write("s", Seen()) { Note(id = "s", title = long, remindAt = 1, placeRadius = 1f) } }
+        runBlocking {
+            assertEquals(3, db.notes().titles().size)
+            assertEquals(TITLE_MAX, db.notes().reminderRows().single().title.length)
+            assertEquals(TITLE_MAX, db.notes().placeRows().single().title.length)
+        }
+        assertEquals(1, importFile("third.md", "# Третья".toByteArray()).added)
     }
 
     /** В хранилище Obsidian сотни файлов с одними и теми же свойствами: отчёт говорит о них по строке на весь ввоз. */

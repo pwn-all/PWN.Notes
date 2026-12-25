@@ -289,8 +289,12 @@ class StateRestorationTest {
         typedSecretSurvives { scenario.recreate() }
 
     @Test
-    fun уход_в_фон_закрывает_защищённую_заметку_сохранив_текст_шифром() =
-        typedSecretSurvives { toBackgroundAndBack() }
+    fun уход_в_фон_закрывает_защищённую_заметку_сохранив_текст_шифром() = typedSecretSurvives {
+        val before = vm().closings
+        toBackgroundAndBack()
+        // По этому счёту редактор, доживающий последний кадр, отказывает в выгрузке — и без замка тоже.
+        assertTrue(vm().closings > before)
+    }
 
     @Test
     fun ключ_переживает_поход_в_камеру_или_диалог_разрешения() {
@@ -305,6 +309,7 @@ class StateRestorationTest {
 
         assertTrue(has(described(R.string.bold)))
         assertFalse(has(described(R.string.search_hint)))
+        assertEquals(0, vm.closings)
     }
 
     @Test

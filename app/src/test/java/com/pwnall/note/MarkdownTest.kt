@@ -345,6 +345,24 @@ class MarkdownTest {
     }
 
     @Test
+    fun `вложение, вставленное дважды, - два разных блока`() {
+        val photo = Block(type = BlockType.IMAGE, file = "a.jpg", sizeBytes = 42)
+        val place = Block(type = BlockType.LOCATION, latitude = 55.75, longitude = 37.61, altitude = 150.0)
+        val back = markdownToNoteBlocks(blocksToMarkdown(listOf(photo, place, photo, place)), listOf(photo, place))
+        assertEquals(listOf(photo, place), back.take(2))
+        assertEquals(4, back.map { it.id }.distinct().size)
+        assertEquals(listOf(photo, place), back.drop(2).zip(back) { copy, first -> copy.copy(id = first.id) })
+    }
+
+    @Test
+    fun `вложенные span закрываются каждый своим`() {
+        fun span(style: String, inner: String) = "<span style=\"$style\">$inner</span>"
+        assertEquals("==а ~~б~~== в", inlineToMarkdown(span("background-color:#FFF176;", "а " + span("text-decoration:line-through;", "б")) + " в"))
+        assertEquals("==а== б", inlineToMarkdown(span("background-color:#FFF176;", span("color:#1B1B1B;", "а")) + "</span> б"))
+        assertEquals("~~а~~", inlineToMarkdown("<span style=\"color:red\">" + span("text-decoration:line-through;", "а")).substringAfterLast('>'))
+    }
+
+    @Test
     fun `убранная строка вложения убирает и вложение`() {
         val blocks = listOf(
             Block(html = "текст"),

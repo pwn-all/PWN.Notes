@@ -1183,6 +1183,30 @@ class MediaLifecycleTest {
         assertFalse(db.revisions().anyUnknownPlain())
     }
 
+    /** Строку длиннее двух мегабайт запрос не прочтёт: список папок и файлов падал бы при каждом запуске. */
+    @Test
+    fun подделанная_копия_с_полями_в_мегабайты_не_запирает_пространство() = runBlocking {
+        val long = "а".repeat(1_500_000)
+        val backup = ByteArrayOutputStream()
+        exportNotes(
+            backup,
+            BackupContent(
+                notes = listOf(Note(id = "long", title = long, media = long, bgPhoto = long, salt = long, hint = long, folderId = long)),
+                revisions = listOf(Revision(noteId = "long", title = long, body = "[]", at = 1, media = long)),
+                folders = listOf(Folder(id = "f", name = long, parentId = long)),
+                attachments = emptyList(),
+            ),
+            password = null,
+        ) { null }
+        assertEquals(1, importBackup(context, backup.toByteArray().inputStream(), null))
+
+        assertEquals(NAME_MAX, db.folders().list().single { it.id == "f" }.name.length)
+        assertEquals("long", db.notes().titles().single { it.title.startsWith("аа") }.id)
+        assertEquals(1, db.notes().allMedia().count { it.startsWith("аа") })
+        assertEquals(1, db.revisions().allMedia().count { it.orEmpty().startsWith("аа") })
+        assertNotNull(db.note("long"))
+    }
+
     /** Выгрузка поверх прежнего файла длиннее новой: хвоста от него не остаётся. */
     @Test
     fun выгрузка_поверх_длинного_файла_не_оставляет_его_хвоста() = runBlocking {
@@ -1194,6 +1218,19 @@ class MediaLifecycleTest {
             vault.leaving = true
             assertTrue(runCatching { writeDocument(context, android.net.Uri.fromFile(file)) { it.write(1) } }.exceptionOrNull() is LockedException)
             assertEquals("новая", file.readText())
+            vault.leaving = false
+            // Замок решён, пока писали, — весть о погасшем экране опоздала: дописанное не выдаётся за выгрузку.
+            for (shut in listOf(false, true)) {
+                var closed = false
+                val result = runCatching {
+                    writeDocument(context, android.net.Uri.fromFile(file), { closed }) {
+                        it.write(1)
+                        if (shut) closed = true else vault.leaving = true
+                    }
+                }
+                assertTrue(result.exceptionOrNull() is LockedException)
+                vault.leaving = false
+            }
         } finally {
             vault.leaving = false
             file.delete()

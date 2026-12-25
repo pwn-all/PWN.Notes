@@ -127,7 +127,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - The upgrade from 3.x no longer leaves the number of a hidden note in an ordinary note that was chained to it.
 - The lock screen no longer asks for a fingerprint for a space that is just being deleted.
 - If the screen went dark while a note waited for a photo or a file, the note is closed on Android 14 and newer too. A
-  file picked for an export only after the app has locked is not written.
+  file picked for an export only after the app has locked, or after a protected note was closed, is not written.
 - Wrong guesses while adding a space or changing a password count like those on the lock screen, with the same pauses.
 - The reminder card shows the time and title, never the text of the note.
 - Restoring a backup brings back looks and habits only, not the lock or the choice of recogniser. The place of a
@@ -136,6 +136,10 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Dictation started from outside the app needs one tap before the microphone turns on.
 
 ### Fixes
+- A title of megabytes in an imported file, a backup or a sync no longer closes the app each time a note is opened. The
+  import keeps its first 4096 characters as the title and the whole line in the text.
+- Neither does the name of a folder of that size in a damaged or forged backup. It closed the app at every start.
+- An attachment whose line is pasted twice in Markdown mode is two attachments. Deleting one removed both.
 - The question before a backup counts the notes in the trash, which the backup contains, and names their number.
 - An attachment is deleted also if its transcription or recognised text arrives while the app asks. It stayed.
 - A long note no longer holds up the screen while an older version is compared with it.

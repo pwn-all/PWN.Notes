@@ -432,16 +432,16 @@ suspend fun importBackup(
             // У заметки, которая здесь цела, могла не прочесться история: прежние версии остались только в копии.
             lostNotes = lost.size + revisions.mapTo(HashSet()) { it.noteId }.count { it in known && Records.revisions(it) in damaged }
             // Отрицательной даты удаления не видит ни список, ни корзина: заметка лежала бы в хранилище невидимой.
-            fresh.forEach { note -> db.write(note.id, Seen()) { note.copy(deletedAt = maxOf(note.deletedAt, 0)) } }
+            fresh.forEach { note -> db.write(note.id, Seen()) { note.readable().copy(deletedAt = maxOf(note.deletedAt, 0)) } }
             val ids = fresh.mapTo(HashSet()) { it.id }
             // История — только у добавленных заметок; номера версий здесь свои, чужие могли бы совпасть.
             // Прежние выпуски файлов у версии не писали, а с одной неизвестной ни один лишний файл не стирается.
             revisions.filter { it.noteId in ids }.forEach {
                 val media = it.media ?: it.body.takeIf { body -> body.startsWith("[") }?.let { body -> filesIn(body).joinToString(" ") }
-                db.revisions().put(it.copy(id = 0, media = media))
+                db.revisions().put(it.copy(id = 0, media = media?.let(::readableFiles)))
             }
             folders.filter { validRecordId(it.id) && db.folders().byId(it.id) == null }.forEach {
-                if (Records.folder(it.id) in damaged) lostFolders += it.name else db.folders().put(it)
+                if (Records.folder(it.id) in damaged) lostFolders += it.name.take(NAME_MAX) else db.folders().put(it.readable())
             }
             db.relink(fresh)
             fresh
@@ -1271,17 +1271,25 @@ fun noteFileName(context: Context, note: Note, extension: String): String =
 /**
  * Выгрузка в файл, выбранный человеком. Не дописали — ушли с экрана, заперли, кончилось место, — обрезок стираем: под
  * именем готовой копии он обманул бы того, кто на неё рассчитывает. Не открылся — не трогаем: писать не начинали.
- * Файл, выбранный уже за замком ([Vault.leaving]), не пишется вовсе: телефон мог быть в чужих руках.
+ * Файл, выбранный уже за замком ([Vault.leaving], [shut]), не пишется вовсе: телефон мог быть в чужих руках. Замок,
+ * решённый посреди записи, стирает и дописанное: весть о погасшем экране опаздывает ([ResultTrip.screenOff]).
  */
-internal suspend fun <T> writeDocument(context: Context, uri: Uri, write: suspend (OutputStream) -> T): T {
-    if (Vault.current?.leaving != false) throw LockedException()
+internal suspend fun <T> writeDocument(context: Context, uri: Uri, shut: () -> Boolean = { false }, write: suspend (OutputStream) -> T): T {
+    val session = Vault.current ?: throw LockedException()
+    fun check() {
+        if (session.leaving || shut()) throw LockedException()
+    }
+    check()
     var torn = false
     try {
         return withContext(Dispatchers.IO) {
             // «wt», а не «w»: с Android 10 «w» прежний файл не обрезает, и после короткой выгрузки остался бы его хвост.
             val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("no output stream")
             torn = true
-            out.use { write(it) }.also { torn = false }
+            val written = out.use { write(it) }
+            check()
+            torn = false
+            written
         }
     } finally {
         if (torn) withContext(NonCancellable + Dispatchers.IO) { dropDocument(context, uri) }

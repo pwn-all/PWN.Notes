@@ -503,6 +503,7 @@ private fun App(
         // Keys of open encrypted notes never survive a trip to the background. С замком закрывается
         // и хранилище: ключи пространства обнуляются, база в памяти исчезает, экран входа — следующий кадр.
         fun closeSecrets() {
+            vm.closings++
             // Настройка, а не копия этой вьюмодели: замок могли включить в другом окне.
             if (vm.prefs.appLock) {
                 stack = listOf(Screen.Notes)

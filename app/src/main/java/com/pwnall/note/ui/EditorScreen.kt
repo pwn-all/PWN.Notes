@@ -180,6 +180,7 @@ import com.pwnall.note.escapeHtmlText
 import com.pwnall.note.htmlToPlainText
 import com.pwnall.note.fileSttChosen
 import com.pwnall.note.LiveMedia
+import com.pwnall.note.TITLE_MAX
 import com.pwnall.note.Vault
 import com.pwnall.note.mediaOf
 import com.pwnall.note.transcribeAudio
@@ -318,7 +319,7 @@ fun EditorScreen(
     var unprotectDialog by remember { mutableStateOf(false) }
     // Пока заметка перешифровывается, автосохранение молчит: ключ уже не тот, что был.
     var converting by remember { mutableStateOf(false) }
-    val files = remember { EditorFiles(key) }
+    val files = remember { EditorFiles(key, vm) }
     LaunchedEffect(key) { files.keyNow = key }
     fun held(): Set<String> {
         // Посреди смены защиты нынешние файлы держит сама перекладка — иначе она не смогла бы
@@ -757,7 +758,7 @@ fun EditorScreen(
             persist()
             val target = vm.byId(noteId) ?: return@launch
             val skipped = runCatching {
-                writeDocument(context, uri) { exportNoteMarkdown(it, target.opened(blocks.toList())) }
+                writeDocument(context, uri, files::shut) { exportNoteMarkdown(it, target.opened(blocks.toList())) }
             }.getOrNull()
             exportOutcome = when {
                 skipped == null -> ExportOutcome.Failed
@@ -776,7 +777,7 @@ fun EditorScreen(
             val target = vm.byId(noteId) ?: return@launch
             var missed = 0
             val ok = runCatching {
-                writeDocument(context, uri) { out ->
+                writeDocument(context, uri, files::shut) { out ->
                     exportPdf(context, out, listOf(target.opened(blocks.toList())), files.keyNow) { missed = it.size }
                 }
             }.getOrNull()
@@ -794,7 +795,7 @@ fun EditorScreen(
             persist()
             val target = vm.byId(noteId) ?: return@launch
             val missed = runCatching {
-                writeDocument(context, uri) { exportNoteZip(context, it, target.opened(blocks.toList()), files.keyNow, pdf) }
+                writeDocument(context, uri, files::shut) { exportNoteZip(context, it, target.opened(blocks.toList()), files.keyNow, pdf) }
             }.getOrNull()
             exportOutcome = when {
                 missed == null -> ExportOutcome.Failed
@@ -1489,7 +1490,7 @@ fun EditorScreen(
                             @Suppress("DEPRECATION")
                             BasicTextField(
                                 value = title,
-                                onValueChange = { title = it.replace("\n", "") },
+                                onValueChange = { title = it.replace("\n", "").take(maxOf(TITLE_MAX, title.length)) },
                                 singleLine = true,
                                 textStyle = TextStyle(
                                     color = MaterialTheme.colorScheme.onBackground,
@@ -4030,7 +4031,12 @@ private fun OutsideRequests(
  * Файловое хозяйство редактора — одним объектом, а не россыпью `remember`: каждый из них раздувает
  * метод [EditorScreen], и ART на его размере уже отказывает классу в проверке (VerifyError).
  */
-private class EditorFiles(key: SecretKey?) {
+private class EditorFiles(key: SecretKey?, private val vm: NotesVm) {
+    private val closings = vm.closings
+
+    /** Защищённую заметку уже закрыли ([NotesVm.closings]), хотя экран ещё не ушёл: выгружать её нельзя. */
+    val shut get() = keyNow != null && vm.closings != closings
+
     /** Вложения, доехавшие посреди смены защиты, — с ключом, под которым их сохранили. */
     val late = mutableStateListOf<Pair<Block, SecretKey?>>()
 

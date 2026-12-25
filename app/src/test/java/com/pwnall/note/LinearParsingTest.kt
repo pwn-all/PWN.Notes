@@ -135,6 +135,23 @@ class LinearParsingTest {
         assertEquals("", slow.joinToString("\n"))
     }
 
+    /** Теги друг в друге, и каждый закрыт: проход по тексту на каждый уровень вложенности — тоже квадрат. */
+    @Test(timeout = 180_000)
+    fun `вложенные теги не стоят по проходу на уровень`() {
+        val cpu = ManagementFactory.getThreadMXBean()
+        val tag = Regex("""<([a-z][a-z0-9-]*)[^<>]*>""")
+        val slow = OPENERS.mapNotNull { opener -> tag.matchEntire(opener)?.let { opener to "</${it.groupValues[1]}>" } }.flatMap { (open, close) ->
+            val text = open.repeat(DEPTH) + "a" + close.repeat(DEPTH)
+            PARSERS.filter { it.first in OF_BLOCK }.mapNotNull { (name, parse) ->
+                val started = cpu.currentThreadCpuTime
+                parse(text)
+                val ms = (cpu.currentThreadCpuTime - started) / 1_000_000
+                "$name на «$open»: $ms мс".takeIf { ms > 3_000 }
+            }
+        }
+        assertEquals("", slow.joinToString("\n"))
+    }
+
     /** Все регулярки исходников: где стоит и сама запись; подставленное в неё — просто знаком. */
     private fun sourcePatterns(): List<Pair<String, String>> {
         val call = Regex("""\b(?:Regex|tagRegex)\(\s*(?=")""")
@@ -203,6 +220,10 @@ class LinearParsingTest {
         const val LONG = 40_000
         const val STEPS_PER_CHAR = 60
         const val LIMIT_MS = 500
+        const val DEPTH = 10_000
+
+        /** Разборы сохранённого HTML блока: он приходит и с чужой копией, как есть. */
+        val OF_BLOCK = setOf("HTML блока в Markdown", "ячейка таблицы", "печать", "связи")
 
         /** Конец, до которого не дотягивается ни `.`, ни `$`, ни один набор знаков. */
         const val END = "\u2028\u0001"

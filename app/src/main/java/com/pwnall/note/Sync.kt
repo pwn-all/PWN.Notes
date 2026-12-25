@@ -599,7 +599,7 @@ private fun Note.accepted(current: Note?, now: Long): Note {
         placeLat = place?.placeLat ?: 0.0,
         placeLon = place?.placeLon ?: 0.0,
         placeRadius = place?.placeRadius ?: 0f,
-    )
+    ).readable()
 }
 
 /**

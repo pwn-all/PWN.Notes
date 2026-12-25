@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -1321,6 +1322,19 @@ type_: 1"""
             assertEquals(listOf("scan.pdf", "imp-7.pdf", "и"), note.blocks.map { it.html })
             assertEquals(listOf("imp-7.pdf", "imp-7.pdf", ""), note.blocks.map { it.file })
         }
+    }
+
+    @Test
+    fun `заголовок длиннее предела уходит в текст целиком`() {
+        val long = "а<" + "б".repeat(TITLE_MAX - 3) + "\uD83D\uDE00 хвост"
+        val note = parseMarkdownFile("# " + long.replace("<", "&lt;") + "\n\nтекст", "n.md")!!
+        assertEquals(long, note.title)
+
+        val short = note.withShortTitle()
+        // Смайлик на самой границе не разрезан.
+        assertEquals(long.take(TITLE_MAX - 1), short.title)
+        assertEquals(listOf(long, "текст"), text(short))
+        assertSame(short, short.withShortTitle())
     }
 
     @Test

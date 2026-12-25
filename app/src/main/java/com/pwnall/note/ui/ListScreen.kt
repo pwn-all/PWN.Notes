@@ -104,6 +104,7 @@ import com.pwnall.note.Filter
 import com.pwnall.note.Note
 import com.pwnall.note.tags
 import com.pwnall.note.NotesVm
+import com.pwnall.note.TITLE_MAX
 import com.pwnall.note.R
 import com.pwnall.note.asListDate
 
@@ -624,7 +625,7 @@ private fun NoteCard(
                     contentDescription = (
                         listOfNotNull(
                             fired.takeIf { attention != null },
-                            note.title.ifBlank { untitled },
+                            note.title.take(TITLE_MAX).ifBlank { untitled },
                             if (note.encrypted) encrypted else note.preview.ifBlank { null },
                             pinned.takeIf { note.pinned },
                             starred.takeIf { note.favorite },
@@ -659,7 +660,7 @@ private fun NoteCard(
                         Spacer(Modifier.size(6.dp))
                     }
                     Text(
-                        note.title.ifBlank { stringResource(R.string.untitled) },
+                        note.title.take(TITLE_MAX).ifBlank { stringResource(R.string.untitled) },
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
