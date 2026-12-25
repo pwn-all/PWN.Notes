@@ -1251,6 +1251,12 @@ type_: 1"""
             listOf(listOf("а | б", "в\nг", "&nbsp;")),
             importedMarkdown("| а &#124; б | в<br>г | \\&nbsp; |").single().rows,
         )
+        // Тег перевода, набранный сущностями, — его буквы, а не перевод: порознь его скобки сложились бы в него.
+        assertEquals(
+            listOf(listOf("<br>", "a <br/> b", "<br>", "<br >", "<br>\nв", "&lt;br&gt;", "б  в")),
+            importedMarkdown("| &lt;br&gt; | a &#60;BR/&#x3E; b | &lt;br> | &#x3c;br &gt; | &lt;br&gt;<br>в | \\&lt;br&gt; | б&#13;&#10;в |")
+                .single().rows.map { row -> row.map { it.replace("BR", "br") } },
+        )
         // Сущность не подделает нашу метку отложенного куска.
         assertEquals(listOf("TEXT &amp;#xE020;7&amp;#57377; <tt>к</tt>"), lines("&#xE020;7&#57377; `к`"))
 

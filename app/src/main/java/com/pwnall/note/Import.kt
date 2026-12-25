@@ -1102,9 +1102,12 @@ private val HTML_IN_LINE = tagRegex(
     """\\?(?:&[#a-z0-9]+;|<br\s*/?>\s*|<(a|audio|video|iframe)\s[^<>]*>([^<>]*)</\1>|<[a-z/!][^<>]*>)|\\.""",
 )
 
-/** То же в строке таблицы: там черта снимает только `|` и `<br>` ([CELL_MARK]), и перед прочими знаками она просто черта. */
+/**
+ * То же в строке таблицы: там черта снимает только `|` и `<br>` ([CELL_MARK]), и перед прочими знаками она просто черта.
+ * `<br>`, написанный сущностями, — один кусок: порознь `<` и `>` сложились бы в перевод строки.
+ */
 private val HTML_IN_ROW = tagRegex(
-    """\\?(?:&[#a-z0-9]+;|<(a|audio|video|iframe)\s[^<>]*>([^<>]*)</\1>|<[a-z/!][^<>]*>)""",
+    """\\?(?:&(?:lt|#0*60|#x0*3c);br\s*/?(?:>|&(?:gt|#0*62|#x0*3e);)|&[#a-z0-9]+;|<(a|audio|video|iframe)\s[^<>]*>([^<>]*)</\1>|<[a-z/!][^<>]*>)""",
 )
 
 private val BREAK = tagRegex("""<br\s*/?>\s*""")
@@ -1154,7 +1157,8 @@ internal fun importedMarkdown(text: String, attachment: ((String) -> String?)? =
             }
             !readAsHtml(found) -> found
             found[0] == '<' -> fileTag(found, piece.groupValues[2], original, attachment) ?: found
-            row -> found.revealed().replace('\n', ' ').replace("|", "\\|")
+            // Черта и `<br>` из сущностей — тоже знаки: ни границей ячейки, ни переводом строки они не становятся.
+            row -> cellToMarkdown(found.revealed().replace('\n', ' ').replace('\r', ' '))
             else -> found.revealed().replace(SIGN, "\\\\$0")
         }
     }

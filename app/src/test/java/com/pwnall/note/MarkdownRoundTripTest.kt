@@ -188,7 +188,7 @@ class MarkdownRoundTripTest {
     fun `набранный буквами html возвращается из своего файла буквами`() {
         val random = Random(15)
         val atoms = listOf(
-            "&nbsp;", "&amp;", "&#42;", "&lt;", "&foo;", "&", ";", "<br>", "<br/>", "<img src=\"a.png\">", "<a href='b.pdf'>", "</a>", "<", ">",
+            "&nbsp;", "&amp;", "&#42;", "&lt;", "&gt;", "br", "&lt;br&gt;", "&foo;", "&", ";", "<br>", "<br/>", "<img src=\"a.png\">", "<a href='b.pdf'>", "</a>", "<", ">",
             "\\", "|", "`", "*", " ", "а", "https://e.org/?a=1&amp;b=2", "[", "](", ")", "\uE0200\uE021",
         )
         fun text(from: String) = from.replace(Regex("\\s+"), " ").trim()
