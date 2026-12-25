@@ -146,6 +146,34 @@ private fun stripTags(html: String): String {
     return TAG.replace(head, "") + html.substring(head.length)
 }
 
+/** Начало невидимого в странице: примечание, `<head>`, а без его тега — заголовок; стили и скрипты бывают и в тексте. */
+private val UNSEEN = tagRegex("<!--|<(head|title|style|script)\\b[^>]*>")
+
+/**
+ * Страница без невидимого. Одним проходом: `<script>` в примечании — не скрипт, а `<!--` в скрипте — не примечание.
+ * Незакрытое остаётся как было.
+ */
+private fun seenHtml(html: String): String {
+    val out = StringBuilder()
+    var at = 0
+    val unclosed = HashSet<String>()
+    html.tagHead().eachMatch(UNSEEN) { open ->
+        if (open.range.first < at) return@eachMatch
+        val name = open.groupValues[1].lowercase()
+        val close = if (name.isEmpty()) "-->" else "</$name>"
+        if (close in unclosed) return@eachMatch
+        // Черты начала годятся и для конца: `<!-->` — целое примечание.
+        val end = html.indexOf(close, if (name.isEmpty()) open.range.first + 2 else open.range.last + 1, ignoreCase = true)
+        if (end < 0) {
+            unclosed += close
+        } else {
+            out.append(html, at, open.range.first)
+            at = end + close.length
+        }
+    }
+    return out.append(html, at, html.length).toString()
+}
+
 /**
  * Метки-заполнители из области частного использования Unicode. Ими помечаются куски, вынутые
  * из HTML до общей нарезки по блочным тегам. Такие же знаки в самом HTML на входе становятся
@@ -583,7 +611,7 @@ internal fun htmlToBlocks(
     }
     // Картинке и файлу в ячейке таблицы места нет: они встают в конец заметки.
     val inCells = mutableListOf<() -> Unit>()
-    var rest = html.replaceEach(Regex("[$MARK_TABLE-$MARK_NEWLINE]")) { "&#${it.value[0].code};" }
+    var rest = seenHtml(html).replaceEach(Regex("[$MARK_TABLE-$MARK_NEWLINE]")) { "&#${it.value[0].code};" }
 
     // Таблицы вынимаем целиком: внутри них блочная разметка означает совсем другое.
     rest = rest.replaceTagPairs(tagRegex("<table[^>]*>"), tagRegex("</table>")) { m ->
@@ -1092,7 +1120,7 @@ fun parseJoplinItem(text: String, shelf: JoplinShelf = JoplinShelf(), attachment
     val path = shelf.path(item["parent_id"])
     // Заметка из веб-клиппера или письма хранится в HTML (`MarkupLanguage.Html`): её разметка — теги.
     val blocks = if (item["markup_language"] == "2") {
-        val (parsed, gone) = htmlToBlocks(seenHtml(body), shelf::fileName) { attachment?.invoke(it) }
+        val (parsed, gone) = htmlToBlocks(body, shelf::fileName) { attachment?.invoke(it) }
         lost += gone
         parsed
     } else {
@@ -1174,7 +1202,7 @@ fun parseStandardNotes(text: String, alive: () -> Unit = {}): List<ImportedNote>
                 lost += Loss(R.string.import_lost_super)
                 listOf(Block(html = escapeHtmlText(body)))
             }
-            editor == "rich-text" -> htmlToBlocks(seenHtml(body)).let { (parsed, gone) ->
+            editor == "rich-text" -> htmlToBlocks(body).let { (parsed, gone) ->
                 lost += gone
                 parsed
             }
@@ -1313,12 +1341,6 @@ internal fun stripNotionId(name: String): String =
 internal fun notionId(path: String): String =
     NOTION_ID.find(path.replace("-", ""))?.groupValues?.get(1).orEmpty()
 
-/** Невидимое в странице: `<head>`, а без его тега — заголовок; стили и скрипты бывают и в тексте, у формул Notion. */
-private val UNSEEN = listOf("head", "title", "style", "script").map { tagRegex("<$it\\b[^>]*>") to tagRegex("</$it>") }
-
-private fun seenHtml(html: String): String =
-    UNSEEN.fold(html) { rest, (open, close) -> rest.replaceTagPairs(open, close) { "" } }
-
 /** Формула страницы Notion и её исходник. */
 private val TEX_OPEN = tagRegex("""<annotation encoding="application/x-tex"[^>]*>""")
 private val TEX_CLOSE = tagRegex("</annotation>")
@@ -1390,10 +1412,11 @@ fun parseNotionPage(source: String, fallbackTitle: String, attachmentName: (Stri
     if (properties.isNotEmpty()) blocks += Block()
 
     val body = html.tagPairs(Regex("""<div class="page-body">"""), Regex("""</div>\s*</article>"""))
-        .firstOrNull()?.inner ?: html
-    val (bodyBlocks, bodyLost) = htmlToBlocks(seenHtml(body), attachmentName = attachmentName)
+        .firstOrNull()?.inner
+    val (bodyBlocks, bodyLost) = htmlToBlocks(body ?: html, attachmentName = attachmentName)
     blocks += bodyBlocks
-    if (html.contains("class=\"comment", ignoreCase = true)) lost += Loss(R.string.import_lost_comments)
+    // Примечания Notion лежат вне тела страницы; у чужой страницы тело — она вся, и они уже в тексте.
+    if (body != null && html.contains("class=\"comment", ignoreCase = true)) lost += Loss(R.string.import_lost_comments)
 
     return ImportedNote(
         title = title,

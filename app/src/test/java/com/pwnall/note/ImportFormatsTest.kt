@@ -956,6 +956,33 @@ type_: 1"""
     }
 
     @Test
+    fun `примечания страницы в текст не идут`() {
+        fun seen(html: String) = htmlToBlocks(html).first.map { it.html }
+        assertEquals(listOf("раз", "два"), seen("<p>раз</p><!-- <p>старый черновик</p> --><p>два</p>"))
+        assertEquals(
+            listOf("текст", "показано", "да"),
+            seen("<!--[if mso]><table><tr><td>Outlook</td></tr></table><![endif]--><p>текст</p>" +
+                "<!--[if !mso]><!--><p>показано</p><!--<![endif]--><!-->да<!-- нет -->"),
+        )
+        // Скрипт в примечании — не скрипт, а знак примечания в скрипте — не примечание.
+        assertEquals(listOf("раз", "два"), seen("<!-- <script> --><p>раз</p><script>let a = '<!--'</script><p>два</p><!-- x -->"))
+        // Незакрытое и набранное буквами остаётся текстом.
+        assertEquals(listOf("&lt;!-- x --&gt;", "&lt;!-- y"), seen("<p>&lt;!-- x --&gt;</p><p><!-- y</p>"))
+        val enex = "<en-export><note><title>x</title><content><![CDATA[<en-note><!-- <div>нет</div> --><div>да</div></en-note>]]></content></note></en-export>"
+        assertEquals(listOf("да"), parseEnex(enex.toByteArray()).single().blocks.map { it.html })
+    }
+
+    @Test
+    fun `чужая страница о потере примечаний не говорит`() {
+        val comments = "<div class=\"comments\"><p>Отличная статья</p></div>"
+        val page = parseNotionPage("<title>x</title><p>статья</p>$comments", "x.html") { null }
+        assertEquals(listOf("статья", "Отличная статья"), text(page))
+        assertEquals(emptyList<Loss>(), page.lost)
+        val notion = parseNotionPage("<article><div class=\"page-body\"><p>текст</p></div></article>$comments", "x.html") { null }
+        assertEquals(listOf(Loss(R.string.import_lost_comments)), notion.lost)
+    }
+
+    @Test
     fun `стили, скрипты и заголовок страницы в текст не идут`() {
         val style = "<style type=\"text/css\">\np { color: red }\n</style>"
         val pages = listOf(
