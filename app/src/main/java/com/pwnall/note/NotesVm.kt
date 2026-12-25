@@ -51,6 +51,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
+import java.util.UUID
 import javax.crypto.SecretKey
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.EmptyCoroutineContext
@@ -1147,6 +1148,8 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         val replaced = mutableListOf<String>()
         // Отдельные заметки наших версий, которые ждали в корзине: текст снова нужен, и они возвращаются.
         val revived = mutableListOf<Note>()
+        // Наши версии, которым своя строка из [ApplyPlan.copies] уже не нужна: их текст лёг иначе.
+        val settled = HashSet<String>()
         // Геозоны, которые присланная версия сняла (сменилась защита): система иначе стерегла бы место до
         // конца установки.
         val unwatch = mutableListOf<String>()
@@ -1173,7 +1176,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
             }
             db.withTransaction {
                 plan.writes.forEach { note ->
-                    if (revived.any { it.id == note.id }) return@forEach
+                    if (note.id in settled) return@forEach
                     val old = db.note(note.id)
                     // Решение принималось по нашей версии, какой её видел план. Строки, которой он не видел (она в
                     // корзине), и строки, которую с тех пор правили в другом окне, не касаемся: присланная версия
@@ -1192,17 +1195,21 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                         old == null -> Unit
                         // История — под тем же ключом: она уходит со своей версией, та — в [ApplyPlan.copies].
                         own != null -> {
-                            db.revisions().move(note.id, own)
-                            db.note(own)?.let { there ->
-                                // Отдельная уже есть, и её правили: здешний текст — версией.
+                            val there = db.note(own)
+                            // У отдельной уже другой пароль: в её истории эту версию не открыло бы ничто — ещё одна заметка.
+                            val apart = if (there?.stale(old) == true) old.asOwnNote { it }.copy(id = UUID.randomUUID().toString()) else null
+                            db.revisions().move(note.id, apart?.id ?: own)
+                            if (apart != null) {
+                                db.write(apart.id, Seen()) { apart }
+                                writes += apart
+                            } else if (there != null) {
+                                // Отдельную правили: здешний текст — версией.
                                 if (there.body != old.body) db.keep(old.revision().copy(noteId = own))
                                 dropped += db.trimHistory(own)
                                 // Она в корзине (плану её не видно): текст, живой до этой минуты, через месяц стёрся бы.
-                                if (there.deletedAt != 0L) db.change(own) { it.copy(deletedAt = 0) }?.let {
-                                    revived += it.after
-                                    left -= own
-                                }
+                                if (there.deletedAt != 0L) db.change(own) { it.copy(deletedAt = 0) }?.let { revived += it.after }
                             }
+                            if (there != null && own in versionOf) settled += own
                         }
                         old.salt == note.salt || old.encrypted && note.encrypted -> {
                             // Наша версия уходит в историю, как при любой правке: присланная могла её

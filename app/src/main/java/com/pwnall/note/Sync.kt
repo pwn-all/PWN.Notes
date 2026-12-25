@@ -521,7 +521,7 @@ fun planApply(
  * каждом телефоне, где лежала такая же, выйдет одна и та же заметка, и повторная синхронизация второй не заведёт.
  * Напоминания остаются у прежней.
  */
-private fun Note.asOwnNote(copyTitle: (String) -> String): Note = copy(
+internal fun Note.asOwnNote(copyTitle: (String) -> String): Note = copy(
     id = UUID.nameUUIDFromBytes("$id$FIELD_SEPARATOR$title$FIELD_SEPARATOR$body".toByteArray()).toString(),
     title = copyTitle(title),
     pinned = false,

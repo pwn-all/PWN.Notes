@@ -194,6 +194,21 @@ class SyncApplyTest {
         assertEquals("правка" to 0L, read(back, "прежний") to back.deletedAt)
         assertEquals(listOf("здесь", "было"), db.revisions().byNote(own.id).map { read(back, "прежний", it.body) })
         assertEquals(emptySet<String>(), skipped)
+
+        // Ей сменили пароль, а прежний текст снова вернули: в её истории он не открылся бы — ложится ещё одной заметкой.
+        val other = Crypto.newNoteSalt()
+        db.revisions().forget(own.id)
+        val locked = own.copy(salt = other, body = sealed("другой", other, "правка"))
+        db.notes().put(locked)
+        db.notes().put(mine)
+        // Та же отдельная с того телефона: здесь лежит другая, которой план не видел, и отчёт о ней не врёт.
+        val both = readPackage(packageOf(listOf(own.copy(title = "Там"), there), "отправитель", emptyList()) { error(it) })!!
+        assertTrue(vm.applySync(planApply(listOf(mine), both.payload, MergeMode.NEWER) { it }, both, skipped))
+        val apart = db.notes().allIds().map { db.notes().byId(it)!! }.single { it.id != "n" && it.id != own.id }
+        assertEquals("здесь", read(apart, "прежний"))
+        assertEquals(locked, db.notes().byId(own.id))
+        assertEquals(emptyList<Revision>(), db.revisions().byNote(own.id))
+        assertEquals(setOf(own.id), skipped)
     }
 
     /** Строку заметки успели сменить, пока смотрели на план: не ложится ни присланная, ни наша отдельной. */
