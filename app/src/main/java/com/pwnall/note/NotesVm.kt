@@ -734,9 +734,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         // под новый ключ вместе с остальной историей. В базу она ляжет вместе со всем остальным:
         // сорвись перекладка раньше, в истории не должно ни прибавиться, ни убавиться.
         val stored = db.note(target.id)
-        val pushed = stored?.let {
-            Revision(noteId = it.id, title = it.title, body = it.body, at = it.updatedAt, media = it.media)
-        }
+        val pushed = stored?.revision()
         val history = (db.history(target.id) + listOfNotNull(pushed)).map { it to blocksOf(it.body, from) }
         val names = blocks.map { it.file } + target.bgPhoto + history.flatMap { (revision, old) -> filesOf(revision, old) }
         val moved = mutableMapOf<String, String>()
@@ -782,7 +780,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                     updated = checkNotNull(written) { "заметку изменили" }.after
                     history.forEach { (revision, old) ->
                         val rewritten = rewrite(revision, old, from, to, moved)
-                        if (revision === pushed) db.revisions().put(rewritten ?: revision)
+                        if (revision === pushed) db.keep(rewritten ?: revision)
                         else if (rewritten != null) db.revisions().update(rewritten)
                     }
                     trimmed = db.trimHistory(target.id)
@@ -1181,9 +1179,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                             // затереть, а откатиться к ней должно быть можно — вместе с её файлами. Тот же текст
                             // (на том телефоне её лишь закрепили) версии не стоит.
                             if (old.keptUnder(note, seen = null, revision = true)) {
-                                db.revisions().put(
-                                    Revision(noteId = old.id, title = old.title, body = old.body, at = old.updatedAt, media = old.media)
-                                )
+                                db.keep(old.revision())
                                 dropped += db.trimHistory(old.id)
                             }
                             // Соль сменилась, а защита осталась: пароль сменили — или заметку всего лишь

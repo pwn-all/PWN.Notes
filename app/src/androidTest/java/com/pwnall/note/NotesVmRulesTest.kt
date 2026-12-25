@@ -189,6 +189,19 @@ class NotesVmRulesTest {
         assertTrue(text("первое окно!!") in history("n"))
     }
 
+    /** Приехавший текст старше всей здешней истории: его дата не должна стоить ему места в ней. */
+    @Test
+    fun заменённый_текст_остаётся_версией_какой_бы_ни_была_его_дата() = runBlocking {
+        repeat(REVISIONS) { db.revisions().put(Revision(noteId = "n", title = "", body = text("версия $it"), at = 5_000L + it)) }
+        val received = Note(id = "n", body = text("приехало"), updatedAt = 1_000)
+        db.notes().put(received)
+
+        assertTrue(vm.put(received.typed("правка"), seen = Seen(received.updatedAt)))
+
+        assertEquals(text("приехало"), history("n").first())
+        assertEquals(REVISIONS, history("n").size)
+    }
+
     /** Заметка приехала с телефона, где часы спешат: правка и новая защита здесь — новее неё, иначе там победила бы старая. */
     @Test
     fun правка_и_защита_поверх_даты_из_будущего_ложатся_позже_неё() = runBlocking {

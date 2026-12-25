@@ -510,6 +510,9 @@ fun Note.portable(): Note = if (encrypted) copy(placeLat = 0.0, placeLon = 0.0, 
 /** Версия с началом тела: id, длина тела в знаках и первые знаки. */
 data class RevisionPrefix(val id: Long, val size: Int, val head: String)
 
+/** Эта заметка версией для истории. */
+fun Note.revision() = Revision(noteId = id, title = title, body = body, at = updatedAt, media = media)
+
 /** Файлы версии и первый знак её тела: `[` — открытый текст. */
 data class RevisionHead(val media: String?, val head: String)
 
@@ -625,6 +628,9 @@ interface RevisionDao {
 
     @Query("UPDATE revisions SET media = :media WHERE id = :id")
     suspend fun setMedia(id: Long, media: String)
+
+    @Query("SELECT MAX(at) FROM revisions WHERE noteId = :noteId AND draft = 0")
+    suspend fun latest(noteId: String): Long?
 
     /** Файлы версий заметки сверх [keep] — тех, что обрезка выбросит; тем же порядком, что и она. */
     @Query(
@@ -876,6 +882,15 @@ suspend fun Db.note(id: String): Note? {
     }
 }
 
+/**
+ * Откладывает [version] последней. Синхронизация приносит и заметку старше всей здешней истории: со своей датой та легла
+ * бы среди давних версий, и обрезка тут же стёрла бы её.
+ */
+suspend fun Db.keep(version: Revision) {
+    val latest = revisions().latest(version.noteId) ?: 0
+    revisions().put(version.copy(at = maxOf(version.at, latest + 1)))
+}
+
 /** Обрезает историю до [REVISIONS] версий; возвращает файлы выброшенных, как у [Note.media], — кандидатов на удаление. */
 suspend fun Db.trimHistory(noteId: String): List<String> {
     // Только файлы выбрасываемых версий, без их тел: обрезка идёт на каждом «Сохранить».
@@ -910,9 +925,7 @@ suspend fun Db.write(
     val next = if (stored == null || foreign) made else made.datedOver(stored)
     var trimmed = emptyList<String>()
     if (stored != null && stored.keptUnder(next, seen.at, revision)) {
-        revisions().put(
-            Revision(noteId = id, title = stored.title, body = stored.body, at = stored.updatedAt, media = stored.media)
-        )
+        keep(stored.revision())
         trimmed = trimHistory(id)
     }
     if (next != stored) notes().put(next)
