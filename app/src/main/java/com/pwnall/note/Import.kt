@@ -775,10 +775,14 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
         }
 
         val media = blocks.map { it.file }.filter { it.isNotBlank() }.distinct()
+        val body = blocks.encode()
+        // Записанное — в том же счёте, что и распакованное: разбор повторяет адреса ([LINK_SPARE]) и метки, и тысячи мелких
+        // файлов заняли бы гигабайты.
+        intake.budget.take(body.length.toLong() + imported.tag.length)
         val now = System.currentTimeMillis()
         val note = Note(
             title = imported.title,
-            body = blocks.encode(),
+            body = body,
             preview = plain.take(400),
             plain = plain,
             tag = imported.tag,
@@ -1319,6 +1323,12 @@ internal fun linkDefinition(line: String): Pair<String, String>? =
     LINK_DEF.find(line)?.destructured?.let { (label, address) -> label.trim() to address }?.takeUnless { it.first.startsWith("^") }
 
 /**
+ * Адрес пишется у каждой ссылки на него, и файл в сотню килобайт вырос бы в гигабайт: повторы прибавляют к тексту не
+ * больше его самого и этого. Дальше ссылка остаётся как написана.
+ */
+internal const val LINK_SPARE = 1L shl 20
+
+/**
  * Ссылки через метку: `[текст][метка]`, `[метка][]` и просто `[метка]`, а адрес — отдельной
  * строкой внизу. Ссылки переписываются в обычный вид `[текст](адрес)` — дальше их разбирает
  * [inlineToHtml], и второго вида ссылки ему знать не надо, — а их определения из текста убираются.
@@ -1336,7 +1346,9 @@ private fun resolveReferenceLinks(lines: List<String>): List<String> {
     }
     if (addresses.isEmpty()) return lines
     val used = HashSet<Int>()
-    fun address(label: String) = addresses[label.trim().lowercase()]?.let { (at, address) ->
+    var spare = lines.sumOf { it.length.toLong() } + LINK_SPARE
+    fun address(label: String) = addresses[label.trim().lowercase()]?.takeIf { it.second.length <= spare }?.let { (at, address) ->
+        spare -= address.length
         used += at
         address
     }

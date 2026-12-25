@@ -343,31 +343,36 @@ internal fun keepInline(html: String, marks: Marks = Marks(), lost: (String) -> 
 
 /**
  * Ссылка вокруг нескольких строк (закладка Notion) — ссылкой на каждой из них: нарезка по блочным тегам оставила бы
- * адрес без текста. Вокруг картинки или таблицы текста нет, и адрес встаёт следом сам.
+ * адрес без текста. Вокруг картинки или таблицы текста нет, и адрес встаёт следом сам. Первая строка ссылку получает
+ * всегда, повторы — пока их не больше [LINK_SPARE].
  */
-private fun spreadLinks(html: String): String = html.replaceTagPairs(ANCHOR_OPEN, ANCHOR_CLOSE) { link ->
-    val open = link.tag
-    val out = StringBuilder()
-    var labelled = false
-    fun add(part: String) {
-        val text = stripTags(part).trim()
-        // Вынутая таблица или код — не строка: их метка обязана остаться с краю.
-        if (text.isEmpty() || text[0] == MARK_TABLE || text[0] == MARK_CODE) {
-            out.append(part)
-        } else {
-            out.append(open).append(part).append("</a>")
-            labelled = true
+private fun spreadLinks(html: String): String {
+    var spare = html.length + LINK_SPARE
+    return html.replaceTagPairs(ANCHOR_OPEN, ANCHOR_CLOSE) { link ->
+        val open = link.tag
+        val out = StringBuilder()
+        var labelled = false
+        fun add(part: String) {
+            val text = stripTags(part).trim()
+            // Вынутая таблица или код — не строка: их метка обязана остаться с краю.
+            if (text.isEmpty() || text[0] == MARK_TABLE || text[0] == MARK_CODE || labelled && open.length > spare) {
+                out.append(part)
+            } else {
+                if (labelled) spare -= open.length
+                out.append(open).append(part).append("</a>")
+                labelled = true
+            }
         }
+        link.inner.blockChunks().forEach { part ->
+            out.append(part.tag)
+            add(part.html)
+        }
+        if (!labelled) {
+            val address = hrefOf(open)?.takeIf(::carried).orEmpty()
+            out.append(open).append(escapeHtmlText(address)).append("</a>")
+        }
+        out.toString()
     }
-    link.inner.blockChunks().forEach { part ->
-        out.append(part.tag)
-        add(part.html)
-    }
-    if (!labelled) {
-        val address = hrefOf(open)?.takeIf(::carried).orEmpty()
-        out.append(open).append(escapeHtmlText(address)).append("</a>")
-    }
-    out.toString()
 }
 
 /** Кусок HTML между блочными тегами и тег перед ним: [tag] — целиком, [name] — его имя. У первого куска тега нет. */
@@ -1091,10 +1096,10 @@ class JoplinShelf(items: Sequence<String> = emptySequence()) {
         }
     }
 
-    /** Имена блокнотов от верхнего до блокнота [id]. Кольцо из чужого файла обрывается на первом повторе. */
+    /** Имена блокнотов от верхнего до блокнота [id]. Кольцо и бездонная цепочка из чужого файла обрываются ([MAX_TAG_DEPTH]). */
     internal fun path(id: String): List<String> {
         val seen = HashSet<String>()
-        return generateSequence(folders[id]) { folders[it["parent_id"]] }.takeWhile { seen.add(it["id"]) }
+        return generateSequence(folders[id]) { folders[it["parent_id"]] }.takeWhile { seen.size < MAX_TAG_DEPTH && seen.add(it["id"]) }
             .map { it.title }.filter { it.isNotBlank() }.toList().asReversed()
     }
 
@@ -1153,7 +1158,7 @@ fun parseJoplinItem(text: String, shelf: JoplinShelf = JoplinShelf(), attachment
 /** Виды заметок Standard Notes, чей текст пишет не человек: таблица, список задач и коды входа лежат в JSON. */
 private val STANDARD_DATA = setOf("spreadsheet", "task", "authentication")
 
-/** Глубже метки не вкладывает никто, а у цепочки из ста тысяч из чужого файла путь каждой был бы длиной в неё всю. */
+/** Глубже метки и блокноты не вкладывает никто, а у цепочки из ста тысяч из чужого файла путь каждой был бы длиной в неё всю. */
 private const val MAX_TAG_DEPTH = 32
 
 /** Дата, как её пишет `Date.toString()`: `Sat Mar 02 2024 13:00:00 GMT+0300 (…)`. */

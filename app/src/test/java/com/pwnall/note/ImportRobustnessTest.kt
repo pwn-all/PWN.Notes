@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
@@ -55,6 +56,25 @@ class ImportRobustnessTest {
                 markdownToBlocks("[текст][m] и [t]\n\n[m]: $address\n[t]: https://t.org").first().html,
             )
         }
+    }
+
+    /** Длинный адрес встаёт у каждой ссылки на него и у каждой её строки — но текст в сотню килобайт не вырастает в гигабайт. */
+    @Test
+    fun `повтор длинного адреса не умножает текст`() {
+        val address = "https://e.org/" + "x".repeat(100_000)
+        val files = listOf(
+            "Markdown" to { markdownToBlocks("[a]: $address\n\n" + "[a] ".repeat(2_000)) },
+            "HTML" to { htmlToBlocks("<a href=\"$address\">" + "строка<br>".repeat(2_000) + "</a>").first },
+            "стиль" to { htmlToBlocks("<span style=\"color:red;font-weight:bold;--x:$address\">" + "строка<br>".repeat(2_000) + "</span>").first },
+        )
+        for ((name, parse) in files) {
+            val html = parse().joinToString("") { it.html }
+            assertTrue("$name: ${html.length}", html.length < 2_000_000)
+            if (name != "стиль") assertTrue(name, html.split(address).size > 2)
+        }
+        // Обычному файлу предела не видно.
+        val table = markdownToBlocks("[да]: https://e.org/yes.png\n\n" + "[да] ".repeat(5_000)).joinToString("") { it.html }
+        assertEquals(5_000, table.split("<a href").size - 1)
     }
 
     /** Ни одна правка чужой разметки в адрес не заходит: ни в ссылке, ни в картинке, ни прямо в тексте. */

@@ -165,10 +165,12 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A mirrored photo, as some front cameras store it, is attached the right way round.
 - A reminder that came due while the phone was off, or while the app was force-stopped, is shown at the next start.
 - Crafted or very long text, a crafted picture or a crafted backup no longer freezes the preview, an import or a
-  restore. A small crafted backup no longer fills the whole phone.
+  restore. A small crafted backup or import file no longer fills the whole phone.
 - A backup stores attachments as they are, without compressing them again. Pictures and sound did not get smaller, and
   a backup with large text files takes more space now.
 - Folders many levels deep keep their names on the screen, and folders that lie in each other can be opened and deleted.
+- Codes such as `&#169;` that you typed yourself stay in the list and in the search after a restart. The app put the
+  sign there instead, and the note counted as changed at the next sync.
 - A date before 1900 in a date column of a table no longer crashes the app when you tap it.
 - Text on a note's own background is readable in both themes, including tables, links, footnotes and similar notes.
 - A template can stop being one, or be deleted, on the templates screen.

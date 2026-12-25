@@ -675,6 +675,13 @@ type_: 1"""
         assertEquals(listOf("Б") to "А", note.parents to note.folder)
     }
 
+    @Test(timeout = 20_000)
+    fun `joplin - цепочка из тысяч блокнотов не проходится целиком для каждой заметки`() {
+        val shelf = JoplinShelf((0 until 5_000).asSequence().map { "Б$it\n\nid: b$it\nparent_id: b${it + 1}\ntype_: 2" })
+        repeat(20_000) { assertTrue(shelf.path("b0").size < 100) }
+        assertEquals(listOf("Б1", "Б0"), shelf.path("b0").takeLast(2))
+    }
+
     // ------------------------------------------------------------------ Standard Notes
 
     @Test
