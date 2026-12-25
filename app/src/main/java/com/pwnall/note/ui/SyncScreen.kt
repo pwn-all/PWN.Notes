@@ -44,7 +44,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -468,7 +467,7 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
     }
 
     if (cameraDenied) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { cameraDenied = false },
             title = { Text(stringResource(R.string.camera_needed)) },
             text = { Text(stringResource(R.string.camera_needed_msg)) },

@@ -71,8 +71,6 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -81,7 +79,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -2346,10 +2343,7 @@ fun EditorScreen(
         if (infoPanel) listed = vm.visible(vm.notes.value)
     }
 
-    if (infoPanel) ModalBottomSheet(
-        onDismissRequest = { infoPanel = false },
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-    ) {
+    if (infoPanel) AppSheet(onDismissRequest = { infoPanel = false }) {
         val untitled = stringResource(R.string.untitled)
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
@@ -2443,7 +2437,7 @@ fun EditorScreen(
     // Выбор заметки для связи: список тот же, что на главном экране.
     val picking = pickFor
     if (picking != null) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pickFor = null },
             title = { Text(stringResource(R.string.choose_note)) },
             text = {
@@ -2491,7 +2485,7 @@ fun EditorScreen(
     // «Выбрать эту?» — промах по списку не должен молча переписывать связь.
     val candidate = pickCandidate
     if (candidate != null && picking != null) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pickCandidate = null },
             title = { Text(stringResource(R.string.choose_this_q)) },
             text = { Text(candidate.title.ifBlank { stringResource(R.string.untitled) }) },
@@ -2515,7 +2509,7 @@ fun EditorScreen(
 
     // Разметка не хранит выравнивание и своих цветов: говорим об этом до переключения, а не после.
     if (modeLosses.isNotEmpty()) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { modeLosses = emptyList() },
             text = { Text(modeLosses.map { stringResource(it) }.joinToString("\n\n")) },
             confirmButton = {
@@ -2573,7 +2567,7 @@ fun EditorScreen(
             value = ""
             added.forEach { if (chosen.none { taken -> taken.equals(it, ignoreCase = true) }) chosen += it }
         }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { tagDialog = false },
             title = { Text(stringResource(R.string.label)) },
             text = {
@@ -2650,7 +2644,7 @@ fun EditorScreen(
         }
 
         if (micDenied) {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { micDenied = false },
                 title = { Text(stringResource(R.string.mic_needed)) },
                 text = { Text(stringResource(R.string.mic_needed_msg)) },
@@ -2787,13 +2781,13 @@ fun EditorScreen(
             // без ограничения попыток. Прежние, более короткие, по-прежнему открывают свои заметки.
             val tooShort = stringResource(R.string.auth_password_too_short)
             val differ = stringResource(R.string.passwords_differ)
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { protectDialog = false },
                 title = { Text(stringResource(R.string.protect_note)) },
                 text = {
                     // Набирают пароль: окно диалога не снимается и не принимает касаний сквозь чужие окна.
                     GuardScreen(noOverlay = true)
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Column {
                         Text(
                             stringResource(R.string.protect_note_msg),
                             fontSize = 13.sp,
@@ -2846,7 +2840,7 @@ fun EditorScreen(
         }
 
         if (unprotectDialog) {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { unprotectDialog = false },
                 title = { Text(stringResource(R.string.unprotect_note_q)) },
                 text = { Text(stringResource(R.string.unprotect_note_msg)) },
@@ -2865,7 +2859,7 @@ fun EditorScreen(
         if (linkPicker) {
             var address by remember { mutableStateOf("") }
             var label by remember { mutableStateOf("") }
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { linkPicker = false },
                 title = { Text(stringResource(R.string.insert_link)) },
                 text = {
@@ -2905,7 +2899,7 @@ fun EditorScreen(
         // который человек прямо сейчас правит, а внешний адрес и вовсе открывает чужое приложение.
         val tapped = linkTarget
         if (tapped != null) {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { linkTarget = null },
                 text = { Text(stringResource(R.string.open_link_ask, tapped.text)) },
                 confirmButton = {
@@ -3081,14 +3075,14 @@ fun EditorScreen(
                         TextButton(onClick = { remindDate = false }) { Text(stringResource(R.string.cancel)) }
                     }
                 },
-            ) { DatePicker(state = state) }
+            ) { DatePicker(state, Modifier.verticalScroll(rememberScrollState())) }
         }
 
         val day = remindTime
         if (day != null) {
             val clock = rememberTimePickerState(is24Hour = true)
             val at = remindTimeOf(day, clock.hour, clock.minute)
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { remindTime = null },
                 title = { Text(stringResource(R.string.remind)) },
                 text = { TimePicker(state = clock) },
@@ -3235,7 +3229,7 @@ fun EditorScreen(
         }
 
         if (readDialog) {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { readDialog = false },
                 title = { Text(stringResource(R.string.read_aloud)) },
                 text = {

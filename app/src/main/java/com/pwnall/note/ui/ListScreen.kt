@@ -35,7 +35,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -73,14 +72,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.focus.onFocusChanged
 import com.pwnall.note.ocrInstalled
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.selection.selectable
@@ -369,11 +364,11 @@ fun ListScreen(
 
     moving?.let { note ->
         val tree = remember(folders) { folderTree(folders) }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { moving = null },
             title = { Text(stringResource(R.string.move_to_folder)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column {
                     Text(
                         stringResource(R.string.folder_none),
                         fontSize = 15.sp,
@@ -405,9 +400,8 @@ fun ListScreen(
     }
 
     if (sheet) {
-        ModalBottomSheet(
+        AppSheet(
             onDismissRequest = { sheet = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
             Column(Modifier.padding(bottom = 28.dp)) {
@@ -818,9 +812,8 @@ private fun ListChip(icon: Int, label: String, active: Boolean, role: Role = Rol
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FilterSheet(vm: NotesVm, onDismiss: () -> Unit) {
-    ModalBottomSheet(
+    AppSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {

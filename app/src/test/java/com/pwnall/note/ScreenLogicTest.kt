@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -251,5 +252,21 @@ class ScreenLogicTest {
 
     private companion object {
         const val HOUR = 60L * 60 * 1000
+    }
+
+    /** Окно и шторка Material лишнее обрезают; обёртка его листает — и мимо неё ни одно окно открываться не должно. */
+    @Test
+    fun `окна и шторки открывает одна обёртка`() {
+        val direct = Regex("""\b(?:Basic)?AlertDialog\(|\bModalBottomSheet\(|\bDatePicker\((?!.*verticalScroll)""")
+        val found = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
+            .flatMap { file -> file.readLines().filter { direct.containsMatchIn(it) }.map { file.name to it.trim() } }
+            .toList()
+        assertEquals(
+            listOf(
+                "Popup.kt" to ") = AlertDialog(",
+                "Popup.kt" to ") = ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, containerColor = containerColor) {",
+            ),
+            found,
+        )
     }
 }

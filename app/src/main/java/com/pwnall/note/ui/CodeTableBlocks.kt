@@ -16,7 +16,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -540,7 +539,7 @@ fun TableBlockView(
                     TextButton(onClick = { dating = null }) { Text(stringResource(R.string.cancel)) }
                 }
             },
-        ) { DatePicker(state = state) }
+        ) { DatePicker(state, Modifier.verticalScroll(rememberScrollState())) }
     }
 }
 
@@ -737,7 +736,7 @@ private fun FilterDialog(
     var value by remember {
         mutableStateOf(current ?: if (type == ColumnType.CHECK) TableMeta.CHECKED else choices.firstOrNull().orEmpty().takeIf { type == ColumnType.SELECT }.orEmpty())
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.table_filter_title, column)) },
         text = {
@@ -746,7 +745,7 @@ private fun FilterDialog(
                     FilterOption(stringResource(R.string.table_checked), value == TableMeta.CHECKED) { value = TableMeta.CHECKED }
                     FilterOption(stringResource(R.string.table_unchecked), value != TableMeta.CHECKED) { value = "" }
                 }
-                ColumnType.SELECT -> Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
+                ColumnType.SELECT -> Column(Modifier.selectableGroup()) {
                     choices.forEach { choice -> FilterOption(choice, choice.equals(value, ignoreCase = true)) { value = choice } }
                 }
                 ColumnType.TEXT, ColumnType.NUMBER, ColumnType.DATE -> OutlinedTextField(

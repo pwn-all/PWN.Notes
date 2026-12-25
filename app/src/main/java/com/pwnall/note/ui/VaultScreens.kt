@@ -32,7 +32,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -792,13 +791,13 @@ fun SpacesSection(vm: NotesVm, activity: FragmentActivity) {
 private fun RecoveryCodeDialog(code: String, onDismiss: () -> Unit) {
     // Без замка экран переживает уход из приложения: код не должен ждать того, кто взял телефон следующим.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onDismiss() }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
         title = { Text(stringResource(R.string.setup_recovery_title)) },
         text = {
             GuardScreen(secure = true)
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 if (code.isEmpty()) {
                     Text(stringResource(R.string.recovery_unavailable))
                 } else {
@@ -880,7 +879,7 @@ internal fun ChangePasswordDialog(onProtected: () -> Unit, onDismiss: () -> Unit
         }
     }
 
-    AlertDialog(
+    AppDialog(
         // Пока пароль меняется, окно не закрыть ни тапом мимо, ни «Назад»: смена дойдёт до конца, и
         // итог — ошибку или успех — человек должен увидеть.
         onDismissRequest = { if (!busy) onDismiss() },
@@ -888,7 +887,7 @@ internal fun ChangePasswordDialog(onProtected: () -> Unit, onDismiss: () -> Unit
         title = { Text(stringResource(if (plain == null) R.string.space_change_password else R.string.setup_secret_title)) },
         text = {
             GuardScreen(secure = true, noOverlay = true)
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 if (plain != null) {
                     Text(stringResource(R.string.setup_mode_secure_desc), fontSize = 14.sp, modifier = Modifier.padding(bottom = 16.dp))
                 }
@@ -989,7 +988,7 @@ private fun CreateSpaceDialog(prefs: Prefs, onDone: () -> Unit, onDismiss: () ->
         }
     }
 
-    AlertDialog(
+    AppDialog(
         // Пока пространство создаётся, окно не закрыть: создание дойдёт до конца, и без окна человек не
         // узнал бы об этом, а повтор услышал бы «пароль уже используется».
         onDismissRequest = { if (!busy) onDismiss() },
@@ -1002,7 +1001,7 @@ private fun CreateSpaceDialog(prefs: Prefs, onDone: () -> Unit, onDismiss: () ->
         },
         text = {
             GuardScreen(secure = true, noOverlay = true)
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 SecretFields(draft)
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

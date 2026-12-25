@@ -18,17 +18,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -122,32 +129,37 @@ fun PopupDialog(
                     // Окно своё, не AlertDialog: заголовок для TalkBack при появлении задаём сами.
                     .semantics { paneTitle = title }
                     .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(
-                    painterResource(icon),
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(36.dp),
-                )
-                Spacer(Modifier.height(16.dp))
-                // Как у окна Material 3 со значком: заголовок headlineSmall по центру под значком, пояснение —
-                // от начала строки (абзацы по центру читаются тяжело) и листается, если не влезло.
-                Text(
-                    title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (!message.isNullOrBlank()) {
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                // Листается всё, кроме кнопок: крупным шрифтом и на лежачем экране один заголовок занимает его весь.
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        painterResource(icon),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(36.dp),
                     )
+                    Spacer(Modifier.height(16.dp))
+                    // Как у окна Material 3 со значком: заголовок headlineSmall по центру под значком, пояснение —
+                    // от начала строки (абзацы по центру читаются тяжело).
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (!message.isNullOrBlank()) {
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
                 Spacer(Modifier.height(24.dp))
                 // Кнопки одной ширины и рядом: в таком окне отказ равноправен согласию.
@@ -430,6 +442,40 @@ fun ActionMenu(expanded: Boolean, onDismiss: () -> Unit, actions: List<MenuActio
             },
         )
     }
+}
+
+/**
+ * Окно Material 3, у которого содержимое листается, — вместо самого AlertDialog везде, где он нужен. Тот лишнее молча
+ * обрезает: на лежачем экране, крупным шрифтом или с десятками меток до нижнего было не дотянуться. Заголовок и
+ * кнопки стоят на месте. Список внутри, который листается сам, обязан иметь предел высоты (heightIn).
+ */
+@Composable
+fun AppDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: @Composable (() -> Unit)? = null,
+    title: @Composable (() -> Unit)? = null,
+    properties: DialogProperties = DialogProperties(),
+    text: @Composable (ColumnScope.() -> Unit)? = null,
+) = AlertDialog(
+    onDismissRequest = onDismissRequest,
+    confirmButton = confirmButton,
+    dismissButton = dismissButton,
+    title = title,
+    text = text?.let { { Column(Modifier.verticalScroll(rememberScrollState()), content = it) } },
+    properties = properties,
+)
+
+/** Нижняя шторка, у которой содержимое листается, — вместо самой ModalBottomSheet; см. [AppDialog]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppSheet(
+    onDismissRequest: () -> Unit,
+    sheetState: SheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
+    containerColor: Color = BottomSheetDefaults.ContainerColor,
+    content: @Composable ColumnScope.() -> Unit,
+) = ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, containerColor = containerColor) {
+    Column(Modifier.verticalScroll(rememberScrollState()), content = content)
 }
 
 /** Поверхность меню приложения: та же форма и цвет у меню действий и у меню выбора (язык блока кода). */

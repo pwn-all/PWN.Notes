@@ -32,6 +32,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.core.app.ActivityOptionsCompat
@@ -39,6 +40,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.pwnall.note.ui.AppDialog
 import com.pwnall.note.ui.ChoiceDialog
 import com.pwnall.note.ui.ChoiceRow
 import com.pwnall.note.ui.ConfirmDialog
@@ -207,6 +209,51 @@ class DialogsTest {
         compose.onAllNodes(texts).assertCountEquals(3)
         compose.onNodeWithText(text(R.string.cancel)).performClick()
         compose.runOnIdle { assertEquals(1, dismissed) }
+    }
+
+    @Test
+    fun в_окне_выбора_листаются_карточки_а_отмена_стоит_на_месте() {
+        var picked = -1
+        compose.setContent {
+            NotesTheme {
+                ChoiceDialog(icon = R.drawable.ic_check, title = "Движок", onDismiss = {}) {
+                    repeat(30) { ChoiceRow(title = "Вариант $it", onClick = { picked = it }) }
+                }
+            }
+        }
+
+        compose.onNodeWithText(text(R.string.cancel)).assertIsDisplayed()
+        compose.onNodeWithText("Вариант 29").performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(29, picked) }
+    }
+
+    @Test
+    fun в_окне_с_полями_листается_содержимое_а_кнопки_стоят_на_месте() {
+        compose.setContent {
+            NotesTheme {
+                AppDialog(
+                    onDismissRequest = {},
+                    title = { Text("Метка") },
+                    text = { repeat(60) { Text("Строка $it") } },
+                    confirmButton = { Text("Готово") },
+                )
+            }
+        }
+
+        listOf("Метка", "Готово").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithText("Строка 59").performScrollTo().assertIsDisplayed()
+        listOf("Метка", "Готово").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+    }
+
+    @Test
+    fun длинный_заголовок_не_выталкивает_из_окна_ни_пояснение_ни_кнопки() {
+        compose.setContent {
+            NotesTheme { DeleteConfirm(title = "Очень длинное имя ".repeat(60), message = "Пояснение", onDismiss = {}) {} }
+        }
+
+        compose.onNodeWithText(text(R.string.delete)).assertIsDisplayed()
+        compose.onNodeWithText("Пояснение").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.cancel)).assertIsDisplayed()
     }
 
     /** Системный выбор файла, за который отвечает тест: [request] — последний запрос. */

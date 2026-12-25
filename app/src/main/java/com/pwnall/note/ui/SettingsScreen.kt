@@ -47,7 +47,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
@@ -735,7 +734,7 @@ fun SettingsScreen(
 
     if (restoreDialog) {
         var password by remember { mutableStateOf("") }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { restoreDialog = false },
             // Здесь набирают пароль копии: окну диалога запрет снимков экрана ставим явно, сам он его не наследует.
             properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
@@ -927,7 +926,7 @@ fun SettingsScreen(
     }
 
     if (licenses) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { licenses = false },
             title = { Text(stringResource(R.string.licenses)) },
             text = {
@@ -1139,7 +1138,7 @@ fun SettingsScreen(
         var repeat by remember { mutableStateOf("") }
         var error by remember { mutableStateOf<String?>(null) }
         val trashed by vm.trash.collectAsStateWithLifecycle()
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { exportDialog = false },
             // Пароль копии — тоже пароль: окну диалога запрет снимков экрана ставим явно.
             properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),

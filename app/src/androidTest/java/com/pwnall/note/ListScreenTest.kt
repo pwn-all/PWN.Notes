@@ -11,11 +11,14 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyChild
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -491,6 +494,26 @@ class ListScreenTest {
 
         chip(text(R.string.filter_date_any)).performClick()
         awaitCard("Давняя")
+    }
+
+    @Test
+    fun под_десятками_меток_до_дат_в_листе_можно_долистать() {
+        seed(
+            note("Меченая").copy(tag = (1..60).joinToString(", ") { "метка-$it" }),
+            note("Давняя", updatedAt = System.currentTimeMillis() - 10 * 24L * 60 * 60 * 1000),
+        )
+        launch()
+        awaitCard("Давняя")
+        openFilters()
+
+        val week = chip(text(R.string.filter_date_week))
+        // Строка дат листается вбок сама: докручивать надо до неё, а не до фишки внутри.
+        val dates = compose.onNode(hasScrollAction() and hasAnyChild(hasText(text(R.string.filter_date_week))))
+        // Половину пути шторка вытягивается сама и только потом листается.
+        repeat(5) { if (!week.isDisplayed()) dates.performScrollTo() }
+        week.assertIsDisplayed().performClick()
+        awaitNoCard("Давняя")
+        cards("Меченая").assertCountEquals(1)
     }
 
     @Test

@@ -23,13 +23,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -387,7 +384,7 @@ fun DrawSheet(initial: Sketch, onDone: (Sketch) -> Unit, onCancel: () -> Unit) {
 
     // Отказ спрашивают так же, как удаление: нарисованное пропадёт целиком и без возврата.
     if (confirmCancel) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmCancel = false },
             title = { Text(stringResource(R.string.discard_drawing_q)) },
             confirmButton = {
@@ -519,15 +516,11 @@ internal fun ColourPicker(
     var opacity by remember { mutableFloatStateOf(initial?.alpha ?: 1f) }
     val chosen = Color.hsv(hue, saturation, value, opacity)
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            // Диалог с кругом и ползунками на низком экране не влезает — пусть прокручивается.
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (allowTransparent) {
                     // Строка с подписью — один переключатель: у флажка своего нажатия нет, иначе он безымянный.
                     Row(
