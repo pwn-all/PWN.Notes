@@ -139,6 +139,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Deleting a note, clearing its history or setting its password removes the old attachments and versions also when a
   record of the vault is damaged. They stayed in the vault and in backups. Files a damaged note may still need are kept,
   and backups leave out files that certainly belong to no note.
+- A backup that cannot be read back for its check is deleted. The app said that it was not saved, but the file stayed.
 - A backup without a password leaves out versions of a protected note that are still open text, such as an edit that came
   with a sync, and names the note. The app protects them when you open it.
 - A picture of a protected note that another app has open can no longer be read there after the lock.
@@ -240,7 +241,9 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Locking the app while it prepares the codes for a sync no longer crashes it.
 - The result of a restore or an import is no longer shown under the title "Export".
 - A speech model that you replaced in another space works in this one too. Dictation used it with the settings of the
-  old one and failed.
+  old one and failed. The settings name the speech, proofreading and text recognition model that is really there.
+- The help for the proofreading model describes the single download it is, no longer a list of files.
+- Back in the version history closes the open version. It closed the whole history.
 - Cancelling the installation of a speech model keeps the one you had. Near the end it was replaced all the same.
 - A recording that waits for its transcription is still transcribed if you change the protection of the note meanwhile.
 - A place next to the equator or the zero meridian goes to the map app in plain digits. It went out as `1.0E-5`.

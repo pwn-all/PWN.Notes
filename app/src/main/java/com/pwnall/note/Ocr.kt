@@ -49,6 +49,9 @@ private val REC_STD = floatArrayOf(0.5f, 0.5f, 0.5f)
 /** Куда кладём модель чтения текста. Она одна, как и у диктовки. */
 fun ocrDir(context: Context): File = File(context.filesDir, "ocr-model")
 
+/** Имя установленной модели чтения: [modelName]. */
+fun ocrName(context: Context, prefs: Prefs): String? = modelName(ocrDir(context), prefs.ocrModel)
+
 private fun ocrStaged(context: Context): File = File(context.filesDir, "ocr-model.new")
 
 /** Стоит ли модель на месте: выбор в настройках мог пережить очистку данных. */
@@ -430,7 +433,8 @@ internal suspend fun installOcrFrom(
         models.forEach { it.first.delete() }
         writeHashes(staging, mapOf(DET to det.second, REC to rec.second))
         // Имя из каталога — только паре из каталога: с чужим поиском строк это уже своя модель.
-        reader?.second?.repo?.takeIf { det.second in detectors } ?: rec.third.substringBeforeLast('.')
+        (reader?.second?.repo?.takeIf { det.second in detectors } ?: rec.third.substringBeforeLast('.'))
+            .also { File(staging, MODEL_NAME).writeText(it) }
     }.getOrNull()
     val dir = ocrDir(context)
     if (result == null || !isActive || !replaceModel(dir, staging)) {

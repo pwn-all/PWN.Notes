@@ -152,6 +152,7 @@ import com.pwnall.note.Dictation
 import com.pwnall.note.Speaker
 import com.pwnall.note.QuickStart
 import com.pwnall.note.attachedOf
+import com.pwnall.note.grammarName
 import com.pwnall.note.ocrInstalled
 import com.pwnall.note.Remind
 import com.pwnall.note.asListDate
@@ -2344,9 +2345,9 @@ fun EditorScreen(
                 hint = stringResource(R.string.check_text_hint),
             ) {
                 noteMenu = false
-                // Здесь — только выбор из настроек: файлы модели проверит само окно, уже не на
+                // Модель могли стереть и из другого пространства. Целы ли её файлы, проверит само окно, уже не на
                 // главном потоке.
-                if (vm.prefs.grammarModel.isNullOrEmpty()) noGrammar = true else checking = true
+                if (grammarName(context, vm.prefs).isNullOrEmpty()) noGrammar = true else checking = true
             }
             SheetItem(icon = R.drawable.ic_photo, text = stringResource(R.string.background)) {
                 noteMenu = false

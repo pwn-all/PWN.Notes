@@ -263,9 +263,9 @@
     <string name="grammar">文本检查</string>
     <string name="grammar_model">检查模型</string>
     <string name="grammar_model_pick">选择已下载的文件</string>
-    <string name="grammar_model_hint">一次选中模型的全部文件：即“推荐模型”列表中的 .onnx 文件和词表文件。</string>
+    <string name="grammar_model_hint">选择模型的 .zip 文件。如果模型是分开的多个文件，请一次全部选中：.onnx 文件和词典文件。</string>
     <string name="grammar_model_bad">这些文件凑不成完整的模型。需要编码器和解码器 .onnx（或单个 .onnx）以及词表：tokenizer.json、vocab.json 加 merges.txt、vocab.txt 或 .model 文件。</string>
-    <string name="grammar_model_help">打开“推荐模型”，点按你的语言：那里有模型在 Hugging Face 上的页面链接，以及需要下载的文件列表。最简单的做法是在“下载”里新建一个文件夹，把它们都存到那里。然后点按“选择已下载的文件”并一次全部选中——应用会复制所需的部分，之后可以删除下载的文件。\n\n检查完全在手机上进行：笔记的文字不会发往任何地方，应用依然没有联网权限。每个模型只懂自己的语言，大多数修正的是拼写、错别字和标点，而不是严格意义上的语法。所有修改都只是建议：由你逐条接受或跳过。</string>
+    <string name="grammar_model_help">打开“推荐模型”，点按你的语言：浏览器会下载一个 .zip 文件。然后点按“选择已下载的文件”并选中它——应用会解压并只保留所需的部分，之后可以删除下载的文件。\n\n检查完全在手机上进行：笔记的文字不会发往任何地方，应用依然没有联网权限。每个模型只懂自己的语言，大多数修正的是拼写、错别字和标点，而不是严格意义上的语法。所有修改都只是建议：由你逐条接受或跳过。</string>
     <string name="grammar_models_desc">无需联网即可使用。点按模型即可下载其文件。</string>
     <string name="grammar_files_hint">在 Hugging Face 上打开模型页面，下载下方列表中的文件。最简单的做法是在“下载”里新建一个文件夹，把它们都存到那里。然后点按“选择已下载的文件”，一次全部选中。\n\n是有点麻烦。但你的笔记真正只属于你。</string>
     <string name="grammar_none_msg">还没有检查模型。请在“设置”→“文本检查”→“推荐模型”中下载。</string>

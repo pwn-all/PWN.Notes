@@ -100,12 +100,17 @@ internal fun whisperLanguage(code: String?): String {
 /** Куда кладём выбранную модель. Она одна: вторую держать негде и незачем. */
 fun modelDir(context: Context): File = File(context.filesDir, "stt-model")
 
+/** Имя установленной модели диктовки: [modelName]. */
+fun sttName(context: Context, prefs: Prefs): String? = modelName(modelDir(context), prefs.sttModel)
+
 /**
- * Имя установленной модели; null — здесь её не выбирали. Файлы у всех пространств одни, а настройка у каждого своя: модель,
- * сменённую в другом пространстве, называет её папка. У поставленной прежним выпуском имени в папке нет — тогда настройка.
+ * Имя модели, что лежит в [dir]; null — в этом пространстве её не выбирали ([chosen]) или стёрли из другого. Файлы у всех
+ * пространств одни, а настройка у каждого своя: модель, сменённую в другом пространстве, называет её папка. У поставленной
+ * прежним выпуском имени в папке нет — тогда настройка.
  */
-fun sttName(context: Context, prefs: Prefs): String? = prefs.sttModel?.let { chosen ->
-    runCatching { File(modelDir(context), NAME).readText() }.getOrNull()?.ifEmpty { null } ?: chosen
+internal fun modelName(dir: File, chosen: String?): String? = when {
+    chosen == null || dir.list().isNullOrEmpty() -> null
+    else -> runCatching { File(dir, MODEL_NAME).readText() }.getOrNull()?.ifEmpty { null } ?: chosen
 }
 
 /** Стоит ли модель на месте: выбор в настройках мог пережить и очистку данных. */
@@ -115,7 +120,7 @@ fun modelInstalled(context: Context, prefs: Prefs): Boolean =
 private const val TOKENS = "tokens.txt"
 
 /** Имя модели рядом с её файлами. */
-private const val NAME = "name"
+internal const val MODEL_NAME = "name"
 
 /**
  * Роль файла модели по имени. У моделей k2-fsa имена одинаковые во всех репозиториях, на этом
@@ -521,7 +526,7 @@ internal fun installSttFiles(
  */
 private fun swapIn(context: Context, staging: File, name: String): Boolean {
     val roles = staging.list().orEmpty().mapNotNull { modelRole(it) }.toSet()
-    val placed = sttComplete(roles) && runCatching { File(staging, NAME).writeText(name) }.isSuccess &&
+    val placed = sttComplete(roles) && runCatching { File(staging, MODEL_NAME).writeText(name) }.isSuccess &&
         replaceModel(modelDir(context), staging)
     if (placed) Prefs(context).run {
         sttModel = name

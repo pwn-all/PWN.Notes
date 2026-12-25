@@ -39,6 +39,9 @@ private const val MAX_TOKENS = 256
 /** Куда кладём выбранную модель. Она одна, как и у диктовки. */
 fun grammarDir(context: Context): File = File(context.filesDir, "grammar-model")
 
+/** Имя установленной модели проверки: [modelName]. */
+fun grammarName(context: Context, prefs: Prefs): String? = modelName(grammarDir(context), prefs.grammarModel)
+
 private fun grammarStaged(context: Context): File = File(context.filesDir, "grammar-model.new")
 
 /** Стоит ли модель на месте: выбор в настройках мог пережить очистку данных. */
@@ -121,6 +124,8 @@ internal suspend fun installGrammarFrom(
     val total = picked.values.sumOf { it.size }
     var done = 0L
     val hashes = HashMap<String, String>()
+    val main = picked.getValue(if ("encoder.onnx" in picked) "encoder.onnx" else "model.onnx")
+    var name = ""
     val copied = runCatching {
         for ((role, file) in picked) {
             file.open()?.use { source ->
@@ -135,6 +140,8 @@ internal suspend fun installGrammarFrom(
             done += file.size
         }
         writeHashes(staging, hashes)
+        name = catalogGrammar(hashes)?.repo ?: main.name.substringBeforeLast('.')
+        File(staging, MODEL_NAME).writeText(name)
         true
     }.getOrDefault(false)
     val dir = grammarDir(context)
@@ -142,8 +149,6 @@ internal suspend fun installGrammarFrom(
         staging.deleteRecursively()
         return@withContext null
     }
-    val role = if ("encoder.onnx" in picked) "encoder.onnx" else "model.onnx"
-    val name = catalogGrammar(hashes)?.repo ?: picked.getValue(role).name.substringBeforeLast('.')
     // Имя — вместе с заменой, без точки отмены между ними: иначе новая модель числилась бы прежней.
     name.also { Prefs(context).grammarModel = it }
 }

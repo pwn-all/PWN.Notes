@@ -82,6 +82,7 @@ import androidx.fragment.app.FragmentActivity
 import com.pwnall.note.MODEL
 import com.pwnall.note.ON_DEVICE
 import com.pwnall.note.SYSTEM
+import com.pwnall.note.grammarName
 import com.pwnall.note.installGrammar
 import com.pwnall.note.installOcr
 import com.pwnall.note.PackInstalled
@@ -91,6 +92,7 @@ import com.pwnall.note.installModel
 import com.pwnall.note.onDeviceReady
 import com.pwnall.note.recognizers
 import com.pwnall.note.removeGrammar
+import com.pwnall.note.ocrName
 import com.pwnall.note.removeOcr
 import com.pwnall.note.removeModel
 import com.pwnall.note.url
@@ -153,7 +155,7 @@ fun SettingsScreen(
     var installJob by remember { mutableStateOf<Job?>(null) }
     // Модель проверки текста — тот же путь, что у модели распознавания, только файлы
     // выбираются пачкой: их три-семь, и складывать их в папку незачем.
-    var grammar by remember { mutableStateOf(prefs.grammarModel) }
+    var grammar by remember { mutableStateOf(grammarName(context, prefs)) }
     var grammarDialog by remember { mutableStateOf(false) }
     var grammarHelp by remember { mutableStateOf(false) }
     var grammarModels by remember { mutableStateOf(false) }
@@ -162,7 +164,7 @@ fun SettingsScreen(
     var grammarInstalling by remember { mutableStateOf(false) }
     var grammarCopied by remember { mutableStateOf<Float?>(null) }
     var grammarJob by remember { mutableStateOf<Job?>(null) }
-    var ocr by remember { mutableStateOf(prefs.ocrModel) }
+    var ocr by remember { mutableStateOf(ocrName(context, prefs)) }
     var ocrModels by remember { mutableStateOf(false) }
     var ocrDeleting by remember { mutableStateOf(false) }
     var ocrBad by remember { mutableStateOf(false) }
@@ -259,8 +261,8 @@ fun SettingsScreen(
                 progress(null)
                 model = sttName(context, prefs)
                 engine = prefs.recognizer
-                grammar = prefs.grammarModel
-                ocr = prefs.ocrModel
+                grammar = grammarName(context, prefs)
+                ocr = ocrName(context, prefs)
             }
             if (pack == null) packBad = R.string.model_pack_bad
             packDone = pack
@@ -288,7 +290,7 @@ fun SettingsScreen(
                 installGrammar(context, uris) { grammarCopied = it }
             } finally {
                 grammarInstalling = false
-                grammar = prefs.grammarModel
+                grammar = grammarName(context, prefs)
             }
             if (name == null) grammarBad = true
         }
@@ -305,7 +307,7 @@ fun SettingsScreen(
                 installOcr(context, uris) { ocrCopied = it }
             } finally {
                 ocrCopied = null
-                ocr = prefs.ocrModel
+                ocr = ocrName(context, prefs)
             }
             if (name == null) ocrBad = true
         }
@@ -444,7 +446,9 @@ fun SettingsScreen(
                 val manifest = writeDocument(context, uri) { exportNotes(it, content, password, session::openAttachment) }
                 // «Выгружено» — только если записанное читается заново и сходится с описью до байта.
                 val verified = withContext(Dispatchers.IO) {
-                    (context.contentResolver.openInputStream(uri)?.use { verifyBackup(it, password, manifest) } == true)
+                    // И не открылась заново — тоже не вышло: сказав «не сохранено», файл не оставляют.
+                    runCatching { context.contentResolver.openInputStream(uri)?.use { verifyBackup(it, password, manifest) } == true }
+                        .getOrDefault(false)
                         .also { if (!it) dropDocument(context, uri) }
                 }
                 check(verified) { "копия не сошлась" }

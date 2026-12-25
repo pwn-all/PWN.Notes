@@ -263,9 +263,9 @@
     <string name="grammar">텍스트 검사</string>
     <string name="grammar_model">검사 모델</string>
     <string name="grammar_model_pick">내려받은 파일 선택</string>
-    <string name="grammar_model_hint">모델의 파일을 한꺼번에 모두 고르세요. ‘추천 모델’ 목록에 있는 .onnx 파일과 사전 파일입니다.</string>
+    <string name="grammar_model_hint">모델의 .zip 파일을 고르세요. 모델이 여러 파일로 나뉘어 있으면 .onnx 파일과 사전 파일을 한꺼번에 모두 고르세요.</string>
     <string name="grammar_model_bad">이 파일들로는 모델이 완성되지 않습니다. 인코더와 디코더 .onnx(또는 .onnx 하나)와 사전(tokenizer.json, vocab.json과 merges.txt, vocab.txt 또는 .model 파일)이 필요합니다.</string>
-    <string name="grammar_model_help">‘추천 모델’을 열고 언어를 누르면 Hugging Face의 모델 페이지 링크와 내려받을 파일 목록이 나옵니다. ‘다운로드’에 따로 폴더를 만들어 거기에 저장하는 것이 가장 쉽습니다. 그런 다음 ‘내려받은 파일 선택’을 누르고 한꺼번에 고르세요. 앱이 필요한 것만 복사하므로 내려받은 파일은 나중에 지워도 됩니다.\n\n검사는 휴대전화 안에서만 이루어집니다. 메모의 글은 어디로도 보내지지 않으며, 앱에는 여전히 인터넷 권한이 없습니다. 모델은 자기 언어만 알며, 대부분 엄밀한 의미의 문법보다는 맞춤법, 오타, 문장 부호를 고칩니다. 수정은 제안일 뿐이고, 하나씩 받아들이거나 건너뛸 수 있습니다.</string>
+    <string name="grammar_model_help">‘추천 모델’을 열고 언어를 누르면 브라우저가 .zip 파일 하나를 내려받습니다. 그런 다음 ‘내려받은 파일 선택’을 누르고 그 파일을 고르세요. 앱이 압축을 풀어 필요한 것만 남기므로 내려받은 파일은 나중에 지워도 됩니다.\n\n검사는 휴대전화 안에서만 이루어집니다. 메모의 글은 어디로도 보내지지 않으며, 앱에는 여전히 인터넷 권한이 없습니다. 모델은 자기 언어만 알며, 대부분 엄밀한 의미의 문법보다는 맞춤법, 오타, 문장 부호를 고칩니다. 수정은 제안일 뿐이고, 하나씩 받아들이거나 건너뛸 수 있습니다.</string>
     <string name="grammar_models_desc">인터넷 없이 작동합니다. 모델을 누르면 파일을 내려받을 수 있습니다.</string>
     <string name="grammar_files_hint">Hugging Face에서 모델 페이지를 열고 아래 목록의 파일을 내려받으세요. ‘다운로드’에 따로 폴더를 만들어 거기에 저장하는 것이 가장 쉽습니다. 그런 다음 ‘내려받은 파일 선택’을 누르고 한꺼번에 고르세요.\n\n번거롭지요, 맞습니다. 대신 메모는 온전히 내 것입니다.</string>
     <string name="grammar_none_msg">아직 검사 모델이 없습니다. 설정 → 텍스트 검사 → 추천 모델에서 내려받으세요.</string>

@@ -83,6 +83,10 @@ class SpeechModelInstallTest {
             assertEquals("прежняя", sttName(context, prefs))
             prefs.sttModel = null
             assertNull(sttName(context, prefs))
+            // Стёрта из другого пространства: называть больше нечего.
+            prefs.sttModel = "прежняя"
+            modelDir(context).deleteRecursively()
+            assertNull(sttName(context, prefs))
         } finally {
             prefs.sttModel = before.first
             prefs.recognizer = before.second
