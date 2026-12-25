@@ -221,7 +221,7 @@ private fun oneLine(text: String): String = text.trim().replace(Regex("\\s+"), "
 
 /**
  * Строка вложения. В тексте ссылки — имя файла, каким его видит человек, а нет его — под которым он лежит. Скобка или
- * черта в нём закрыли бы ссылку раньше времени; обратно блок находится по пути ([MEDIA_LINK]), и потеря знака не мешает.
+ * черта в нём закрыли бы ссылку раньше времени; обратно блок находится по пути ([BLOCK_LINK]), и потеря знака не мешает.
  */
 private fun fileLink(block: Block): String {
     val name = listOf(block.html, block.file).map { oneLine(it.replace(Regex("""[\[\]\\]"""), "")) }.firstOrNull { it.isNotBlank() }.orEmpty()
@@ -508,11 +508,11 @@ fun mdLinePrefix(text: String, cursor: Int, prefix: String): MdEdit {
     return MdEdit(text.replaceRange(from, end, updated), moved, moved)
 }
 
-/** Ссылка на вложение ([mediaPath]): `![](media/имя)` у фото и `[имя](media/имя)` у записи или файла. */
-private val MEDIA_LINK = Regex("""^!?\[[^\]]*]\((media/[^)]+)\)$""")
-
-/** Ссылка на точку: `[широта, долгота](geo:широта,долгота)`. */
-private val GEO_LINK = Regex("""^\[[^\]]*]\(geo:([^)]+)\)$""")
+/**
+ * Ссылка на вложение ([mediaPath]) — `![](media/имя)` у фото, `[имя](media/имя)` у записи или файла — или на точку:
+ * `[широта, долгота](geo:широта,долгота)`.
+ */
+private val BLOCK_LINK = Regex("""!?\[([^\[\]]*)]\(((?:media/|geo:)[^()\s\[]+)\)""")
 
 /** Адрес точки в ссылке. Всегда через точку: с запятой по языку устройства `geo:` не прочтёт никто. */
 internal fun geoKey(block: Block) = "%.5f,%.5f".format(Locale.US, block.latitude, block.longitude)
@@ -520,10 +520,11 @@ internal fun geoKey(block: Block) = "%.5f,%.5f".format(Locale.US, block.latitude
 /**
  * Markdown обратно в блоки — для правки заметки текстом прямо в редакторе.
  *
- * Вложение в Markdown это строчка `media/<файл>`, и восстановить из неё длительность записи,
- * волну громкости, расшифровку или высоту над уровнем моря нельзя. Поэтому такие строки не
+ * Вложение в Markdown это ссылка `media/<файл>`, и восстановить из неё длительность записи,
+ * волну громкости, расшифровку или высоту над уровнем моря нельзя. Поэтому такие ссылки не
  * разбираются заново, а сопоставляются с блоками, которые были в заметке до правки: блок
- * остаётся тем же самым объектом. Убрали строку — уйдёт и вложение, это уже осознанный шаг.
+ * остаётся тем же самым объектом. Убрали ссылку — уйдёт и вложение, это уже осознанный шаг. А набранное в одной
+ * строке с ней — подпись, надиктованное следом — ложится своим блоком рядом.
  * В [previous] поэтому входят и вложения, убранные раньше в этой же правке: строку вырезают и вставляют
  * в другое место, а между этими двумя шагами её в заметке нет.
  *
@@ -531,9 +532,8 @@ internal fun geoKey(block: Block) = "%.5f,%.5f".format(Locale.US, block.latitude
  * Понадобится — придётся хранить его как HTML-атрибут, а это уже другой формат файла.
  */
 fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
-    val byFile = previous.filter { it.file.isNotBlank() }.associateBy { mediaPath(it.file) }
-    val byPlace = previous.filter { it.type == BlockType.LOCATION }
-        .associateBy(::geoKey)
+    val byAddress = previous.filter { it.file.isNotBlank() }.associateBy { mediaPath(it.file) } +
+        previous.filter { it.type == BlockType.LOCATION }.associateBy { "geo:" + geoKey(it) }
     // Типы столбцов, сортировку и фильтр разметка не пишет: таблицу узнаём по строке заголовка, как вложение по имени.
     // Разбор обрезает пробелы в ячейках — сравниваем обрезанные. Сменили заголовок — таблица снова простая, ячейки целы.
     // Заголовок бывает и общим: сперва своё получают неизменённые, где бы ни стояли, — новая таблица выше прежней иначе
@@ -551,22 +551,18 @@ fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
     }
     val out = mutableListOf<Block>()
     val used = HashSet<String>()
-    // Расшифровка записи идёт в файле следом за ссылкой на неё — вторым блоком она не нужна.
-    var transcript = ""
+    // Расшифровка записи идёт в тексте за ссылкой на неё — вторым блоком она не нужна. Не обязательно следом: между
+    // ними вставляют подпись или снимок.
+    val spoken = mutableListOf<String>()
     parsed.forEach { block ->
-        val plain = block.html.htmlToPlainText().trim()
-        if (transcript.isNotBlank() && plain == transcript) {
-            transcript = ""
-            return@forEach
+        if (block.type == BlockType.TEXT && spoken.remove(block.html.htmlToPlainText().trim())) return@forEach
+        linksApart(metas[block.id]?.let { block.copy(table = it) } ?: block, BLOCK_LINK) { byAddress[it.groupValues[2]] }.forEach {
+            // Ссылку на вложение вставили дважды: у второго блока своё имя, иначе вместе с одним удалились бы оба.
+            out += if (used.add(it.id)) it else it.copy(id = Block().id)
+            // Только у записи: её расшифровка пишется в разметку. Текст снимка там не пишется, и абзац, совпавший с ним, —
+            // настоящий абзац заметки.
+            if (it.type == BlockType.AUDIO && it.transcript.isNotBlank()) spoken += oneLine(it.transcript)
         }
-        val restored = MEDIA_LINK.find(plain)?.let { byFile[it.groupValues[1]] }
-            ?: GEO_LINK.find(plain)?.let { byPlace[it.groupValues[1]] }
-            ?: metas[block.id]?.let { block.copy(table = it) }
-        // Строку вложения вставили дважды: у второго блока своё имя, иначе вместе с одним удалились бы оба.
-        out += restored?.let { if (used.add(it.id)) it else it.copy(id = Block().id) } ?: block
-        // Только у записи: её расшифровка пишется в разметку следом. Текст снимка там не пишется, и абзац, совпавший с
-        // ним, — настоящий абзац заметки.
-        transcript = restored?.takeIf { it.type == BlockType.AUDIO }?.transcript?.let(::oneLine).orEmpty()
     }
     return out
 }

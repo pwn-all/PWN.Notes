@@ -245,7 +245,11 @@ class MarkdownRoundTripTest {
     fun `текст перед ссылкой на точку не пропадает вместе с ней`() {
         val place = Block(type = BlockType.LOCATION, latitude = 55.75, longitude = 37.61)
         val md = "встреча [55.75000, 37.61000](geo:55.75000,37.61000)"
-        assertEquals(md, markdownToNoteBlocks(md, listOf(place)).single().html)
+        val (text, kept) = markdownToNoteBlocks(md, listOf(place))
+        assertEquals("встреча", text.html)
+        assertSame(place, kept)
+        // Точки в заметке нет — это просто текст.
+        assertEquals(md, markdownToNoteBlocks(md, emptyList()).single().html)
     }
 
     // ------------------------------------------------------------------ генератор заметок

@@ -1,5 +1,6 @@
 package com.pwnall.note
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -352,6 +353,15 @@ class StateRestorationTest {
         restore.add(0, undo)
         sh(change)
         compose.waitUntil(15_000) { read { until(it.resources.configuration) } }
+    }
+
+    /** Клавиатуру к эмулятору на ходу не подключить: проверяется сам манифест. */
+    @Test
+    fun клавиатура_внешний_экран_и_жирный_шрифт_не_пересоздают_окно() {
+        val own = ActivityInfo.CONFIG_KEYBOARD or ActivityInfo.CONFIG_KEYBOARD_HIDDEN or ActivityInfo.CONFIG_NAVIGATION or
+            ActivityInfo.CONFIG_TOUCHSCREEN or ActivityInfo.CONFIG_COLOR_MODE or ActivityInfo.CONFIG_FONT_WEIGHT_ADJUSTMENT
+        val window = ComponentName(context, MainActivity::class.java)
+        assertEquals(own, context.packageManager.getActivityInfo(window, 0).configChanges and own)
     }
 
     @Test

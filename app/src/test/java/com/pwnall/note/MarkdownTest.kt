@@ -378,6 +378,48 @@ class MarkdownTest {
         assertEquals(1, markdownToNoteBlocks(blocksToMarkdown(blocks), blocks).size)
     }
 
+    /** Курсор после вставки стоит вплотную за ссылкой: подпись, надиктованное и вставленное ложатся в ту же строку. */
+    @Test
+    fun `набранное в одной строке с вложением не забирает его из заметки`() {
+        val photo = Block(type = BlockType.IMAGE, file = "a.jpg")
+        val voice = Block(type = BlockType.AUDIO, file = "v.m4a", html = "Запись *1*", transcript = "о чём говорили")
+        val place = Block(type = BlockType.LOCATION, latitude = 55.75, longitude = 37.61)
+        for (own in listOf(photo, voice, place)) {
+            val link = blocksToMarkdown(listOf(own)).lineSequence().first()
+            fun read(text: String) = markdownToNoteBlocks(text, listOf(own)).map { if (it == own) "■" else "${it.type} ${it.html}" }
+            val edit = mdInsert("до\nпосле", 2, link)
+            assertEquals(listOf("TEXT до", "■", "TEXT и", "TEXT после"), read(edit.text.replaceRange(edit.start, edit.end, "и")))
+            assertEquals(listOf("■", "TEXT <b>подпись</b>"), read("$link **подпись**"))
+            assertEquals(listOf("TEXT слева справа"), read("слева $link справа").filter { it != "■" }.map { it.replace(Regex(" +"), " ") })
+            assertEquals(listOf("TEXT слева", "■"), read("слева $link"))
+            assertEquals(listOf("■", "HEAD Тема"), read("# $link Тема"))
+            assertEquals(listOf("BULLET дело", "■"), read("- дело $link"))
+            // В коде ссылка — код, а чужая ссылка остаётся текстом.
+            assertEquals(listOf("CODE $link"), read("```\n$link\n```"))
+            assertEquals(listOf("TEXT ![](media/чужой.jpg) текст"), read("![](media/чужой.jpg) текст"))
+        }
+        val both = markdownToNoteBlocks("![](media/a.jpg)![](media/a.jpg) два", listOf(photo))
+        assertEquals(listOf("a.jpg", "a.jpg", ""), both.map { it.file })
+        assertEquals(3, both.map { it.id }.distinct().size)
+        // Из ячейки таблицы вложение выходит под неё.
+        val table = markdownToNoteBlocks("| а |\n| --- |\n| ![](media/a.jpg) б |", listOf(photo))
+        assertEquals(listOf(listOf("а"), listOf("б")), table[0].rows)
+        assertEquals(photo, table[1])
+    }
+
+    @Test
+    fun `вставленное между записью и расшифровкой не удваивает её`() {
+        val photo = Block(type = BlockType.IMAGE, file = "a.jpg")
+        val (one, two) = listOf("первая", "вторая").map { Block(type = BlockType.AUDIO, file = "$it.m4a", transcript = "Речь $it") }
+        val text = blocksToMarkdown(listOf(one))
+        for (between in listOf(photo, two, Block(html = "подпись"))) {
+            val edit = mdInsert(text, text.indexOf('\n'), blocksToMarkdown(listOf(between)).trim())
+            assertEquals(listOf(one, between).map { it.type to it.file }, markdownToNoteBlocks(edit.text, listOf(one, two, photo)).filter { it.html.isNotBlank() || it.file.isNotBlank() }.map { it.type to it.file })
+        }
+        // Тот же абзац второй раз — уже свой.
+        assertEquals(listOf("Речь первая"), markdownToNoteBlocks(text + "\nРечь первая", listOf(one)).filter { it.type == BlockType.TEXT }.map { it.html }.filter { it.isNotBlank() })
+    }
+
     @Test
     fun `сноски уходят вниз и получают номера по первой ссылке`() {
         val body = preparePreview(

@@ -89,7 +89,7 @@
 
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density|fontScale|uiMode|layoutDirection|locale"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|colorMode|fontWeightAdjustment|density|fontScale|uiMode|layoutDirection|locale"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

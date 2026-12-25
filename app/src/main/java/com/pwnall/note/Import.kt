@@ -1301,27 +1301,35 @@ private fun linkAttachments(lines: List<String>, attachment: (String) -> String?
     }
 }
 
+private fun withAttachments(block: Block): List<Block> = linksApart(block, OWN_LINK) { link ->
+    attachmentBlock(link.groupValues[2], link.groupValues[1].let { if (block.isText) it.htmlToPlainText() else it })
+}
+
 /**
- * Вложения строки — своими блоками перед остатком её текста, сколько бы их в ней ни было. Вложения таблицы — под ней:
- * в ячейке место только тексту, подпись там и остаётся.
+ * Ссылки [link], за которыми стоит блок ([known]), — этими блоками, сколько бы их в строке ни было, а остаток её текста —
+ * своим: перед ними, если строка с него начиналась, иначе после. Вложения таблицы — под ней: в ячейке место только
+ * тексту, подпись там и остаётся.
  */
-private fun withAttachments(block: Block): List<Block> {
+internal fun linksApart(block: Block, link: Regex, known: (MatchResult) -> Block?): List<Block> {
     val links = mutableListOf<Block>()
     if (block.type == BlockType.TABLE) {
         val rows = block.rows.map { row ->
             row.map { cell ->
-                cell.replaceEach(OWN_LINK) { link ->
-                    links += attachmentBlock(link.groupValues[2], link.groupValues[1])
-                    link.groupValues[1]
-                }.trim()
+                cell.replaceEach(link) { found -> known(found)?.let { links += it; found.groupValues[1] } ?: found.value }.trim()
             }
         }
         return if (links.isEmpty()) listOf(block) else listOf(block.copy(rows = rows)) + links
     }
-    if (block.isText) block.html.eachMatch(OWN_LINK) { links += attachmentBlock(it.groupValues[2], it.groupValues[1].htmlToPlainText()) }
-    if (links.isEmpty()) return listOf(block)
-    val rest = block.html.replace(OWN_LINK, "").trim()
-    return links + listOfNotNull(block.copy(html = rest).takeIf { rest.htmlToPlainText().isNotBlank() })
+    if (!block.isText) return listOf(block)
+    var lead = false
+    val rest = block.html.replaceEach(link) { found ->
+        val own = known(found) ?: return@replaceEach found.value
+        if (links.isEmpty()) lead = block.html.take(found.range.first).htmlToPlainText().isNotBlank()
+        links += own
+        ""
+    }.trim()
+    val text = listOfNotNull(block.copy(html = rest).takeIf { rest.htmlToPlainText().isNotBlank() })
+    return if (links.isEmpty()) listOf(block) else if (lead) text + links else links + text
 }
 
 /**

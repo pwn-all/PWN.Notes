@@ -1227,16 +1227,16 @@ type_: 1"""
 
         assertEquals(
             listOf(
-                BlockType.IMAGE to "imp-1.png", BlockType.IMAGE to "imp-3.jpg", BlockType.TEXT to "",
-                BlockType.FILE to "imp-2.pdf", BlockType.BULLET to "",
+                BlockType.TEXT to "", BlockType.IMAGE to "imp-1.png", BlockType.IMAGE to "imp-3.jpg",
+                BlockType.BULLET to "", BlockType.FILE to "imp-2.pdf",
                 BlockType.FILE to "imp-2.pdf",
                 BlockType.TEXT to "", BlockType.CODE to "",
             ),
             blocks.map { it.type to it.file },
         )
-        assertEquals("<b>Вид</b>  и", blocks[2].html)
-        assertEquals("Договор", blocks[3].html)
-        assertEquals("см.", blocks[4].html)
+        assertEquals("<b>Вид</b>  и", blocks[0].html)
+        assertEquals("см.", blocks[3].html)
+        assertEquals("Договор", blocks[4].html)
         assertEquals("![чужое](https://example.org/x.jpg)", blocks[6].html)
         assertEquals("![](media/x.jpg)", blocks[7].html)
         // Правке разметки в редакторе вложения чужого архива ни к чему: строка остаётся строкой.
@@ -1255,7 +1255,7 @@ type_: 1"""
         val blocks = importedMarkdown(text) { ref -> attachmentFor(stored, "vault/a.md", ref) }
         assertEquals(
             listOf(
-                Triple(BlockType.IMAGE, "imp-1.png", ""), Triple(BlockType.TEXT, "", "до  после"),
+                Triple(BlockType.TEXT, "", "до  после"), Triple(BlockType.IMAGE, "imp-1.png", ""),
                 Triple(BlockType.IMAGE, "imp-3.jpg", ""),
                 Triple(BlockType.FILE, "imp-2.pdf", "Счёт & акт"), Triple(BlockType.FILE, "imp-2.pdf", "doc.pdf"),
                 Triple(BlockType.TEXT, "", ", &lt;b&gt;он же&lt;/b&gt;&lt;/a&gt;"),

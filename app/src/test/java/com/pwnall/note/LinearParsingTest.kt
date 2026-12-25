@@ -244,7 +244,7 @@ class LinearParsingTest {
         val OPENERS = listOf(
             " ", "\n", "\\", "[", "(", "<", "a", ".", "1.", "- ", "- a\n", "#", "|", "| a |\n", "> ", "`", "``\\", "```", "```\n", "```js ", "~~~", "~~~\n", "~~~js ",
             "*a", "**a", "***a", "_a", "__a", " __a", "~a", "~~a", " ~a", "~a ", "==a", "^a", "\$a", "\$\$", "\$\$a", "\$\$\n",
-            "[a](", "[a](b", "[a](<", "](<b", "[a](b \"", "[a](b(", "https://e/_", "https://e/~", "[a]: b\n", "[a]: b \"", "[a]", "[a][", "[^", "[^a", "[^a]: b\n", "[[", "![", "![[", "![[a|", "!\\",
+            "[a](", "[a](b", "[a](<", "](<b", "[a](b \"", "[a](b(", "https://e/_", "https://e/~", "[a]: b\n", "[a]: b \"", "[a]", "[a][", "[^", "[^a", "[^a]: b\n", "[[", "![", "![[", "![[a|", "!\\", "[](media/", "![](media/a)",
             "<b>", "</b>", "<b> ", " </b>", "<sub>", "<sub> ", "<tt>", "<a href=\"", "<a href=\"b\">", "<a href=\"https://b\">", "<a href=\"https://b\"><p>", "<a href='", "<span style=\"", "<span style=\"color:red\">",
             "<table>", "<table><tr><td>", "<pre>", "<pre><br>", "<pre><div>", "<pre>\n<div>", "<li>", "<ul>", "<ul><li>", "<ol", "<h1>", "<blockquote>", "<en-media ", "<en-todo ", "<!-- {", "<!--", "<!-- -->", "<script>", "<style><!--", "<img src='", "<img src = ", "<span style='", "<br>", "<br", "| <br>", "<a href=\"b\">x</a>", "| <a href=\"b\">x</a>",
             "<div style=\"--en-codeblock:true\">", "<span class=\"katex\">", "<en-crypt>", "<mark>", "<input ", "<caption>", "<table><caption>", "<summary style=\"font-size:1.5em\">",
@@ -257,7 +257,7 @@ class LinearParsingTest {
             "Markdown" to { text -> markdownToBlocks(text) { "imp-1.png" } },
             "чужой Markdown" to { text -> importedMarkdown(text) { "imp-1.png" } },
             "HTML в своём файле" to { htmlAsText(it) },
-            "правка Markdown" to { markdownToNoteBlocks(it, emptyList()) },
+            "правка Markdown" to { markdownToNoteBlocks(it, listOf(Block(type = BlockType.IMAGE, file = "a"))) },
             "шапка файла" to { frontMatterTag("---\n$it\n---\n") },
             "свойства файла" to { droppedProperties("---\n$it\n---\n") },
             "HTML" to { text -> htmlToBlocks(text) { "imp-1.png" } },

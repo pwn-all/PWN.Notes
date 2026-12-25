@@ -42,6 +42,11 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Changing the protection of a note in a second window while a backup is being restored no longer deletes the pictures
   and files of the restored notes.
 - A restore whose notes could not be stored says so. It reported success, and the notes were gone after the next lock.
+- A caption typed or dictated right behind a picture, recording, file or place in Markdown mode stands below it. The
+  attachment used to leave the note, and the clean-up deleted it. Imported text that comes before a picture in its line
+  also stays before it.
+- A picture or text put between a recording and its transcript in Markdown mode no longer doubles the transcript.
+- A keyboard, mouse or second screen connected to the phone, and the bold text setting, no longer lock the notes.
 - A picture, file or table added in Markdown mode while the cursor is inside a code block stands below the block. It
   became part of the code, and the picture was lost.
 - An attachment that is itself a text, a web page or an archive stays an attachment when a Markdown export of the app is
