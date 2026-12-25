@@ -181,16 +181,30 @@ private fun EmptyText(text: String) {
 
 /**
  * Плоский список папок с отступом по глубине. Дерево собирается здесь, а не в базе. Папка, чей родитель не прочёлся
- * (запись повреждена), стоит на верхнем уровне: иначе до неё было бы не добраться.
+ * (запись повреждена) или лежит в ней самой, стоит на верхнем уровне: иначе до неё было бы не добраться.
+ *
+ * Без рекурсии: папки приходят и из чужой копии, вложенные друг в друга сколько угодно раз.
  */
 internal fun folderTree(all: List<Folder>): List<Pair<Folder, Int>> {
     val known = all.mapTo(HashSet()) { it.id }
-    val children = all.groupBy { folder -> folder.parentId.takeIf { it in known }.orEmpty() }
-    fun below(parentId: String, depth: Int): List<Pair<Folder, Int>> = children[parentId].orEmpty()
-        .sortedBy { it.name.lowercase() }
-        .flatMap { listOf(it to depth) + below(it.id, depth + 1) }
-    return below("", 0)
+    val sorted = all.sortedBy { it.name.lowercase() }
+    val children = sorted.groupBy { it.parentId }
+    val tree = LinkedHashMap<Folder, Int>()
+    for (top in sorted.filter { it.parentId !in known } + sorted) {
+        val left = ArrayDeque(listOf(top to 0))
+        while (left.isNotEmpty()) {
+            val (folder, depth) = left.removeLast()
+            if (tree.putIfAbsent(folder, depth) != null) continue
+            children[folder.id].orEmpty().asReversed().forEach { left += it to depth + 1 }
+        }
+    }
+    return tree.toList()
 }
+
+/** Отступ папки на глубине [depth] в строке: дальше [DEEPEST] от имени на экране ничего бы не осталось. */
+internal fun folderIndent(depth: Int): Dp = (minOf(depth, DEEPEST) * 16).dp
+
+private const val DEEPEST = 12
 
 /**
  * Что из дерева [tree] видно, когда раскрыты только папки [expanded]: как в Finder, свёрнутая
@@ -336,7 +350,7 @@ private fun FolderRow(
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = (depth * 16).dp)
+            .padding(start = folderIndent(depth))
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface)
             .clickable(role = Role.Button, onClick = onClick)

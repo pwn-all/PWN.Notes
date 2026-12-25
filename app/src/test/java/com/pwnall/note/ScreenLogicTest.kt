@@ -212,14 +212,14 @@ class ScreenLogicTest {
     }
 
     @Test
-    fun `папки, замкнутые в кольцо, не вешают дерево`() {
+    fun `папки, замкнутые в кольцо, видны в дереве`() {
         val ring = listOf(
             Folder(id = "1", name = "Один", parentId = "2"),
             Folder(id = "2", name = "Два", parentId = "1"),
             Folder(id = "x", name = "Сама себе", parentId = "x"),
         )
-        // Из корня до них не дойти — значит, и в дереве их нет.
-        assertEquals(emptyList<Pair<Folder, Int>>(), folderTree(ring))
+        // Из корня до них не дойти, а удалить их можно только в дереве: кольцо рвётся на первой по алфавиту.
+        assertEquals(listOf("Два" to 0, "Один" to 1, "Сама себе" to 0), folderTree(ring).map { it.first.name to it.second })
     }
 
     @Test

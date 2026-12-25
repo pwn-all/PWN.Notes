@@ -156,6 +156,12 @@ class FilterTest {
     }
 
     @Test
+    fun `глубина не роняет дерево папок`() {
+        val chain = List(100_000) { Folder(id = "$it", name = "п", parentId = if (it == 0) "" else "${it - 1}") }
+        assertEquals(chain.indices.toList(), folderTree(chain.shuffled(kotlin.random.Random(1))).map { it.second })
+    }
+
+    @Test
     fun `свёрнутая папка прячет только то, что глубже неё`() {
         val work = Folder(id = "1", name = "Работа")
         val projects = Folder(id = "2", name = "Проекты", parentId = "1")

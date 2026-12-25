@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.State
@@ -368,17 +369,19 @@ fun ListScreen(
             onDismissRequest = { moving = null },
             title = { Text(stringResource(R.string.move_to_folder)) },
             text = {
-                Column {
-                    Text(
-                        stringResource(R.string.folder_none),
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Button) { vm.moveToFolder(note, ""); moving = null }
-                            .padding(vertical = 14.dp),
-                    )
-                    tree.forEach { (folder, depth) ->
+                LazyColumn(Modifier.heightIn(max = 480.dp)) {
+                    item {
+                        Text(
+                            stringResource(R.string.folder_none),
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button) { vm.moveToFolder(note, ""); moving = null }
+                                .padding(vertical = 14.dp),
+                        )
+                    }
+                    items(tree, key = { it.first.id }) { (folder, depth) ->
                         Text(
                             folder.name,
                             fontSize = 15.sp,
@@ -388,7 +391,7 @@ fun ListScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(role = Role.Button) { vm.moveToFolder(note, folder.id); moving = null }
-                                .padding(start = (depth * 14).dp, top = 14.dp, bottom = 14.dp),
+                                .padding(start = folderIndent(depth), top = 14.dp, bottom = 14.dp),
                         )
                     }
                 }
