@@ -429,7 +429,7 @@
     <string name="protect_action">Zabezpiecz</string>
     <string name="unprotect_note">Usuń zabezpieczenie</string>
     <string name="unprotect_note_q">Usunąć zabezpieczenie?</string>
-    <string name="unprotect_note_msg">Notatka i załączniki będą przechowywane bez szyfrowania.</string>
+    <string name="unprotect_note_msg">Notatka i załączniki nie będą już miały własnego hasła. Wszystkie notatki są przechowywane zaszyfrowane.</string>
     <string name="display_settings">Wyświetlanie</string>
     <string name="import_export">Import / Eksport</string>
     <string name="history_now">Teraz</string>

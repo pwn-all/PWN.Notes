@@ -429,7 +429,7 @@
     <string name="protect_action">Koru</string>
     <string name="unprotect_note">Korumayı kaldır</string>
     <string name="unprotect_note_q">Koruma kaldırılsın mı?</string>
-    <string name="unprotect_note_msg">Not ve ekleri şifrelenmeden saklanacak.</string>
+    <string name="unprotect_note_msg">Notun ve eklerinin artık kendi parolası olmayacak. Tüm notlar şifreli saklanır.</string>
     <string name="display_settings">Görünüm</string>
     <string name="import_export">İçe / Dışa aktarma</string>
     <string name="history_now">Şimdi</string>

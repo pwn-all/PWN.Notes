@@ -58,7 +58,7 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
-        <!-- То же и для распознавания: своей модели у приложения нет, движок всегда чужой. -->
+        <!-- То же и для распознавания: кроме своей модели можно взять и чужой движок. -->
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

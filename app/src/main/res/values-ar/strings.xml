@@ -429,7 +429,7 @@
     <string name="protect_action">حماية</string>
     <string name="unprotect_note">إزالة الحماية</string>
     <string name="unprotect_note_q">إزالة الحماية؟</string>
-    <string name="unprotect_note_msg">سيتم تخزين الملاحظة ومرفقاتها بدون تشفير.</string>
+    <string name="unprotect_note_msg">لن يكون للملاحظة ومرفقاتها كلمة مرور خاصة بها بعد الآن. تُحفظ كل الملاحظات مشفّرة.</string>
     <string name="display_settings">العرض</string>
     <string name="import_export">استيراد / تصدير</string>
     <string name="history_now">الآن</string>

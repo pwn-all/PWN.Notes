@@ -429,7 +429,7 @@
     <string name="protect_action">రక్షించు</string>
     <string name="unprotect_note">రక్షణను తీసివేయి</string>
     <string name="unprotect_note_q">రక్షణను తీసివేయాలా?</string>
-    <string name="unprotect_note_msg">నోట్ మరియు జోడింపులు ఎన్‌క్రిప్షన్ లేకుండా నిల్వ అవుతాయి.</string>
+    <string name="unprotect_note_msg">నోట్‌కు, జోడింపులకు ఇకపై సొంత పాస్‌వర్డ్ ఉండదు. అన్ని నోట్స్ ఎన్‌క్రిప్ట్ చేసి నిల్వ చేయబడతాయి.</string>
     <string name="display_settings">ప్రదర్శన</string>
     <string name="import_export">దిగుమతి / ఎగుమతి</string>
     <string name="history_now">ఇప్పుడు</string>

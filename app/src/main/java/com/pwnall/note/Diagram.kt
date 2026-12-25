@@ -122,16 +122,7 @@ fun parseDiagram(text: String): Diagram? {
     }
     if (ids.isEmpty()) return null
 
-    // Уровень — самый длинный путь от начала. Столько же проходов, сколько узлов: цикл в схеме
-    // тогда просто упирается в потолок, а не крутится вечно.
-    val level = IntArray(ids.size)
-    val ceiling = ids.size - 1
-    repeat(ids.size) {
-        edges.forEach { edge ->
-            val next = minOf(level[edge.from] + 1, ceiling)
-            if (level[edge.to] < next) level[edge.to] = next
-        }
-    }
+    val level = levels(ids.size, edges)
     val slots = IntArray(ids.size)
     val used = mutableMapOf<Int, Int>()
     ids.indices.forEach { i ->
@@ -155,4 +146,42 @@ fun parseDiagram(text: String): Diagram? {
         levels = (level.maxOrNull() ?: 0) + 1,
         widest = used.values.maxOrNull() ?: 1,
     )
+}
+
+/**
+ * Уровень узла — самый длинный путь до него от начала. Стрелка назад, к узлу, через который сюда и пришли, в счёт не идёт:
+ * с ней всё за циклом уезжало бы в последний ряд. Обход вглубь — без рекурсии: цепочка бывает в тысячи узлов.
+ */
+private fun levels(nodes: Int, edges: List<DiagramEdge>): IntArray {
+    val out = edges.groupBy { it.from }
+    val next = IntArray(nodes)
+    val entered = BooleanArray(nodes)
+    val left = BooleanArray(nodes)
+    val forward = mutableListOf<DiagramEdge>()
+    // Узел встаёт сюда после всех, кто за ним: с конца это порядок, где начало стрелки раньше её острия.
+    val done = mutableListOf<Int>()
+    for (start in 0 until nodes) {
+        if (entered[start]) continue
+        entered[start] = true
+        val path = mutableListOf(start)
+        while (path.isNotEmpty()) {
+            val at = path.last()
+            val edge = out[at]?.getOrNull(next[at]++)
+            if (edge == null) {
+                left[at] = true
+                done += at
+                path.removeAt(path.lastIndex)
+            } else if (!entered[edge.to] || left[edge.to]) {
+                forward += edge
+                if (!entered[edge.to]) {
+                    entered[edge.to] = true
+                    path += edge.to
+                }
+            }
+        }
+    }
+    val level = IntArray(nodes)
+    val ahead = forward.groupBy { it.from }
+    done.asReversed().forEach { at -> ahead[at]?.forEach { level[it.to] = maxOf(level[it.to], level[at] + 1) } }
+    return level
 }

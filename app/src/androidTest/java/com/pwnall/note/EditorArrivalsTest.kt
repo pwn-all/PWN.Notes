@@ -73,7 +73,7 @@ class EditorArrivalsTest {
     @get:Rule val compose = createComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context: Context = instrumentation.targetContext
-    private val db = Vault.db()
+    private val db get() = Vault.db()
 
     /** Файл из медленного облака: чтение ждёт, пока его не запишут ([deliver]). */
     private val slow = File(context.cacheDir, "slow.bin")
@@ -391,12 +391,24 @@ class EditorArrivalsTest {
         assertEquals("", export(R.string.export_failed))
     }
 
-    /** Выгружает заметку в [slow], ждёт окна с итогом [outcome] и отдаёт записанное. */
-    private fun export(outcome: Int): String {
+    /** Экран погас, пока был открыт выбор места: заметки уже не прочесть, но ответ об этом есть. */
+    @Test fun выгрузка_после_замка_за_выбором_файла_не_молчит() {
+        open(Block(html = "тайна"))
+        awaitTitle()
+        try {
+            assertEquals("", export(R.string.export_failed) { TestVault.lock(compose) })
+        } finally {
+            TestVault.ensure(context)
+        }
+    }
+
+    /** Выгружает заметку в [slow], ждёт окна с итогом [outcome] и отдаёт записанное. [meanwhile] — пока открыт выбор места. */
+    private fun export(outcome: Int, meanwhile: () -> Unit = {}): String {
         slow.writeText("")
         tap(hasContentDescription(text(R.string.menu)))
         tap(hasText(text(R.string.export_note)))
         tap(hasText(text(R.string.export_markdown)))
+        meanwhile()
         compose.runOnUiThread { answer(Uri.fromFile(slow)) }
         compose.waitUntil(15_000) { compose.onAllNodes(hasText(text(outcome))).fetchSemanticsNodes().isNotEmpty() }
         tap(hasText(text(R.string.got_it)))

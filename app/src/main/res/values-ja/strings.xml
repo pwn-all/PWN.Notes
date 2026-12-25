@@ -429,7 +429,7 @@
     <string name="protect_action">保護</string>
     <string name="unprotect_note">保護を解除</string>
     <string name="unprotect_note_q">保護を解除しますか？</string>
-    <string name="unprotect_note_msg">ノートと添付ファイルは暗号化されずに保存されます。</string>
+    <string name="unprotect_note_msg">ノートと添付ファイル専用のパスワードはなくなります。すべてのメモは暗号化して保存されます。</string>
     <string name="display_settings">表示</string>
     <string name="import_export">インポート / エクスポート</string>
     <string name="history_now">現在</string>

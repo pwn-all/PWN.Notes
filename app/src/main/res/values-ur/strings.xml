@@ -429,7 +429,7 @@
     <string name="protect_action">محفوظ کریں</string>
     <string name="unprotect_note">تحفظ ہٹائیں</string>
     <string name="unprotect_note_q">تحفظ ہٹا دیں؟</string>
-    <string name="unprotect_note_msg">نوٹ اور منسلکات بغیر خفیہ کاری کے محفوظ ہوں گے۔</string>
+    <string name="unprotect_note_msg">نوٹ اور منسلکات کا اب اپنا الگ پاس ورڈ نہیں ہوگا۔ تمام نوٹس خفیہ کاری کے ساتھ محفوظ ہوتے ہیں۔</string>
     <string name="display_settings">ڈسپلے</string>
     <string name="import_export">درآمد / برآمد</string>
     <string name="history_now">ابھی</string>

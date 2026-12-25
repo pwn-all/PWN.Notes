@@ -21,6 +21,7 @@ class DiagramTest {
         assertEquals(NodeShape.DIAMOND, diagram.nodes[1].shape)
         assertEquals(NodeShape.ROUND, diagram.nodes[2].shape)
         assertEquals(listOf("да", "нет"), diagram.edges.drop(1).map { it.label })
+        assertEquals(listOf(0, 1, 2), diagram.nodes.map { it.level })
         assertTrue(diagram.vertical)
     }
 
@@ -98,7 +99,18 @@ class DiagramTest {
     @Test
     fun `цикл не зацикливает раскладку`() {
         val diagram = parseDiagram("graph TD\n A --> B\n B --> A")!!
-        assertTrue(diagram.levels <= diagram.nodes.size)
+        assertEquals(listOf(0, 1), diagram.nodes.map { it.level })
+    }
+
+    /** «Повторить» посреди цепочки возвращает на шаг назад, а не сваливает всё за ним в последний ряд. */
+    @Test
+    fun `стрелка назад не сдвигает ряды`() {
+        val chain = (0 until 20).joinToString(" --> ") { "n$it" }
+        val straight = (0 until 20).toList()
+        assertEquals(straight, parseDiagram("graph TD\n $chain\n n5 --> n3")!!.nodes.map { it.level })
+        assertEquals(straight, parseDiagram("graph LR\n $chain\n n19 --> n0\n n7 --> n2")!!.nodes.map { it.level })
+        // Обход в два шага длиннее прямой стрелки: ряд — по нему, в каком бы порядке их ни назвали.
+        assertEquals(listOf(0, 2, 1, 3), parseDiagram("graph TD\n A --> B\n A --> C\n C --> B\n B --> D\n D --> A")!!.nodes.map { it.level })
     }
 
     @Test

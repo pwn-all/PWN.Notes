@@ -429,7 +429,7 @@
     <string name="protect_action">Захистити</string>
     <string name="unprotect_note">Зняти захист</string>
     <string name="unprotect_note_q">Зняти захист?</string>
-    <string name="unprotect_note_msg">Нотатка та вкладення зберігатимуться без шифрування.</string>
+    <string name="unprotect_note_msg">Нотатка та вкладення більше не матимуть власного пароля. Усі нотатки зберігаються зашифрованими.</string>
     <string name="display_settings">Відображення</string>
     <string name="import_export">Імпорт / Експорт</string>
     <string name="history_now">Зараз</string>

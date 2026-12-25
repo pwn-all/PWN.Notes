@@ -429,7 +429,7 @@
     <string name="protect_action">Bảo vệ</string>
     <string name="unprotect_note">Bỏ bảo vệ</string>
     <string name="unprotect_note_q">Bỏ bảo vệ?</string>
-    <string name="unprotect_note_msg">Ghi chú và tệp đính kèm sẽ được lưu không mã hóa.</string>
+    <string name="unprotect_note_msg">Ghi chú và tệp đính kèm sẽ không còn mật khẩu riêng. Mọi ghi chú được lưu ở dạng mã hóa.</string>
     <string name="display_settings">Hiển thị</string>
     <string name="import_export">Nhập / Xuất</string>
     <string name="history_now">Bây giờ</string>

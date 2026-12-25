@@ -429,7 +429,7 @@
     <string name="protect_action">Защитить</string>
     <string name="unprotect_note">Снять защиту</string>
     <string name="unprotect_note_q">Снять защиту?</string>
-    <string name="unprotect_note_msg">Записка и вложения будут храниться без шифрования.</string>
+    <string name="unprotect_note_msg">У записки и вложений больше не будет своего пароля. Все заметки хранятся зашифрованными.</string>
     <string name="display_settings">Отображение</string>
     <string name="import_export">Импорт / Экспорт</string>
     <string name="history_now">Сейчас</string>

@@ -55,6 +55,10 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   as the app keeps anyway, and a history too big for this phone is refused before anything is stored.
 - A backup that finds no room on the phone for its temporary file says so. An older backup chosen to be replaced stays
   untouched then. An export or backup that fails before it starts writing leaves no empty file behind.
+- A Mermaid chart with an arrow back, such as "try again", keeps its rows, and the arrow goes round the boxes. All steps
+  from the loop on stood side by side in the last row.
+- "Remove protection" no longer says that the note will be stored unencrypted. It only loses its own password; all notes
+  are stored encrypted.
 - Number columns of a table read the Arabic and Swiss separators and the typographic minus. The total left such cells out.
 - The message about an own speech model no longer claims that its files were checked: a model without a `model.json` has
   nothing to check them against.

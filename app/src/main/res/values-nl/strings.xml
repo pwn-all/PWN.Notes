@@ -429,7 +429,7 @@
     <string name="protect_action">Beveiligen</string>
     <string name="unprotect_note">Beveiliging opheffen</string>
     <string name="unprotect_note_q">Beveiliging opheffen?</string>
-    <string name="unprotect_note_msg">De notitie en bijlagen worden onversleuteld opgeslagen.</string>
+    <string name="unprotect_note_msg">De notitie en bijlagen hebben dan geen eigen wachtwoord meer. Alle notities worden versleuteld opgeslagen.</string>
     <string name="display_settings">Weergave</string>
     <string name="import_export">Import / Export</string>
     <string name="history_now">Nu</string>

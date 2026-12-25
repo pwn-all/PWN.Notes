@@ -453,7 +453,7 @@
     <string name="protect_action">Protect</string>
     <string name="unprotect_note">Remove protection</string>
     <string name="unprotect_note_q">Remove protection?</string>
-    <string name="unprotect_note_msg">The note and its attachments will be stored unencrypted.</string>
+    <string name="unprotect_note_msg">The note and its attachments will no longer have a password of their own. All notes are stored encrypted.</string>
     <string name="display_settings">Display</string>
     <string name="import_export">Import / Export</string>
 
@@ -526,7 +526,7 @@
     <string name="speech_warn_transcribe">Transcribe hands the recording to the recognition app you picked. The app can\'t tell whether it works only on this phone, so the recording may leave the device. Safer: own model in Settings → Speech.</string>
     <string name="sync_too_big">Too much for QR codes: over 78 MB in one go. Nothing was sent. Move these notes with a backup (.zip) instead.</string>
 
-    <!-- Хранилище 4.0. Переводы на остальные 23 языка — отдельной задачей; до них линт молчит по tools:ignore. -->
+    <!-- Хранилище 4.0. -->
     <string name="vault_create_desc">All notes are stored encrypted. The password is not stored anywhere: if you forget it, nothing can be recovered.</string>
     <string name="vault_secret_rule">A PIN of at least 8 digits or a password of at least 8 characters</string>
     <string name="vault_strength_weak">Weak</string>

@@ -757,16 +757,28 @@ private fun DiagramView(chart: String) {
             diagram.edges.forEach { edge ->
                 val from = centre(edge.from)
                 val to = centre(edge.to)
-                val head = if (diagram.vertical) Offset(to.x, to.y - boxH / 2)
-                else Offset(to.x - boxW / 2, to.y)
-                drawLine(
-                    color = line,
-                    start = from,
-                    end = head,
-                    strokeWidth = 2f,
-                    pathEffect = if (edge.dashed) dashes else null,
-                )
-                arrowHead(head, diagram.vertical, line)
+                // Стрелка назад идёт в обход, между рамками: прямая ушла бы под них.
+                val back = diagram.nodes[edge.to].level < diagram.nodes[edge.from].level
+                val way = when {
+                    !back && diagram.vertical -> listOf(from, Offset(to.x, to.y - boxH / 2))
+                    !back -> listOf(from, Offset(to.x - boxW / 2, to.y))
+                    diagram.vertical -> (maxOf(from.x, to.x) + cellW / 2 - 2f).let { side ->
+                        listOf(from, Offset(side, from.y), Offset(side, to.y), Offset(to.x + boxW / 2, to.y))
+                    }
+                    else -> (maxOf(from.y, to.y) + cellH / 2 - 2f).let { side ->
+                        listOf(from, Offset(from.x, side), Offset(to.x, side), Offset(to.x, to.y + boxH / 2))
+                    }
+                }
+                val head = way.last()
+                way.zipWithNext { start, end ->
+                    drawLine(color = line, start = start, end = end, strokeWidth = 2f, pathEffect = if (edge.dashed) dashes else null)
+                }
+                val point = when {
+                    back -> if (diagram.vertical) Offset(-1f, 0f) else Offset(0f, -1f)
+                    diagram.vertical -> Offset(0f, 1f)
+                    else -> Offset(1f, 0f)
+                }
+                arrowHead(head, point, line)
                 if (edge.label.isNotBlank()) {
                     val layout = measurer.measure(
                         AnnotatedString(edge.label),
@@ -777,10 +789,12 @@ private fun DiagramView(chart: String) {
                     )
                     drawText(
                         layout,
-                        topLeft = Offset(
-                            (from.x + head.x) / 2 + 4f,
-                            (from.y + head.y) / 2 - layout.size.height / 2f,
-                        ),
+                        topLeft = when {
+                            !back -> Offset((from.x + head.x) / 2 + 4f, (from.y + head.y) / 2 - layout.size.height / 2f)
+                            // Над своей рамкой, у самой линии: посреди обхода под подписью была бы чужая.
+                            diagram.vertical -> Offset(way[1].x - layout.size.width - 4f, from.y - boxH / 2 - layout.size.height)
+                            else -> Offset((from.x + to.x - layout.size.width) / 2, way[1].y - layout.size.height)
+                        },
                     )
                 }
             }
@@ -827,17 +841,12 @@ private fun DiagramView(chart: String) {
     }
 }
 
-/** Наконечник стрелки в конце связи. */
-private fun DrawScope.arrowHead(at: Offset, vertical: Boolean, color: Color) {
+/** Наконечник стрелки в конце связи; [way] — куда она смотрит, единичным шагом по оси. */
+private fun DrawScope.arrowHead(at: Offset, way: Offset, color: Color) {
     val path = Path().apply {
         moveTo(at.x, at.y)
-        if (vertical) {
-            lineTo(at.x - 7f, at.y - 12f)
-            lineTo(at.x + 7f, at.y - 12f)
-        } else {
-            lineTo(at.x - 12f, at.y - 7f)
-            lineTo(at.x - 12f, at.y + 7f)
-        }
+        lineTo(at.x - 12f * way.x - 7f * way.y, at.y - 12f * way.y - 7f * way.x)
+        lineTo(at.x - 12f * way.x + 7f * way.y, at.y - 12f * way.y + 7f * way.x)
         close()
     }
     drawPath(path, color)

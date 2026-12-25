@@ -429,7 +429,7 @@
     <string name="protect_action">Protéger</string>
     <string name="unprotect_note">Retirer la protection</string>
     <string name="unprotect_note_q">Retirer la protection ?</string>
-    <string name="unprotect_note_msg">La note et ses pièces jointes seront stockées sans chiffrement.</string>
+    <string name="unprotect_note_msg">La note et ses pièces jointes n’auront plus leur propre mot de passe. Toutes les notes sont stockées chiffrées.</string>
     <string name="display_settings">Affichage</string>
     <string name="import_export">Import / Export</string>
     <string name="history_now">Maintenant</string>

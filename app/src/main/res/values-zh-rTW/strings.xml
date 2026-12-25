@@ -429,7 +429,7 @@
     <string name="protect_action">保護</string>
     <string name="unprotect_note">取消保護</string>
     <string name="unprotect_note_q">取消保護？</string>
-    <string name="unprotect_note_msg">筆記與附件將不加密儲存。</string>
+    <string name="unprotect_note_msg">筆記與附件將不再有單獨的密碼。所有筆記均以加密方式儲存。</string>
     <string name="display_settings">顯示</string>
     <string name="import_export">匯入 / 匯出</string>
     <string name="history_now">現在</string>

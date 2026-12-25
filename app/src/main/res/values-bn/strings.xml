@@ -429,7 +429,7 @@
     <string name="protect_action">সুরক্ষিত করুন</string>
     <string name="unprotect_note">সুরক্ষা সরান</string>
     <string name="unprotect_note_q">সুরক্ষা সরাবেন?</string>
-    <string name="unprotect_note_msg">নোট ও সংযুক্তি এনক্রিপশন ছাড়া সংরক্ষিত হবে।</string>
+    <string name="unprotect_note_msg">নোট ও সংযুক্তির আর নিজস্ব পাসওয়ার্ড থাকবে না। সব নোট এনক্রিপ্ট করে রাখা হয়।</string>
     <string name="display_settings">প্রদর্শন</string>
     <string name="import_export">আমদানি / রপ্তানি</string>
     <string name="history_now">এখন</string>

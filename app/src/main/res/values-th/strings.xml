@@ -429,7 +429,7 @@
     <string name="protect_action">ป้องกัน</string>
     <string name="unprotect_note">ยกเลิกการป้องกัน</string>
     <string name="unprotect_note_q">ยกเลิกการป้องกันไหม</string>
-    <string name="unprotect_note_msg">โน้ตและไฟล์แนบจะถูกเก็บโดยไม่เข้ารหัส</string>
+    <string name="unprotect_note_msg">โน้ตและไฟล์แนบจะไม่มีรหัสผ่านของตัวเองอีกต่อไป โน้ตทั้งหมดถูกเก็บแบบเข้ารหัส</string>
     <string name="display_settings">การแสดงผล</string>
     <string name="import_export">นำเข้า / ส่งออก</string>
     <string name="history_now">ตอนนี้</string>

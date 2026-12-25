@@ -429,7 +429,7 @@
     <string name="protect_action">பாதுகா</string>
     <string name="unprotect_note">பாதுகாப்பை நீக்கு</string>
     <string name="unprotect_note_q">பாதுகாப்பை நீக்கவா?</string>
-    <string name="unprotect_note_msg">குறிப்பும் இணைப்புகளும் மறையாக்கம் இன்றி சேமிக்கப்படும்.</string>
+    <string name="unprotect_note_msg">குறிப்புக்கும் இணைப்புகளுக்கும் இனி தனிக் கடவுச்சொல் இருக்காது. எல்லா குறிப்புகளும் குறியாக்கம் செய்து சேமிக்கப்படுகின்றன.</string>
     <string name="display_settings">காட்சி</string>
     <string name="import_export">இறக்குமதி / ஏற்றுமதி</string>
     <string name="history_now">இப்போது</string>

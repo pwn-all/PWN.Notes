@@ -429,7 +429,7 @@
     <string name="protect_action">Schützen</string>
     <string name="unprotect_note">Schutz aufheben</string>
     <string name="unprotect_note_q">Schutz aufheben?</string>
-    <string name="unprotect_note_msg">Die Notiz und ihre Anhänge werden unverschlüsselt gespeichert.</string>
+    <string name="unprotect_note_msg">Die Notiz und ihre Anhänge haben dann kein eigenes Passwort mehr. Alle Notizen werden verschlüsselt gespeichert.</string>
     <string name="display_settings">Ansicht</string>
     <string name="import_export">Import / Export</string>
     <string name="history_now">Jetzt</string>

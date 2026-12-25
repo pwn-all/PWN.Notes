@@ -429,7 +429,7 @@
     <string name="protect_action">Proteggi</string>
     <string name="unprotect_note">Rimuovi la protezione</string>
     <string name="unprotect_note_q">Rimuovere la protezione?</string>
-    <string name="unprotect_note_msg">La nota e i suoi allegati saranno archiviati senza cifratura.</string>
+    <string name="unprotect_note_msg">La nota e i suoi allegati non avranno più una password propria. Tutte le note sono salvate cifrate.</string>
     <string name="display_settings">Visualizzazione</string>
     <string name="import_export">Importa / Esporta</string>
     <string name="history_now">Adesso</string>

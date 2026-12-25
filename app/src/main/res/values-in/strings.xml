@@ -429,7 +429,7 @@
     <string name="protect_action">Lindungi</string>
     <string name="unprotect_note">Hapus perlindungan</string>
     <string name="unprotect_note_q">Hapus perlindungan?</string>
-    <string name="unprotect_note_msg">Catatan dan lampirannya akan disimpan tanpa enkripsi.</string>
+    <string name="unprotect_note_msg">Catatan dan lampirannya tidak akan lagi punya kata sandi sendiri. Semua catatan disimpan terenkripsi.</string>
     <string name="display_settings">Tampilan</string>
     <string name="import_export">Impor / Ekspor</string>
     <string name="history_now">Sekarang</string>

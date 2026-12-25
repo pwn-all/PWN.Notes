@@ -429,7 +429,7 @@
     <string name="protect_action">보호</string>
     <string name="unprotect_note">보호 해제</string>
     <string name="unprotect_note_q">보호를 해제할까요?</string>
-    <string name="unprotect_note_msg">노트와 첨부 파일이 암호화 없이 저장됩니다.</string>
+    <string name="unprotect_note_msg">노트와 첨부 파일의 전용 비밀번호가 없어집니다. 모든 메모는 암호화되어 저장됩니다.</string>
     <string name="display_settings">표시</string>
     <string name="import_export">가져오기 / 내보내기</string>
     <string name="history_now">지금</string>

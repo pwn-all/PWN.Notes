@@ -429,7 +429,7 @@
     <string name="protect_action">सुरक्षित करें</string>
     <string name="unprotect_note">सुरक्षा हटाएँ</string>
     <string name="unprotect_note_q">सुरक्षा हटाएँ?</string>
-    <string name="unprotect_note_msg">नोट और उसके अनुलग्नक बिना एन्क्रिप्शन के संग्रहित होंगे।</string>
+    <string name="unprotect_note_msg">नोट और उसके अनुलग्नकों का अब अपना अलग पासवर्ड नहीं होगा। सभी नोट्स एन्क्रिप्ट होकर सहेजे जाते हैं।</string>
     <string name="display_settings">प्रदर्शन</string>
     <string name="import_export">आयात / निर्यात</string>
     <string name="history_now">अभी</string>

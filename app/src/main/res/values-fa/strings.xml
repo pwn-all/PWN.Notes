@@ -429,7 +429,7 @@
     <string name="protect_action">محافظت</string>
     <string name="unprotect_note">برداشتن محافظت</string>
     <string name="unprotect_note_q">محافظت برداشته شود؟</string>
-    <string name="unprotect_note_msg">یادداشت و پیوست‌های آن بدون رمزگذاری ذخیره می‌شوند.</string>
+    <string name="unprotect_note_msg">یادداشت و پیوست‌های آن دیگر گذرواژهٔ جداگانه نخواهند داشت. همهٔ یادداشت‌ها رمزگذاری‌شده ذخیره می‌شوند.</string>
     <string name="display_settings">نمایش</string>
     <string name="import_export">درون‌ریزی / برون‌ریزی</string>
     <string name="history_now">اکنون</string>

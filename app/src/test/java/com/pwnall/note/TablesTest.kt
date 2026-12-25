@@ -38,6 +38,8 @@ class TablesTest {
         assertEquals(BigDecimal("1234.5"), numberValue("1\u066C234\u066B5", en))
         assertEquals(BigDecimal("1234.5"), numberValue("1’234.5", Locale.forLanguageTag("de-CH")))
         assertEquals(BigDecimal("-5"), numberValue("\u22125", ru))
+        assertEquals(BigDecimal("-5"), numberValue("\u061C-5", en))
+        assertEquals(BigDecimal("-5"), numberValue("\u200E\u22125", en))
         assertNull(numberValue("1\u066B2\u066B3", en))
         assertNull(numberValue(""))
         assertNull(numberValue("около десяти"))
