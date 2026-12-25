@@ -1211,7 +1211,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                     if (old != null && old.placeRadius > 0f && note.placeRadius == 0f) unwatch += note.id
                     if (note.encrypted && old?.encrypted == false) quiet += note.id
                     if (old != null && old.title != note.title && !note.encrypted) renamed += note
-                    db.write(note.id, Seen(old?.updatedAt)) { note.copy(remindAt = remindAtOver(old, note.remindAt)) }
+                    db.write(note.id, Seen(old?.updatedAt), foreign = true) { note.copy(remindAt = remindAtOver(old, note.remindAt)) }
                 }
                 db.relink(writes)
             }

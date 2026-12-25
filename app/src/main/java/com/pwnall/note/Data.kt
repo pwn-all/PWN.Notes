@@ -890,11 +890,21 @@ class Written(val before: Note?, val after: Note, val trimmed: List<String>)
  *
  * [seen] — что пишущий о ней знает. Лежит не та, что он видел, — её тем временем сохранил кто-то ещё (второе окно), и
  * молча она не пропадает: её текст откладывается версией при любом [revision], а смена защиты не пишется вовсе.
+ *
+ * Дату поверх лежащей ставит [datedOver]. [foreign] — версия с другого телефона: дата у неё своя, и сдвинутая она
+ * разошлась бы с той, что лежит там.
  */
-suspend fun Db.write(id: String, seen: Seen, revision: Boolean = false, edit: suspend (Note?) -> Note?): Written? = withTransaction {
+suspend fun Db.write(
+    id: String,
+    seen: Seen,
+    revision: Boolean = false,
+    foreign: Boolean = false,
+    edit: suspend (Note?) -> Note?,
+): Written? = withTransaction {
     val stored = note(id)
-    val next = edit(stored)
-    if (next == null || stored?.shieldedFrom(next, seen.at) == true) return@withTransaction null
+    val made = edit(stored)
+    if (made == null || stored?.shieldedFrom(made, seen.at) == true) return@withTransaction null
+    val next = if (stored == null || foreign) made else made.datedOver(stored)
     var trimmed = emptyList<String>()
     if (stored != null && stored.keptUnder(next, seen.at, revision)) {
         revisions().put(
@@ -910,16 +920,17 @@ suspend fun Db.write(id: String, seen: Seen, revision: Boolean = false, edit: su
 /** Правка поверх лежащей строки: [edit] собирает новую из неё же, поэтому терять нечего. null — строки нет или не писали. */
 suspend fun Db.change(id: String, edit: suspend (Note) -> Note?): Note? = withTransaction {
     val stored = note(id) ?: return@withTransaction null
-    write(id, Seen(stored.updatedAt)) { edit(stored)?.datedOver(stored) }?.after
+    write(id, Seen(stored.updatedAt)) { edit(stored) }?.after
 }
 
 /**
- * Дата правки, которую сделал не человек в редакторе: прыгать вверх списка заметке незачем. Но сменилось то, что
- * сверяет синхронизация ([hashed]), — дата идёт на миллисекунду вперёд: иначе два телефона с разным содержимым при
- * одной дате не сошлись бы никогда.
+ * Правка поверх [stored] не бывает старше неё, что бы ни показывали часы: спешили они там, где писали прежнюю, или
+ * отстали здесь. Иначе синхронизация вернула бы прежний текст, а с ним и прежнюю защиту. Сменилось то, что она сверяет
+ * ([hashed]), — дата новее хотя бы на миллисекунду: при одной дате разное содержимое не сошлось бы никогда. Ровно на неё
+ * и сдвигает дату правка мимо редактора ([Db.change]): прыгать вверх списка заметке незачем.
  */
 internal fun Note.datedOver(stored: Note): Note =
-    if (hashed() == stored.hashed()) this else copy(updatedAt = maxOf(updatedAt, stored.updatedAt + 1))
+    copy(updatedAt = maxOf(updatedAt, stored.updatedAt + if (hashed() == stored.hashed()) 0 else 1))
 
 /**
  * Напоминание по времени сработало: отметка на заметке и флажок наверху списка ([Alert]) — одной транзакцией, и

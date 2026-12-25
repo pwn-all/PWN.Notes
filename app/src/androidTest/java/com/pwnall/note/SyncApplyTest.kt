@@ -97,6 +97,11 @@ class SyncApplyTest {
 
         assertEquals(pinned, db.notes().byId(note.id))
         assertEquals(emptyList<Revision>(), db.revisions().byNote(note.id))
+
+        // Присланное ложится со своей датой, пусть она и старше нашей: на том телефоне лежит такая же.
+        val older = readPackage(packageOf(listOf(note), "отправитель", emptyList()) { error(it) })!!
+        assertTrue(vm.applySync(planApply(listOf(pinned), older.payload, MergeMode.INCOMING) { it }, older))
+        assertEquals(note, db.notes().byId(note.id))
     }
 
     @Test

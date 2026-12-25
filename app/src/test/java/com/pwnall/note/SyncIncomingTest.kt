@@ -69,11 +69,12 @@ class SyncIncomingTest {
     }
 
     @Test
-    fun `дата из будущего становится сегодняшней`() {
+    fun `дата из будущего остаётся как есть, а не дата становится сегодняшней`() {
+        fun dated(at: Long) = planOf(listOf(mine), mine.copy(preview = "из будущего", updatedAt = at)).updated.single().updatedAt
         val far = System.currentTimeMillis() + 365L * 24 * 60 * 60 * 1000
-        val plan = planOf(listOf(mine), mine.copy(preview = "из будущего", updatedAt = far))
 
-        assertTrue(plan.updated.single().updatedAt <= System.currentTimeMillis())
+        assertEquals(far, dated(far))
+        assertTrue(dated(Long.MAX_VALUE) <= System.currentTimeMillis())
     }
 
     @Test

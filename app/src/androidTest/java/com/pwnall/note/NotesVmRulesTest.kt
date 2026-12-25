@@ -189,6 +189,27 @@ class NotesVmRulesTest {
         assertTrue(text("первое окно!!") in history("n"))
     }
 
+    /** Заметка приехала с телефона, где часы спешат: правка и новая защита здесь — новее неё, иначе там победила бы старая. */
+    @Test
+    fun правка_и_защита_поверх_даты_из_будущего_ложатся_позже_неё() = runBlocking {
+        val ahead = System.currentTimeMillis() + 3_600_000
+        val synced = Note(id = "n", title = "Планы", body = text("было"), updatedAt = ahead)
+        db.notes().put(synced)
+        val seen = Seen(ahead)
+        assertTrue(vm.put(synced.typed("стало"), seen = seen))
+        val edited = db.notes().byId("n")!!
+        assertEquals(ahead + 1, edited.updatedAt)
+        assertEquals(edited.updatedAt, seen.at)
+
+        val salt = Crypto.newNoteSalt()
+        val (sealed, _) = vm.rekey(edited, edited.title, decodeBlocks(edited.body), null, Crypto.noteKey("пароль", salt), salt, "")
+        assertEquals(sealed, db.notes().byId("n"))
+        assertEquals(ahead + 2, sealed.updatedAt)
+
+        val received = SyncPayload(notes = listOf(sealed))
+        assertEquals(1, planApply(listOf(synced), received, MergeMode.NEWER) { it }.protection)
+    }
+
     @Test
     fun пустышку_в_которую_писало_другое_окно_не_трогают() = runBlocking {
         val (blank, seen) = twoWindows("", "длинный текст")

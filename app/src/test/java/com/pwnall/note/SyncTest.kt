@@ -93,6 +93,31 @@ class SyncTest {
         assertEquals(mine.updatedAt, mine.copy(favorite = true, archived = true, bioUnlock = true).datedOver(mine).updatedAt)
     }
 
+    /** Часы на том телефоне спешили — на час или на годы: правка здесь всё равно новее того, поверх чего легла. */
+    @Test
+    fun `правка поверх даты из будущего доезжает в обе стороны`() {
+        fun arrives(from: Note, to: Note?): Note {
+            val plan = planApply(listOfNotNull(to), received(listOf(from)).payload, MergeMode.NEWER) { it }
+            // И обратно: прежняя версия нынешнюю не вытеснит.
+            if (to != null) assertEquals(1, planApply(listOf(from), received(listOf(to)).payload, MergeMode.NEWER) { it }.kept)
+            return plan.writes.single()
+        }
+        val now = System.currentTimeMillis()
+        for (ahead in listOf(60 * 60 * 1000L, 5 * 365L * 24 * 60 * 60 * 1000)) {
+            val there = mine.copy(updatedAt = now + ahead)
+            val here = arrives(there, null)
+            assertEquals(there.updatedAt, here.updatedAt)
+
+            val sealed = here.copy(encrypted = true, salt = "c29sdA==", body = "шифр", preview = "", updatedAt = now).datedOver(here)
+            assertEquals(sealed, arrives(sealed, there))
+            val edited = sealed.copy(title = "Правка там", updatedAt = now + 1).datedOver(sealed)
+            assertEquals(edited, arrives(edited, sealed))
+        }
+        // Часы идут верно — дата по ним; мелочь, которой синхронизация не сверяет, назад дату тоже не ведёт.
+        assertEquals(9_000, mine.copy(title = "Правка", updatedAt = 9_000).datedOver(mine).updatedAt)
+        assertEquals(mine.updatedAt, mine.copy(favorite = true, updatedAt = 500).datedOver(mine).updatedAt)
+    }
+
     @Test
     fun `при одной дате телефоны сходятся на одной версии`() {
         val image = Block(type = BlockType.IMAGE, file = "a.jpg")

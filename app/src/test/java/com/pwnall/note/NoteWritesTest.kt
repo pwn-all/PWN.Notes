@@ -30,4 +30,13 @@ class NoteWritesTest {
             found.sortedBy { it.first },
         )
     }
+
+    /** Мимо [datedOver] ложится только присланная версия: часы, отставшие на любом другом пути, вернули бы прежний текст. */
+    @Test
+    fun `свою дату приносит только синхронизация`() {
+        val found = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
+            .flatMap { file -> file.readLines().filter { "foreign = true" in it }.map { file.name to it.trim().substringBefore(" {") } }
+            .toList()
+        assertEquals(listOf("NotesVm.kt" to "db.write(note.id, Seen(old?.updatedAt), foreign = true)"), found)
+    }
 }

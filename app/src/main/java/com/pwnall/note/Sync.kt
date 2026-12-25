@@ -49,8 +49,8 @@ import javax.crypto.spec.SecretKeySpec
  */
 const val SYNC_VERSION = 3
 
-/** Часы другого телефона могут спешить, но не на сутки: дата правки дальше — уже не дата. */
-private const val CLOCK_SKEW_MS = 24L * 60 * 60 * 1000
+/** Конец 9999 года: дата дальше — уже не дата, и позже последней из `Long` правке было бы не лечь. */
+private const val LAST_DATE = 253_402_300_799_999L
 
 /** Хэш заметки в hex. 64 бита: шанс случайного совпадения ничтожен даже для тысяч заметок. */
 private const val HASH_CHARS = 16
@@ -462,7 +462,8 @@ private fun iterationsOf(salt: String): Int = runCatching { Crypto.kdfOf(salt).f
  * Папки не едут, поэтому папка всегда своя, а у новой заметки — корень. Архив, избранное и признак шаблона —
  * тоже свои: в [contentHash] их нет, и в плане такая перемена не показалась бы.
  *
- * Дата из будущего выигрывала бы «свежую по времени» всегда и навсегда — она становится «сейчас».
+ * Дата из будущего остаётся как есть: у того телефона спешили часы, а следующая правка и здесь ляжет позже неё
+ * ([datedOver]). Приведённая к «сейчас», она осталась бы будущей там, и правки отсюда туда не доехали бы никогда.
  * Открытой заметке соль не нужна; свою, если осталась, не трогаем — иначе запись ушла бы в ветку смены
  * защиты, мимо истории. Присланная «соль» открытой заметки не берётся по той же причине.
  */
@@ -479,7 +480,7 @@ private fun Note.accepted(current: Note?, now: Long): Note {
         template = current?.template ?: template,
         salt = if (encrypted) salt else open?.salt.orEmpty(),
         hint = if (encrypted) hint else open?.hint.orEmpty(),
-        updatedAt = if (updatedAt > now + CLOCK_SKEW_MS) now else updatedAt,
+        updatedAt = if (updatedAt > LAST_DATE) now else updatedAt,
         remindAt = current?.remindAt ?: 0L,
         placeLat = place?.placeLat ?: 0.0,
         placeLon = place?.placeLon ?: 0.0,
