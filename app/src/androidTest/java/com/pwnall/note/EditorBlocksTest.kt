@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -150,6 +151,19 @@ class EditorBlocksTest {
 
         assertEquals(ColumnType.NUMBER, compose.runOnIdle { block.table?.type(0) })
         compose.onNodeWithText("Σ", substring = true).assertTextContains("123", substring = true)
+    }
+
+    /** Календарь знает 1900–2100: дата раньше роняла окно выбора, и каждое касание ячейки — приложение. */
+    @Test
+    fun дата_вне_календаря_открывает_выбор_без_даты() {
+        table(listOf(listOf("Битва"), listOf("1815-06-18")))
+        compose.runOnIdle { block = block.copy(table = TableMeta(columns = listOf("date"))) }
+
+        compose.onNodeWithText("1815", substring = true).performClick()
+
+        compose.onNodeWithText(text(R.string.done)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.cancel)).performClick()
+        assertEquals(listOf(listOf("Битва"), listOf("1815-06-18")), rows())
     }
 
     @Test

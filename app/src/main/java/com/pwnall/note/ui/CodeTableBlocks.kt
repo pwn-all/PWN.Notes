@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -518,7 +519,9 @@ fun TableBlockView(
     dating?.let { (r, c) ->
         val value = rows.getOrNull(r)?.getOrElse(c) { "" }.orEmpty()
         val state = rememberDatePickerState(
-            initialSelectedDateMillis = dateValue(value)?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+            // Год вне календаря (`1815-06-18`) тот не показывает, а отвергает исключением: открывается без даты.
+            initialSelectedDateMillis = dateValue(value)?.takeIf { it.year in DatePickerDefaults.YearRange }
+                ?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
         )
         DatePickerDialog(
             onDismissRequest = { dating = null },
