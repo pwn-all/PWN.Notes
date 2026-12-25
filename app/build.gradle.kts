@@ -188,8 +188,8 @@ tasks.matching { it.name == "testDebugUnitTest" }.configureEach {
     dependsOn(gradle.includedBuild("vault").task(":test"))
 }
 
-// Одна команда на всё: сборка обоих вариантов, линт, юнит-тесты, манифест без сети. CI (ключей подписи там нет)
-// и pre-commit зовут её части поштучно; checkNoNetwork — оба.
+// Одна команда на всё: сборка обоих вариантов, линт, юнит-тесты, манифест без сети. Её зовёт CI; pre-commit зовёт те же
+// части поштучно: новую проверку вписывают и туда.
 tasks.register("qualityGate") {
     group = "verification"
     description = "Компиляция + линт + юнит-тесты + проверка манифеста."

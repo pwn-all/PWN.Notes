@@ -367,8 +367,8 @@ private inline fun <reified T : android.os.Parcelable> Intent.getParcelableArray
  * настройки и расшифрованные копии. Свои файлы узнаём по владельцу, а не по пути: путей-синонимов
  * (/data/user/N, /proc/self, символьные ссылки) не перечислить. Не прочли владельца — не берём.
  *
- * shortcut: владелец сверяется за миг до чтения, а не по открытому файлу. Приложение с открытой для нас
- * папкой может успеть подменить ссылку; закрыть совсем — Os.fstat открытого файла в noteFromShared.
+ * Здесь — отказ сразу: приложение с открытой для нас папкой ещё может подменить ссылку до чтения, поэтому владельца
+ * уже открытого файла сверяет чтение ([NotesVm.openShared]).
  */
 private fun ownFile(uri: android.net.Uri): Boolean = uri.scheme == ContentResolver.SCHEME_FILE &&
     runCatching { Os.stat(uri.path.orEmpty()).st_uid == Process.myUid() }.getOrDefault(true)
