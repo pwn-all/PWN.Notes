@@ -1179,6 +1179,27 @@ type_: 1"""
     }
 
     @Test
+    fun `вложения из ячеек таблицы встают под ней`() {
+        val text = """
+            || Что | Файл |
+            ||---|---|
+            || ![кот](img/кот%20на%20окне.png) | [Договор](files/doc.pdf) от 5 мая |
+            || ![[x.jpg\|50]] | ![[doc.pdf\|300]] |
+            || `![](doc.pdf)` | ![нет](нет.png) |
+            |после
+        """.trimMargin()
+        val blocks = markdownToBlocks(text) { ref -> attachmentFor(stored, "vault/a.md", ref) }
+        assertEquals(
+            listOf(listOf("Что", "Файл"), listOf("кот", "Договор от 5 мая"), listOf("x.jpg", "doc.pdf"), listOf("`![](doc.pdf)`", "![нет](нет.png)")),
+            blocks.first().rows,
+        )
+        assertEquals(
+            listOf("" to "", "imp-1.png" to "", "imp-2.pdf" to "Договор", "imp-3.jpg" to "", "imp-2.pdf" to "doc.pdf", "" to "после"),
+            blocks.map { it.file to it.html },
+        )
+    }
+
+    @Test
     fun `joplin - перевод строки в конце файла и вложение не картинкой`() {
         val id = "1b175bb38bba47baac22b0b47f778113"
         for (end in listOf("", "\n", "\r\n", "\n\n")) {

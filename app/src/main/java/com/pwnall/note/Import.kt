@@ -1102,21 +1102,41 @@ private val WIKI_EMBED = Regex("""!\[\[([^\[\]|#]+)(?:[|#][^\[\]]*)?]]""")
 /** Ссылка на вложение, которую поставил [linkAttachments]: дальше по ней строка находит свой файл. */
 private val OWN_LINK = Regex("""!?\[([^\[\]]*)]\(media/(imp-[0-9a-z.-]+)\)""")
 
-/** Адреса файлов архива — на наши имена. Код и строки таблиц не трогаются: вложению там встать некуда. */
+/** Черта, которая делит ячейки. */
+private val BAR = Regex("""(?<!\\)\|""")
+
+/** Адреса файлов архива — на наши имена. Код не трогается. */
 private fun linkAttachments(lines: List<String>, attachment: (String) -> String?) = lines.outsideCode { line, original ->
-    if (line.trimStart().startsWith("|")) return@outsideCode line
+    val row = line.trimStart().startsWith("|")
     line.replaceEach(WIKI_EMBED) { link ->
-        val name = original(link.groupValues[1]).trim()
+        // В таблице черта перед шириной снята: `![[имя\|300]]`.
+        val name = original(link.groupValues[1]).trim().trimEnd('\\')
         attachment(name)?.let { "![${name.substringAfterLast('/')}](media/$it)" } ?: link.value
     }.replaceEach(FILE_LINK) { link ->
         val (picture, label, spaced, plain) = link.destructured
+        // Черта в подписи делит ячейки: такая ссылка — не ссылка.
+        if (row && BAR.containsMatchIn(label)) return@replaceEach link.value
         attachment(original(spaced.ifEmpty { plain }))?.let { "$picture[$label](media/$it)" } ?: link.value
     }
 }
 
-/** Вложения строки — своими блоками перед остатком её текста, сколько бы их в ней ни было. */
+/**
+ * Вложения строки — своими блоками перед остатком её текста, сколько бы их в ней ни было. Вложения таблицы — под ней:
+ * в ячейке место только тексту, подпись там и остаётся.
+ */
 private fun withAttachments(block: Block): List<Block> {
     val links = mutableListOf<Block>()
+    if (block.type == BlockType.TABLE) {
+        val rows = block.rows.map { row ->
+            row.map { cell ->
+                cell.replaceEach(OWN_LINK) { link ->
+                    links += attachmentBlock(link.groupValues[2], link.groupValues[1])
+                    link.groupValues[1]
+                }.trim()
+            }
+        }
+        return if (links.isEmpty()) listOf(block) else listOf(block.copy(rows = rows)) + links
+    }
     if (block.isText) block.html.eachMatch(OWN_LINK) { links += attachmentBlock(it.groupValues[2], it.groupValues[1].htmlToPlainText()) }
     if (links.isEmpty()) return listOf(block)
     val rest = block.html.replace(OWN_LINK, "").trim()
