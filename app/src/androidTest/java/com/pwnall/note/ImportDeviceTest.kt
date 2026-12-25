@@ -247,6 +247,21 @@ class ImportDeviceTest {
         assertEquals(Triple(3, 2, 0), Triple(whole.added, whole.skipped, whole.failed))
     }
 
+    /** Папка и заголовок занимают место, как и текст, а непоместившиеся заметки сосчитаны все. */
+    @Test
+    fun папки_и_заголовки_тоже_идут_в_счёт_места() {
+        val deep = zip(*(1..200).map { "у$it/${"а/".repeat(60)}n$it.md" to "x".toByteArray() }.toTypedArray())
+        val before = runBlocking { db.folders().list().size }
+
+        val report = importFile("deep.zip", deep, spare = 0)
+
+        assertEquals(200, report.added + report.failed)
+        assertTrue("$report", report.added in 1..60)
+        assertTrue(runBlocking { db.folders().list().size } - before < 60 * 62)
+        val title = importFile("title.zip", zip("t.md" to "# ${"я".repeat(1_000_000)}".toByteArray()), spare = 100_000)
+        assertEquals(0 to 1, title.added to title.failed)
+    }
+
     /** В хранилище Obsidian сотни файлов с одними и теми же свойствами: отчёт говорит о них по строке на весь ввоз. */
     @Test
     fun свойства_и_файлы_без_текста_названы_по_строке_на_весь_ввоз() {

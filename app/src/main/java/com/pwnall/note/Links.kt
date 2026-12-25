@@ -27,22 +27,24 @@ fun wikiTargets(blocks: List<Block>): List<String> = blocks
     .filter { it.isNotBlank() }
     .distinct()
 
+/** Заголовок — id заметки. Заголовок ищется без учёта регистра; если одинаковых несколько, побеждает первый — гадать, какой имелся в виду, не будем. */
+fun titleIndex(titles: List<NoteTitle>): Map<String, String> {
+    val index = HashMap<String, String>(titles.size)
+    titles.forEach { index.putIfAbsent(it.title.trim().lowercase(), it.id) }
+    return index
+}
+
 /**
- * Заголовки в связи. Заголовок ищется без учёта регистра; если одинаковых заголовков несколько,
- * побеждает первый — гадать, какой из них имелся в виду, мы не будем.
+ * Заголовки в связи по списку [titleIndex].
  *
  * Ссылка на несуществующий заголовок связью не становится: в тексте она остаётся, но в графе
  * висячих узлов не появляется.
  */
-fun resolveLinks(fromId: String, targets: List<String>, titles: List<NoteTitle>): List<NoteLink> {
-    if (targets.isEmpty()) return emptyList()
-    val byTitle = HashMap<String, String>(titles.size)
-    titles.forEach { byTitle.putIfAbsent(it.title.trim().lowercase(), it.id) }
-    return targets.mapNotNull { byTitle[it.lowercase()] }
+fun resolveLinks(fromId: String, targets: List<String>, byTitle: Map<String, String>): List<NoteLink> =
+    targets.mapNotNull { byTitle[it.lowercase()] }
         .filter { it != fromId }
         .distinct()
         .map { NoteLink(fromId, it) }
-}
 
 /**
  * Все связи заметок разом: и `[[Заголовок]]` из текста, и выбранные руками «предыдущая»

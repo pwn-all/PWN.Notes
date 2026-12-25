@@ -8,6 +8,7 @@ import com.pwnall.note.vault.Space
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
@@ -177,13 +178,15 @@ suspend fun importFiles(context: Context, sources: List<Uri>, spare: Long = vaul
         LiveMedia.hold(owner, files)
         var report = ImportReport()
         try {
-            sources.forEach { uri ->
-                // Остановленный ввоз не читает следующих файлов: их записи всё равно не лягут.
-                ensureActive()
-                val name = fileName(context, uri)
-                val intake = Intake(context, files, spare)
-                report += runCatching { importOne(intake, uri, name) }
-                    .getOrElse { unreadable(name, it) }
+            withContext(importAlive.asContextElement(alive())) {
+                sources.forEach { uri ->
+                    // Остановленный ввоз не читает следующих файлов: их записи всё равно не лягут.
+                    ensureActive()
+                    val name = fileName(context, uri)
+                    val intake = Intake(context, files, spare)
+                    report += runCatching { importOne(intake, uri, name) }
+                        .getOrElse { unreadable(name, it) }
+                }
             }
         } finally {
             // Вложения ложатся на диск раньше заметок, и не всем находится заметка: повтор
@@ -363,11 +366,13 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
     val times = HashMap<String, Long>()
     val unpacked = readZip(bytes, intake.budget, oversized, unsafe, times) { broken = unreadable(name) }
     // Запись больше предела не ввозится вовсе — и не молча: обрезок вместо файла был бы битым вложением.
-    var report = ImportReport(
+    val report = Tally()
+    report += ImportReport(
         lost = oversized.map { LostItem(it.substringAfterLast('/'), Loss(R.string.import_lost_too_big)) } +
             unsafe.map { LostItem(it, Loss(R.string.import_lost_outside)) },
-    ) + (broken ?: ImportReport())
-    if (unpacked.isEmpty()) return report + ImportReport(skipped = if (broken == null) 1 else 0)
+    )
+    broken?.let { report += it }
+    if (unpacked.isEmpty()) return report.report() + ImportReport(skipped = if (broken == null) 1 else 0)
 
     // Вложенные архивы Notion: `Export-{id}-Part-1.zip` внутри общего. Соседи ввозятся следом: в хранилище
     // Obsidian архив лежит и просто вложением.
@@ -387,7 +392,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
             report += unreadable(inner)
         }
     }
-    if (entries.isEmpty()) return report
+    if (entries.isEmpty()) return report.report()
 
     val stored = mutableMapOf<String, String>()
     entries.forEach { (path, data) ->
@@ -399,7 +404,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
         } catch (e: Space.NoSpaceException) {
             // Без вложений заметки архива не кладём: повтор, когда место найдётся, ввезёт их целиком. А вложенные архивы
             // выше уже ввезены и числятся в отчёте.
-            return report + unreadable(name.substringAfterLast('/'), e)
+            return report.report() + unreadable(name.substringAfterLast('/'), e)
         }
         // Ссылаться на вложение могут и по полному пути, и по одному имени.
         stored[path] = file
@@ -408,6 +413,8 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
 
     val notes = mutableListOf<ImportedNote>()
     val contents = notionContents(entries.keys)
+    // Одна на папку: `text.md` и `TEXT.md` в чужом архиве лежат рядом сотнями.
+    val infos = HashMap<String, BundleInfo>()
     entries.forEach { (path, data) ->
         // Замок ждёт ввоза: остановленный не разбирает архив до конца.
         currentCoroutineContext().ensureActive()
@@ -418,7 +425,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
         runCatching<Unit> { when {
             // Bear, Ulysses: каждая заметка — папка `.textbundle` с text.md и info.json рядом.
             bundle != null -> {
-                val info = parseTextBundleInfo(entries["$bundle/info.json"]?.decodeToString().orEmpty())
+                val info = infos.getOrPut(bundle) { parseTextBundleInfo(entries["$bundle/info.json"]?.decodeToString().orEmpty()) }
                 val (markdown, lost) = bearToMarkdown(data.decodeToString())
                 notes += ImportedNote(
                     title = info.title.ifBlank { bundle.substringAfterLast('/').removeSuffix(".textbundle") },
@@ -464,7 +471,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
             }
         } }.onFailure { if (it is CancellationException) throw it else report += unreadable(path) }
     }
-    return writeAll(intake, notes) + report + unclaimed(name, stored, notes)
+    return writeAll(intake, notes) + report.report() + unclaimed(name, stored, notes)
 }
 
 /** Заметка в папках [path] архива, от верхней. */
@@ -710,16 +717,16 @@ internal class Repeats(notes: List<NoteTitle>, private val text: suspend (String
 
 /**
  * Те же ли у заметок вложения — по содержимому: имена каждый ввоз даёт новые. Иначе пропала бы заметка-фото без слов.
- * Заметок без слов бывают сотни, и сверяются они каждая с каждой: файл читается один раз, его хэш помнит [sums].
+ * Заметок без слов бывают тысячи, и сверяются они каждая с каждой: файл читается один раз, его хэш помнит [sums].
  */
-private fun sameFiles(vault: Vault, sums: MutableMap<String, BackupFile?>, mine: List<Block>, theirs: List<Block>): Boolean {
-    val here = mine.map { it.file }.filter { it.isNotBlank() }
-    val new = theirs.map { it.file }.filter { it.isNotBlank() }
+private fun sameFiles(vault: Vault, sums: MutableMap<String, BackupFile?>, mine: List<String>, theirs: List<String>): Boolean {
     fun sum(name: String) = sums.getOrPut(name) { stored(vault, name) }
-    return here.size == new.size && here.zip(new).all { (a, b) ->
+    return mine.size == theirs.size && mine.zip(theirs).all { (a, b) ->
         a == b || vault.attachmentLength(a) == vault.attachmentLength(b) && sum(a)?.matches(sum(b)) == true
     }
 }
+
+private fun fileNames(blocks: List<Block>): List<String> = blocks.map { it.file }.filter { it.isNotBlank() }
 
 private const val MAX_FOLDER_DEPTH = 64
 
@@ -740,20 +747,23 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
     // по одному имени, где бы она у человека ни лежала.
     val known = folders.list()
     val folderIds = known.associate { (it.parentId to it.name) to it.id }.toMutableMap()
+    val byName = known.associate { it.name to it.id }
 
-    var report = ImportReport()
+    val report = Tally()
     val added = mutableListOf<Note>()
     val sums = HashMap<String, BackupFile?>()
-    notes.forEach { imported ->
+    val lists = HashMap<String, List<String>>()
+    suspend fun filesOf(id: String) = lists[id] ?: db.note(id)?.let { fileNames(decodeBlocks(it.body)) }?.also { lists[id] = it }
+    notes.forEachIndexed { at, imported ->
         val lost = mutableListOf<LostItem>()
         val label = imported.title
         if (imported.trashed) {
             report += ImportReport(skipped = 1, lost = listOf(LostItem(label, Loss(R.string.import_lost_trashed))))
-            return@forEach
+            return@forEachIndexed
         }
         if (imported.encrypted) {
             report += ImportReport(failed = 1, lost = listOf(LostItem(label, Loss(R.string.import_lost_encrypted))))
-            return@forEach
+            return@forEachIndexed
         }
         imported.lost.forEach { lost += LostItem(label, it) }
 
@@ -773,30 +783,32 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
         val plain = plainOf(blocks)
         // Повтор определяем по содержимому: стабильного идентификатора нет ни у Keep, ни у ENEX,
         // а у тех, у кого он есть, он всё равно чужой и в нашей базе не хранится.
-        val twins = before.of(imported.title, plain).mapNotNull { db.note(it) }
-        if (twins.any { sameFiles(vault, sums, decodeBlocks(it.body), blocks) }) {
+        val files = fileNames(blocks)
+        if (before.of(imported.title, plain).any { id -> filesOf(id)?.let { sameFiles(vault, sums, it, files) } == true }) {
             report += ImportReport(skipped = 1, lost = lost)
-            return@forEach
+            return@forEachIndexed
         }
 
         // Папка — только под заметку, которая в неё ляжет: повторный ввоз не возвращает разобранных человеком папок.
         // Глубже [MAX_FOLDER_DEPTH] не кладём: список папок обходит их вглубь, и тысяча уровней из чужого файла его уронила бы.
-        val path = (imported.parents + imported.folder).filter { it.isNotBlank() }.take(MAX_FOLDER_DEPTH)
-        val folderId = path.fold("") { parent, name ->
-            folderIds.getOrPut(parent to name) {
-                known.lastOrNull { path.size == 1 && it.name == name }?.id
-                    ?: Folder(name = name, parentId = parent).also { folders.put(it) }.id
-            }
-        }
-
-        val media = blocks.map { it.file }.filter { it.isNotBlank() }.distinct()
+        val path = (imported.parents + imported.folder).filter { it.isNotBlank() }.take(MAX_FOLDER_DEPTH).map { it.take(NAME_MAX) }
+        val media = files.distinct()
         val body = blocks.encode()
-        try {
-            intake.writing(body.length + imported.tag.length)
+        val folderId = try {
+            intake.writing(listOf(imported.title, body, plain, imported.tag).sumOf { it.toByteArray().size })
+            path.fold("") { parent, name ->
+                folderIds.getOrPut(parent to name) {
+                    byName[name].takeIf { path.size == 1 } ?: Folder(name = name, parentId = parent).also {
+                        intake.writing(name.length)
+                        folders.put(it)
+                    }.id
+                }
+            }
         } catch (e: Space.NoSpaceException) {
-            // Записанное до предела остаётся и числится в отчёте.
+            // Записанное до предела остаётся и числится в отчёте, непоместившееся — тоже.
+            report += unreadable(label, e).copy(failed = notes.size - at)
             db.relink(added)
-            return report + unreadable(label, e)
+            return report.report()
         }
         val now = System.currentTimeMillis()
         val note = Note(
@@ -817,7 +829,7 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
         report += ImportReport(added = 1, attachments = media.size, lost = lost)
     }
     db.relink(added)
-    return report
+    return report.report()
 }
 
 fun fileName(context: Context, uri: Uri): String {

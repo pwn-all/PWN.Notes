@@ -527,6 +527,35 @@ class ImportFormatsTest {
         assertEquals(listOf("TEXT a   b"), lines(spaces.blocks))
     }
 
+    /** Две большие части одного файла, которые сверяются друг с другом: строка за строкой это шло бы часами. */
+    @Test(timeout = 20_000)
+    fun `чужой файл не сверяет каждое с каждым`() {
+        val keep = parseKeep("""{"textContent":"${"a\\n".repeat(200_000)}","textContentHtml":"<p>${"b ".repeat(200_000)}</p>"}""") { null }!!
+        assertEquals(1, keep.blocks.size)
+        val pages = """{"url":"${"h".repeat(100_000)}x"},""".repeat(50)
+        val linked = parseKeep("""{"textContent":"${"h".repeat(1_000_000)}","annotations":[$pages{}]}""") { null }!!
+        assertEquals(50, linked.lost.size)
+
+        fun tag(id: Int, references: String) = """{"uuid":"t$id","content_type":"Tag","content":{"title":"м$id","references":[$references]}}"""
+        val top = tag(0, """{"uuid":"n"},""".repeat(200_000) + """{"uuid":"n"}""")
+        val children = (1..20_000).joinToString(",") { tag(it, """{"uuid":"t0","reference_type":"TagToParentTag"}""") }
+        val note = """{"uuid":"n","content_type":"Note","content":{"title":"З","text":"т"}}"""
+        assertEquals("м0", parseStandardNotes("""{"items":[$top,$children,$note]}""").single().tag)
+    }
+
+    /** Замок ждёт ввоза, а заметка бывает в десятки мегабайт: остановленный разбор бросает её посередине. */
+    @Test
+    fun `остановленный ввоз бросает заметку посередине`() {
+        var seen = 0
+        importAlive.set { if (++seen > 3) throw CancellationException() }
+        try {
+            assertThrows(CancellationException::class.java) { htmlToBlocks("<p>а</p>".repeat(1_000)) }
+        } finally {
+            importAlive.remove()
+        }
+        assertEquals(1_000, htmlToBlocks("<p>а</p>".repeat(1_000)).first.size)
+    }
+
     @Test
     fun `keep - не json возвращает null`() {
         assertNull(parseKeep("совсем не json") { null })

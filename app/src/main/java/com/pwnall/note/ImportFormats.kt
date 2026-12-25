@@ -90,12 +90,30 @@ data class ImportReport(
     val clean: Boolean get() = skipped == 0 && failed == 0 && lost.isEmpty() && properties.isEmpty()
 }
 
+/** Ведомость, в которую дописывают: сложение отчётов копирует списки, и на сотне тысяч заметок это квадрат. */
+internal class Tally {
+    private var sum = ImportReport()
+    private val lost = mutableListOf<LostItem>()
+    private val properties = mutableListOf<String>()
+    private val textless = mutableListOf<String>()
+
+    operator fun plusAssign(more: ImportReport) {
+        sum = ImportReport(sum.added + more.added, sum.skipped + more.skipped, sum.failed + more.failed, sum.attachments + more.attachments)
+        lost += more.lost
+        properties += more.properties
+        textless += more.textless
+    }
+
+    fun report() = sum.copy(lost = lost.toList(), properties = properties.toList(), textless = textless.toList())
+}
+
 /**
  * Вложение архива по ссылке [ref] из файла [from]: путь считается от самого файла, от корня архива, а не нашлось —
  * берётся одно имя. [stored] — путь в архиве и наше имя.
  */
 internal fun attachmentFor(stored: Map<String, String>, from: String, ref: String): String? {
-    if ("://" in ref) return null
+    // Имя файла в чужом архиве бывает в 64 КБ, и собирать путь пришлось бы у каждой ссылки: такого файла не бывает.
+    if ("://" in ref || from.length > MAX_PATH) return null
     val path = unquoted(ref)
     val here = ArrayDeque<String>()
     (from.substringBeforeLast('/', "") + "/" + path).split('/').forEach { part ->
@@ -107,6 +125,12 @@ internal fun attachmentFor(stored: Map<String, String>, from: String, ref: Strin
     }
     return stored[here.joinToString("/")] ?: stored[path.removePrefix("/")] ?: stored[path.substringAfterLast('/')]
 }
+
+/** Длиннее пути не бывает и в Linux. */
+private const val MAX_PATH = 4_096
+
+/** Имя блокнота или метки длиннее обрезается: оно повторяется у каждой заметки. */
+internal const val NAME_MAX = 255
 
 /** Путь из ссылки без процентов: `%20` — пробел, а плюс — это плюс. */
 private fun unquoted(ref: String): String =
@@ -492,13 +516,23 @@ private class Found(private val found: Matcher) : MatchResult {
 }
 
 /**
+ * Жив ли ввоз, чей текст разбирается в этом потоке: остановленный бросает CancellationException посреди заметки, а не
+ * после неё — его ждёт замок.
+ */
+internal val importAlive = ThreadLocal<() -> Unit>()
+
+/**
  * Каждое совпадение [pattern] в строке — одним Matcher. `findAll` и `replace` с вычислением заводят новый на каждое, а в
  * Android он всякий раз копирует весь текст: на мегабайтах с тысячами тегов или сущностей это не секунды, а часы.
  */
 internal fun String.eachMatch(pattern: Regex, see: (MatchResult) -> Unit) {
     val found = pattern.toPattern().matcher(this)
     val match = Found(found)
-    while (found.find()) see(match)
+    val alive = importAlive.get()
+    while (found.find()) {
+        alive?.invoke()
+        see(match)
+    }
 }
 
 /** [String.replace] с вычислением замены — одним Matcher, см. [eachMatch]. */
@@ -973,9 +1007,12 @@ private fun keepLines(plain: String, html: String): List<Block> {
     if (html.isBlank()) return lines
     val marked = htmlToBlocks(html).first
     val rest = ArrayDeque(marked)
+    // Текст строки, до которой дошли, — один раз: на чужой строке в мегабайты сверка с каждой строкой шла бы часами.
+    var next = rest.firstOrNull()?.let { sameText(it.html) }
     val both = lines.map { line ->
-        if (line.html.isBlank() || rest.isEmpty() || sameText(rest.first().html) != sameText(line.html)) return@map line
+        if (line.html.isBlank() || next == null || next != sameText(line.html)) return@map line
         rest.removeFirst().let { if (it.type == BlockType.TEXT && '<' !in it.html) line else it }
+            .also { next = rest.firstOrNull()?.let { sameText(it.html) } }
     }
     return if (rest.isEmpty()) both else marked
 }
@@ -1005,9 +1042,12 @@ fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? 
     // Страница, сохранённая в Keep целиком, в тексте не названа: её адрес лежит только здесь. Прочие — карточки ссылок
     // из текста.
     val written = root.text("textContent")
+    // Поиск стоит до произведения длин: на чужом файле он шёл бы часами. Дальше предела ссылка просто встаёт в конец.
+    var search = 1_000_000_000L
     root.items("annotations").forEach { page ->
         val url = page.text("url").trim()
-        if (url.isEmpty() || url in written) return@forEach
+        search -= written.length.toLong() * url.length
+        if (url.isEmpty() || search >= 0 && url in written) return@forEach
         if (!carried(url)) {
             lost += lostLinks(listOf(url))
             return@forEach
@@ -1080,7 +1120,8 @@ private fun joplinItem(text: String): JoplinItem {
  * своего блокнота. Поэтому сначала собираются они, а заметки разбирает [parseJoplinItem].
  */
 class JoplinShelf(items: Sequence<String> = emptySequence()) {
-    private val folders = HashMap<String, JoplinItem>()
+    /** Имя блокнота и номер того, в котором он лежит. */
+    private val folders = HashMap<String, Pair<String, String>>()
     private val files = HashMap<String, String>()
     private val tags = HashMap<String, String>()
     private val tagged = HashMap<String, MutableList<String>>()
@@ -1088,9 +1129,9 @@ class JoplinShelf(items: Sequence<String> = emptySequence()) {
     init {
         items.map(::joplinItem).forEach { item ->
             when (item["type_"]) {
-                "2" -> folders[item["id"]] = item
+                "2" -> folders[item["id"]] = item.title.take(NAME_MAX) to item["parent_id"]
                 "4" -> files[item["id"]] = item.title
-                "5" -> tags[item["id"]] = item.title
+                "5" -> tags[item["id"]] = item.title.take(NAME_MAX)
                 "6" -> tagged.getOrPut(item["note_id"]) { mutableListOf() } += item["tag_id"]
             }
         }
@@ -1099,8 +1140,8 @@ class JoplinShelf(items: Sequence<String> = emptySequence()) {
     /** Имена блокнотов от верхнего до блокнота [id]. Кольцо и бездонная цепочка из чужого файла обрываются ([MAX_TAG_DEPTH]). */
     internal fun path(id: String): List<String> {
         val seen = HashSet<String>()
-        return generateSequence(folders[id]) { folders[it["parent_id"]] }.takeWhile { seen.size < MAX_TAG_DEPTH && seen.add(it["id"]) }
-            .map { it.title }.filter { it.isNotBlank() }.toList().asReversed()
+        return generateSequence(id) { folders[it]?.second }.takeWhile { it in folders && seen.size < MAX_TAG_DEPTH && seen.add(it) }
+            .map { folders.getValue(it).first }.filter { it.isNotBlank() }.toList().asReversed()
     }
 
     internal fun tagsOf(noteId: String): List<String> = tagged[noteId].orEmpty().mapNotNull { tags[it] }
@@ -1174,13 +1215,14 @@ fun parseStandardNotes(text: String, alive: () -> Unit = {}): List<ImportedNote>
     val items = root.items("items")
     fun content(item: JsonObject) = item["content"] as? JsonObject ?: JsonObject(emptyMap())
     val tags = items.filter { it.text("content_type") == "Tag" }.associate { it.text("uuid") to content(it) }
-    fun parent(tag: String) =
-        tags[tag]?.items("references")?.firstOrNull { it.text("reference_type") == "TagToParentTag" }?.text("uuid")
+    val parents = tags.mapValues { (_, tag) ->
+        tag.items("references").firstOrNull { it.text("reference_type") == "TagToParentTag" }?.text("uuid")
+    }
     /** Метка вместе с теми, в которые она вложена: `дом/ремонт`. Кольцо из чужого файла обрывается на первом повторе. */
     fun path(tag: String): String {
         val seen = HashSet<String>()
-        return generateSequence(tag, ::parent).takeWhile { it in tags && seen.size < MAX_TAG_DEPTH && seen.add(it) }
-            .map { tags.getValue(it).text("title") }.toList().asReversed().joinToString("/")
+        return generateSequence(tag) { parents[it] }.takeWhile { it in tags && seen.size < MAX_TAG_DEPTH && seen.add(it) }
+            .map { tags.getValue(it).text("title").take(NAME_MAX) }.toList().asReversed().joinToString("/")
     }
     val tagsByNote = HashMap<String, MutableList<String>>()
     tags.forEach { (id, tag) ->

@@ -69,26 +69,26 @@ class LinksTest {
     @Test
     fun `заголовок разрешается без учёта регистра`() {
         val titles = listOf(NoteTitle("1", "Покупки"), NoteTitle("2", "Отпуск"))
-        val links = resolveLinks("9", listOf("покупки", "ОТПУСК"), titles)
+        val links = resolveLinks("9", listOf("покупки", "ОТПУСК"), titleIndex(titles))
         assertEquals(listOf(NoteLink("9", "1"), NoteLink("9", "2")), links)
     }
 
     @Test
     fun `ссылка на несуществующий заголовок связью не становится`() {
-        val links = resolveLinks("9", listOf("Нет такой"), listOf(NoteTitle("1", "Есть")))
+        val links = resolveLinks("9", listOf("Нет такой"), titleIndex(listOf(NoteTitle("1", "Есть"))))
         assertTrue(links.isEmpty())
     }
 
     @Test
     fun `ссылка на себя игнорируется`() {
-        val links = resolveLinks("1", listOf("Сам"), listOf(NoteTitle("1", "Сам")))
+        val links = resolveLinks("1", listOf("Сам"), titleIndex(listOf(NoteTitle("1", "Сам"))))
         assertTrue(links.isEmpty())
     }
 
     @Test
     fun `при одинаковых заголовках побеждает первый`() {
         val titles = listOf(NoteTitle("1", "Дубль"), NoteTitle("2", "Дубль"))
-        assertEquals(listOf(NoteLink("9", "1")), resolveLinks("9", listOf("Дубль"), titles))
+        assertEquals(listOf(NoteLink("9", "1")), resolveLinks("9", listOf("Дубль"), titleIndex(titles)))
     }
 
     @Test

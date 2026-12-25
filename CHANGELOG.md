@@ -126,6 +126,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   you turn them on again, and the app says so. It used to allow all of them, and forgot changed settings at each lock.
 - The upgrade from 3.x no longer leaves the number of a hidden note in an ordinary note that was chained to it.
 - The lock screen no longer asks for a fingerprint for a space that is just being deleted.
+- If the screen went dark while a note waited for a photo or a file, the note is closed on Android 14 and newer too. A
+  file picked for an export only after the app has locked is not written.
 - Wrong guesses while adding a space or changing a password count like those on the lock screen, with the same pauses.
 - The reminder card shows the time and title, never the text of the note.
 - Restoring a backup brings back looks and habits only, not the lock or the choice of recogniser. The place of a
@@ -146,8 +148,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Pinning a note, and text the attachment search reads from its pictures, reach the other phone with the next sync. The
   two phones kept different versions for good.
 - A restore or an import does not start while an export is still being written.
-- Locking the app stops an import in the middle of a large Evernote or Standard Notes file. The file was read to its end
-  first. In a long note the import also no longer copies the whole text for every mark it finds.
+- Locking the app stops an import at once, also in the middle of a very long or crafted note. A large Evernote or
+  Standard Notes file was read to its end first. In a long note the import also no longer copies the whole text for every mark it finds.
 - The list of licenses in the settings names everything the app contains or offers, with the authors and texts the MIT
   and BSD licenses ask for. Bouncy Castle, the parts of the native libraries and several models were missing. Speech
   models with stricter terms, such as no commercial use, name them where you pick a model.
@@ -166,6 +168,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A zip with a Whisper speech model is recognised if its files carry the name of the model, such as `base-tokens.txt`.
 - A mirrored photo, as some front cameras store it, is attached the right way round.
 - A reminder that came due while the phone was off, or while the app was force-stopped, is shown at the next start.
+- An import of thousands of notes that link each other, or of photos without text, no longer takes minutes.
 - Crafted or very long text, a crafted picture or a crafted backup no longer freezes the preview, an import or a
   restore. A small crafted backup or import file no longer fills the whole phone.
 - A backup stores attachments as they are, without compressing them again. Pictures and sound did not get smaller, and

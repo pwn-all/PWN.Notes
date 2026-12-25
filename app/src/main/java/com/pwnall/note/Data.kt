@@ -1003,13 +1003,14 @@ suspend fun Db.fired(id: String, at: Long) = withTransaction {
  * друга. У защищённой заметки тело зашифровано, поэтому ссылок из неё не бывает — старые связи просто снимаются.
  */
 suspend fun Db.relink(notes: List<Note>) {
-    var titles: List<NoteTitle>? = null
+    // Один список на всю пачку: собранный для каждой заметки, на тысячах он был бы квадратом.
+    var titles: Map<String, String>? = null
     for (note in notes) {
         links().clearFrom(note.id)
         if (note.encrypted) continue
         val targets = wikiTargets(decodeBlocks(note.body))
         if (targets.isEmpty()) continue
-        val known = titles ?: notes().titles().also { titles = it }
+        val known = titles ?: titleIndex(notes().titles()).also { titles = it }
         val links = resolveLinks(note.id, targets, known)
         if (links.isNotEmpty()) links().put(links)
     }
