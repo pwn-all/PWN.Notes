@@ -3,6 +3,7 @@ package com.pwnall.note
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -307,6 +308,21 @@ class SherpaTest {
         // Ровной речи без пауз хватит и границы окна — лишь бы предпросмотр не встал.
         assertEquals(4, quietCut(List(8) { loud }))
         assertEquals(1, quietCut(listOf(loud)))
+    }
+
+    /** Whisper молча отбросил бы всё после первых тридцати секунд. */
+    @Test
+    fun `долгая запись делится на паузах и ничего не теряет`() {
+        val limit = 28 * MODEL_RATE
+        val quiet = 20 * MODEL_RATE until 20 * MODEL_RATE + MODEL_RATE / 10
+        val speech = FloatArray(70 * MODEL_RATE + 7) { if (it in quiet) 0f else 0.5f + it % 100 / 1_000f }
+        val pieces = speechPieces(speech, limit)
+        assertArrayEquals(speech, join(pieces), 0f)
+        assertTrue(pieces.all { it.size in 1..limit })
+        assertEquals(quiet.first, pieces.first().size)
+        // Короткая — как есть, и ровно в предел тоже.
+        assertEquals(listOf(limit), speechPieces(speech.copyOf(limit), limit).map { it.size })
+        assertEquals(listOf(speech.size), speechPieces(speech, Int.MAX_VALUE).map { it.size })
     }
 
     @Test

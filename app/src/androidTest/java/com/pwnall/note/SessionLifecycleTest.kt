@@ -411,6 +411,23 @@ class SessionLifecycleTest {
         }
     }
 
+    /** Пока ходят за паролем, касаются напоминания, а процесс убивают: окно пересоздаётся, и присланное ждёт и в нём. */
+    @Test fun присланное_до_входа_ждёт_и_в_пересозданном_окне() = runBlocking {
+        Vault.lock()
+        val share = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "присланное")
+        val scenario = ActivityScenario.launch<MainActivity>(share)
+        try {
+            scenario.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, Intent(app, MainActivity::class.java)) }
+            scenario.recreate()
+            var pending: SharedContent? = null
+            scenario.onActivity { pending = it.shared.value }
+            assertEquals("присланное", pending?.text)
+        } finally {
+            scenario.close()
+            TestVault.ensure(context)
+        }
+    }
+
     private suspend fun titles() = Vault.db().notes().all().first().map { it.title }
 
     @Test fun напоминание_уходит_с_заметкой_в_корзину_и_возвращается_с_ней() = runBlocking {

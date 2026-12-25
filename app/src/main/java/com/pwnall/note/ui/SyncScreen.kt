@@ -216,8 +216,8 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
                 vm.publish(shown)
                 // Только файлы заметок, которые мы и показываем: брошенный файл уборка может стереть,
                 // а отправитель, увидев его в описи, его не пришлёт. По той же причине без потерянного: целое приедет.
-                // shortcut: потери — только найденные при открытии; читать ради описи все вложения долго. Среди них —
-                // и уже возвращённые с тех пор: их список после открытия не меняется.
+                // shortcut: потери — только замеченные ([Vault.attachmentKnownLost]); читать ради описи все вложения
+                // долго. Среди них — и уже возвращённые с тех пор: их проверяет чтение.
                 val vault = Vault.current
                 val stored = vault?.attachmentNames().orEmpty().toSet()
                 val have = namesOf(shown.map { it.media }, stored).filter {

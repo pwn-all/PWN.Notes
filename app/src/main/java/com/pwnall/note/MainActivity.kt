@@ -191,6 +191,9 @@ class MainActivity : FragmentActivity() {
             opened.value = openedFrom(intent)
             fresh.value = quickFrom(intent)
             shared.value = runCatching { sharedFrom(intent) }.getOrNull()
+        } else if (savedInstanceState?.getBoolean(SHARED_WAITS) == true) {
+            // Процесс убили, пока ходили за паролем: присланное заметкой ещё не стало.
+            shared.value = runCatching { sharedFrom(intent) }.getOrNull()
         }
         // Процесс могли убить при открытом хранилище: закрыть его было некому, и лончер хранит прежние строки.
         if (Vault.current == null) lifecycleScope.launch(Dispatchers.IO) { runCatching { Widget.refresh(this@MainActivity) } }
@@ -324,16 +327,28 @@ class MainActivity : FragmentActivity() {
     /** Приложение уже открыто, а нажали на другое уведомление — экран должен переехать. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
         opened.value = openedFrom(intent)
         fresh.value = quickFrom(intent)
-        // Присланное раньше ещё ждёт входа: напоминание, виджет и плитка его не отменяют.
-        runCatching { sharedFrom(intent) }.getOrNull()?.let { shared.value = it }
+        // Присланное раньше ещё ждёт входа: напоминание, виджет и плитка его не отменяют — ни здесь, ни в намерении, из
+        // которого его прочтёт пересозданное окно.
+        // shortcut: ждёт одно — новое присланное заменяет прежнее; понадобится — держать список.
+        val sent = runCatching { sharedFrom(intent) }.getOrNull()
+        if (sent == null && shared.value != null) return
+        setIntent(intent)
+        shared.value = sent
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Только начатое без пространства: оборванное замком доводится в своём ([SharedContent.space]), а его здесь не помнят.
+        outState.putBoolean(SHARED_WAITS, shared.value?.let { it.space == null } == true)
     }
 
     /** Касание сквозь чужое окно поверх экрана ввода секрета до экрана не доходит ([Guard.blocks]). */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean = Guard.blocks(this, ev) || super.dispatchTouchEvent(ev)
 }
+
+private const val SHARED_WAITS = "shared_waits"
 
 /**
  * Что прислали снаружи: текст, ссылка и вложения. Любое поле может быть пустым. [space] — ячейка

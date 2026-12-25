@@ -72,6 +72,12 @@ private const val PREVIEW_SECONDS = 3
 /** Докуда растёт окно предпросмотра. Дальше разобранное начало закрепляем и окно начинаем заново. */
 private const val WINDOW_SECONDS = 12
 
+/**
+ * Whisper слышит полминуты: остальное sherpa-onnx отбрасывает молча, и расшифровка выглядела бы целой. Длиннее —
+ * по кускам ([speechPieces]), с запасом до его предела в 29,5 секунды.
+ */
+private const val WHISPER_SECONDS = 28
+
 /** Куда кладём выбранную модель. Она одна: вторую держать негде и незачем. */
 fun modelDir(context: Context): File = File(context.filesDir, "stt-model")
 
@@ -544,6 +550,8 @@ data class Transcript(val text: String, val language: String)
 class SttModel private constructor(
     internal val online: OnlineRecognizer?,
     internal val offline: OfflineRecognizer?,
+    /** Сколько отсчётов непотоковая модель разбирает за раз. */
+    private val limit: Int = Int.MAX_VALUE,
 ) {
     /** Разбирает готовый кусок звука целиком: запись или всё, что надиктовали. */
     fun decode(samples: FloatArray): Transcript {
@@ -560,6 +568,14 @@ class SttModel private constructor(
             }
         }
         val engine = offline ?: return Transcript("", "")
+        val heard = speechPieces(samples, limit).map { decode(engine, it) }
+        return Transcript(
+            heard.map { it.text }.filter { it.isNotEmpty() }.joinToString(" "),
+            heard.firstOrNull { it.language.isNotEmpty() }?.language.orEmpty(),
+        )
+    }
+
+    private fun decode(engine: OfflineRecognizer, samples: FloatArray): Transcript {
         val stream = engine.createStream()
         return try {
             stream.acceptWaveform(samples, MODEL_RATE)
@@ -590,7 +606,8 @@ class SttModel private constructor(
                 if (kind == ModelKind.ONLINE) {
                     SttModel(OnlineRecognizer(config = onlineConfig(dir, folder)), null)
                 } else {
-                    SttModel(null, OfflineRecognizer(config = offlineConfig(dir, folder, kind, prefs)))
+                    val limit = if (kind == ModelKind.WHISPER) WHISPER_SECONDS * MODEL_RATE else Int.MAX_VALUE
+                    SttModel(null, OfflineRecognizer(config = offlineConfig(dir, folder, kind, prefs)), limit)
                 }
             }.getOrNull()
         }
@@ -975,6 +992,19 @@ internal fun quietCut(window: List<FloatArray>): Int {
     val half = window.size / 2
     if (half == 0) return window.size
     return (half until window.size).minBy { i -> window[i].sumOf { abs(it).toDouble() } }
+}
+
+/** Звук кусками не длиннее [limit] отсчётов: режется на паузе, как окно диктовки ([quietCut]), и ничего не теряет. */
+internal fun speechPieces(samples: FloatArray, limit: Int): List<FloatArray> = buildList {
+    val step = MODEL_RATE / 10
+    var from = 0
+    while (samples.size - from > limit) {
+        val window = List(limit / step) { samples.copyOfRange(from + it * step, from + (it + 1) * step) }
+        val to = from + quietCut(window) * step
+        add(samples.copyOfRange(from, to))
+        from = to
+    }
+    add(if (from == 0) samples else samples.copyOfRange(from, samples.size))
 }
 
 internal fun join(chunks: List<FloatArray>): FloatArray {
