@@ -344,10 +344,10 @@ internal fun keepInline(html: String, marks: Marks = Marks(), lost: (String) -> 
 /**
  * Ссылка вокруг нескольких строк (закладка Notion) — ссылкой на каждой из них: нарезка по блочным тегам оставила бы
  * адрес без текста. Вокруг картинки или таблицы текста нет, и адрес встаёт следом сам. Первая строка ссылку получает
- * всегда, повторы — пока их не больше [LINK_SPARE].
+ * всегда, повторы — пока их не больше [LINK_REPEATS].
  */
 private fun spreadLinks(html: String): String {
-    var spare = html.length + LINK_SPARE
+    var spare = LINK_REPEATS * html.length
     return html.replaceTagPairs(ANCHOR_OPEN, ANCHOR_CLOSE) { link ->
         val open = link.tag
         val out = StringBuilder()

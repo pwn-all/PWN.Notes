@@ -84,10 +84,10 @@ class ImportDeviceTest {
     }
 
     /** Ввоз одного файла так, как его выбирают в системном окне: по адресу, а не байтами. */
-    private fun importFile(name: String, bytes: ByteArray): ImportReport {
+    private fun importFile(name: String, bytes: ByteArray, spare: Long = vaultSpare(context)): ImportReport {
         val file = File(context.cacheDir, name).apply { writeBytes(bytes) }
         try {
-            return runBlocking { importFiles(context, listOf(Uri.fromFile(file))) }
+            return runBlocking { importFiles(context, listOf(Uri.fromFile(file)), spare) }
         } finally {
             file.delete()
         }
@@ -222,6 +222,29 @@ class ImportDeviceTest {
         assertEquals(1, single.added)
         assertEquals(listOf(LostItem("Evernote", full)), single.lost.filter { it.what == full })
         assertEquals(listOf("Evernote", "Внутри"), titles())
+    }
+
+    /** Архивы в архиве: в память помещается каждый, а хранилище назад не сжимается. Записанное до предела остаётся. */
+    @Test
+    fun маленький_архив_не_занимает_весь_телефон() {
+        val many = "a\n".repeat(20_000).toByteArray()
+        val export = zip(
+            "1.zip" to zip("А.md" to "см. [[Б]]".toByteArray(), "Б.md" to "текст".toByteArray(), "В.md" to many),
+            "2.zip" to zip("Г.md" to many),
+            "3.zip" to zip("Д.md" to "![](a.bin)".toByteArray(), "a.bin" to ByteArray(1 shl 20)),
+        )
+
+        val report = importFile("export.zip", export, spare = 20_000)
+
+        assertEquals(2 to 3, report.added to report.failed)
+        assertEquals(setOf(Loss(R.string.vault_reserve_full)), report.lost.mapTo(HashSet()) { it.what })
+        assertEquals(listOf("А", "Б"), titles())
+        assertEquals(emptySet<String>(), media().toSet())
+        val ids = runBlocking { db.notes().titles() }.associate { it.title to it.id }
+        assertEquals(listOf(ids["А"]), runBlocking { db.links().backlinks(ids.getValue("Б")) })
+        // Свободного места хватает — ввозится всё, а повтор пропускается.
+        val whole = importFile("export.zip", export)
+        assertEquals(Triple(3, 2, 0), Triple(whole.added, whole.skipped, whole.failed))
     }
 
     /** В хранилище Obsidian сотни файлов с одними и теми же свойствами: отчёт говорит о них по строке на весь ввоз. */

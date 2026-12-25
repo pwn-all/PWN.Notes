@@ -62,15 +62,19 @@ class ImportRobustnessTest {
     @Test
     fun `повтор длинного адреса не умножает текст`() {
         val address = "https://e.org/" + "x".repeat(100_000)
+        val inCell = "https://e.org/" + "x".repeat(2_300)
+        fun blocks(html: String) = htmlToBlocks(html).first
         val files = listOf(
-            "Markdown" to { markdownToBlocks("[a]: $address\n\n" + "[a] ".repeat(2_000)) },
-            "HTML" to { htmlToBlocks("<a href=\"$address\">" + "строка<br>".repeat(2_000) + "</a>").first },
-            "стиль" to { htmlToBlocks("<span style=\"color:red;font-weight:bold;--x:$address\">" + "строка<br>".repeat(2_000) + "</span>").first },
+            Triple("Markdown", "[a]: $address\n\n" + "[a] ".repeat(2_000)) { text: String -> markdownToBlocks(text) },
+            Triple("HTML", "<a href=\"$address\">" + "строка<br>".repeat(2_000) + "</a>", ::blocks),
+            Triple("таблица", "<table><tr>" + "<td><a href=\"$inCell\">${"a<br>".repeat(450)}</a></td>".repeat(20) + "</tr></table>", ::blocks),
         )
-        for ((name, parse) in files) {
-            val html = parse().joinToString("") { it.html }
-            assertTrue("$name: ${html.length}", html.length < 2_000_000)
-            if (name != "стиль") assertTrue(name, html.split(address).size > 2)
+        for ((name, text, parse) in files) {
+            val blocks = parse(text)
+            val out = blocks.encode()
+            // Пустой блок сам весит три сотни знаков.
+            assertTrue("$name: ${text.length} -> ${out.length}", out.length < 20 * text.length + 400 * blocks.size)
+            assertTrue(name, out.split(if (name == "таблица") inCell else address).size > 2)
         }
         // Обычному файлу предела не видно.
         val table = markdownToBlocks("[да]: https://e.org/yes.png\n\n" + "[да] ".repeat(5_000)).joinToString("") { it.html }

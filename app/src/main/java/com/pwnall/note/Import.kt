@@ -3,6 +3,7 @@ package com.pwnall.note
 import android.content.Context
 import android.net.Uri
 import com.pwnall.note.ui.savedHere
+import com.pwnall.note.vault.Container
 import com.pwnall.note.vault.Space
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -128,10 +129,22 @@ class UnpackBudget(
 
 /**
  * Один ввозимый файл. Счёт распаковки — общий на все его уровни вложенности; [files] — имена вложений, которые он
- * положил или взял готовыми, — общие на весь заход.
+ * положил или взял готовыми, — общие на весь заход. [spare] — см. [vaultSpare].
  */
-private class Intake(val context: Context, val files: MutableSet<String>) {
+private class Intake(val context: Context, val files: MutableSet<String>, spare: Long) {
     val budget = UnpackBudget()
+
+    /** Сколько весит сам файл. */
+    var packed = 0L
+
+    /**
+     * Записанное в хранилище. Архивы в архиве распаковываются по одному, и память их не держит, а разметка в блоках
+     * весит в сотню раз больше самой себя: без этого предела файл в мегабайт занял бы телефон насовсем.
+     */
+    private val written = UnpackBudget(spare, { packed }, Space::NoSpaceException)
+
+    /** Запись длиной [size] — до того, как она легла. Меньше блока не занимает ни одна. */
+    fun writing(size: Int) = written.take(Container.BLOCK.toLong() + size)
 
     /** Вложение из чужой выгрузки — в хранилище открытого пространства. */
     fun store(name: String, data: ByteArray) {
@@ -143,6 +156,7 @@ private class Intake(val context: Context, val files: MutableSet<String>) {
         if (vault.attachmentLength(name) == data.size.toLong() && vault.attachmentReads(name)) return
         // Место съёмки из чужой выгрузки дальше не едет — ни в копию, ни в синхронизацию.
         val clean = stripExifLocation(data)
+        writing(clean.size)
         // Put заменяет запись одним коммитом; удаление перед ним оставляло миг, в который вложения нет вовсе.
         vault.putAttachment(name, clean.size.toLong(), clean.inputStream())
         savedHere[name] = System.currentTimeMillis()
@@ -150,7 +164,7 @@ private class Intake(val context: Context, val files: MutableSet<String>) {
 
 }
 
-suspend fun importFiles(context: Context, sources: List<Uri>): ImportReport =
+suspend fun importFiles(context: Context, sources: List<Uri>, spare: Long = vaultSpare(context)): ImportReport =
     withContext(Dispatchers.IO) {
         val vault = Vault.current ?: throw LockedException()
         // Ввоз — работа сеанса: замок отменяет его и дожидается уборки ниже ([Vault.attach]), прежде чем
@@ -167,7 +181,7 @@ suspend fun importFiles(context: Context, sources: List<Uri>): ImportReport =
                 // Остановленный ввоз не читает следующих файлов: их записи всё равно не лягут.
                 ensureActive()
                 val name = fileName(context, uri)
-                val intake = Intake(context, files)
+                val intake = Intake(context, files, spare)
                 report += runCatching { importOne(intake, uri, name) }
                     .getOrElse { unreadable(name, it) }
             }
@@ -205,6 +219,7 @@ private fun unreadable(name: String, error: Throwable? = null): ImportReport {
 private suspend fun importOne(intake: Intake, uri: Uri, name: String): ImportReport {
     val bytes = intake.context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
         ?: return unreadable(name)
+    intake.packed = bytes.size.toLong()
     return importBytes(intake, bytes, name)
 }
 
@@ -776,9 +791,13 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
 
         val media = blocks.map { it.file }.filter { it.isNotBlank() }.distinct()
         val body = blocks.encode()
-        // Записанное — в том же счёте, что и распакованное: разбор повторяет адреса ([LINK_SPARE]) и метки, и тысячи мелких
-        // файлов заняли бы гигабайты.
-        intake.budget.take(body.length.toLong() + imported.tag.length)
+        try {
+            intake.writing(body.length + imported.tag.length)
+        } catch (e: Space.NoSpaceException) {
+            // Записанное до предела остаётся и числится в отчёте.
+            db.relink(added)
+            return report + unreadable(label, e)
+        }
         val now = System.currentTimeMillis()
         val note = Note(
             title = imported.title,
@@ -1324,9 +1343,9 @@ internal fun linkDefinition(line: String): Pair<String, String>? =
 
 /**
  * Адрес пишется у каждой ссылки на него, и файл в сотню килобайт вырос бы в гигабайт: повторы прибавляют к тексту не
- * больше его самого и этого. Дальше ссылка остаётся как написана.
+ * больше стольких его длин. Дальше ссылка остаётся как написана.
  */
-internal const val LINK_SPARE = 1L shl 20
+internal const val LINK_REPEATS = 16L
 
 /**
  * Ссылки через метку: `[текст][метка]`, `[метка][]` и просто `[метка]`, а адрес — отдельной
@@ -1346,7 +1365,7 @@ private fun resolveReferenceLinks(lines: List<String>): List<String> {
     }
     if (addresses.isEmpty()) return lines
     val used = HashSet<Int>()
-    var spare = lines.sumOf { it.length.toLong() } + LINK_SPARE
+    var spare = LINK_REPEATS * lines.sumOf { it.length }
     fun address(label: String) = addresses[label.trim().lowercase()]?.takeIf { it.second.length <= spare }?.let { (at, address) ->
         spare -= address.length
         used += at

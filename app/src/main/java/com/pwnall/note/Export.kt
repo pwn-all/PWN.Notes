@@ -309,11 +309,11 @@ private fun openBackup(source: InputStream, password: String?): InputStream? {
 }
 
 /**
- * Столько вложений копия может принести, как бы они ни сжались; дальше предел растёт с её размером ([UnpackBudget]).
+ * Столько копия или ввоз может положить в хранилище, как бы оно ни сжалось; дальше предел растёт с размером файла ([UnpackBudget]).
  * Доля свободного места, а не число: в копиях до 4.0.5 вложения сжаты, и честное бывает сжато в сотни раз, а бомбе
  * такой доли, чтобы занять телефон, не хватит — хранилище берёт до восьми раз больше самих вложений.
  */
-private fun backupSpare(context: Context): Long = maxOf(64L shl 20, android.os.StatFs(context.filesDir.path).availableBytes / 32)
+internal fun vaultSpare(context: Context): Long = maxOf(64L shl 20, android.os.StatFs(context.filesDir.path).availableBytes / 32)
 
 /**
  * Восстановление из копии: тот же zip, только наоборот. Заметки с уже известным `id` не трогаем —
@@ -339,7 +339,7 @@ suspend fun importBackup(
     context: Context,
     source: InputStream,
     password: String?,
-    spare: Long = backupSpare(context),
+    spare: Long = vaultSpare(context),
     onFolders: (List<String>) -> Unit = {},
     onNotes: (Int) -> Unit = {},
     onKept: (List<String>) -> Unit = {},
