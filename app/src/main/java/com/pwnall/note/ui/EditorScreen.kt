@@ -129,7 +129,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import com.pwnall.note.Align
 import com.pwnall.note.AudioTranscription
 import com.pwnall.note.Block
@@ -192,6 +191,7 @@ import com.pwnall.note.transcribeAudio
 import com.pwnall.note.tags
 import com.pwnall.note.toTagField
 import com.pwnall.note.toTagList
+import com.pwnall.note.typedAddress
 import com.pwnall.note.unb64
 import com.pwnall.note.unsavedDraft
 import com.pwnall.note.withRead
@@ -930,7 +930,7 @@ fun EditorScreen(
      */
     fun insertLink(address: String, label: String) {
         // Кавычка в адресе разломала бы сохранённый тег: адрес живёт в его атрибуте.
-        val target = address.replace("\"", "%22")
+        val target = typedAddress(address).replace("\"", "%22")
         // Без подписи вставляется сам адрес — в разметке так пишут все ссылки.
         if (label.isBlank() || mode == EditMode.MARKDOWN) {
             insertPlain(if (label.isBlank()) target else "[$label]($target)")
@@ -2950,16 +2950,8 @@ fun EditorScreen(
                     TextButton(onClick = {
                         linkTarget = null
                         if (tapped.external) {
-                            val address = if (tapped.text.startsWith("www.", ignoreCase = true)) {
-                                "https://" + tapped.text
-                            } else {
-                                tapped.text
-                            }
                             // Без awaitingResult: ссылка уводит к чужому приложению, и заметка при этом запирается.
-                            // BROWSABLE, как в просмотре: у пометки из ввезённого текста схема любая (intent:, content:).
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, address.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
-                            }
+                            openLink(context, tapped.text)
                         } else {
                             val found = allTitles.firstOrNull { it.title.trim().equals(tapped.text, ignoreCase = true) }
                             if (found == null) linkMissing = tapped.text else onOpenNote(found.id)

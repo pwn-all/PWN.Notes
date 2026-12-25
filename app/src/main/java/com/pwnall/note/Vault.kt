@@ -471,7 +471,7 @@ class Vault private constructor(
                 )
                 try {
                     Space.create(container, payload).close()
-                    Slots.write(container, slot, kpw, payload)
+                    Slots.replace(container, slot, kpw, payload)
                 } finally {
                     payload.wipe()
                 }

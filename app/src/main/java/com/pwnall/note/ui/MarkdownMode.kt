@@ -350,11 +350,12 @@ private fun LinkGuard(content: @Composable () -> Unit) {
 /**
  * Как браузер: только в то, что согласно открываться по ссылке. file:// — это
  * FileUriExposedException, чужое под разрешением — SecurityException, некому открыть —
- * ActivityNotFoundException; всё это просто «не открылось», а не падение.
+ * ActivityNotFoundException; всё это просто «не открылось», а не падение. Адрес с `www.` — сайт и без схемы.
  */
-private fun openLink(context: Context, uri: String) {
+internal fun openLink(context: Context, uri: String) {
+    val address = if (uri.startsWith("www.", ignoreCase = true)) "https://$uri" else uri
     runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+        context.startActivity(Intent(Intent.ACTION_VIEW, address.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
     }
 }
 

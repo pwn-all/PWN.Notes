@@ -6,6 +6,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LinksTest {
+    @Test
+    fun `набранному адресу дописывается схема, если её нет`() {
+        val typed = mapOf(
+            "example.com" to "https://example.com", "www.example.com/a?b=c:d" to "https://www.example.com/a?b=c:d",
+            "example.com:8080" to "https://example.com:8080", "пример.рф" to "https://пример.рф",
+            "a@example.com" to "mailto:a@example.com", "example.com/@a" to "https://example.com/@a",
+        )
+        typed.forEach { (address, full) -> assertEquals(full, typedAddress(address)) }
+        for (ready in listOf("https://a.b", "HTTP://a.b", "mailto:a@b.c", "tel:+7.999", "geo:1.5,2.5", "#глава", "/путь")) {
+            assertEquals(ready, typedAddress(ready))
+        }
+    }
 
     private fun text(html: String) = Block(html = html)
 

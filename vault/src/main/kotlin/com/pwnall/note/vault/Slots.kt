@@ -177,6 +177,16 @@ object Slots {
         container.force()
     }
 
+    /**
+     * [write], а второе поколение ячейки — случайные байты: в нём прежний ключ этого пространства, а у нового — может
+     * быть, ключ неизвестного, чья ячейка ему досталась (RFC 6.7). Двое в одной ячейке стёрли бы друг друга позже.
+     */
+    fun replace(container: Container, index: Int, kpw: ByteArray, payload: SlotPayload) {
+        write(container, index, kpw, payload)
+        container.writeSlot(index, ((payload.seq + 1) % Container.GENERATIONS).toInt(), VaultCrypto.random(Container.SLOT_BYTES))
+        container.force()
+    }
+
     /** Оба поколения ячейки — случайные байты. */
     fun erase(container: Container, index: Int) {
         for (generation in 0 until Container.GENERATIONS) {
@@ -192,9 +202,7 @@ object Slots {
      */
     fun changePassword(container: Container, index: Int, payload: SlotPayload, newKpw: ByteArray): SlotPayload {
         val next = payload.copy(seq = payload.seq + 1)
-        write(container, index, newKpw, next)
-        container.writeSlot(index, (payload.seq % Container.GENERATIONS).toInt(), VaultCrypto.random(Container.SLOT_BYTES))
-        container.force()
+        replace(container, index, newKpw, next)
         return next
     }
 

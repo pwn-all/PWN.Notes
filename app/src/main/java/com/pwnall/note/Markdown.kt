@@ -510,9 +510,9 @@ fun mdLinePrefix(text: String, cursor: Int, prefix: String): MdEdit {
 
 /**
  * Ссылка на вложение ([mediaPath]) — `![](media/имя)` у фото, `[имя](media/имя)` у записи или файла — или на точку:
- * `[широта, долгота](geo:широта,долгота)`.
+ * `[широта, долгота](geo:широта,долгота)`. Код строки берётся целиком: ссылка в нём — буквы.
  */
-private val BLOCK_LINK = Regex("""!?\[([^\[\]]*)]\(((?:media/|geo:)[^()\s\[]+)\)""")
+private val BLOCK_LINK = Regex("""<tt>[^<]*</tt>|!?\[([^\[\]]*)]\(((?:media/|geo:)[^()\s\[]+)\)""")
 
 /** Адрес точки в ссылке. Всегда через точку: с запятой по языку устройства `geo:` не прочтёт никто. */
 internal fun geoKey(block: Block) = "%.5f,%.5f".format(Locale.US, block.latitude, block.longitude)

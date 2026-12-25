@@ -78,7 +78,7 @@ class FaultInjectionTest {
 
     @Test fun `создание пространства`() = inject { box ->
         Space.create(box, d).close()
-        Slots.write(box, d.slot, key(box, D), d)
+        Slots.replace(box, d.slot, key(box, D), d)
     }
 
     @Test fun `удаление обычного пространства`() = inject { box -> open(box, A).destroy() }

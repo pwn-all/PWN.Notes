@@ -671,7 +671,7 @@ fun SettingsScreen(
                         SettingRow(
                             title = stringResource(R.string.import_notes),
                             subtitle = stringResource(R.string.import_desc),
-                            // Из чужих приложений выгрузки приезжают архивом или XML, а не только текстом.
+                            // Тип не ограничен: облако зовёт архив и `application/x-zip-compressed`, а выгрузку узнаёт имя.
                             onClick = {
                                 // Одна работа за раз: первая же оконченная погасила бы полосу, а с ней и экран — под другой.
                                 if (exporting) return@SettingRow
@@ -679,16 +679,7 @@ fun SettingsScreen(
                                 // ON_STOP считает уход настоящим, вешает замок и снимает экран настроек
                                 // вместе с приёмником результата — выбранный файл возвращать уже некуда.
                                 vm.awaitingResult = true
-                                openText.launch(
-                                    arrayOf(
-                                        "text/*",
-                                        "text/markdown",
-                                        "application/zip",
-                                        "application/json",
-                                        "application/xml",
-                                        "application/octet-stream",
-                                    )
-                                )
+                                openText.launch(arrayOf("*/*"))
                             },
                         )
                     }

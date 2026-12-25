@@ -66,6 +66,16 @@ fun allLinks(notes: List<Note>, wiki: List<NoteLink>): List<NoteLink> {
 /** Внешний адрес прямо в тексте. Без схемы принимаем только `www.` — иначе им станет любая точка. */
 private val WEB_LINK = Regex("""(?:https?://|www\.)[^\s<>"]+""", RegexOption.IGNORE_CASE)
 
+/** Начало адреса со схемой. Точка до двоеточия — не схема, а сайт с портом: `example.com:8080`. */
+private val SCHEME = Regex("""^[a-z][a-z0-9+-]*:""", RegexOption.IGNORE_CASE)
+
+/** Адрес, набранный в окне ссылки. Без схемы его не открыл бы никто: сайту дописывается `https://`, почте — `mailto:`. */
+internal fun typedAddress(address: String): String = when {
+    SCHEME.containsMatchIn(address) || '.' !in address -> address
+    '@' in address && '/' !in address -> "mailto:$address"
+    else -> "https://$address"
+}
+
 /** Что нашлось под пальцем: заголовок соседней заметки или адрес наружу. */
 data class LinkTarget(val text: String, val external: Boolean)
 

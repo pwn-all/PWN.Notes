@@ -46,6 +46,10 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   attachment used to leave the note, and the clean-up deleted it. Imported text that comes before a picture in its line
   also stays before it.
 - A picture or text put between a recording and its transcript in Markdown mode no longer doubles the transcript.
+- A new space can no longer be lost later, together with another space whose password you did not enter when you made
+  it. If both got the same place in the storage, a password change in one of them removed the other.
+- A link added with a text and an address without `https://`, such as `example.com`, opens. Nothing happened before.
+- The import offers every file to choose. Archives from some cloud storages were greyed out.
 - A keyboard, mouse or second screen connected to the phone, and the bold text setting, no longer lock the notes.
 - A picture, file or table added in Markdown mode while the cursor is inside a code block stands below the block. It
   became part of the code, and the picture was lost.

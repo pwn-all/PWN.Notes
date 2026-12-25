@@ -396,6 +396,7 @@ class MarkdownTest {
             assertEquals(listOf("BULLET дело", "■"), read("- дело $link"))
             // В коде ссылка — код, а чужая ссылка остаётся текстом.
             assertEquals(listOf("CODE $link"), read("```\n$link\n```"))
+            assertEquals(listOf("TEXT <tt>${escapeHtmlText(link)}</tt> код", "■"), read("`$link` код $link"))
             assertEquals(listOf("TEXT ![](media/чужой.jpg) текст"), read("![](media/чужой.jpg) текст"))
         }
         val both = markdownToNoteBlocks("![](media/a.jpg)![](media/a.jpg) два", listOf(photo))

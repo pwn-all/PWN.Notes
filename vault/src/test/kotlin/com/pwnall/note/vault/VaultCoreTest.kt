@@ -234,6 +234,22 @@ class VaultCoreTest {
         c.close()
     }
 
+    /** Неизвестное пространство, чья ячейка досталась новому, кончается сразу, а не вместе с новым при смене пароля. */
+    @Test
+    fun `в ячейке остаётся только новое пространство`() {
+        val (_, c) = create()
+        val unknown = Slots.deriveKey(c, "aaaaaaaa".toCharArray())
+        val own = Slots.deriveKey(c, "bbbbbbbb".toCharArray())
+        for (seq in 0L..1L) {
+            Slots.write(c, 3, unknown, payload(seq = seq, slot = 3))
+            val created = payload(level = 1, seq = 0, slot = 3)
+            Slots.replace(c, 3, own, created)
+            assertNull("поколение $seq", Slots.unlock(c, unknown))
+            assertArrayEquals(created.kData, Slots.unlock(c, own)!!.second.kData)
+        }
+        c.close()
+    }
+
     @Test
     fun `смена пароля переносит ячейку в другое поколение и гасит прежнее`() {
         val (_, c) = create()
