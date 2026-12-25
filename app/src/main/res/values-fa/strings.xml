@@ -299,7 +299,6 @@
     <string name="restore_done">یادداشت‌های بازگردانده‌شده: %1$d</string>
     <string name="restore_failed">پشتیبان خوانده نشد</string>
     <string name="import_notes">درون‌ریزی از فایل</string>
-    <string name="import_desc">فایل‌های Markdown و متنی یادداشت می‌شوند</string>
     <string name="import_done">یادداشت‌های افزوده: %1$d</string>
     <string name="attach_file">پیوست فایل</string>
     <string name="no_file_app">چیزی برای باز کردنش نیست</string>

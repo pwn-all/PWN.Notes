@@ -299,7 +299,6 @@
     <string name="restore_done">Przywrócone notatki: %1$d</string>
     <string name="restore_failed">Nie udało się odczytać kopii</string>
     <string name="import_notes">Import z plików</string>
-    <string name="import_desc">Pliki Markdown i tekstowe staną się notatkami</string>
     <string name="import_done">Dodane notatki: %1$d</string>
     <string name="attach_file">Dołącz plik</string>
     <string name="no_file_app">Nie ma czym otworzyć</string>

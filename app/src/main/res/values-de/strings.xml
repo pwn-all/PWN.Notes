@@ -299,7 +299,6 @@
     <string name="restore_done">Wiederhergestellte Notizen: %1$d</string>
     <string name="restore_failed">Sicherung nicht lesbar</string>
     <string name="import_notes">Aus Dateien importieren</string>
-    <string name="import_desc">Markdown- und Textdateien werden zu Notizen</string>
     <string name="import_done">Hinzugefügte Notizen: %1$d</string>
     <string name="attach_file">Datei anhängen</string>
     <string name="no_file_app">Nichts kann sie öffnen</string>

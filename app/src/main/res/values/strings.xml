@@ -322,7 +322,6 @@
     <string name="restore_done">Notes restored: %1$d</string>
     <string name="restore_failed">Could not read the backup</string>
     <string name="import_notes">Import from files</string>
-    <string name="import_desc">Markdown and text files become notes</string>
     <string name="import_done">Notes added: %1$d</string>
     <string name="attach_file">Attach file</string>
     <string name="no_file_app">Nothing can open it</string>

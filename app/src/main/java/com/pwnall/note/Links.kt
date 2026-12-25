@@ -69,11 +69,18 @@ private val WEB_LINK = Regex("""(?:https?://|www\.)[^\s<>"]+""", RegexOption.IGN
 /** Начало адреса со схемой. Точка до двоеточия — не схема, а сайт с портом: `example.com:8080`. */
 private val SCHEME = Regex("""^[a-z][a-z0-9+-]*:""", RegexOption.IGNORE_CASE)
 
-/** Адрес, набранный в окне ссылки. Без схемы его не открыл бы никто: сайту дописывается `https://`, почте — `mailto:`. */
-internal fun typedAddress(address: String): String = when {
-    SCHEME.containsMatchIn(address) || '.' !in address -> address
-    '@' in address && '/' !in address -> "mailto:$address"
-    else -> "https://$address"
+/**
+ * Адрес и подпись из окна ссылки. Адрес без схемы не открыл бы никто: сайту дописывается `https://`, почте — `mailto:`.
+ * Почта и телефон без подписи подписаны собой: голый адрес нажимается в тексте, только если это сайт ([WEB_LINK]).
+ */
+internal fun typedLink(address: String, label: String): Pair<String, String> {
+    val target = when {
+        SCHEME.containsMatchIn(address) || '.' !in address -> address
+        '@' in address && '/' !in address -> "mailto:$address"
+        else -> "https://$address"
+    }
+    val silent = linkAt(target, 0) == null && LINK_SCHEMES.any { target.startsWith(it, ignoreCase = true) }
+    return target to if (label.isBlank() && silent) address else label
 }
 
 /** Что нашлось под пальцем: заголовок соседней заметки или адрес наружу. */

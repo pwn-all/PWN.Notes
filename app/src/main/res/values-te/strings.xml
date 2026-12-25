@@ -299,7 +299,6 @@
     <string name="restore_done">పునరుద్ధరించిన నోట్లు: %1$d</string>
     <string name="restore_failed">బ్యాకప్ చదవలేకపోయాం</string>
     <string name="import_notes">ఫైళ్ల నుండి దిగుమతి</string>
-    <string name="import_desc">Markdown, టెక్స్ట్ ఫైళ్లు నోట్లు అవుతాయి</string>
     <string name="import_done">చేర్చిన నోట్లు: %1$d</string>
     <string name="attach_file">ఫైలు జతచేయి</string>
     <string name="no_file_app">తెరవడానికి ఏమీ లేదు</string>

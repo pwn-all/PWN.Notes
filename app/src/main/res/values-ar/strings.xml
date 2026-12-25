@@ -299,7 +299,6 @@
     <string name="restore_done">الملاحظات المستعادة: %1$d</string>
     <string name="restore_failed">تعذّرت قراءة النسخة</string>
     <string name="import_notes">استيراد من ملفات</string>
-    <string name="import_desc">ملفات Markdown والنصوص تصبح ملاحظات</string>
     <string name="import_done">الملاحظات المضافة: %1$d</string>
     <string name="attach_file">إرفاق ملف</string>
     <string name="no_file_app">لا شيء يفتحه</string>

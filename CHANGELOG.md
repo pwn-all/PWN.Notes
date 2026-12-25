@@ -49,7 +49,9 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A new space can no longer be lost later, together with another space whose password you did not enter when you made
   it. If both got the same place in the storage, a password change in one of them removed the other.
 - A link added with a text and an address without `https://`, such as `example.com`, opens. Nothing happened before.
-- The import offers every file to choose. Archives from some cloud storages were greyed out.
+- The import offers every file to choose. Archives from some cloud storages were greyed out. A picture or PDF chosen by
+  mistake is named as unreadable; some became a note of random signs.
+- A link whose text or address has brackets or spaces works in Markdown mode too.
 - A keyboard, mouse or second screen connected to the phone, and the bold text setting, no longer lock the notes.
 - A picture, file or table added in Markdown mode while the cursor is inside a code block stands below the block. It
   became part of the code, and the picture was lost.

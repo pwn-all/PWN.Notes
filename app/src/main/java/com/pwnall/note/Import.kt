@@ -259,6 +259,8 @@ private suspend fun importBytes(intake: Intake, bytes: ByteArray, name: String):
 // ------------------------------------------------------------------ отдельные файлы
 
 private suspend fun importPlainText(intake: Intake, bytes: ByteArray, name: String): ImportReport {
+    // Снимок, документ или своя же копия, выбранные по ошибке: заметка из нечитаемых знаков — не ввоз.
+    if (0 in bytes || bytes.decodeToString(0, minOf(bytes.size, 5)) == "%PDF-") return unreadable(name)
     val text = bytes.decodeToString()
     // Расшифрованную копию Standard Notes отдаёт файлом `.txt`, хотя внутри JSON.
     val standard = parseStandardNotes(text, alive())
@@ -1280,8 +1282,8 @@ private val FILE_LINK =
 /** Вложение по-обсидиановски: `![[имя]]`, `![[имя|ширина]]`. */
 private val WIKI_EMBED = Regex("""!\[\[([^\[\]|#]+)(?:[|#][^\[\]]*)?]]""")
 
-/** Ссылка на вложение, которую поставил [linkAttachments]: дальше по ней строка находит свой файл. */
-private val OWN_LINK = Regex("""!?\[([^\[\]]*)]\(media/(imp-[0-9a-z.-]+)\)""")
+/** Ссылка на вложение, которую поставил [linkAttachments]: дальше по ней строка находит свой файл. Код — как в разметке. */
+private val OWN_LINK = Regex("""<tt>[^<]*</tt>|!?\[([^\[\]]*)]\(media/(imp-[0-9a-z.-]+)\)""")
 
 /** Черта, которая делит ячейки. */
 private val BAR = Regex("""(?<!\\)\|""")
@@ -1302,7 +1304,8 @@ private fun linkAttachments(lines: List<String>, attachment: (String) -> String?
 }
 
 private fun withAttachments(block: Block): List<Block> = linksApart(block, OWN_LINK) { link ->
-    attachmentBlock(link.groupValues[2], link.groupValues[1].let { if (block.isText) it.htmlToPlainText() else it })
+    val (label, file) = link.destructured
+    if (file.isEmpty()) null else attachmentBlock(file, if (block.isText) label.htmlToPlainText() else label)
 }
 
 /**

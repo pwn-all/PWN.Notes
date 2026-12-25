@@ -163,6 +163,7 @@ import com.pwnall.note.blockLines
 import com.pwnall.note.blocksToMarkdown
 import com.pwnall.note.MdEdit
 import com.pwnall.note.mdInsert
+import com.pwnall.note.inlineToMarkdown
 import com.pwnall.note.markdownLosesAlign
 import com.pwnall.note.markdownLosesColour
 import com.pwnall.note.markdownTable
@@ -191,7 +192,7 @@ import com.pwnall.note.transcribeAudio
 import com.pwnall.note.tags
 import com.pwnall.note.toTagField
 import com.pwnall.note.toTagList
-import com.pwnall.note.typedAddress
+import com.pwnall.note.typedLink
 import com.pwnall.note.unb64
 import com.pwnall.note.unsavedDraft
 import com.pwnall.note.withRead
@@ -928,12 +929,13 @@ fun EditorScreen(
      * адрес живёт пометкой и в разметке становится `[текст](адрес)`. Текста нет — остаётся
      * сам адрес: он кликается уже тем, что он адрес.
      */
-    fun insertLink(address: String, label: String) {
+    fun insertLink(typed: String, text: String) {
+        val (address, label) = typedLink(typed, text)
         // Кавычка в адресе разломала бы сохранённый тег: адрес живёт в его атрибуте.
-        val target = typedAddress(address).replace("\"", "%22")
-        // Без подписи вставляется сам адрес — в разметке так пишут все ссылки.
+        val target = address.replace("\"", "%22")
+        // Без подписи вставляется сам адрес — в разметке так пишут все ссылки. Скобки и пробелы — как их пишет разметка.
         if (label.isBlank() || mode == EditMode.MARKDOWN) {
-            insertPlain(if (label.isBlank()) target else "[$label]($target)")
+            insertPlain(if (label.isBlank()) target else inlineToMarkdown(linkHtml(target, label)))
             return
         }
         val at = focusedIndex()

@@ -299,7 +299,6 @@
     <string name="restore_done">மீட்ட குறிப்புகள்: %1$d</string>
     <string name="restore_failed">நகலைப் படிக்க முடியவில்லை</string>
     <string name="import_notes">கோப்புகளிலிருந்து இறக்கு</string>
-    <string name="import_desc">Markdown, உரை கோப்புகள் குறிப்புகளாகும்</string>
     <string name="import_done">சேர்த்த குறிப்புகள்: %1$d</string>
     <string name="attach_file">கோப்பை இணை</string>
     <string name="no_file_app">திறக்க ஏதுமில்லை</string>

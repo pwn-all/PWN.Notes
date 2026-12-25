@@ -299,7 +299,6 @@
     <string name="restore_done">復元したメモ: %1$d</string>
     <string name="restore_failed">バックアップを読めません</string>
     <string name="import_notes">ファイルから取り込む</string>
-    <string name="import_desc">Markdown とテキストのファイルがメモになります</string>
     <string name="import_done">追加したメモ: %1$d</string>
     <string name="attach_file">ファイルを添付</string>
     <string name="no_file_app">開けるものがありません</string>

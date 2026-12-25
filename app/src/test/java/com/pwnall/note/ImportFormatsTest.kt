@@ -1239,6 +1239,8 @@ type_: 1"""
         assertEquals("Договор", blocks[4].html)
         assertEquals("![чужое](https://example.org/x.jpg)", blocks[6].html)
         assertEquals("![](media/x.jpg)", blocks[7].html)
+        // Имя своего вложения в коде строки — буквы.
+        assertEquals("<tt>![](media/imp-0.jpg)</tt> код", markdownToBlocks("`![](media/imp-0.jpg)` код") { null }.single().html)
         // Правке разметки в редакторе вложения чужого архива ни к чему: строка остаётся строкой.
         assertEquals("![](media/x.jpg)", markdownToBlocks("![](media/x.jpg)").single().html)
     }

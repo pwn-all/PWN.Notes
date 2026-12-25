@@ -299,7 +299,6 @@
     <string name="restore_done">Відновлено нотаток: %1$d</string>
     <string name="restore_failed">Не вдалося прочитати копію</string>
     <string name="import_notes">Ввезення з файлів</string>
-    <string name="import_desc">Файли Markdown і текст стануть нотатками</string>
     <string name="import_done">Додано нотаток: %1$d</string>
     <string name="attach_file">Прикріпити файл</string>
     <string name="no_file_app">Відкрити нічим</string>

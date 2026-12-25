@@ -670,7 +670,8 @@ fun SettingsScreen(
                         Divider()
                         SettingRow(
                             title = stringResource(R.string.import_notes),
-                            subtitle = stringResource(R.string.import_desc),
+                            // Имена приложений не переводятся ни на один язык.
+                            subtitle = "Markdown · Evernote · Google Keep · Joplin · Notion · Obsidian · Bear · Standard Notes",
                             // Тип не ограничен: облако зовёт архив и `application/x-zip-compressed`, а выгрузку узнаёт имя.
                             onClick = {
                                 // Одна работа за раз: первая же оконченная погасила бы полосу, а с ней и экран — под другой.

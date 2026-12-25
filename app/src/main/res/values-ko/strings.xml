@@ -299,7 +299,6 @@
     <string name="restore_done">복원한 메모: %1$d</string>
     <string name="restore_failed">백업을 읽지 못했습니다</string>
     <string name="import_notes">파일에서 가져오기</string>
-    <string name="import_desc">Markdown과 텍스트 파일이 메모가 됩니다</string>
     <string name="import_done">추가한 메모: %1$d</string>
     <string name="attach_file">파일 첨부</string>
     <string name="no_file_app">열 수 있는 앱이 없음</string>

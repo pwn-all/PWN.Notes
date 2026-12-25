@@ -299,7 +299,6 @@
     <string name="restore_done">Ghi chú đã khôi phục: %1$d</string>
     <string name="restore_failed">Không đọc được bản sao</string>
     <string name="import_notes">Nhập từ tệp</string>
-    <string name="import_desc">Tệp Markdown và văn bản trở thành ghi chú</string>
     <string name="import_done">Ghi chú đã thêm: %1$d</string>
     <string name="attach_file">Đính kèm tệp</string>
     <string name="no_file_app">Không có gì mở được</string>

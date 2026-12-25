@@ -299,7 +299,6 @@
     <string name="restore_done">已還原筆記：%1$d</string>
     <string name="restore_failed">讀不了這個備份</string>
     <string name="import_notes">從檔案匯入</string>
-    <string name="import_desc">Markdown 和文字檔會變成筆記</string>
     <string name="import_done">已加入筆記：%1$d</string>
     <string name="attach_file">附加檔案</string>
     <string name="no_file_app">沒有能開啟它的應用</string>

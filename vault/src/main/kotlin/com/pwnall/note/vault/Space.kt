@@ -770,7 +770,11 @@ class Space private constructor(
         /** Запись карты длиннее стольких блоков (куски × реплики) корень держит через запись-указатель. */
         internal var directLimit = 64
 
-        /** Создаёт только корень. Выбор свободной области и запись парольной ячейки — задача Slots. */
+        /**
+         * Создаёт только корень. Выбор свободной области и запись парольной ячейки — задача Slots. Второе поколение области
+         * — случайные байты: область могла принадлежать неизвестному пространству (RFC 6.7), и его следующий корень лёг бы
+         * поверх этого, единственного.
+         */
         fun create(container: Container, payload: SlotPayload): Space = synchronized(container) {
             validatePayload(payload)
             require(readRoots(container, payload.rootArea, payload.kMap).isEmpty()) { "пространство уже существует" }
@@ -778,6 +782,8 @@ class Space private constructor(
             val plain = root.encode()
             try {
                 container.writeRoot(payload.rootArea, 0, VaultCrypto.seal(payload.kMap, rootAad(payload.rootArea, 0), plain))
+                container.force()
+                container.writeRoot(payload.rootArea, 1, VaultCrypto.random(Container.ROOT_BYTES))
                 container.force()
             } finally {
                 plain.wipe()

@@ -299,7 +299,6 @@
     <string name="restore_done">Herstelde notities: %1$d</string>
     <string name="restore_failed">Back-up onleesbaar</string>
     <string name="import_notes">Uit bestanden importeren</string>
-    <string name="import_desc">Markdown- en tekstbestanden worden notities</string>
     <string name="import_done">Toegevoegde notities: %1$d</string>
     <string name="attach_file">Bestand bijvoegen</string>
     <string name="no_file_app">Niets om te openen</string>

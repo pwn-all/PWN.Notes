@@ -299,7 +299,6 @@
     <string name="restore_done">โน้ตที่กู้คืน: %1$d</string>
     <string name="restore_failed">อ่านสำเนาไม่ได้</string>
     <string name="import_notes">นำเข้าจากไฟล์</string>
-    <string name="import_desc">ไฟล์ Markdown และข้อความจะกลายเป็นโน้ต</string>
     <string name="import_done">โน้ตที่เพิ่ม: %1$d</string>
     <string name="attach_file">แนบไฟล์</string>
     <string name="no_file_app">ไม่มีอะไรเปิดได้</string>

@@ -13,10 +13,15 @@ class LinksTest {
             "example.com:8080" to "https://example.com:8080", "пример.рф" to "https://пример.рф",
             "a@example.com" to "mailto:a@example.com", "example.com/@a" to "https://example.com/@a",
         )
-        typed.forEach { (address, full) -> assertEquals(full, typedAddress(address)) }
+        typed.forEach { (address, full) -> assertEquals(full to "т", typedLink(address, "т")) }
         for (ready in listOf("https://a.b", "HTTP://a.b", "mailto:a@b.c", "tel:+7.999", "geo:1.5,2.5", "#глава", "/путь")) {
-            assertEquals(ready, typedAddress(ready))
+            assertEquals(ready to "т", typedLink(ready, "т"))
         }
+        // Сайт без подписи — сам адрес, а почта и телефон в тексте не нажимаются и подписаны собой.
+        assertEquals("https://example.com" to "", typedLink("example.com", ""))
+        assertEquals("слово" to "", typedLink("слово", ""))
+        assertEquals("mailto:a@example.com" to "a@example.com", typedLink("a@example.com", ""))
+        assertEquals("tel:+7999" to "tel:+7999", typedLink("tel:+7999", ""))
     }
 
     private fun text(html: String) = Block(html = html)

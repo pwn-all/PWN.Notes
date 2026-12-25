@@ -299,7 +299,6 @@
     <string name="restore_done">Notas restauradas: %1$d</string>
     <string name="restore_failed">No se pudo leer la copia</string>
     <string name="import_notes">Importar de archivos</string>
-    <string name="import_desc">Los archivos Markdown y de texto se vuelven notas</string>
     <string name="import_done">Notas añadidas: %1$d</string>
     <string name="attach_file">Adjuntar archivo</string>
     <string name="no_file_app">No hay con qué abrirlo</string>

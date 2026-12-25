@@ -985,6 +985,20 @@ class SpaceTest {
         }
     }
 
+    /** Неизвестное пространство, чья область досталась новому, кончается сразу, на каком бы поколении ни стоял его корень. */
+    @Test fun `в области корня остаётся только новое пространство`() {
+        container().use { c ->
+            for (commits in 0..3) {
+                val unknown = payload()
+                Space.create(c, unknown).use { s -> repeat(commits) { s.put("x$it", 1, bytes()) } }
+                val own = payload()
+                Space.create(c, own).close()
+                assertNull("коммитов $commits", Space.open(c, unknown))
+                Space.open(c, own)!!.use { assertTrue(it.entries().isEmpty()) }
+            }
+        }
+    }
+
     @Test fun `удаление пространства не трогает блоков, которые уже занял другой`() {
         container().use { c ->
             val p = payload()

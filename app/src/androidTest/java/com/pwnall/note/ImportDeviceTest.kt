@@ -93,6 +93,17 @@ class ImportDeviceTest {
         }
     }
 
+    @Test
+    fun снимок_и_документ_не_становятся_заметкой_из_нечитаемых_знаков() {
+        val files = mapOf("Снимок.jpg" to byteArrayOf(-1, -40, -1, -32, 0, 16), "Счёт.pdf" to "%PDF-1.7\n1 0 obj".toByteArray())
+        for ((name, bytes) in files) {
+            val report = importFile(name, bytes)
+            assertEquals(name, 0 to 1, report.added to report.failed)
+            assertEquals(name, report.lost.single().note)
+        }
+        assertEquals(emptyList<String>(), titles())
+    }
+
     /** Заметка Keep, которую [parseKeep] не может разобрать: пункт списка — число, а не объект. */
     private val badKeep = "Takeout/Keep/bad.json" to """{"listContent":[1]}""".toByteArray()
 

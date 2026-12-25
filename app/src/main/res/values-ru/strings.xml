@@ -299,7 +299,6 @@
     <string name="restore_done">Восстановлено заметок: %1$d</string>
     <string name="restore_failed">Не удалось прочитать копию</string>
     <string name="import_notes">Ввоз из файлов</string>
-    <string name="import_desc">Файлы Markdown и текст станут заметками</string>
     <string name="import_done">Добавлено заметок: %1$d</string>
     <string name="attach_file">Прикрепить файл</string>
     <string name="no_file_app">Открыть нечем</string>

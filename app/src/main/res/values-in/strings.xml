@@ -299,7 +299,6 @@
     <string name="restore_done">Catatan dipulihkan: %1$d</string>
     <string name="restore_failed">Cadangan tidak terbaca</string>
     <string name="import_notes">Impor dari berkas</string>
-    <string name="import_desc">Berkas Markdown dan teks menjadi catatan</string>
     <string name="import_done">Catatan ditambahkan: %1$d</string>
     <string name="attach_file">Lampirkan berkas</string>
     <string name="no_file_app">Tidak ada yang bisa membukanya</string>

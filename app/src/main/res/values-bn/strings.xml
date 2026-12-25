@@ -299,7 +299,6 @@
     <string name="restore_done">ফেরানো নোট: %1$d</string>
     <string name="restore_failed">ব্যাকআপ পড়া গেল না</string>
     <string name="import_notes">ফাইল থেকে আনুন</string>
-    <string name="import_desc">Markdown ও লেখা ফাইল নোট হয়ে যায়</string>
     <string name="import_done">যোগ হওয়া নোট: %1$d</string>
     <string name="attach_file">ফাইল যুক্ত করুন</string>
     <string name="no_file_app">খোলার কিছু নেই</string>

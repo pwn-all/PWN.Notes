@@ -299,7 +299,6 @@
     <string name="restore_done">Geri alınan not: %1$d</string>
     <string name="restore_failed">Yedek okunamadı</string>
     <string name="import_notes">Dosyalardan içe aktar</string>
-    <string name="import_desc">Markdown ve metin dosyaları nota dönüşür</string>
     <string name="import_done">Eklenen not: %1$d</string>
     <string name="attach_file">Dosya ekle</string>
     <string name="no_file_app">Açacak bir şey yok</string>

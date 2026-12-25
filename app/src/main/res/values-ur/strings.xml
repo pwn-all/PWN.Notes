@@ -299,7 +299,6 @@
     <string name="restore_done">بحال شدہ نوٹس: %1$d</string>
     <string name="restore_failed">بیک اپ پڑھا نہیں جا سکا</string>
     <string name="import_notes">فائلوں سے درآمد</string>
-    <string name="import_desc">Markdown اور متن کی فائلیں نوٹ بن جاتی ہیں</string>
     <string name="import_done">شامل شدہ نوٹس: %1$d</string>
     <string name="attach_file">فائل منسلک کریں</string>
     <string name="no_file_app">کھولنے کو کچھ نہیں</string>

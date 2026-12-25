@@ -299,7 +299,6 @@
     <string name="restore_done">已恢复笔记：%1$d</string>
     <string name="restore_failed">读不了这个备份</string>
     <string name="import_notes">从文件导入</string>
-    <string name="import_desc">Markdown 和文本文件会变成笔记</string>
     <string name="import_done">已添加笔记：%1$d</string>
     <string name="attach_file">附加文件</string>
     <string name="no_file_app">没有能打开它的应用</string>

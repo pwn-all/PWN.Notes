@@ -299,7 +299,6 @@
     <string name="restore_done">वापस लाए गए नोट: %1$d</string>
     <string name="restore_failed">बैकअप पढ़ा नहीं जा सका</string>
     <string name="import_notes">फ़ाइलों से आयात</string>
-    <string name="import_desc">Markdown और टेक्स्ट फ़ाइलें नोट बन जाती हैं</string>
     <string name="import_done">जोड़े गए नोट: %1$d</string>
     <string name="attach_file">फ़ाइल जोड़ें</string>
     <string name="no_file_app">खोलने को कुछ नहीं</string>

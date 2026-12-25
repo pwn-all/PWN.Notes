@@ -299,7 +299,6 @@
     <string name="restore_done">Notes restaurées : %1$d</string>
     <string name="restore_failed">Sauvegarde illisible</string>
     <string name="import_notes">Importer des fichiers</string>
-    <string name="import_desc">Les fichiers Markdown et texte deviennent des notes</string>
     <string name="import_done">Notes ajoutées : %1$d</string>
     <string name="attach_file">Joindre un fichier</string>
     <string name="no_file_app">Rien pour l\'ouvrir</string>
