@@ -1193,7 +1193,10 @@ fun EditorScreen(
 
     // Текст на вложениях — одним объектом: каждый `remember` здесь раздувает метод (см. [EditorFiles]).
     val ocr = remember { EditorOcr(context, vm.prefs, blocks, scope, { snapshotFlow { converting }.first { !it } }) { files.keyNow } }
-    LaunchedEffect(ocr) { ocr.follow(vm.session.readTexts) }
+    LaunchedEffect(ocr) {
+        launch { files.follow(noteId, vm.session.redated) }
+        ocr.follow(vm.session.readTexts)
+    }
 
 
     /**
@@ -4082,6 +4085,10 @@ private class EditorFiles(key: SecretKey?) {
 
     /** Какую строку заметки этот редактор прочитал или записал последней ([NotesVm.put]). */
     val seen = Seen()
+
+    /** Заметку [id] закрепили или прочли поиском, пока она открыта. */
+    suspend fun follow(id: String, dates: Flow<Pair<String, Long>>) =
+        dates.collect { (note, at) -> if (note == id) seen.moved(at) }
 
     /** Предупреждение о чужом движке речи: что сказать и что сделать после «Продолжить». */
     var speech by mutableStateOf<Pair<Int, () -> Unit>?>(null)

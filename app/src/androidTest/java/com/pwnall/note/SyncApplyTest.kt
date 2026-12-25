@@ -80,6 +80,26 @@ class SyncApplyTest {
     }
 
     @Test
+    fun закрепление_доезжает_и_версии_не_стоит() = runBlocking {
+        val db = Db.get(context)
+        val vm = NotesVm(ApplicationProvider.getApplicationContext<Application>())
+        vm.startup.join()
+        val note = Note(title = "Планы", body = listOf(Block(html = "текст")).encode(), updatedAt = 1_000)
+        db.notes().put(note)
+        vm.togglePin(note).join()
+        val pinned = db.notes().byId(note.id)!!
+
+        // Другой телефон: та же заметка до закрепления.
+        db.notes().put(note)
+        val received = readPackage(packageOf(listOf(pinned), "отправитель", emptyList()) { error(it) })!!
+        val plan = planApply(listOf(note), received.payload, MergeMode.NEWER) { it }
+        assertTrue(vm.applySync(plan, received))
+
+        assertEquals(pinned, db.notes().byId(note.id))
+        assertEquals(emptyList<Revision>(), db.revisions().byNote(note.id))
+    }
+
+    @Test
     fun вложение_которое_уже_есть_второй_раз_не_передаётся() = runBlocking {
         val existing = "already-here.jpg"
         vault.putAttachment(existing, photo.size.toLong(), photo.inputStream())

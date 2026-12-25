@@ -879,6 +879,28 @@ class MediaLifecycleTest {
         assertTrue(exists(old))
     }
 
+    /** Пока заметку закрывали паролем, её закрепили из списка: дата сдвинулась, а текст прежний — защита встаёт. */
+    @Test
+    fun закрепление_посреди_смены_ключа_её_не_срывает() = runBlocking {
+        save("n", null, text("тайна"))
+        val salt = newSalt()
+        val key = Crypto.noteKey("пароль", salt)
+        var pins = 0
+        val pinning = object : SecretKey by key {
+            override fun getEncoded(): ByteArray {
+                if (pins++ == 0) runBlocking { db.change("n") { it.copy(pinned = true) } }
+                return key.encoded
+            }
+        }
+
+        vm.rekey(note("n"), "", open(note("n").body, null), null, pinning, salt, "")
+
+        assertTrue(pins > 0)
+        assertTrue(note("n").encrypted)
+        assertTrue(note("n").pinned)
+        assertEquals("тайна", open(note("n").body, key).single().html)
+    }
+
     /** Наибольшее вложение, которое берёт защищённая заметка, проходит всю её жизнь: иначе предел обманывал бы. */
     @Test
     fun вложение_в_самый_предел_закрывается_меняет_пароль_и_открывается_обратно() = runBlocking {

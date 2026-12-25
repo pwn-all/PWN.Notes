@@ -270,6 +270,28 @@ class EditorArrivalsTest {
         assertEquals("чек на молоко", stored().attached)
     }
 
+    @Test fun закрепление_из_списка_открытая_заметка_не_считает_чужой_правкой() {
+        val vm = open(Block(html = "текст"))
+        awaitTitle()
+        // Первое сохранение откладывает версию всегда, следующие — только если лежит чужая правка.
+        compose.onNode(title).performTextInput("Набрано")
+        compose.waitUntil(15_000) { stored().title == "Набрано" }
+        val before = stored()
+        val versions = runBlocking { db.revisions().byNote("n") }
+
+        // Как из соседней половины экрана: редактор о закреплении сам не просил.
+        compose.runOnUiThread { vm.togglePin(before) }
+        compose.waitUntil(15_000) { stored().pinned }
+        assertEquals(before.updatedAt + 1, stored().updatedAt)
+        compose.waitForIdle()
+        compose.onNode(title).performTextInput(" ещё")
+        compose.waitUntil(15_000) { stored().title != before.title }
+
+        assertTrue(stored().pinned)
+        // Лишняя версия значила бы, что редактор даты не узнал: так же он отказал бы и в смене пароля.
+        assertEquals(versions, runBlocking { db.revisions().byNote("n") })
+    }
+
     @Test fun файл_пришедший_в_просмотре_переживает_правку_разметки() {
         open(Block(html = "текст"))
         compose.waitUntil(15_000) { compose.onAllNodes(hasContentDescription(text(R.string.add_photo))).fetchSemanticsNodes().isNotEmpty() }

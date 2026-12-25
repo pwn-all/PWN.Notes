@@ -78,6 +78,37 @@ class SyncTest {
     }
 
     @Test
+    fun `закреплённая и прочитанная поиском заметка доезжает до другого телефона`() {
+        listOf(
+            mine.copy(pinned = true),
+            mine.copy(body = listOf(Block(type = BlockType.IMAGE, file = "a.jpg", transcript = "чек")).encode()),
+        ).forEach { edited ->
+            val here = edited.datedOver(mine)
+            assertEquals(mine.updatedAt + 1, here.updatedAt)
+            assertEquals(1, planSend(listOf(here), manifest(mine), emptyMap()).newer)
+            assertEquals(listOf(here), planApply(listOf(mine), received(listOf(here)).payload, MergeMode.NEWER) { it }.updated)
+            assertEquals(1, planApply(listOf(here), received(listOf(mine)).payload, MergeMode.NEWER) { it }.kept)
+        }
+        // Чего синхронизация не сверяет, то дату не двигает.
+        assertEquals(mine.updatedAt, mine.copy(favorite = true, archived = true, bioUnlock = true).datedOver(mine).updatedAt)
+    }
+
+    @Test
+    fun `при одной дате телефоны сходятся на одной версии`() {
+        val image = Block(type = BlockType.IMAGE, file = "a.jpg")
+        listOf(
+            // Закреплена в 4.0.4 и раньше: дату закрепление не двигало.
+            mine to mine.copy(pinned = true),
+            // Поиск прочёл один снимок на обоих телефонах, и по-разному.
+            mine.copy(body = listOf(image.copy(transcript = "чек")).encode()) to
+                mine.copy(body = listOf(image.copy(transcript = "чек на молоко")).encode()),
+        ).forEach { (loses, wins) ->
+            assertEquals(listOf(wins), planApply(listOf(loses), received(listOf(wins)).payload, MergeMode.NEWER) { it }.updated)
+            assertEquals(1, planApply(listOf(wins), received(listOf(loses)).payload, MergeMode.NEWER) { it }.kept)
+        }
+    }
+
+    @Test
     fun `обе версии сохраняются отдельными заметками, ничего не переписывая`() {
         val plan = planApply(
             mine = listOf(mine),

@@ -68,7 +68,7 @@ class NotesVmRulesTest {
     }
 
     @Test
-    fun признаки_не_двигают_дату_и_не_пишут_историю() = runBlocking {
+    fun признаки_не_поднимают_заметку_и_не_пишут_историю() = runBlocking {
         val note = Note(title = "Заметка", body = listOf(Block(html = "текст")).encode(), updatedAt = 1_000)
         db.notes().put(note)
         val stored = suspend { db.notes().byId(note.id)!! }
@@ -77,8 +77,9 @@ class NotesVmRulesTest {
         vm.togglePin(stored()).join()
         vm.toggleArchived(stored()).join()
 
+        // Закрепление сверяет синхронизация: без сдвига даты на другой телефон оно не доехало бы.
         assertEquals(
-            note.copy(favorite = true, pinned = true, archived = true),
+            note.copy(favorite = true, pinned = true, archived = true, updatedAt = 1_001),
             stored(),
         )
         assertTrue(db.revisions().byNote(note.id).isEmpty())
@@ -112,7 +113,7 @@ class NotesVmRulesTest {
         vm.delete(seen).join()
         assertEquals("Стало", db.notes().byId(seen.id)!!.title)
         vm.restore(seen).join()
-        assertEquals(seen.copy(title = "Стало", updatedAt = 2_000, pinned = true), db.notes().byId(seen.id))
+        assertEquals(seen.copy(title = "Стало", updatedAt = 2_001, pinned = true), db.notes().byId(seen.id))
     }
 
     @Test

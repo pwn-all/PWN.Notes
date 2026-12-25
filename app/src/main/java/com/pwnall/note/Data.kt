@@ -408,7 +408,12 @@ fun Note.sameAs(old: Note?): Boolean = old != null && old == copy(updatedAt = ol
  * Что пишущий знает о лежащей строке заметки: дата той, что он прочитал или записал последней; null — не видел
  * никакой. После каждой записи её ведёт сама [Db.write]: дата, забытая или устаревшая, стоит лишней версии, а не текста.
  */
-class Seen(@Volatile var at: Long? = null)
+class Seen(@Volatile var at: Long? = null) {
+    /** Строку с виденным текстом сдвинула мелочь мимо пишущего ([Vault.redated]): новая дата — тоже виденная. */
+    fun moved(to: Long) {
+        if (at == to - 1) at = to
+    }
+}
 
 /** Уйдёт ли эта, лежащая, в версии, когда поверх ложится [next]: просят ([revision]) или её текста пишущий не видел. */
 internal fun Note.keptUnder(next: Note, seen: Long?, revision: Boolean): Boolean =
@@ -905,8 +910,16 @@ suspend fun Db.write(id: String, seen: Seen, revision: Boolean = false, edit: su
 /** Правка поверх лежащей строки: [edit] собирает новую из неё же, поэтому терять нечего. null — строки нет или не писали. */
 suspend fun Db.change(id: String, edit: suspend (Note) -> Note?): Note? = withTransaction {
     val stored = note(id) ?: return@withTransaction null
-    write(id, Seen(stored.updatedAt)) { edit(stored) }?.after
+    write(id, Seen(stored.updatedAt)) { edit(stored)?.datedOver(stored) }?.after
 }
+
+/**
+ * Дата правки, которую сделал не человек в редакторе: прыгать вверх списка заметке незачем. Но сменилось то, что
+ * сверяет синхронизация ([hashed]), — дата идёт на миллисекунду вперёд: иначе два телефона с разным содержимым при
+ * одной дате не сошлись бы никогда.
+ */
+internal fun Note.datedOver(stored: Note): Note =
+    if (hashed() == stored.hashed()) this else copy(updatedAt = maxOf(updatedAt, stored.updatedAt + 1))
 
 /**
  * Напоминание по времени сработало: отметка на заметке и флажок наверху списка ([Alert]) — одной транзакцией, и

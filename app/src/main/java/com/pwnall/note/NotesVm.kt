@@ -271,9 +271,9 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Прочитанное — в блоки свежей версии заметки. Чтение — не правка: дата, место в списке и история прежние. */
+    /** Прочитанное — в блоки свежей версии заметки. Чтение — не правка: место в списке и история прежние. */
     internal suspend fun fillTranscripts(id: String, read: Map<String, String>) {
-        db.change(id) { fresh ->
+        val filled = db.change(id) { fresh ->
             if (fresh.encrypted) return@change null
             val blocks = decodeBlocks(fresh.body)
             val updated = blocks.map { it.withRead(read) }
@@ -281,6 +281,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
             if (updated == blocks && attached == fresh.attached) null else fresh.copy(body = updated.encode(), attached = attached)
         }
         session.readTexts.emit(read)
+        if (filled != null) session.redated.tryEmit(id to filled.updatedAt)
     }
 
     /** Токен заметки для уведомления и виджета ([Remind.TOKEN]). */
@@ -399,7 +400,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
 
     /** Признак из списка ([Db.change]): доходит и под замком, как всякое сохранение. */
     private fun mark(note: Note, edit: (Note) -> Note): Job = hold {
-        db.change(note.id, edit)
+        db.change(note.id, edit)?.let { session.redated.tryEmit(it.id to it.updatedAt) }
         Widget.refresh(getApplication())
         session.persist.flush()
     } ?: Job().apply { complete() }
@@ -763,11 +764,13 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                 db.withTransaction {
                     // Пока шла перекладка, список менял признаки — они в силе. А правка текста или другая защита из
                     // второго окна в [stored] не попала, и записать поверх значило бы её потерять: смена не удалась.
-                    val written = db.write(target.id, Seen(stored?.updatedAt)) { now ->
+                    val seen = Seen(stored?.updatedAt)
+                    val written = db.write(target.id, seen) { now ->
                         when {
                             now == null -> updated.takeIf { stored == null }
                             now.title != stored?.title || now.body != stored.body || now.stale(stored) -> null
-                            else -> updated.withMarksOf(now)
+                            // Закрепление сдвинуло и дату: текст под ней тот же.
+                            else -> updated.withMarksOf(now).also { seen.at = now.updatedAt }
                         }
                     }
                     updated = checkNotNull(written) { "заметку изменили" }.after
@@ -838,9 +841,8 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         if (!note.encrypted || !Crypto.isOldSalt(note.salt)) return@inVm
         val salt = withContext(Dispatchers.Default) { Crypto.envelopeSalt(password, key) }
         // Пока выводился ключ, заметку могли изменить в другом окне — переводим то, что лежит сейчас.
-        // Дата — на миллисекунду вперёд: синхронизация должна увидеть новый формат свежее прежнего. Мимо
-        // [put]: соль с другой он счёл бы устаревшей записью, а здесь она меняется намеренно.
-        db.change(note.id) { if (it.salt == note.salt) it.copy(salt = salt, updatedAt = it.updatedAt + 1) else it }
+        // Мимо [put]: соль с другой он счёл бы устаревшей записью, а здесь она меняется намеренно.
+        db.change(note.id) { if (it.salt == note.salt) it.copy(salt = salt) else it }
         // Прежняя соль на 210 000 итераций осталась бы в контейнере — и перебор снова стоил бы 210 000.
         checkpoint(getApplication())
     }
@@ -872,15 +874,11 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         val note = if (stored == null || current == null || moved.isEmpty()) null else {
             val list = current.renamed(moved)
             val bgPhoto = moved[stored.bgPhoto] ?: stored.bgPhoto
-            // Дата — на миллисекунду вперёд: это починка хранения, а не правка, и прыгать вверх списка
-            // заметке незачем. Но синхронизация должна увидеть закрытую версию свежее прежней, иначе
-            // два телефона с разными телами при одной дате не сошлись бы никогда.
             stored.copy(
                 body = if (list == current) stored.body else Crypto.encrypt(key, list.encode().toByteArray()).b64(),
                 bgPhoto = bgPhoto,
                 media = mediaOf(list, bgPhoto),
-                updatedAt = stored.updatedAt + 1,
-            ).takeUnless { it.body == stored.body && it.bgPhoto == stored.bgPhoto && it.media == stored.media }
+            ).takeUnless { it == stored }
         }
         if (note != null || rewritten.isNotEmpty()) {
             db.withTransaction {
@@ -1174,11 +1172,14 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                         old == null -> Unit
                         old.salt == note.salt || old.encrypted && note.encrypted -> {
                             // Наша версия уходит в историю, как при любой правке: присланная могла её
-                            // затереть, а откатиться к ней должно быть можно — вместе с её файлами.
-                            db.revisions().put(
-                                Revision(noteId = old.id, title = old.title, body = old.body, at = old.updatedAt, media = old.media)
-                            )
-                            dropped += db.trimHistory(old.id)
+                            // затереть, а откатиться к ней должно быть можно — вместе с её файлами. Тот же текст
+                            // (на том телефоне её лишь закрепили) версии не стоит.
+                            if (old.keptUnder(note, seen = null, revision = true)) {
+                                db.revisions().put(
+                                    Revision(noteId = old.id, title = old.title, body = old.body, at = old.updatedAt, media = old.media)
+                                )
+                                dropped += db.trimHistory(old.id)
+                            }
                             // Соль сменилась, а защита осталась: пароль сменили — или заметку всего лишь
                             // перевели на новый формат, и в конверте тот же ключ ([Crypto.envelopeSalt]).
                             // Различить это может только ключ. Поэтому версии не хороним, а помечаем их файлы

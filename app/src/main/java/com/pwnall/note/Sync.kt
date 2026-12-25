@@ -70,12 +70,12 @@ private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
  * `bioUnlock` тоже не входит: ключ под отпечаток лежит в Keystore конкретного телефона и на
  * другом устройстве не значит ничего.
  */
-fun Note.contentHash(): String = sha256(
-    listOf(
-        id, title, body, preview, tag, hint, salt, media, prevId, nextId,
-        encrypted.toString(), pinned.toString(),
-    ).joinToString(FIELD_SEPARATOR).toByteArray()
-).hex().take(HASH_CHARS)
+fun Note.contentHash(): String = sha256(hashed().joinToString(FIELD_SEPARATOR).toByteArray()).hex().take(HASH_CHARS)
+
+/** Поля, которые сверяет синхронизация. Сменилось одно из них — сдвигается и дата ([Db.change]). */
+internal fun Note.hashed(): List<String> = listOf(
+    id, title, body, preview, tag, hint, salt, media, prevId, nextId, encrypted.toString(), pinned.toString(),
+)
 
 /** Хэш содержимого вложения. Имена файлов случайны, но полагаться на имя нельзя — только на байты. */
 fun hashOf(bytes: ByteArray): String = sha256(bytes).hex().take(HASH_CHARS)
@@ -425,7 +425,7 @@ fun planApply(
             // отпечатком, сюда не лягут («Останется как есть»), пока там не войдут паролем.
             current.encrypted && incoming.encrypted &&
                 iterationsOf(incoming.salt) < iterationsOf(current.salt) -> kept++
-            mode == MergeMode.INCOMING || incoming.updatedAt > current.updatedAt -> {
+            mode == MergeMode.INCOMING || BY_FRESHNESS.compare(incoming, current) > 0 -> {
                 updated += incoming
                 replaced += current
                 if (incoming.encrypted != current.encrypted || incoming.salt != current.salt ||
@@ -439,6 +439,15 @@ fun planApply(
     }
     return ApplyPlan(added, updated, copies, kept, same, protection, replaced)
 }
+
+/**
+ * Какая из двух версий заметки ложится: свежая, а при одной дате — по содержимому, одинаково на обоих телефонах, иначе
+ * они не сошлись бы никогда. Дата одна у закреплённой в 4.0.4 и раньше и у прочитанной поиском на обоих телефонах:
+ * остаётся защищённая, закреплённая, та, где текста больше.
+ */
+private val BY_FRESHNESS = compareBy<Note>(
+    { it.updatedAt }, { it.encrypted }, { it.pinned }, { it.body.length }, { it.contentHash() },
+)
 
 /** Итерации PBKDF2 по соли заметки. Нечитаемая соль — ноль: слабее любой настоящей. */
 private fun iterationsOf(salt: String): Int = runCatching { Crypto.kdfOf(salt).first }.getOrDefault(0)
