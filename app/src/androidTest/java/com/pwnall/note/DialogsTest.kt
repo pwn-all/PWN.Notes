@@ -12,12 +12,17 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -38,6 +43,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.fragment.app.FragmentActivity
@@ -47,6 +54,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.pwnall.note.ui.AppDialog
 import com.pwnall.note.ui.ChoiceDialog
 import com.pwnall.note.ui.ChoiceRow
+import com.pwnall.note.ui.ClockPicker
 import com.pwnall.note.ui.ConfirmDialog
 import com.pwnall.note.ui.DeleteConfirm
 import com.pwnall.note.ui.LocationPickerSheet
@@ -57,6 +65,7 @@ import com.pwnall.note.ui.SyncScreen
 import com.pwnall.note.ui.TopSheet
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -117,6 +126,25 @@ class DialogsTest {
         } finally {
             turn(was)
         }
+    }
+
+    /** Лёжа циферблат рядом с часами накрывал минуты и был обрезан: в низком окне время набирают. */
+    @Test
+    @OptIn(ExperimentalMaterial3Api::class)
+    fun в_низком_окне_время_набирают() {
+        var height by mutableIntStateOf(400)
+        compose.setContent {
+            val window = with(LocalDensity.current) { IntSize(800.dp.roundToPx(), height.dp.roundToPx()) }
+            CompositionLocalProvider(LocalWindowInfo provides object : WindowInfo {
+                override val isWindowFocused = true
+                override val containerSize = window
+            }) { NotesTheme { ClockPicker(rememberTimePickerState()) } }
+        }
+        assertTrue(compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty())
+
+        height = 800
+        compose.waitForIdle()
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
     }
 
     @Test

@@ -35,6 +35,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerLayoutType
+import androidx.compose.material3.TimePickerState
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +56,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -469,6 +475,20 @@ fun AppDialog(
     text = text?.let { { Column(Modifier.verticalScroll(rememberScrollState()), content = it) } },
     properties = properties,
 )
+
+/** Ниже этого окна циферблат с часами над ним в [AppDialog] не помещается. */
+private val CLOCK_WINDOW = 600.dp
+
+/**
+ * Время в [AppDialog]. В низком окне его набирают: сам TimePicker ставит там часы сбоку от циферблата, а окну хватает
+ * ширины только на что-то одно — циферблат накрывал минуты и был обрезан. Листать его нельзя: палец крутит стрелку.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ClockPicker(clock: TimePickerState) {
+    val height = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    if (height < CLOCK_WINDOW) TimeInput(clock) else TimePicker(clock, layoutType = TimePickerLayoutType.Vertical)
+}
 
 /** Нижняя шторка, у которой содержимое листается, — вместо самой ModalBottomSheet; см. [AppDialog]. */
 @OptIn(ExperimentalMaterial3Api::class)

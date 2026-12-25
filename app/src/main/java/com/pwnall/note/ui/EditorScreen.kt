@@ -81,7 +81,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.TextButton
@@ -3127,7 +3126,7 @@ fun EditorScreen(
             AppDialog(
                 onDismissRequest = { remindTime = null },
                 title = { Text(stringResource(R.string.remind)) },
-                text = { TimePicker(state = clock) },
+                text = { ClockPicker(clock) },
                 confirmButton = {
                     // Прошедшее не выбрать: такой будильник не сработал бы никогда, а метка на заметке обещала бы его.
                     TextButton(enabled = at > System.currentTimeMillis(), onClick = {

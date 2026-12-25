@@ -62,7 +62,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - The texts of three or more arrows out of one box of a Mermaid chart no longer cover each other.
 - A title, tag or folder name that reaches its length limit no longer ends in half an emoji.
 - "Add location" no longer waits without end when location is switched off on the phone, and leads to its settings.
-- The time of a reminder is picked in the format of the phone, with AM and PM where it shows them.
+- The time of a reminder is picked in the format of the phone, with AM and PM where it shows them. In
+  landscape it is typed: the dial covered the minutes there and was cut off.
 - One note with an emoji at the 80th character of its title no longer stops the export of all notes to Markdown.
 - "Recommended models" of the grammar check waits while a model is being installed. A second installation took over the
   Cancel button of the first.
