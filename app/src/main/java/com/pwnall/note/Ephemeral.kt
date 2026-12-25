@@ -139,6 +139,8 @@ internal inline fun <T> orNoSpace(free: () -> Long, count: Int, write: () -> T):
  */
 class EphemeralFile(context: Context) : RandomSource {
     private val file = File(dir(context), "e-${UUID.randomUUID()}")
+    // Не сам файл: кэш система чистит и при открытом, а спросить о месте по стёртому пути нельзя.
+    private val disk = context.cacheDir.path
     private val channel = RandomAccessFile(file, "rw").channel
     private var key = random(32)
     private var iv = random(16)
@@ -177,7 +179,7 @@ class EphemeralFile(context: Context) : RandomSource {
         crypt(position, from, offset, count, sealed, 0)
         val buffer = ByteBuffer.wrap(sealed)
         var at = position
-        while (buffer.hasRemaining()) at += orNoSpace({ StatFs(file.path).availableBytes }, buffer.remaining()) { channel.write(buffer, at) }
+        while (buffer.hasRemaining()) at += orNoSpace({ StatFs(disk).availableBytes }, buffer.remaining()) { channel.write(buffer, at) }
         if (position + count > size) size = position + count
     }
 

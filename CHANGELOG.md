@@ -57,6 +57,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   to disappear without a word.
 - If the phone runs out of space during an import or a restore, the app says so. It blamed the file.
 - A subject longer than 120 characters that another app shares is no longer cut.
+- Content shared to the locked app waits for the unlock also if you tap a reminder or the widget first.
 - An imported text file that starts with a line of dashes keeps everything up to the next one. It was taken for the
   properties of an Obsidian note.
 - Several values of a Notion property arrive as separate tags, not as one word.

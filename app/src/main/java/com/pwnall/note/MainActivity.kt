@@ -327,7 +327,8 @@ class MainActivity : FragmentActivity() {
         setIntent(intent)
         opened.value = openedFrom(intent)
         fresh.value = quickFrom(intent)
-        shared.value = runCatching { sharedFrom(intent) }.getOrNull()
+        // Присланное раньше ещё ждёт входа: напоминание, виджет и плитка его не отменяют.
+        runCatching { sharedFrom(intent) }.getOrNull()?.let { shared.value = it }
     }
 
     /** Касание сквозь чужое окно поверх экрана ввода секрета до экрана не доходит ([Guard.blocks]). */

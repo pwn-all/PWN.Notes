@@ -2,6 +2,7 @@ package com.pwnall.note
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ActivityScenario
@@ -400,6 +401,8 @@ class SessionLifecycleTest {
             scenario.onActivity { it.shared.value = foreign }
             delay(2_000)
             assertFalse("начатое в другом пространстве легло в открытое", "чужое" in titles())
+            // И касание напоминания или виджета его не отменяет.
+            scenario.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, Intent(app, MainActivity::class.java)) }
             var pending: SharedContent? = null
             scenario.onActivity { pending = it.shared.value }
             assertEquals("начатое в другом пространстве пропало, не дождавшись своего", foreign, pending)
