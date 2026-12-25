@@ -49,11 +49,12 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A backup also succeeds, and can be restored, if the version history is larger than the memory of the phone allows at
   once. It ended with "Could not save the file", and restoring such a backup failed as well.
 - One note whose history is too big to be stored no longer keeps all other changes from being stored. Its own text is
-  stored as well, and the app says that some changes could not be saved.
+  stored as well, and the app says that some changes could not be saved. After a change of its password the note waits for
+  its history: stored alone, it would leave the history unreadable. Clearing the history helps in both cases.
 - A crafted backup with thousands of versions of a note no longer fills the memory. A restored note gets as many versions
   as the app keeps anyway, and a history too big for this phone is refused before anything is stored.
-- A backup that finds no room on the phone for its temporary file says so and leaves no empty file behind. An older backup
-  chosen to be replaced stays untouched then.
+- A backup that finds no room on the phone for its temporary file says so. An older backup chosen to be replaced stays
+  untouched then. An export or backup that fails before it starts writing leaves no empty file behind.
 - A recording that cannot start says that it was not saved. Its bar closed without a word.
 - The search and the previews in the list keep the text of table cells and transcripts that contains `<` and `>`. A cell
   with `<5` hid everything up to the next `>`.

@@ -319,8 +319,18 @@ class MediaLifecycleTest {
         save("n", k1, image(h))
         save("n", k1, text("без картинки"))
 
-        unprotect("n", k1)
-        val k2 = protect("n")
+        // Обе смены говорят хранилищу, что заметка с историей теперь неразделимы ([Db.REKEYED]).
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("CREATE TEMP TABLE seen_marks (id TEXT)")
+        sql.execSQL("CREATE TEMP TRIGGER seen_marks_ai AFTER INSERT ON _dirty WHEN NEW.tbl = '${Db.REKEYED}' BEGIN INSERT INTO seen_marks VALUES (NEW.id); END")
+        val k2 = try {
+            unprotect("n", k1)
+            protect("n")
+        } finally {
+            sql.execSQL("DROP TRIGGER seen_marks_ai")
+        }
+        assertEquals(2, sql.query("SELECT COUNT(*) FROM seen_marks WHERE id = 'n'").use { it.moveToFirst(); it.getInt(0) })
+        sql.execSQL("DROP TABLE seen_marks")
 
         assertSealed("n", k2, photo)
         names().filter { it.endsWith(".enc") }.forEach { name ->

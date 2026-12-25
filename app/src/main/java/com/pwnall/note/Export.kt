@@ -1424,18 +1424,18 @@ fun noteFileName(context: Context, note: Note, extension: String): String =
 
 /**
  * Выгрузка в файл, выбранный человеком. Не дописали — ушли с экрана, заперли, кончилось место, — обрезок стираем: под
- * именем готовой копии он обманул бы того, кто на неё рассчитывает. Не открылся — не трогаем: писать не начинали.
+ * именем готовой копии он обманул бы того, кто на неё рассчитывает. Писать не начинали — стираем, только если он пуст.
  * Файл, выбранный уже за замком ([Vault.leaving], [shut]), не пишется вовсе: телефон мог быть в чужих руках. Замок,
  * решённый посреди записи, стирает и дописанное: весть о погасшем экране опаздывает ([ResultTrip.screenOff]).
  */
 internal suspend fun <T> writeDocument(context: Context, uri: Uri, shut: () -> Boolean = { false }, write: suspend (OutputStream) -> T): T {
-    val session = Vault.current ?: throw LockedException()
-    fun check() {
-        if (session.leaving || shut()) throw LockedException()
-    }
-    check()
     var torn = false
     try {
+        val session = Vault.current ?: throw LockedException()
+        fun check() {
+            if (session.leaving || shut()) throw LockedException()
+        }
+        check()
         return withContext(Dispatchers.IO) {
             // «wt», а не «w»: с Android 10 «w» прежний файл не обрезает, и после короткой выгрузки остался бы его хвост.
             val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("no output stream")
@@ -1445,8 +1445,9 @@ internal suspend fun <T> writeDocument(context: Context, uri: Uri, shut: () -> B
             torn = false
             written
         }
-    } finally {
-        if (torn) withContext(NonCancellable + Dispatchers.IO) { dropDocument(context, uri) }
+    } catch (e: Throwable) {
+        if (torn) withContext(NonCancellable + Dispatchers.IO) { dropDocument(context, uri) } else dropEmpty(context, uri)
+        throw e
     }
 }
 
