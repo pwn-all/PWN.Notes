@@ -201,6 +201,21 @@ class TablesTest {
         assertNull(renamed.table)
     }
 
+    @Test fun markdown_mode_gives_the_types_back_to_the_same_table_when_headers_repeat() {
+        fun table(cell: String, meta: TableMeta?) = Block(type = BlockType.TABLE, rows = listOf(listOf("Имя"), listOf(cell)), table = meta)
+        val number = TableMeta(columns = listOf("number"))
+        val check = TableMeta(columns = listOf("check"))
+        val tables = listOf(table("1", null), table("2", number), table("3", check))
+        fun read(text: String) = markdownToNoteBlocks(text, tables).filter { it.type == BlockType.TABLE }.map { it.rows[1][0] to it.table }
+
+        val parts = tables.map { blocksToMarkdown(listOf(it)) }
+        assertEquals(listOf("1" to null, "2" to number, "3" to check), read(parts.joinToString("\n\n")))
+        // Переставлены и одна стёрта: типы едут за своими ячейками.
+        assertEquals(listOf("3" to check, "2" to number), read(parts[2] + "\n\n" + parts[1]))
+        // Правлена последняя: ей достаётся то, что осталось.
+        assertEquals(listOf("1" to null, "2" to number, "4" to check), read((parts[0] + "\n\n" + parts[1] + "\n\n" + parts[2]).replace("3", "4")))
+    }
+
     @Test fun markdown_mode_matches_a_header_with_spaces_at_the_edges() {
         // Разбор разметки обрезает ячейки: заголовок «Цена » после первой же правки был бы уже «Цена».
         val typed = Block(

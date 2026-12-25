@@ -85,7 +85,7 @@ class AudioRecorderTest {
             assertTrue(block.sizeBytes > 0)
             val bytes = readMedia(context, block.file, null)
             assertEquals(block.sizeBytes, bytes?.size?.toLong())
-            ProxyFd.read(context, BytesSource(bytes!!)).use { fd ->
+            ProxyFd.read(context, BytesSource(bytes!!, Vault.current!!)).use { fd ->
                 assertNotNull("записанное не декодируется", decodeAudio(fd.fileDescriptor))
             }
         } finally {

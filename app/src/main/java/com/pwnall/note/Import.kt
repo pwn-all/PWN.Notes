@@ -85,12 +85,13 @@ class ArchiveTooBig : IOException("archive too big")
  * выход распаковщика, а не вход: мегабайт bzip2 разворачивается в десятки гигабайт.
  *
  * [packed] — сколько сжатого уже прочитано, где общего предела быть не может: он растёт вместе с прочитанным, по
- * [HONEST_RATIO] на байт. [over] — чем кончается превышение.
+ * [HONEST_RATIO] на байт. [over] — чем кончается превышение. [alive] бросает, когда работу остановили: замок её ждёт.
  */
 class UnpackBudget(
     private val maxBytes: Long = UNPACK_MAX_BYTES,
     private val packed: () -> Long = { 0 },
     private val over: () -> IOException = ::ArchiveTooBig,
+    private val alive: () -> Unit = {},
 ) {
     private var bytes = 0L
     private var entries = 0
@@ -123,6 +124,7 @@ class UnpackBudget(
     }
 
     fun take(count: Long) {
+        alive()
         bytes += count
         if (bytes > maxBytes + HONEST_RATIO * packed()) throw over()
     }
@@ -132,8 +134,8 @@ class UnpackBudget(
  * Один ввозимый файл. Счёт распаковки — общий на все его уровни вложенности; [files] — имена вложений, которые он
  * положил или взял готовыми, — общие на весь заход. [spare] — см. [vaultSpare].
  */
-private class Intake(val context: Context, val files: MutableSet<String>, spare: Long) {
-    val budget = UnpackBudget()
+private class Intake(val context: Context, val files: MutableSet<String>, spare: Long, val alive: () -> Unit) {
+    val budget = UnpackBudget(alive = alive)
 
     /** Сколько весит сам файл. */
     var packed = 0L
@@ -178,14 +180,15 @@ suspend fun importFiles(context: Context, sources: List<Uri>, spare: Long = vaul
         LiveMedia.hold(owner, files)
         var report = ImportReport()
         try {
-            withContext(importAlive.asContextElement(alive())) {
+            val alive = alive()
+            withContext(importAlive.asContextElement(alive)) {
                 sources.forEach { uri ->
                     // Остановленный ввоз не читает следующих файлов: их записи всё равно не лягут.
                     ensureActive()
                     val name = fileName(context, uri)
-                    val intake = Intake(context, files, spare)
+                    val intake = Intake(context, files, spare, alive)
                     report += runCatching { importOne(intake, uri, name) }
-                        .getOrElse { unreadable(name, it) }
+                        .getOrElse { if (it is CancellationException) throw it else unreadable(name, it) }
                 }
             }
         } finally {
@@ -220,14 +223,16 @@ private fun unreadable(name: String, error: Throwable? = null): ImportReport {
 }
 
 private suspend fun importOne(intake: Intake, uri: Uri, name: String): ImportReport {
-    val bytes = intake.context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+    // Без предела, но порциями: чтение, которое остановил замок, не дочитывается до конца.
+    val bytes = intake.context.contentResolver.openInputStream(uri)
+        ?.use { UnpackBudget(Long.MAX_VALUE, alive = intake.alive).counted(it).readBytes() }
         ?: return unreadable(name)
     intake.packed = bytes.size.toLong()
     return importBytes(intake, bytes, name)
 }
 
 /** Проверка для долгого разбора: ввоз, который остановил замок, бросает его посреди файла. */
-private suspend fun alive(): () -> Unit = currentCoroutineContext().let { context -> { context.ensureActive() } }
+internal suspend fun alive(): () -> Unit = currentCoroutineContext().let { context -> { context.ensureActive() } }
 
 /** Разбор одного файла по его имени и содержимому. Вынесено отдельно ради вложенных архивов. */
 private suspend fun importBytes(intake: Intake, bytes: ByteArray, name: String): ImportReport {
@@ -376,7 +381,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
 
     // Вложенные архивы Notion: `Export-{id}-Part-1.zip` внутри общего. Соседи ввозятся следом: в хранилище
     // Obsidian архив лежит и просто вложением.
-    val (nested, entries) = unpacked.entries.partition { it.key.lowercase().endsWith(".zip") }
+    val (nested, entries) = unpacked.entries.partition { it.key.lowercase().endsWith(".zip") && !isOwnMedia(it.key) }
         .let { (zips, rest) -> zips to rest.associate { it.key to it.value } }
     for ((inner, data) in nested) {
         try {
@@ -412,12 +417,13 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
     }
 
     val notes = mutableListOf<ImportedNote>()
-    val contents = notionContents(entries.keys)
+    val contents = notionContents(entries)
     // Одна на папку: `text.md` и `TEXT.md` в чужом архиве лежат рядом сотнями.
     val infos = HashMap<String, BundleInfo>()
     entries.forEach { (path, data) ->
         // Замок ждёт ввоза: остановленный не разбирает архив до конца.
         currentCoroutineContext().ensureActive()
+        if (isOwnMedia(path)) return@forEach
         val lower = path.lowercase()
         val attachment = { ref: String -> attachmentFor(stored, path, ref) }
         val bundle = bundleOf(path, entries)
@@ -498,14 +504,31 @@ private val PAGE_FILES = listOf(".html", ".htm")
 /** Файлы архива, которые ввоз разбирает как заметки. */
 private val NOTE_FILES = PAGE_FILES + listOf(".md", ".markdown", ".txt", ".enex")
 
+/** Номер страницы Notion в тексте её оглавления — до последней цифры: перед ним в ссылке стоит `%20`. */
+private val PAGE_NUMBER = Regex("[0-9a-f]{32}(?![0-9a-f])")
+
 /**
- * Оглавления выгрузки Notion — `index.html`, где только ссылки на страницы: у тех в имени номер. В архиве без таких
- * страниц `index.html` — обычная страница, и ввозится она как все.
+ * Оглавления выгрузки Notion — `index.html` со ссылками на страницы: у тех в имени номер, и он же в ссылке. `index.html`
+ * без таких ссылок — обычная страница, и ввозится она как все.
  */
-internal fun notionContents(paths: Set<String>): Set<String> {
-    val pages = paths.filter { path -> PAGE_FILES.any { path.endsWith(it, ignoreCase = true) } }
-    return if (pages.any { notionId(it).isNotEmpty() }) pages.filterTo(HashSet()) { it.substringAfterLast('/').startsWith("index.") } else emptySet()
+internal fun notionContents(entries: Map<String, ByteArray>): Set<String> {
+    val pages = entries.keys.filter { path -> PAGE_FILES.any { path.endsWith(it, ignoreCase = true) } }
+    val numbers = pages.mapTo(HashSet(), ::notionId) - ""
+    if (numbers.isEmpty()) return emptySet()
+    return pages.filter { it.substringAfterLast('/').startsWith("index.") }.filterTo(HashSet()) { path ->
+        var linked = false
+        entries.getValue(path).decodeToString().eachMatch(PAGE_NUMBER) { if (it.value in numbers) linked = true }
+        linked
+    }
 }
+
+/**
+ * Вложение собственной выгрузки ([exportMarkdown]): лежит в `media/` под именем, какое даёт только само приложение, — и
+ * остаётся вложением, будь оно хоть текстом, хоть страницей, хоть архивом.
+ */
+private val OWN_MEDIA = Regex("""(?:^|/)media/(?:imp-)?[0-9a-f-]{32,36}\.[^/]+$""")
+
+internal fun isOwnMedia(path: String): Boolean = OWN_MEDIA.containsMatchIn(path)
 
 /** Папка Google Keep в архиве Takeout. */
 private fun inKeep(path: String) = path.contains("Keep", ignoreCase = true)
@@ -515,6 +538,7 @@ private fun inKeep(path: String) = path.contains("Keep", ignoreCase = true)
  * `info.json` заметки Bear; прочие, как и таблицы `.csv`, кладутся, и на кого не сослались — назовёт отчёт ([unclaimed]).
  */
 internal fun isAttachment(path: String, entries: Map<String, ByteArray>): Boolean {
+    if (isOwnMedia(path)) return true
     val lower = path.lowercase()
     if (NOTE_FILES.any { lower.endsWith(it) }) return false
     if (!lower.endsWith(".json")) return true
@@ -726,13 +750,14 @@ private fun sameFiles(vault: Vault, sums: MutableMap<String, BackupFile?>, mine:
     }
 }
 
-/** Заголовок длиннее [TITLE_MAX] целиком становится первым абзацем, а названием — его начало: ничего не пропадает. */
-internal fun ImportedNote.withShortTitle(): ImportedNote {
-    if (title.length <= TITLE_MAX) return this
-    // Знак из двух половин пополам не режем.
-    val end = if (title[TITLE_MAX - 1].isHighSurrogate()) TITLE_MAX - 1 else TITLE_MAX
-    return copy(title = title.substring(0, end), blocks = listOf(Block(html = escapeHtmlText(title))) + blocks)
-}
+/** Чего не различает поисковый текст заметки ([plainOf]): отступы и строки кода, границы ячеек, адреса ссылок. */
+internal fun exactOf(blocks: List<Block>): List<Any> = blocks.map {
+    when (it.type) {
+        BlockType.CODE -> it.html.htmlToPlainText()
+        BlockType.TABLE -> it.rows
+        else -> linkAddresses(it.html)
+    }
+}.filter { it != emptyList<String>() }
 
 private fun fileNames(blocks: List<Block>): List<String> = blocks.map { it.file }.filter { it.isNotBlank() }
 
@@ -760,10 +785,11 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
     val report = Tally()
     val added = mutableListOf<Note>()
     val sums = HashMap<String, BackupFile?>()
-    val lists = HashMap<String, List<String>>()
-    suspend fun filesOf(id: String) = lists[id] ?: db.note(id)?.let { fileNames(decodeBlocks(it.body)) }?.also { lists[id] = it }
+    val read = HashMap<String, Pair<List<String>, List<Any>>>()
+    suspend fun stored(id: String) =
+        read[id] ?: db.note(id)?.let { decodeBlocks(it.body) }?.let { fileNames(it) to exactOf(it) }?.also { read[id] = it }
     notes.forEachIndexed { at, found ->
-        val imported = found.withShortTitle()
+        val imported = shortTitle(found.title, found.blocks).let { (title, blocks) -> found.copy(title = title, blocks = blocks) }
         val lost = mutableListOf<LostItem>()
         val label = imported.title
         if (imported.trashed) {
@@ -793,7 +819,11 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
         // Повтор определяем по содержимому: стабильного идентификатора нет ни у Keep, ни у ENEX,
         // а у тех, у кого он есть, он всё равно чужой и в нашей базе не хранится.
         val files = fileNames(blocks)
-        if (before.of(imported.title, plain).any { id -> filesOf(id)?.let { sameFiles(vault, sums, it, files) } == true }) {
+        val exact = exactOf(blocks)
+        if (before.of(imported.title, plain).any { id ->
+                stored(id)?.let { (theirs, same) -> same == exact && sameFiles(vault, sums, theirs, files) } == true
+            }
+        ) {
             report += ImportReport(skipped = 1, lost = lost)
             return@forEachIndexed
         }
@@ -1299,8 +1329,11 @@ private fun withAttachments(block: Block): List<Block> {
  */
 private val FENCE = Regex("""^\s*+(`{3,}+(?=[^`]*+$)|~{3,}+(?=[^~]*+$))\s*+([^\s`~{,:]*+)""")
 
+/** Ограда, которой строка [line] начинает блок кода; пусто — не начинает. */
+internal fun fenceOf(line: String): String = FENCE.find(line.trimEnd())?.groupValues?.get(1).orEmpty()
+
 /** Закрывает ограду [fence] такая же из того же знака или длиннее: короткая или другая внутри кода — сам код. */
-private fun closesFence(line: String, fence: String): Boolean =
+internal fun closesFence(line: String, fence: String): Boolean =
     line.trim().let { it.length >= fence.length && it.all { ch -> ch == fence[0] } }
 
 /** Какие из строк — блок кода, вместе с оградами. */
@@ -1309,7 +1342,7 @@ private fun codeLines(lines: List<String>): BooleanArray {
     return BooleanArray(lines.size) { at ->
         val inCode = fence.isNotEmpty()
         fence = when {
-            !inCode -> FENCE.find(lines[at].trimEnd())?.groupValues?.get(1).orEmpty()
+            !inCode -> fenceOf(lines[at])
             closesFence(lines[at], fence) -> ""
             else -> fence
         }

@@ -143,7 +143,9 @@ internal suspend fun installGrammarFrom(
         return@withContext null
     }
     val role = if ("encoder.onnx" in picked) "encoder.onnx" else "model.onnx"
-    catalogGrammar(hashes)?.repo ?: picked.getValue(role).name.substringBeforeLast('.')
+    val name = catalogGrammar(hashes)?.repo ?: picked.getValue(role).name.substringBeforeLast('.')
+    // Имя — вместе с заменой, без точки отмены между ними: иначе новая модель числилась бы прежней.
+    name.also { Prefs(context).grammarModel = it }
 }
 
 /**

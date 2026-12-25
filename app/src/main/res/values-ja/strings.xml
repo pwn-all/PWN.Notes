@@ -68,7 +68,7 @@
     <string name="transcribe_again">もう一度文字起こし</string>
     <string name="transcribing_audio">文字起こし中…</string>
     <string name="transcription_failed">録音を文字起こしできませんでした。STT のモデルを確認して、もう一度お試しください。</string>
-    <string name="file_recognizer_needed_msg">録音を文字起こしするには、設定 → 音声でローカル STT「音声認識」エンジンを選択してください。</string>
+    <string name="file_recognizer_needed_msg">録音を文字起こしするには、設定 → 音声でローカル STT「この端末の自前モデル」エンジンを選択してください。</string>
     <string name="save">保存</string>
     <string name="locked_title">メモはロックされています</string>
     <string name="unlock">ロック解除</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">正確な位置情報が必要です。おおよその位置情報では Android は場所を見守りません。アプリの設定で正確な位置情報を許可してください。</string>
     <string name="remind_place_no_notifications">アプリの通知がオフです。リマインダーは作動しますが表示されません。アプリの設定で通知をオンにしてください。</string>
     <string name="remind_place_failed">場所のリマインダーを設定できませんでした。</string>
-    <string name="editor_note_changed_elsewhere">メモが別のウィンドウで変更されました。ここでの編集は保存されていません</string>
+    <string name="editor_note_changed_elsewhere">メモが別のウィンドウで変更されました。ここで入力した内容は変更履歴にあります</string>
     <string name="speech_warn_read">「読み上げる」は、復号したメモの本文を音声合成エンジン（別のアプリ）に渡します。オフラインの音声を優先しますが、エンジンが本文をネットワークに送らないことはこのアプリでは確認できません。</string>
     <string name="speech_warn_dictate">音声入力はあなたの声を選んだ認識エンジンに渡します。それがこの端末だけで動くかはアプリには分からず、録音が端末の外へ出る可能性があります。より安全なのは自前モデルか「この端末で」です（設定 → 音声）。</string>
     <string name="speech_warn_transcribe">「文字起こし」は録音を選んだ認識アプリに渡します。それがこの端末だけで動くかはアプリには分からず、録音が端末の外へ出る可能性があります。より安全なのは自前モデルです（設定 → 音声）。</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown に独自の色はありません。文字とハイライトの色は失われます。</string>
     <string name="export_missing">読み取れず、バックアップに含まれていません: %1$s</string>
     <string name="export_damaged">バックアップに含まれていない破損レコード: %1$d</string>
+    <string name="export_unsealed">次の保護されたメモの以前のバージョンはまだ暗号化されていないため、含めていません：%1$s。各メモをパスワードで開いてから、もう一度書き出してください。</string>
     <string name="restore_kept">同じ名前で内容の違うファイルがすでにあり、そのまま残しました。復元したメモに別のファイルが表示されることがあります: %1$s</string>
     <string name="restore_folders_damaged">次のフォルダはここで破損しているため、復元されませんでした: %1$s</string>
     <string name="restore_notes_damaged">ここで破損しているため復元されなかったメモ: %1$d。バックアップには残っているので、ファイルを保管してください。</string>

@@ -12,7 +12,7 @@ import java.net.URLEncoder
 
 /** Файлы заметки для [Note.media]: вложения блоков и снимок фона. */
 fun mediaOf(blocks: List<Block>, bgPhoto: String): String =
-    (blocks.map { it.file } + bgPhoto).filter { it.isNotBlank() }.joinToString(" ")
+    readableFiles((blocks.map { it.file } + bgPhoto).filter { it.isNotBlank() }.joinToString(" "))
 
 /**
  * Расширение для имени вложения из чужого имени файла или типа. Имена в [Note.media] идут через

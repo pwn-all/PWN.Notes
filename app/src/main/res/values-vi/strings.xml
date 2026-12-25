@@ -68,7 +68,7 @@
     <string name="transcribe_again">Chuyển lại thành văn bản</string>
     <string name="transcribing_audio">Đang chuyển thành văn bản…</string>
     <string name="transcription_failed">Không thể chuyển bản ghi thành văn bản. Hãy kiểm tra mô hình trong STT rồi thử lại.</string>
-    <string name="file_recognizer_needed_msg">Để chuyển bản ghi thành văn bản, hãy chọn công cụ STT cục bộ “Nhận dạng giọng nói” trong Cài đặt → Giọng nói.</string>
+    <string name="file_recognizer_needed_msg">Để chuyển bản ghi thành văn bản, hãy chọn công cụ STT cục bộ “Mô hình riêng trên máy” trong Cài đặt → Giọng nói.</string>
     <string name="save">Lưu</string>
     <string name="locked_title">Ghi chú đang khoá</string>
     <string name="unlock">Mở khoá</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">Cần vị trí chính xác: với vị trí gần đúng, Android không theo dõi địa điểm. Hãy cho phép vị trí chính xác trong cài đặt ứng dụng.</string>
     <string name="remind_place_no_notifications">Thông báo của ứng dụng đang tắt: lời nhắc vẫn kích hoạt nhưng sẽ không hiện. Hãy bật chúng trong cài đặt ứng dụng.</string>
     <string name="remind_place_failed">Không đặt được lời nhắc theo địa điểm.</string>
-    <string name="editor_note_changed_elsewhere">Ghi chú đã được sửa ở cửa sổ khác — các chỉnh sửa ở đây chưa được lưu</string>
+    <string name="editor_note_changed_elsewhere">Ghi chú đã được sửa ở cửa sổ khác. Nội dung bạn nhập ở đây nằm trong lịch sử phiên bản</string>
     <string name="speech_warn_read">«Đọc to» giao văn bản đã giải mã của ghi chú cho bộ máy đọc giọng nói, một ứng dụng riêng. Giọng ngoại tuyến được ưu tiên, nhưng ứng dụng này không thể kiểm tra bộ máy có gửi văn bản qua mạng hay không.</string>
     <string name="speech_warn_dictate">Đọc chính tả gửi giọng nói của bạn tới công cụ nhận dạng đã chọn. Ứng dụng không biết công cụ đó có chỉ chạy trên điện thoại này hay không, nên bản ghi có thể rời khỏi thiết bị. An toàn hơn: mô hình riêng hoặc «Trên thiết bị này» trong Cài đặt → Giọng nói.</string>
     <string name="speech_warn_transcribe">«Chuyển thành văn bản» gửi bản ghi tới ứng dụng nhận dạng đã chọn. Ứng dụng này không biết nó có chỉ chạy trên điện thoại này hay không, nên bản ghi có thể rời khỏi thiết bị. An toàn hơn: mô hình riêng trong Cài đặt → Giọng nói.</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown không có màu tuỳ chọn: màu chữ và màu tô sáng sẽ mất.</string>
     <string name="export_missing">Không đọc được và không có trong bản sao lưu: %1$s</string>
     <string name="export_damaged">Bản ghi hỏng không có trong bản sao lưu: %1$d</string>
+    <string name="export_unsealed">Các phiên bản trước của những ghi chú được bảo vệ này chưa được mã hóa nên không có trong bản sao lưu: %1$s. Hãy mở từng ghi chú bằng mật khẩu của nó rồi xuất lại.</string>
     <string name="restore_kept">Ở đây đã có tệp cùng tên nhưng khác nội dung và tệp đó được giữ lại. Ghi chú khôi phục có thể hiện nhầm tệp: %1$s</string>
     <string name="restore_folders_damaged">Các thư mục này bị hỏng ở đây và không được khôi phục: %1$s</string>
     <string name="restore_notes_damaged">Ghi chú bị hỏng ở đây và không được khôi phục: %1$d. Chúng vẫn còn trong bản sao lưu, hãy giữ lại tệp.</string>

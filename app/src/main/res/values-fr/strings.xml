@@ -68,7 +68,7 @@
     <string name="transcribe_again">Transcrire à nouveau</string>
     <string name="transcribing_audio">Transcription…</string>
     <string name="transcription_failed">Impossible de transcrire l’enregistrement. Vérifiez le modèle dans STT et réessayez.</string>
-    <string name="file_recognizer_needed_msg">Pour transcrire les enregistrements, sélectionnez le moteur STT local « Reconnaissance vocale » dans Paramètres → Parole.</string>
+    <string name="file_recognizer_needed_msg">Pour transcrire les enregistrements, sélectionnez le moteur STT local « Modèle propre sur l\'appareil » dans Paramètres → Parole.</string>
     <string name="save">Enregistrer</string>
     <string name="locked_title">Les notes sont verrouillées</string>
     <string name="unlock">Déverrouiller</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">Il faut la position exacte : avec la position approximative, Android ne surveille pas les lieux. Autorisez la position exacte dans les paramètres de l\'appli.</string>
     <string name="remind_place_no_notifications">Les notifications de l\'appli sont désactivées : le rappel se déclenchera mais ne s\'affichera pas. Activez-les dans les paramètres de l\'appli.</string>
     <string name="remind_place_failed">Impossible de programmer le rappel de lieu.</string>
-    <string name="editor_note_changed_elsewhere">La note a été modifiée dans une autre fenêtre — les modifications faites ici n\'ont pas été enregistrées</string>
+    <string name="editor_note_changed_elsewhere">La note a été modifiée dans une autre fenêtre. Ce que vous avez saisi ici est dans l\'historique des versions</string>
     <string name="speech_warn_read">« Lire à voix haute » confie le texte déchiffré de la note au moteur de synthèse vocale, une autre appli. Les voix hors ligne sont privilégiées, mais cette appli ne peut pas vérifier que le moteur n\'enverra pas le texte sur le réseau.</string>
     <string name="speech_warn_dictate">La dictée envoie votre voix au moteur de reconnaissance choisi. L\'appli ne sait pas s\'il fonctionne uniquement sur ce téléphone : l\'enregistrement peut quitter l\'appareil. Plus sûr : modèle propre ou « Sur cet appareil » dans Paramètres → Parole.</string>
     <string name="speech_warn_transcribe">« Transcrire » envoie l\'enregistrement à l\'appli de reconnaissance choisie. L\'appli ne sait pas si elle fonctionne uniquement sur ce téléphone : l\'enregistrement peut quitter l\'appareil. Plus sûr : modèle propre dans Paramètres → Parole.</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown n\'a pas de couleurs personnalisées : celles du texte et du surlignage seront perdues.</string>
     <string name="export_missing">Illisible et absent de la sauvegarde : %1$s</string>
     <string name="export_damaged">Enregistrements endommagés absents de la sauvegarde : %1$d</string>
+    <string name="export_unsealed">Les versions antérieures de ces notes protégées ne sont pas encore chiffrées et ont été laissées de côté : %1$s. Ouvrez chaque note avec son mot de passe, puis exportez à nouveau.</string>
     <string name="restore_kept">Un fichier de même nom mais de contenu différent existait déjà ici et a été gardé. Une note restaurée peut afficher le mauvais : %1$s</string>
     <string name="restore_folders_damaged">Ces dossiers sont endommagés ici et n’ont pas été restaurés : %1$s</string>
     <string name="restore_notes_damaged">Notes endommagées ici et non restaurées : %1$d. Elles sont toujours dans la sauvegarde, gardez le fichier.</string>

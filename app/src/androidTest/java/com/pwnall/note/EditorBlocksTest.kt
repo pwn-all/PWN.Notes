@@ -214,6 +214,37 @@ class EditorBlocksTest {
         cells.assertCountEquals(406)
     }
 
+    /** Откат к версии меняет таблицу целиком: добавленного в ней нет, и показывать весь её хвост незачем. */
+    @Test
+    fun после_замены_таблицы_снова_видна_только_порция() {
+        val rows = List(1_000) { r -> listOf("a$r", "b$r") }
+        table(rows)
+        compose.onNodeWithContentDescription(text(R.string.table_add_row)).performSemanticsAction(SemanticsActions.OnClick)
+        cells.assertCountEquals(404)
+
+        compose.runOnIdle { block = block.copy(rows = List(2_000) { r -> listOf("c$r", "d$r") }) }
+        cells.assertCountEquals(402)
+    }
+
+    /** Ввод дополняет только свою строку: одна длинная среди тысяч коротких раздула бы таблицу в миллионы ячеек. */
+    @Test
+    fun ввод_в_рваную_таблицу_не_дополняет_чужих_строк() {
+        table(listOf(listOf("a", "b", "c"), listOf("1"), listOf("2")))
+
+        cells[4].performTextInput("x")
+
+        assertEquals(listOf(listOf("a", "b", "c"), listOf("1", "x"), listOf("2")), rows())
+    }
+
+    @Test
+    fun новый_столбец_широкой_таблицы_виден() {
+        table(listOf(List(50) { "h$it" }))
+        cells.assertCountEquals(50)
+
+        compose.onNodeWithContentDescription(text(R.string.table_add_column)).performSemanticsAction(SemanticsActions.OnClick)
+        cells.assertCountEquals(51)
+    }
+
     /** Такую таблицу приносит только подделанная копия: ввод в неё закрывал приложение. */
     @Test
     fun таблица_без_единой_ячейки_принимает_ввод() {

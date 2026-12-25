@@ -2,6 +2,7 @@ package com.pwnall.note
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -1096,8 +1097,35 @@ type_: 1"""
     @Test
     fun `оглавление Notion не ввозится, а index-html чужого архива - обычная страница`() {
         val page = "Export/Дом 0123456789abcdef0123456789abcdef.html"
-        assertEquals(setOf("Export/index.html"), notionContents(setOf("Export/index.html", page, "Export/index.md")))
-        assertEquals(emptySet<String>(), notionContents(setOf("Сайт/index.html", "Сайт/о нас.html", "0123456789abcdef0123456789abcdef.png")))
+        val list = """<a href="%D0%94%D0%BE%D0%BC%200123456789abcdef0123456789abcdef.html">Дом</a>"""
+        fun contents(vararg files: Pair<String, String>) = notionContents(files.associate { it.first to it.second.toByteArray() })
+        // Рядом с выгрузкой — и чужая страница с тем же именем: на страницы Notion она не ссылается.
+        assertEquals(
+            setOf("Export/index.html"),
+            contents("Export/index.html" to list, page to "", "Export/index.md" to list, "Сайт/index.html" to "<p>Добро пожаловать"),
+        )
+        assertEquals(emptySet<String>(), contents("Сайт/index.html" to list, "Сайт/о нас.html" to "", "0123456789abcdef0123456789abcdef.png" to ""))
+    }
+
+    @Test
+    fun `вложение собственной выгрузки остаётся вложением, на что бы ни было похоже`() {
+        val id = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d"
+        val own = listOf("media/$id.txt", "Папка/media/imp-$id.zip", "media/0123456789abcdef0123456789abcdef.md", "media/$id.html")
+        val entries = (own + listOf("media/мысли.md", "$id.txt", "media/папка/$id.md")).associateWith { ByteArray(0) }
+        assertEquals(own, entries.keys.filter { isOwnMedia(it) })
+        assertTrue(own.all { isAttachment(it, entries) })
+        assertFalse(isAttachment("media/мысли.md", entries))
+    }
+
+    @Test
+    fun `повтор отличается от другой заметки и отступами кода, и ячейками, и адресами`() {
+        fun code(text: String) = listOf(Block(type = BlockType.CODE, html = text))
+        assertNotEquals(exactOf(code("if x:\n    a()\nb()")), exactOf(code("if x:\n    a()\n    b()")))
+        fun table(vararg cells: String) = listOf(Block(type = BlockType.TABLE, rows = listOf(cells.toList())))
+        assertNotEquals(exactOf(table("a b", "c")), exactOf(table("a", "b c")))
+        fun link(to: String) = listOf(Block(html = """см. <a href="$to">сюда</a>"""), Block(html = "просто текст"))
+        assertNotEquals(exactOf(link("https://a.b")), exactOf(link("https://a.c")))
+        assertEquals(exactOf(link("https://a.b")), exactOf(link("https://a.b") + Block(html = "ещё текст")))
     }
 
     @Test
@@ -1330,11 +1358,11 @@ type_: 1"""
         val note = parseMarkdownFile("# " + long.replace("<", "&lt;") + "\n\nтекст", "n.md")!!
         assertEquals(long, note.title)
 
-        val short = note.withShortTitle()
+        val (title, blocks) = shortTitle(note.title, note.blocks)
         // Смайлик на самой границе не разрезан.
-        assertEquals(long.take(TITLE_MAX - 1), short.title)
-        assertEquals(listOf(long, "текст"), text(short))
-        assertSame(short, short.withShortTitle())
+        assertEquals(long.take(TITLE_MAX - 1), title)
+        assertEquals(listOf(long.take(TITLE_MAX - 1), "\uD83D\uDE00 хвост", "текст"), text(note.copy(blocks = blocks)))
+        assertSame(blocks, shortTitle(title, blocks).second)
     }
 
     @Test

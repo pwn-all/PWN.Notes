@@ -465,7 +465,7 @@ fun TemplatesScreen(vm: NotesVm, onUse: (Note) -> Unit, onBack: () -> Unit) {
                         ) {
                             Column(Modifier.weight(1f).padding(vertical = 16.dp)) {
                                 Text(
-                                    template.title.ifBlank { stringResource(R.string.untitled) },
+                                    template.title.take(TITLE_MAX).ifBlank { stringResource(R.string.untitled) },
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -732,7 +732,7 @@ fun CalendarScreen(vm: NotesVm, onOpen: (Note) -> Unit, onBack: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                note.title.ifBlank { stringResource(R.string.untitled) },
+                                note.title.take(TITLE_MAX).ifBlank { stringResource(R.string.untitled) },
                                 modifier = Modifier.weight(1f),
                                 fontSize = 15.sp,
                                 maxLines = 1,

@@ -491,12 +491,8 @@ fun planApply(
                 updated += incoming
                 replaced += current
                 val news = !incoming.knowsText(current)
-                // Предков нет — прислал 4.0.4: там прежний текст от правки отличает только дата.
-                if (news && incoming.encrypted && !current.encrypted &&
-                    (incoming.past.isNotEmpty() || current.updatedAt > incoming.updatedAt)
-                ) {
-                    unseen += current.id
-                }
+                // И от 4.0.4, где предков нет: знали ли там этот текст, не сказать, а лишняя версия лучше пропавшей правки.
+                if (news && incoming.encrypted && !current.encrypted) unseen += current.id
                 // Здесь дата не поможет: пропал бы текст, а лишняя заметка — нет. Тот же ли ключ под другой солью, без
                 // пароля не понять.
                 if (news && current.encrypted && (!incoming.encrypted || incoming.salt != current.salt)) {

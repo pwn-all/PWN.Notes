@@ -7,7 +7,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 ### Notes are not lost
 - Two windows on one note no longer overwrite each other's text without a trace: text a window has not seen goes to
   the version history. This also holds for leaving a blank note, deleting, restoring, changing the protection and after
-  marking the note as a favourite in the list.
+  marking the note as a favourite in the list. A reminder or tag changed in one window stays when the other saves.
 - An edit survives the next sync also if the clock of one phone is wrong, even by years. The older text came back, and
   with it the older password or no password at all. Each note now knows which versions it was made from. With 4.0.4 on
   the other phone the dates still decide, with one exception: a note taken back there to a state both phones had before
@@ -20,8 +20,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   sync brings it to the other phone too. No password opened it before. After a password change on a phone with 4.0.4 the
   older text stays this way as well: the app cannot tell whether it was known there.
 - Any other text a sync replaces stays in the version history, also if the history is full and has later dates only.
-- A reminder, a place or a background no longer changes the date of a note or moves it to the top of the list, also of a
-  protected one. Its text was encrypted anew each time and counted as changed.
+- A reminder, a place or the colour of a background no longer changes the date of a note or moves it to the top of the
+  list, also of a protected one. Its text was encrypted anew each time and counted as changed.
 - The app asks before you leave a note whose last changes could not be stored, for example on a full disk.
 - Protecting or deleting a note while a recording or dictation runs finishes and stores it first. The recording used to
   be lost. If the storage is full, the recording stays on the screen until it can be saved.
@@ -41,6 +41,12 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   arrived right after that could store it as open text, and the password did not open it any more.
 - Changing the protection of a note in a second window while a backup is being restored no longer deletes the pictures
   and files of the restored notes.
+- A restore whose notes could not be stored says so. It reported success, and the notes were gone after the next lock.
+- A picture, file or table added in Markdown mode while the cursor is inside a code block stands below the block. It
+  became part of the code, and the picture was lost.
+- An attachment that is itself a text, a web page or an archive stays an attachment when a Markdown export of the app is
+  imported again. It became a note of its own.
+- A long note with more than 4096 characters of tags keeps them all.
 - Restoring a backup says how many of its notes were skipped because their record on this phone is damaged. Making one
   also counts the version history of such a note as not in the backup.
 - Folders inside a folder whose record is damaged stand on the top level. They could not be opened, renamed or deleted.
@@ -83,8 +89,9 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   addresses of clipped pages and encrypted parts, and a file the text does not show is added at the end of the note.
 - A Google Keep import brings each note once, not a second time from its web page, and leaves the Keep trash out. The
   report names what was in the trash, and reminders. Web pages saved in Keep arrive as links.
-- An import skips a note only if you already have one with the same title, text and attachments. A different note with
-  the same title used to be left out, and notes without a title came twice.
+- An import skips a note only if you already have one with the same title, text and attachments, including the cells of
+  tables, the indents of code and the addresses of links. A different note with the same title used to be left out, and
+  notes without a title came twice.
 - A Joplin import keeps notebooks inside notebooks, tags, the dates of notes and the state of to-dos. Notes in HTML,
   such as saved web pages, arrive with their headings, lists and pictures instead of a text full of tags. The report
   names encrypted notes and what was in the trash.
@@ -122,6 +129,9 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Deleting a note, clearing its history or setting its password removes the old attachments and versions also when a
   record of the vault is damaged. They stayed in the vault and in backups. Files a damaged note may still need are kept,
   and backups leave out files that certainly belong to no note.
+- A backup without a password leaves out versions of a protected note that are still open text, such as an edit that came
+  with a sync, and names the note. The app protects them when you open it.
+- A picture of a protected note that another app has open can no longer be read there after the lock.
 - If the settings of a space are damaged, reminders in the background, note titles in them and the widget are off until
   you turn them on again, and the app says so. It used to allow all of them, and forgot changed settings at each lock.
 - The upgrade from 3.x no longer leaves the number of a hidden note in an ordinary note that was chained to it.
@@ -144,8 +154,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A note with thousands of list items, or with a table of thousands of rows, opens in parts with a "More" button below.
   The app stopped responding each time such a note was opened.
 - A drawing stays inside its canvas when the phone is turned while you draw. Its lower part was out of reach.
-- A title of megabytes in an imported file, a backup or a sync no longer closes the app each time a note is opened. The
-  import keeps its first 4096 characters as the title and the whole line in the text.
+- A title of megabytes in an imported file, a backup or a sync no longer closes the app each time a note is opened. An
+  import and the editor keep its first 4096 characters as the title and put the whole line into the text.
 - Neither does a folder name or a preview text of that size in a damaged or forged backup.
 - An attachment whose line is pasted twice in Markdown mode is two attachments. Deleting one removed both.
 - The question before a backup counts the notes in the trash, which the backup contains, and names their number.
@@ -190,6 +200,13 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Folders many levels deep keep their names on the screen, and folders that lie in each other can be opened and deleted.
 - Codes such as `&#169;` that you typed yourself stay in the list and in the search after a restart. The app put the
   sign there instead, and the note counted as changed at the next sync.
+- Dictation with the recogniser of the phone keeps the last phrase if you stop right after it.
+- A reminder moved to a later time while the old one goes off is still there after a restart of the phone.
+- The preview scrolls a wide table sideways instead of squeezing its columns, and shorter rows stay below their headings.
+- Tables with the same heading keep their column types in Markdown mode, each its own.
+- The widget shows long notes too, and says that it is locked if a space does not allow it. They were left out, and it
+  said that there are no notes.
+- A PDF export of a long text without spaces, such as Japanese, no longer takes minutes.
 - A date before 1900 in a date column of a table no longer crashes the app when you tap it.
 - Text on a note's own background is readable in both themes, including tables, links, footnotes and similar notes.
 - A template can stop being one, or be deleted, on the templates screen.

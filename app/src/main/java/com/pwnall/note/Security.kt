@@ -250,9 +250,9 @@ object Attempts {
         val pause = pause(state.fails)
         if (pause == 0L) return 0L
         val now = SystemClock.elapsedRealtime()
-        // Та же загрузка — по часам с загрузки; после перезагрузки (или номер загрузки не прочесть) пауза идёт
-        // с её начала: настенные часы переводят в обе стороны.
-        val left = if (state.boot != -1 && state.boot == prefs.bootCount && now >= state.at) state.at + pause - now else pause - now
+        // Та же загрузка — по часам с загрузки; после перезагрузки пауза идёт с её начала: настенные часы переводят в обе
+        // стороны. Номер загрузки не прочесть (-1) — считается той же: иначе спустя четверть часа работы пауз не было бы.
+        val left = if (state.boot == prefs.bootCount && now >= state.at) state.at + pause - now else pause - now
         return left.coerceIn(0L, pause)
     }
 

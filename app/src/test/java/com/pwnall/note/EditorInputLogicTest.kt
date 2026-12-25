@@ -268,6 +268,8 @@ class EditorInputLogicTest {
         // Обратно и снова боком — всё уже внутри: рисунок не мельчает с каждым поворотом.
         assertSame(turned, turned.inside(900f, 1_800f).inside(1_800f, 900f))
         assertSame("холст ещё не измерен", tall, tall.inside(0f, 0f))
+        // И на полпроцента: вышедшая за край точка была бы обрезана.
+        assertEquals(1_791f, tall.inside(900f, 1_791f).first().points[3], 0.01f)
         assertEquals(emptyList<Stroke>(), emptyList<Stroke>().inside(100f, 100f))
     }
 

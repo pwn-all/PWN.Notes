@@ -83,11 +83,13 @@ internal fun replaceModel(dir: File, staging: File): Boolean {
 /** Прежняя модель на время замены ([replaceModel]). */
 private fun replacedDir(dir: File): File = File(dir.path + ".old")
 
-/** Убирает прежнюю модель. Замену оборвали между двумя переименованиями — на месте нет никакой, и прежняя возвращается. */
+/**
+ * Убирает прежнюю модель. Замену оборвали между двумя переименованиями — на месте нет никакой, и прежняя возвращается; не
+ * вернулась — остаётся до следующего раза: другой целой нет.
+ */
 internal fun dropReplaced(dir: File) {
     val old = replacedDir(dir)
-    if (!dir.exists()) old.renameTo(dir)
-    old.deleteRecursively()
+    if (!dir.exists()) old.renameTo(dir) else old.deleteRecursively()
 }
 
 /** Распакованный файл по пути из описания. Одинаковые имена в разных папках различает только полный путь. */

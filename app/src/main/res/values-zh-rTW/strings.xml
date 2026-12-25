@@ -68,7 +68,7 @@
     <string name="transcribe_again">重新轉寫</string>
     <string name="transcribing_audio">正在轉寫…</string>
     <string name="transcription_failed">無法轉寫錄音。請檢查 STT 中的模型後再試一次。</string>
-    <string name="file_recognizer_needed_msg">若要轉寫錄音，請在「設定 → 語音」中選擇本機 STT「語音辨識」引擎。</string>
+    <string name="file_recognizer_needed_msg">若要轉寫錄音，請在「設定 → 語音」中選擇本機 STT「本機自帶模型」引擎。</string>
     <string name="save">儲存</string>
     <string name="locked_title">筆記已鎖定</string>
     <string name="unlock">解鎖</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">需要精確位置：使用大概位置時，Android 不會留意地點。請在應用程式設定中允許精確位置。</string>
     <string name="remind_place_no_notifications">應用程式通知已關閉：提醒會觸發，但不會顯示。請在應用程式設定中開啟通知。</string>
     <string name="remind_place_failed">無法設定地點提醒。</string>
-    <string name="editor_note_changed_elsewhere">筆記已在另一個視窗中被修改，這裡的編輯未儲存</string>
+    <string name="editor_note_changed_elsewhere">筆記已在另一個視窗中被修改。您在這裡輸入的內容在版本紀錄中</string>
     <string name="speech_warn_read">「朗讀」會把筆記解密後的文字交給語音合成引擎——另一個應用程式。會優先選擇離線語音，但本應用程式無法確認引擎不會把文字傳送到網路。</string>
     <string name="speech_warn_dictate">語音輸入會把你的聲音交給所選的辨識引擎。本應用程式無法得知它是否只在這支手機上運作，錄音可能離開裝置。更穩妥的是本機自帶模型或「在本機上」：設定 → 語音。</string>
     <string name="speech_warn_transcribe">「轉寫」會把錄音交給所選的辨識應用程式。本應用程式無法得知它是否只在這支手機上運作，錄音可能離開裝置。更穩妥的是本機自帶模型：設定 → 語音。</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown 沒有自訂顏色：文字顏色與螢光標示顏色都會遺失。</string>
     <string name="export_missing">無法讀取，未包含在備份中：%1$s</string>
     <string name="export_damaged">未包含在備份中的損壞記錄：%1$d</string>
+    <string name="export_unsealed">以下受保護筆記的較早版本尚未加密，因此未包含在備份中：%1$s。請用各自的密碼開啟每則筆記，然後重新匯出。</string>
     <string name="restore_kept">這裡已有同名但內容不同的檔案，已保留原檔案。還原的筆記可能顯示錯誤的檔案：%1$s</string>
     <string name="restore_folders_damaged">以下資料夾在此處已損壞，未還原：%1$s</string>
     <string name="restore_notes_damaged">在此處已損壞、未還原的筆記：%1$d。備份中仍有這些筆記，請保留該檔案。</string>

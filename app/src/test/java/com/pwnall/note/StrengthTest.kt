@@ -19,6 +19,13 @@ class StrengthTest {
     }
 
     @Test
+    fun `буква, набранная с отдельным знаком, — та же одна буква`() {
+        val (whole, parts) = "йёйёйё1" to "и\u0306е\u0308и\u0306е\u0308и\u0306е\u03081"
+        assertFalse(Strength.acceptable(parts))
+        assertEquals(Strength.of(whole).bits, Strength.of(parts).bits, 0.0)
+    }
+
+    @Test
     fun `без ПИНа цифры — тоже пароль, не короче восьми`() {
         assertFalse(Strength.acceptable("1234", pinAllowed = false))
         assertFalse(Strength.acceptable("۱۲۳۴۵۶۷", pinAllowed = false))

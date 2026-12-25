@@ -130,7 +130,7 @@ class EditorRecordingTest {
         assertNotNull("записи в заметке нет", sound)
         val bytes = readMedia(context, sound!!.file, key)
         assertNotNull("запись не открывается ключом заметки", bytes)
-        ProxyFd.read(context, BytesSource(bytes!!)).use { fd ->
+        ProxyFd.read(context, BytesSource(bytes!!, Vault.current!!)).use { fd ->
             assertNotNull("записанное не декодируется", decodeAudio(fd.fileDescriptor))
         }
     }

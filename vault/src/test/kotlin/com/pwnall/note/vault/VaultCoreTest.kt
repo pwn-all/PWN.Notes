@@ -117,6 +117,22 @@ class VaultCoreTest {
     }
 
     @Test
+    fun `рост, оборванный посреди блока, не сдвигает следующий`() {
+        val (file, c) = create(blocks = 4)
+        c.close()
+        RandomAccessFile(file, "rw").use { it.setLength(file.length() + Container.BLOCK / 2) }
+
+        val bytes = VaultCrypto.random(Container.BLOCK)
+        Container.open(file, fast)!!.use {
+            it.grow(2)
+            assertEquals(6, it.blocks)
+            it.writeBlock(5, bytes)
+        }
+        assertEquals(0L, (file.length() - Container.HEADER_BYTES) % Container.BLOCK)
+        Container.open(file, fast)!!.use { assertArrayEquals(bytes, it.readBlock(5)) }
+    }
+
+    @Test
     fun `нулевой хвост после сорванного роста заполняется при открытии`() {
         val (file, c) = create(blocks = 4)
         c.close()

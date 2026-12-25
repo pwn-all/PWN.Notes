@@ -80,8 +80,8 @@ import com.pwnall.note.PatchKind
 import com.pwnall.note.PatchLine
 import com.pwnall.note.R
 import com.pwnall.note.RENAME_MIN
-import com.pwnall.note.RENAME_MIN
 import com.pwnall.note.REVISIONS
+import com.pwnall.note.TITLE_MAX
 import com.pwnall.note.abbrev
 import com.pwnall.note.asListDate
 import com.pwnall.note.commitChain
@@ -328,7 +328,7 @@ private fun NotePane(version: HistoryVersion, key: SecretKey?, diff: List<DiffLi
     ) {
         if (version.title.isNotBlank()) {
             Text(
-                version.title,
+                version.title.take(TITLE_MAX),
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -453,7 +453,7 @@ private fun GitLog(
     // Не меньше двух знаков: иначе колонка дёргалась бы, пока сравнения досчитываются.
     val numberWidth = maxOf(2, statNumberWidth(stats))
     val maxChange = stats.maxOf { it.added + it.removed }
-    val headPath = quotePath(versions.first().title.ifBlank { untitled })
+    val headPath = quotePath(versions.first().title.take(TITLE_MAX).ifBlank { untitled })
     // Черновики нумеруются как у git в `stash list`: самый свежий — stash@{0}.
     val stashes = versions.filter { it.draft }.map { it.id }
     // Двадцать первая настоящая запись значит, что историю обрезали. Черновики в этот счёт
@@ -465,7 +465,7 @@ private fun GitLog(
         val graphWidth = statGraphWidth((maxWidth / cell).toInt(), numberWidth)
         LazyColumn(Modifier.fillMaxSize()) {
             itemsIndexed(versions, key = { _, version -> version.id }) { index, version ->
-                val path = quotePath(version.title.ifBlank { untitled })
+                val path = quotePath(version.title.take(TITLE_MAX).ifBlank { untitled })
                 // Переименование считаем по тем же правилам, что git: пути сравниваем уже
                 // подставленные (два пустых заголовка — это один и тот же «Untitled.md»),
                 // и ниже порога похожести git переименования не видит вовсе.
@@ -473,7 +473,7 @@ private fun GitLog(
                     similarity(diffs[version.id].orEmpty()) >= RENAME_MIN
                 LogRow(
                     sha = names.commit(index),
-                    subject = version.title.ifBlank { untitled },
+                    subject = version.title.take(TITLE_MAX).ifBlank { untitled },
                     date = if (version.id == CURRENT_VERSION) now else version.at.asListDate(),
                     // Для git переименование — и в `--stat` он печатает обе стороны стрелкой.
                     path = if (renamed) renamePath(headPath, path) else path,

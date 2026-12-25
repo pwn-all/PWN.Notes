@@ -276,6 +276,8 @@ class EditorArrivalsTest {
         compose.waitUntil(15_000) { stacked == 1 }
         compose.waitForIdle()
         assertEquals("запись вернула прежнюю защиту", "шифр", stored().body)
+        // Набранное не пропало: оно в истории заметки.
+        compose.waitUntil(15_000) { runBlocking { db.revisions().byNote("n") }.any { it.title == "набрано здесь" } }
 
         compose.runOnUiThread { back.onBackPressed() }
         compose.waitUntil(15_000) { closed }
@@ -296,6 +298,22 @@ class EditorArrivalsTest {
         assertEquals("Покупки", stored().title)
         assertEquals("чек на молоко", arrived(BlockType.IMAGE)?.transcript)
         assertEquals("чек на молоко", stored().attached)
+    }
+
+    /** Такой строки поле ввода не раскладывает: приложение падало при каждом открытии заметки. */
+    @Test fun заметка_с_огромным_заголовком_открывается_и_ничего_не_теряет() {
+        val long = "а".repeat(300_000)
+        open(note = Note(id = "n", title = long, body = listOf(Block(html = "текст")).encode()))
+        awaitTitle()
+        compose.onNode(title).performTextInput("б")
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitUntil(30_000) { closed }
+
+        val saved = runBlocking { db.note("n")!! }
+        assertTrue(saved.title.length <= TITLE_MAX)
+        val lines = decodeBlocks(saved.body).map { it.html }
+        assertEquals(long, lines.dropLast(1).joinToString(""))
+        assertEquals("текст", lines.last())
     }
 
     /** Вопрос об удалении открыт, а текст снимка приехал: подтверждённое удаление всё равно удаляет. */

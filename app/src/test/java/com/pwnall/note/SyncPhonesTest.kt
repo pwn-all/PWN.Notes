@@ -107,9 +107,9 @@ class SyncPhonesTest {
             )
         }
         owed.forEach { (id, texts) ->
-            // Бывает, что такая заметка уже есть — с другого телефона, и там её правили дальше.
+            // Бывает, что такая заметка уже есть — с другого телефона, и там её правили дальше. Заведённая здесь открывает всё сама.
             val aside = plan.aside[id].orEmpty()
-            val left = to.readable(id) + to.readable(aside) + to.notes[aside]?.texts.orEmpty()
+            val left = to.readable(id) + to.readable(aside) + to.notes[aside]?.texts?.takeIf { aside !in own }.orEmpty()
             assertTrue("не открыть ${texts - left}: ${plan.replaced.find { it.id == id }} ← ${to.notes[id]?.note}", left.containsAll(texts))
         }
         owed.clear()

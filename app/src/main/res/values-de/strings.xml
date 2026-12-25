@@ -68,7 +68,7 @@
     <string name="transcribe_again">Erneut transkribieren</string>
     <string name="transcribing_audio">Wird transkribiert…</string>
     <string name="transcription_failed">Die Aufnahme konnte nicht transkribiert werden. Prüfen Sie das Modell in STT und versuchen Sie es erneut.</string>
-    <string name="file_recognizer_needed_msg">Wählen Sie für Aufnahmen den lokalen STT-Dienst „Spracherkennung“ unter Einstellungen → Sprache.</string>
+    <string name="file_recognizer_needed_msg">Wählen Sie für Aufnahmen den lokalen STT-Dienst „Eigenes Modell auf dem Gerät“ unter Einstellungen → Sprache.</string>
     <string name="save">Speichern</string>
     <string name="locked_title">Notizen sind gesperrt</string>
     <string name="unlock">Entsperren</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">Dafür ist der genaue Standort nötig: Mit dem ungefähren beobachtet Android keine Orte. Erlaube den genauen Standort in den App-Einstellungen.</string>
     <string name="remind_place_no_notifications">Die Benachrichtigungen der App sind aus: Die Erinnerung löst aus, wird aber nicht angezeigt. Schalte sie in den App-Einstellungen ein.</string>
     <string name="remind_place_failed">Die Ortserinnerung konnte nicht gesetzt werden.</string>
-    <string name="editor_note_changed_elsewhere">Die Notiz wurde in einem anderen Fenster geändert – die Änderungen hier wurden nicht gespeichert</string>
+    <string name="editor_note_changed_elsewhere">Die Notiz wurde in einem anderen Fenster geändert. Was Sie hier eingegeben haben, steht im Versionsverlauf</string>
     <string name="speech_warn_read">„Vorlesen“ gibt den entschlüsselten Text der Notiz an die Sprachausgabe weiter – eine eigene App. Offline-Stimmen werden bevorzugt, aber diese App kann nicht prüfen, ob die Engine den Text ins Netz schickt.</string>
     <string name="speech_warn_dictate">Beim Diktieren geht Ihre Stimme an die gewählte Erkennungs-Engine. Ob sie nur auf diesem Telefon arbeitet, weiß die App nicht – die Aufnahme kann das Gerät verlassen. Sicherer: eigenes Modell oder „Auf diesem Gerät“ unter Einstellungen → Sprache.</string>
     <string name="speech_warn_transcribe">„Transkribieren“ gibt die Aufnahme an die gewählte Erkennungs-App weiter. Ob sie nur auf diesem Telefon arbeitet, weiß die App nicht – die Aufnahme kann das Gerät verlassen. Sicherer: eigenes Modell unter Einstellungen → Sprache.</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown kennt keine eigenen Farben: Text- und Markierungsfarben gehen verloren.</string>
     <string name="export_missing">Nicht lesbar und nicht in der Sicherung: %1$s</string>
     <string name="export_damaged">Beschädigte Einträge, die in der Sicherung fehlen: %1$d</string>
+    <string name="export_unsealed">Frühere Versionen dieser geschützten Notizen sind noch nicht verschlüsselt und fehlen in der Sicherung: %1$s. Öffnen Sie jede Notiz mit ihrem Passwort und exportieren Sie erneut.</string>
     <string name="restore_kept">Eine Datei mit gleichem Namen, aber anderem Inhalt war schon da und wurde behalten. Eine wiederhergestellte Notiz zeigt vielleicht die falsche: %1$s</string>
     <string name="restore_folders_damaged">Diese Ordner sind hier beschädigt und wurden nicht wiederhergestellt: %1$s</string>
     <string name="restore_notes_damaged">Notizen, die hier beschädigt sind und nicht wiederhergestellt wurden: %1$d. In der Sicherung sind sie noch, behalte die Datei.</string>

@@ -68,7 +68,7 @@
     <string name="transcribe_again">Transkripsikan lagi</string>
     <string name="transcribing_audio">Mentranskripsikan…</string>
     <string name="transcription_failed">Rekaman tidak dapat ditranskripsikan. Periksa model di STT lalu coba lagi.</string>
-    <string name="file_recognizer_needed_msg">Untuk mentranskripsikan rekaman, pilih mesin STT lokal “Pengenalan Ucapan” di Setelan → Ucapan.</string>
+    <string name="file_recognizer_needed_msg">Untuk mentranskripsikan rekaman, pilih mesin STT lokal “Model sendiri di perangkat ini” di Setelan → Ucapan.</string>
     <string name="save">Simpan</string>
     <string name="locked_title">Catatan terkunci</string>
     <string name="unlock">Buka kunci</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">Perlu lokasi akurat: dengan lokasi perkiraan, Android tidak memantau tempat. Izinkan lokasi akurat di setelan aplikasi.</string>
     <string name="remind_place_no_notifications">Notifikasi aplikasi nonaktif: pengingat akan berjalan, tetapi tidak ditampilkan. Aktifkan di setelan aplikasi.</string>
     <string name="remind_place_failed">Pengingat lokasi tidak dapat dipasang.</string>
-    <string name="editor_note_changed_elsewhere">Catatan diubah di jendela lain — perubahan di sini tidak disimpan</string>
+    <string name="editor_note_changed_elsewhere">Catatan diubah di jendela lain. Yang Anda ketik di sini ada di riwayat versi</string>
     <string name="speech_warn_read">«Bacakan» menyerahkan teks catatan yang sudah didekripsi ke mesin suara, yaitu aplikasi terpisah. Suara offline diutamakan, tetapi aplikasi ini tidak bisa memastikan mesin tidak mengirim teks lewat jaringan.</string>
     <string name="speech_warn_dictate">Dikte mengirim suara Anda ke mesin pengenal yang dipilih. Aplikasi tidak tahu apakah mesin itu hanya bekerja di ponsel ini, jadi rekaman bisa keluar dari perangkat. Lebih aman: model sendiri atau «Di perangkat ini» di Setelan → Ucapan.</string>
     <string name="speech_warn_transcribe">«Transkripsikan» mengirim rekaman ke aplikasi pengenal yang dipilih. Aplikasi ini tidak tahu apakah pengenal itu hanya bekerja di ponsel ini, jadi rekaman bisa keluar dari perangkat. Lebih aman: model sendiri di Setelan → Ucapan.</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown tidak punya warna khusus: warna teks dan sorotan akan hilang.</string>
     <string name="export_missing">Tidak terbaca dan tidak ada di cadangan: %1$s</string>
     <string name="export_damaged">Rekaman rusak yang tidak ada di cadangan: %1$d</string>
+    <string name="export_unsealed">Versi lama catatan terlindung ini belum dienkripsi dan tidak disertakan: %1$s. Buka tiap catatan dengan kata sandinya, lalu ekspor lagi.</string>
     <string name="restore_kept">Berkas dengan nama sama tetapi isi berbeda sudah ada di sini dan dipertahankan. Catatan yang dipulihkan mungkin menampilkan berkas yang salah: %1$s</string>
     <string name="restore_folders_damaged">Folder ini rusak di sini dan tidak dipulihkan: %1$s</string>
     <string name="restore_notes_damaged">Catatan yang rusak di sini dan tidak dipulihkan: %1$d. Catatan itu masih ada di cadangan, jadi simpan berkasnya.</string>

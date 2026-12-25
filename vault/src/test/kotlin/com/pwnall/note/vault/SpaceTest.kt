@@ -107,7 +107,9 @@ class SpaceTest {
                 assertEquals(setOf("lost"), s.openingScrub.lostRecords)
                 assertNotNull(s.entry("lost"))
                 assertThrows(Space.LostRecordException::class.java) { s.get("lost") }
+                assertTrue(s.knownLost("lost"))
                 assertArrayEquals(bytes(30), s.get("good"))
+                assertFalse(s.knownLost("good"))
                 // Целое содержимое — из копии или с другого телефона — встаёт на место потерянного.
                 s.put("lost", 1, bytes(20))
             }
@@ -593,6 +595,23 @@ class SpaceTest {
         }
     }
 
+    @Test fun `починке при открытии хватает места, если диск его даёт`() {
+        container(256).use { c ->
+            val p = payload()
+            Space.create(c, p).use { s ->
+                var n = 0
+                try { while (true) s.put("n${n++}", 1, bytes(100)) } catch (_: Space.NoSpaceException) {}
+                try { while (true) s.del("missing-${n++}") } catch (_: Space.NoSpaceException) {}
+                c.randomizeBlock(s.entry("n0")!!.block(0, 1))
+            }
+            Space.open(c, p, diskRoom = { Long.MAX_VALUE })!!.use { s ->
+                assertEquals(1, s.openingScrub.repairedBlocks)
+                assertTrue(c.blocks > 256)
+                assertArrayEquals(bytes(100), s.get("n0"))
+            }
+        }
+    }
+
     @Test fun `open стирает только список последнего коммита, а не весь пул`() {
         container().use { c ->
             val p = payload()
@@ -933,6 +952,17 @@ class SpaceTest {
     }
 
     /** То же при удалении всего пространства: и запись, и копия карты, на чьё место лёг неизвестный сосед. */
+    @Test fun `устаревший сеанс не стирает пространство, занявшее его место`() {
+        container().use { c ->
+            val old = Space.create(c, payload())
+            old.put("x", 1, bytes(100))
+            val p = payload()
+            Space.create(c, p).use { it.put("y", 1, bytes(200)) }
+            assertThrows(IOException::class.java) { old.destroy() }
+            Space.open(c, p)!!.use { assertArrayEquals(bytes(200), it.get("y")) }
+        }
+    }
+
     @Test fun `удаление пространства не трогает блоков, которые уже занял другой`() {
         container().use { c ->
             val p = payload()

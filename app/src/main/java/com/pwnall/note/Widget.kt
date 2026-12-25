@@ -36,7 +36,7 @@ class Widget : AppWidgetProvider() {
             views.setEmptyView(R.id.widget_list, R.id.widget_empty)
             views.setTextViewText(
                 R.id.widget_empty,
-                context.getString(if (Vault.current == null) R.string.widget_locked else R.string.empty_notes_short),
+                context.getString(if (Vault.current?.widgetAllowed != true) R.string.widget_locked else R.string.empty_notes_short),
             )
 
             // Нажатие на строку: один шаблон на весь список, заметку подставляет сам список.
@@ -83,7 +83,7 @@ class Widget : AppWidgetProvider() {
     }
 
     private class Rows(private val context: Context) : RemoteViewsService.RemoteViewsFactory {
-        private var notes: List<Pair<Note, String>> = emptyList()
+        private var notes: List<Pair<WidgetRow, String>> = emptyList()
 
         override fun onCreate() = Unit
 
@@ -106,8 +106,8 @@ class Widget : AppWidgetProvider() {
             val row = RemoteViews(context.packageName, R.layout.widget_item)
             // Лончер спрашивает строки по прежнему счёту: список с тех пор мог стать короче.
             val (note, token) = notes.getOrNull(position) ?: return row
-            row.setTextViewText(R.id.item_title, note.title.take(TITLE_MAX).ifBlank { context.getString(R.string.untitled) })
-            row.setTextViewText(R.id.item_preview, note.preview.take(80))
+            row.setTextViewText(R.id.item_title, note.title.ifBlank { context.getString(R.string.untitled) })
+            row.setTextViewText(R.id.item_preview, note.preview)
             row.setOnClickFillInIntent(R.id.item_row, Intent().putExtra(Remind.TOKEN, token))
             return row
         }

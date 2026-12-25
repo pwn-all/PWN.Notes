@@ -232,37 +232,44 @@ object Remind {
      * не легло (заметку убрали в корзину, напоминание сняли при закрытом сеансе), иначе жила бы в очереди и
      * подписях вечно. Записи заметок, чья запись не прочлась ([Vault.unreadableRecords]), пересобрать не из чего:
      * они остаются, пока пространство это разрешает, и уходят, когда перестало.
+     *
+     * Пока писали, заметку могли защитить, переименовать или стереть, и её подпись, снятая раньше нашей записи, вернулась
+     * бы: строки изменились — ещё раз, по новым.
      */
     suspend fun sync(context: Context, vault: Vault) = syncing.withLock {
         val now = System.currentTimeMillis()
         val dao = vault.db.notes()
-        val reminders = dao.reminderRows()
-        val places = dao.placeRows()
         val background = vault.backgroundReminders
         val titled = background && vault.reminderTitle
-        val own = dao.allIds().flatMap { listOf(vault.token(it), vault.placeToken(it)) }.toSet()
+        val own = hashSetOf<String>()
         val prefix = Records.note("")
         val damaged = vault.unreadableRecords.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }
         val lost = damaged.flatMap { listOf(vault.token(it), vault.placeToken(it)) }.toSet()
-        val live = reminders.filter { it.remindAt > now }
-        reminders.filter { it.remindAt <= now }.forEach {
+        dao.reminderRows().filter { it.remindAt <= now }.forEach {
             if (background) vault.db.fired(it.id, it.remindAt)
             unschedule(context, vault.token(it.id))
         }
-        Alarms.titles(context) { list ->
-            list.removeAll { it.token in own || !titled && it.token in lost }
-            if (titled) {
-                live.forEach { row -> title(context, vault, row.title, row.encrypted)?.let { list += Alarms.Entry(vault.token(row.id), at = row.remindAt, title = it) } }
-                places.forEach { row -> title(context, vault, row.title, row.encrypted)?.let { list += Alarms.Entry(vault.placeToken(row.id), title = it) } }
+        var live: List<ReminderRow>
+        var places: List<PlaceRow>
+        do {
+            live = dao.reminderRows().filter { it.remindAt > now }
+            places = dao.placeRows()
+            dao.allIds().flatMapTo(own) { listOf(vault.token(it), vault.placeToken(it)) }
+            Alarms.titles(context) { list ->
+                list.removeAll { it.token in own || !titled && it.token in lost }
+                if (titled) {
+                    live.forEach { row -> title(context, vault, row.title, row.encrypted)?.let { list += Alarms.Entry(vault.token(row.id), at = row.remindAt, title = it) } }
+                    places.forEach { row -> title(context, vault, row.title, row.encrypted)?.let { list += Alarms.Entry(vault.placeToken(row.id), title = it) } }
+                }
             }
-        }
-        Alarms.update(context) { list ->
-            list.removeAll { it.token in own || !background && it.token in lost }
-            if (background) {
-                live.forEach { list += Alarms.Entry(vault.token(it.id), at = it.remindAt) }
-                places.forEach { list += Alarms.Entry(vault.placeToken(it.id), lat = it.lat, lon = it.lon, radius = it.radius) }
+            Alarms.update(context) { list ->
+                list.removeAll { it.token in own || !background && it.token in lost }
+                if (background) {
+                    live.forEach { list += Alarms.Entry(vault.token(it.id), at = it.remindAt) }
+                    places.forEach { list += Alarms.Entry(vault.placeToken(it.id), lat = it.lat, lon = it.lon, radius = it.radius) }
+                }
             }
-        }
+        } while (live != dao.reminderRows().filter { it.remindAt > now } || places != dao.placeRows())
         if (!background) damaged.forEach {
             unschedule(context, vault.token(it))
             Place.unregister(context, vault.placeToken(it))
@@ -298,7 +305,7 @@ object Remind {
     }
 
     private fun title(context: Context, vault: Vault, title: String, encrypted: Boolean): String? =
-        if (!encrypted && vault.reminderTitle) title.ifBlank { context.getString(R.string.untitled) } else null
+        if (!encrypted && vault.reminderTitle) title.take(TITLE_MAX).ifBlank { context.getString(R.string.untitled) } else null
 
     /** Закрытие сеанса: геозоны пространства без фоновых напоминаний снимаются до следующего входа. */
     suspend fun suspend(context: Context, vault: Vault) {
@@ -353,7 +360,7 @@ object Remind {
         vault.db.notes().dueReminders(now).forEach { id ->
             // Прочитанное заново: за время обхода напоминание могли переставить.
             val note = vault.db.note(id)?.takeIf { it.remindAt in 1..now } ?: return@forEach
-            showNote(context, note)
+            showNote(context, vault, note)
             vault.db.fired(note.id, note.remindAt)
         }
     }
@@ -409,19 +416,24 @@ object Remind {
      */
     internal suspend fun fire(context: Context, token: String, now: Long = System.currentTimeMillis()) {
         val vault = Vault.current
-        val noteId = vault?.noteIdOf(token)
-        if (vault != null && noteId != null) {
-            val note = vault.db.note(noteId)
-            if (note != null && note.deletedAt == 0L && note.remindAt > 0) {
-                if (note.remindAt > now) return
-                showNote(context, note)
-                // Только отметка и флажок: переписать всю строку значило бы затереть то, что редактор сохранил за
-                // этот миг. Через ворота записи: приёмник не клиент сеанса, и замок иначе о нём не знал бы. Не
-                // вошли — сеанс закрывается; запись в контейнере ещё с напоминанием, и [sync] отметит его сам.
-                if (vault.enter()) try { vault.db.fired(note.id, note.remindAt) } finally { vault.leave() }
+        // Через ворота записи и до первого чтения: приёмник не клиент сеанса, и замок закрыл бы базу у него под рукой.
+        // Не вошли — сеанс закрывается: напоминает очередь, а отметку в заметке поставит [sync].
+        if (vault != null && vault.enter()) try {
+            val noteId = vault.noteIdOf(token)
+            if (noteId != null) {
+                val note = vault.db.note(noteId)
+                if (note != null && note.deletedAt == 0L && note.remindAt > 0) {
+                    if (note.remindAt > now) return
+                    showNote(context, vault, note)
+                    // Только отметка и флажок: переписать всю строку значило бы затереть то, что редактор сохранил за
+                    // этот миг.
+                    vault.db.fired(note.id, note.remindAt)
+                }
+                Alarms.remove(context, token, until = now)
+                return
             }
-            Alarms.remove(context, token)
-            return
+        } finally {
+            vault.leave()
         }
         // Очередь не прочесть — телефон заперт, а ключ только для разблокированного, — не значит «записи нет».
         // Будильник одноразовый, другого не будет: карточка по подписи или без названия, а очередь и система —
@@ -438,15 +450,14 @@ object Remind {
         val known = queue.firstOrNull { it.token == token }
         if (known != null && known.at > now) return
         show(context, token, if (known != null) title else null)
-        Alarms.remove(context, token)
+        Alarms.remove(context, token, until = now)
     }
 
     /**
      * Уведомление об открытой заметке. Общее для напоминания по времени и по месту ([place]); у места — под
      * токеном места, как и при закрытом хранилище: касание говорит, что сработало, а снимает её [Place.cancel].
      */
-    fun showNote(context: Context, note: Note, place: Boolean = false) {
-        val vault = Vault.current ?: return
+    fun showNote(context: Context, vault: Vault, note: Note, place: Boolean = false) {
         val title = titleFor(context, vault, note)?.let { label(context, if (place) 0 else note.remindAt, it) }
         val token = if (place) vault.placeToken(note.id) else vault.token(note.id)
         show(context, token, title)

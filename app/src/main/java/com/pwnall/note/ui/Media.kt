@@ -262,7 +262,7 @@ fun mediaSource(context: Context, name: String, key: SecretKey?): RandomSource? 
     if (!validMediaName(name)) return null
     if (!name.endsWith(".enc")) return readable { vault.openAttachment(name) }?.let { RecordSource(it) }
     return try {
-        mediaBytes(name, key)?.let { BytesSource(it) }
+        mediaBytes(name, key)?.let { BytesSource(it, vault) }
     } catch (_: OutOfMemoryError) {
         saveFailed(context, TooBigToSeal())
         null
@@ -920,7 +920,7 @@ fun AudioBlockView(
                 )
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                val duration = block.durationMs.toInt()
+                val duration = block.durationMs.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
                 val seekLabel = stringResource(R.string.audio_position)
                 val seekState = stringResource(R.string.of_total, position.toLong().asDuration(), block.durationMs.asDuration())
                 Waveform(

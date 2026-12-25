@@ -111,18 +111,20 @@ class Lockfile(unittest.TestCase):
         "+--- org.jetbrains.kotlin:kotlin-stdlib:2.1.20 -> 2.5.0 (*)\n",
         "+--- androidx.compose.ui:ui -> 1.9.0\n",
         "\\--- project :vault\n",
+        "runtimeClasspath - Runtime classpath of 'main'.\n",
+        "\\--- org.bouncycastle:bcprov-jdk18on:1.87\n",
     ]
 
     def test_resolved_versions(self):
         self.assertEqual(
-            {"org.jetbrains.kotlin:kotlin-stdlib:2.5.0", "androidx.compose.ui:ui:1.9.0"},
+            {"org.jetbrains.kotlin:kotlin-stdlib:2.5.0", "androidx.compose.ui:ui:1.9.0", "org.bouncycastle:bcprov-jdk18on:1.87"},
             load("runtime-lockfile").runtime_coords(self.REPORT),
         )
 
     def test_incomplete_report_is_an_error(self):
         coords = load("runtime-lockfile").runtime_coords
-        vault = ["runtimeClasspath - Runtime classpath of 'main'.\n", "\\--- org.bouncycastle:bcprov-jdk18on:1.87\n"]
-        for report in ([], vault, self.REPORT[:1], self.REPORT + ["+--- com.example:gone:1.0 FAILED\n"]):
+        app, vault = self.REPORT[:4], self.REPORT[4:]
+        for report in ([], vault, app, app[:1] + vault, app + vault[:1], self.REPORT + ["+--- com.example:gone:1.0 FAILED\n"]):
             with self.assertRaises(ValueError):
                 coords(report)
 

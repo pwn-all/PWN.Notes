@@ -108,7 +108,8 @@ class Container internal constructor(
         val filler = VaultCrypto.Filler()
         val chunk = ByteArray(1 shl 20)
         var left = count.toLong() * BLOCK
-        var at = channel.size()
+        // Не с конца файла: рост, оборванный посреди блока, сдвинул бы все следующие.
+        var at = HEADER_BYTES + blocks.toLong() * BLOCK
         while (left > 0) {
             val take = minOf(left, chunk.size.toLong()).toInt()
             filler.fill(chunk, 0, take)
@@ -127,10 +128,15 @@ class Container internal constructor(
     private fun healTail() {
         val total = blocks
         val buffer = ByteArray(BLOCK)
+        var healed = false
         for (index in maxOf(0, total - TAIL_CHECK) until total) {
             readBlock(index, buffer)
-            if (buffer.all { it == 0.toByte() }) randomizeBlock(index)
+            if (buffer.all { it == 0.toByte() }) {
+                randomizeBlock(index)
+                healed = true
+            }
         }
+        if (healed) force()
     }
 
     fun force(metadata: Boolean = false) = channel.force(metadata)

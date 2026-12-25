@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pwnall.note.Block
 import com.pwnall.note.BlockType
+import com.pwnall.note.CHOICES_MAX
 import com.pwnall.note.LANGS
 import com.pwnall.note.R
 import com.pwnall.note.Token
@@ -333,8 +334,10 @@ fun TableBlockView(
     val shown = remember(rows, meta) { tableView(rows, meta) }
     var pages by remember { mutableIntStateOf(1) }
     val (high, wide) = visibleCells(shown.size, columns, pages)
-    // Добавленное, пока видна порция, видно всё: пустую строку сортировка держит в самом низу.
-    var fresh by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    // Добавленное, пока видна порция, видно всё: пустую строку сортировка держит в самом низу. С какой строки оно и сколько
+    // строк тогда стало: таблицу сменили целиком (откат к версии) — добавленного в ней нет.
+    var added by remember { mutableStateOf(0 to 0) }
+    val fresh = if (added.second == rows.size) added.first else rows.size
     val visible = shown.take(high) + shown.drop(high).filter { it >= fresh }
     val border = MaterialTheme.colorScheme.outlineVariant
     var menuFor by remember { mutableStateOf<Int?>(null) }
@@ -345,11 +348,9 @@ fun TableBlockView(
     fun name(column: Int) = rows[0].getOrElse(column) { "" }.ifBlank { (column + 1).toString() }
 
     fun edit(row: Int, column: Int, value: String) {
-        val next = rows.mapIndexed { r, cells ->
-            val padded = cells + List((columns - cells.size).coerceAtLeast(0)) { "" }
-            if (r == row) padded.toMutableList().also { it[column] = value } else padded
-        }
-        onChange(block.copy(rows = next))
+        // Дополняется только своя строка: одна длинная среди тысяч коротких раздула бы таблицу в сотни миллионов ячеек.
+        val cells = rows[row] + List((column + 1 - rows[row].size).coerceAtLeast(0)) { "" }
+        onChange(block.copy(rows = rows.toMutableList().also { it[row] = cells.toMutableList().also { own -> own[column] = value } }))
     }
 
     fun view(change: TableMeta.() -> TableMeta) = onChange(block.copy(rows = rows, table = (meta ?: TableMeta()).change()))
@@ -366,12 +367,14 @@ fun TableBlockView(
             Box(Modifier.weight(1f))
             TableAction(R.drawable.ic_add, R.string.table_add_row) {
                 // Новая строка под фильтром сразу видна: в его столбце уже то, что он ищет.
-                val added = MutableList(columns) { "" }
-                if (meta != null && meta.filter in 0 until columns) added[meta.filter] = meta.filterValue
-                fresh = minOf(fresh, rows.size)
-                onChange(block.copy(rows = rows + listOf(added)))
+                val row = MutableList(columns) { "" }
+                if (meta != null && meta.filter in 0 until columns) row[meta.filter] = meta.filterValue
+                added = fresh to rows.size + 1
+                onChange(block.copy(rows = rows + listOf(row)))
             }
             TableAction(R.drawable.ic_table, R.string.table_add_column) {
+                // Видны были все столбцы — виден и новый.
+                if (wide == columns && visibleCells(rows.size, columns + 1, pages).second == wide) pages++
                 onChange(block.copy(rows = rows.map { it + "" }))
             }
             TableAction(R.drawable.ic_close, R.string.delete, onDelete)
@@ -543,6 +546,7 @@ fun TableBlockView(
                 if (shown.isNotEmpty()) {
                     TableTextAction(R.string.table_delete_row) {
                         val gone = visible.last()
+                        added = (if (gone < fresh) fresh - 1 else fresh) to rows.size - 1
                         onChange(block.copy(rows = rows.filterIndexed { index, _ -> index != gone }))
                     }
                 }
@@ -603,7 +607,7 @@ fun TableBlockView(
     }
 }
 
-private val TABLE_COLUMN_WIDTH = 144.dp
+internal val TABLE_COLUMN_WIDTH = 144.dp
 
 /** Предел знаков после запятой в сумме: больше, чем набирают руками. */
 private const val SUM_FRACTION_DIGITS = 10
@@ -805,8 +809,19 @@ private fun FilterDialog(
                     FilterOption(stringResource(R.string.table_checked), value == TableMeta.CHECKED) { value = TableMeta.CHECKED }
                     FilterOption(stringResource(R.string.table_unchecked), value != TableMeta.CHECKED) { value = "" }
                 }
-                ColumnType.SELECT -> Column(Modifier.selectableGroup()) {
-                    choices.forEach { choice -> FilterOption(choice, choice.equals(value, ignoreCase = true)) { value = choice } }
+                ColumnType.SELECT -> Column {
+                    // Значений больше, чем показано: недостающее набирают.
+                    if (choices.size >= CHOICES_MAX) {
+                        OutlinedTextField(
+                            value = value,
+                            onValueChange = { value = it },
+                            label = { Text(stringResource(R.string.table_pick)) },
+                            singleLine = true,
+                        )
+                    }
+                    Column(Modifier.selectableGroup()) {
+                        choices.forEach { choice -> FilterOption(choice, choice.equals(value, ignoreCase = true)) { value = choice } }
+                    }
                 }
                 ColumnType.TEXT, ColumnType.NUMBER, ColumnType.DATE -> OutlinedTextField(
                     value = value,

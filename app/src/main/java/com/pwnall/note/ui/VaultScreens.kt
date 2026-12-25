@@ -755,13 +755,13 @@ fun SpacesSection(vm: NotesVm, activity: FragmentActivity) {
     }
 
     if (growAsk) {
-        val total = usage?.total ?: 0
         ConfirmDialog(
             icon = R.drawable.ic_archive,
             title = stringResource(R.string.space_grow_q),
             message = stringResource(
                 R.string.space_grow_msg,
-                Formatter.formatShortFileSize(context, total.toLong() * Container.BLOCK * 2),
+                // Удваивается весь файл, а строка настройки выше говорит о своей доле.
+                Formatter.formatShortFileSize(context, session.container.blocks.toLong() * Container.BLOCK * 2),
             ),
             confirmLabel = stringResource(R.string.space_grow),
             onDismiss = { growAsk = false },

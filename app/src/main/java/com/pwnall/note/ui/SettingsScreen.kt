@@ -221,7 +221,8 @@ fun SettingsScreen(
     // Модель одним файлом: так её отдают k2-fsa, так проще всего и человеку — распаковку
     // приложение берёт на себя.
     // Папкой или архивом — установка кончается одинаково: именем модели, отказом или отменой.
-    // Отмена сама сотрёт недособранное, поэтому здесь про неё знать нечего.
+    // Отмена сама сотрёт недособранное, поэтому здесь про неё знать нечего. Имя записывает сама установка, вместе с
+    // заменой модели, — и отменённая в последний миг: здесь его только перечитывают.
     val install: (suspend () -> String?) -> Unit = { work ->
         installing = true
         installed = null
@@ -233,52 +234,33 @@ fun SettingsScreen(
                 null
             } finally {
                 installing = false
+                model = prefs.sttModel
+                engine = prefs.recognizer
             }
-            if (name == null) {
-                modelBad = true
-            } else {
-                prefs.sttModel = name
-                model = name
-                // Выбор модели — это и выбор движка: иначе поле заполнено, а слушает чужой.
-                prefs.recognizer = MODEL
-                engine = MODEL
-            }
+            if (name == null) modelBad = true
         }
     }
     // Архив модели — из любого раздела: какой это вид, скажет его model.json, и встаёт он сам. Полоса — того
     // раздела, откуда выбрали ([progress]).
     var packDone by remember { mutableStateOf<PackInstalled?>(null) }
-    var packBad by remember { mutableStateOf(false) }
+    // Чем не подошёл: строка для человека.
+    var packBad by remember { mutableStateOf<Int?>(null) }
     fun installPack(uri: Uri, progress: (Float?) -> Unit, started: (Job) -> Unit) {
         progress(0f)
         started(scope.launch {
             val pack = try {
                 installModelPack(context, uri) { progress(it) }
             } catch (_: com.pwnall.note.ArchiveTooBig) {
-                modelTooBig = true
-                modelBad = true
+                packBad = R.string.model_archive_too_big
                 return@launch
             } finally {
                 progress(null)
+                model = prefs.sttModel
+                engine = prefs.recognizer
+                grammar = prefs.grammarModel
+                ocr = prefs.ocrModel
             }
-            when (pack?.type) {
-                null -> packBad = true
-                PackType.DICTATION -> {
-                    prefs.sttModel = pack.name
-                    model = pack.name
-                    // Выбор модели — это и выбор движка: иначе поле заполнено, а слушает чужой.
-                    prefs.recognizer = MODEL
-                    engine = MODEL
-                }
-                PackType.SPELLCHECK -> {
-                    prefs.grammarModel = pack.name
-                    grammar = pack.name
-                }
-                PackType.OCR -> {
-                    prefs.ocrModel = pack.name
-                    ocr = pack.name
-                }
-            }
+            if (pack == null) packBad = R.string.model_pack_bad
             packDone = pack
         })
     }
@@ -304,13 +286,9 @@ fun SettingsScreen(
                 installGrammar(context, uris) { grammarCopied = it }
             } finally {
                 grammarInstalling = false
+                grammar = prefs.grammarModel
             }
-            if (name == null) {
-                grammarBad = true
-            } else {
-                prefs.grammarModel = name
-                grammar = name
-            }
+            if (name == null) grammarBad = true
         }
     }
     val pickOcr = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -325,13 +303,9 @@ fun SettingsScreen(
                 installOcr(context, uris) { ocrCopied = it }
             } finally {
                 ocrCopied = null
+                ocr = prefs.ocrModel
             }
-            if (name == null) {
-                ocrBad = true
-            } else {
-                prefs.ocrModel = name
-                ocr = name
-            }
+            if (name == null) ocrBad = true
         }
     }
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -371,6 +345,8 @@ fun SettingsScreen(
                     resources.getString(R.string.archive_too_big)
                 restored.exceptionOrNull() is com.pwnall.note.vault.Space.NoSpaceException ->
                     resources.getString(R.string.vault_reserve_full)
+                restored.exceptionOrNull() is com.pwnall.note.UnsavedException ->
+                    resources.getString(R.string.vault_save_failed)
                 added == null -> resources.getString(R.string.restore_failed)
                 else -> listOfNotNull(
                     resources.getString(R.string.restore_done, added),
@@ -466,6 +442,9 @@ fun SettingsScreen(
                             resources.getString(R.string.export_missing, listed(names.map { name -> named(name, content.notes) }))
                         },
                         content.damaged.takeIf { it > 0 }?.let { resources.getString(R.string.export_damaged, it) },
+                        manifest.unsealed.takeIf { it.isNotEmpty() }?.let { titles ->
+                            resources.getString(R.string.export_unsealed, listed(titles.map { it.ifBlank { resources.getString(R.string.untitled) } }))
+                        },
                     ).joinToString("\n\n")
                 },
                 onFailure = { resources.getString(R.string.export_failed) },
@@ -1051,13 +1030,13 @@ fun SettingsScreen(
         ) { packDone = null }
     }
 
-    if (packBad) {
+    packBad?.let { reason ->
         NoticeDialog(
             title = stringResource(R.string.model_pack_failed),
-            message = stringResource(R.string.model_pack_bad),
+            message = stringResource(reason),
             icon = R.drawable.ic_archive,
             tint = MaterialTheme.colorScheme.error,
-        ) { packBad = false }
+        ) { packBad = null }
     }
 
     if (ocrBad) {

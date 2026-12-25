@@ -82,7 +82,7 @@
     <string name="transcribe_again">Transcribe again</string>
     <string name="transcribing_audio">Transcribing…</string>
     <string name="transcription_failed">Could not transcribe the recording. Check the model in STT and try again.</string>
-    <string name="file_recognizer_needed_msg">To transcribe recordings, select the local “Speech Recognition” STT engine in Settings → Speech.</string>
+    <string name="file_recognizer_needed_msg">To transcribe recordings, select the local “Own model on this device” STT engine in Settings → Speech.</string>
     <string name="save">Save</string>
 
     <!-- lock -->
@@ -520,7 +520,7 @@
     <string name="remind_place_no_precise">This needs precise location: with approximate location Android doesn\'t watch places. Allow precise location in the app settings.</string>
     <string name="remind_place_no_notifications">The app\'s notifications are off: the reminder will fire but won\'t be shown. Turn them on in the app settings.</string>
     <string name="remind_place_failed">Could not set the place reminder.</string>
-    <string name="editor_note_changed_elsewhere">The note was changed in another window — edits here were not saved</string>
+    <string name="editor_note_changed_elsewhere">The note was changed in another window. What you typed here is in its version history</string>
     <string name="speech_warn_read">Read aloud hands the decrypted text of the note to the speech engine, a separate app. Offline voices are preferred, but this app can\'t check that the engine won\'t send the text over the network.</string>
     <string name="speech_warn_dictate">Dictation sends your voice to the recognition engine you picked. The app can\'t tell whether it works only on this phone, so the recording may leave the device. Safer: own model or “On this device” in Settings → Speech.</string>
     <string name="speech_warn_transcribe">Transcribe hands the recording to the recognition app you picked. The app can\'t tell whether it works only on this phone, so the recording may leave the device. Safer: own model in Settings → Speech.</string>
@@ -667,6 +667,7 @@
     <string name="mode_markdown_colour_lost">Markdown has no custom colours: the colours of text and highlights will be lost.</string>
     <string name="export_missing">Could not be read and is not in the backup: %1$s</string>
     <string name="export_damaged">Damaged records that are not in the backup: %1$d</string>
+    <string name="export_unsealed">Earlier versions of these protected notes are not encrypted yet and were left out: %1$s. Open each note with its password, then export again.</string>
     <string name="restore_kept">A file with the same name but other content was already here and was kept. A restored note may show the wrong one: %1$s</string>
     <string name="restore_folders_damaged">These folders are damaged here and were not restored: %1$s</string>
     <string name="restore_notes_damaged">Notes that are damaged here and were not restored: %1$d. They are still in the backup, so keep the file.</string>

@@ -68,7 +68,7 @@
     <string name="transcribe_again">फिर से लिखित रूप दें</string>
     <string name="transcribing_audio">लिखित रूप दिया जा रहा है…</string>
     <string name="transcription_failed">रिकॉर्डिंग को लिखित रूप नहीं दिया जा सका। STT में मॉडल जाँचें और फिर कोशिश करें।</string>
-    <string name="file_recognizer_needed_msg">रिकॉर्डिंग को लिखित रूप देने के लिए सेटिंग → स्पीच में स्थानीय “वाक् पहचान” STT इंजन चुनें।</string>
+    <string name="file_recognizer_needed_msg">रिकॉर्डिंग को लिखित रूप देने के लिए सेटिंग → स्पीच में स्थानीय “इस डिवाइस पर अपना मॉडल” STT इंजन चुनें।</string>
     <string name="save">सहेजें</string>
     <string name="locked_title">नोट्स लॉक हैं</string>
     <string name="unlock">अनलॉक करें</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">सटीक लोकेशन चाहिए: अनुमानित लोकेशन पर Android जगहों पर नज़र नहीं रखता। ऐप की सेटिंग में सटीक लोकेशन की अनुमति दें।</string>
     <string name="remind_place_no_notifications">ऐप की सूचनाएँ बंद हैं: रिमाइंडर चलेगा, पर दिखेगा नहीं। ऐप की सेटिंग में सूचनाएँ चालू करें।</string>
     <string name="remind_place_failed">जगह वाला रिमाइंडर सेट नहीं हो सका।</string>
-    <string name="editor_note_changed_elsewhere">नोट किसी दूसरी विंडो में बदला गया — यहाँ के बदलाव सहेजे नहीं गए</string>
+    <string name="editor_note_changed_elsewhere">नोट किसी दूसरी विंडो में बदला गया। आपने यहाँ जो लिखा, वह संस्करण इतिहास में है</string>
     <string name="speech_warn_read">«ज़ोर से पढ़ें» नोट का डिक्रिप्ट किया हुआ टेक्स्ट वाक् इंजन को देता है — जो एक अलग ऐप है। ऑफ़लाइन आवाज़ें पहले चुनी जाती हैं, पर यह ऐप जाँच नहीं सकता कि इंजन टेक्स्ट नेटवर्क पर नहीं भेजेगा।</string>
     <string name="speech_warn_dictate">बोलकर लिखना आपकी आवाज़ चुने हुए पहचान इंजन को भेजता है। वह सिर्फ़ इसी फ़ोन पर काम करता है या नहीं, ऐप नहीं जानता — रिकॉर्डिंग डिवाइस से बाहर जा सकती है। ज़्यादा सुरक्षित: अपना मॉडल या «इसी डिवाइस पर» — सेटिंग्स → वाणी।</string>
     <string name="speech_warn_transcribe">«लिखित रूप दें» रिकॉर्डिंग को चुने हुए पहचान ऐप को भेजता है। वह सिर्फ़ इसी फ़ोन पर काम करता है या नहीं, ऐप नहीं जानता — रिकॉर्डिंग डिवाइस से बाहर जा सकती है। ज़्यादा सुरक्षित: अपना मॉडल — सेटिंग्स → वाणी।</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown में अपने रंग नहीं होते: टेक्स्ट और हाइलाइट के रंग खो जाएँगे।</string>
     <string name="export_missing">पढ़ा नहीं जा सका और बैकअप में नहीं है: %1$s</string>
     <string name="export_damaged">बैकअप में शामिल न हुए क्षतिग्रस्त रिकॉर्ड: %1$d</string>
+    <string name="export_unsealed">इन सुरक्षित नोटों के पुराने संस्करण अभी एन्क्रिप्ट नहीं हुए हैं, इसलिए छोड़ दिए गए: %1$s। हर नोट को उसके पासवर्ड से खोलें और फिर से निर्यात करें।</string>
     <string name="restore_kept">इसी नाम की, पर अलग सामग्री वाली फ़ाइल यहाँ पहले से थी और वही रखी गई। वापस लाया गया नोट ग़लत फ़ाइल दिखा सकता है: %1$s</string>
     <string name="restore_folders_damaged">ये फ़ोल्डर यहाँ क्षतिग्रस्त हैं और वापस नहीं लाए गए: %1$s</string>
     <string name="restore_notes_damaged">यहाँ क्षतिग्रस्त नोट्स जो वापस नहीं लाए गए: %1$d। वे बैकअप में अब भी हैं, फ़ाइल सँभालकर रखें।</string>

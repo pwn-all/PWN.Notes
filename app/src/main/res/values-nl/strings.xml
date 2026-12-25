@@ -68,7 +68,7 @@
     <string name="transcribe_again">Opnieuw transcriberen</string>
     <string name="transcribing_audio">Bezig met transcriberen…</string>
     <string name="transcription_failed">De opname kon niet worden getranscribeerd. Controleer het model in STT en probeer het opnieuw.</string>
-    <string name="file_recognizer_needed_msg">Selecteer voor transcripties de lokale STT-engine ‘Spraakherkenning’ onder Instellingen → Spraak.</string>
+    <string name="file_recognizer_needed_msg">Selecteer voor transcripties de lokale STT-engine ‘Eigen model op dit toestel’ onder Instellingen → Spraak.</string>
     <string name="save">Opslaan</string>
     <string name="locked_title">Notities zijn vergrendeld</string>
     <string name="unlock">Ontgrendelen</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">Hiervoor is de precieze locatie nodig: met een geschatte locatie houdt Android geen plaatsen in de gaten. Sta de precieze locatie toe in de app-instellingen.</string>
     <string name="remind_place_no_notifications">De meldingen van de app staan uit: de herinnering gaat af, maar wordt niet getoond. Zet ze aan in de app-instellingen.</string>
     <string name="remind_place_failed">De plaatsherinnering kon niet worden ingesteld.</string>
-    <string name="editor_note_changed_elsewhere">De notitie is in een ander venster gewijzigd — wijzigingen hier zijn niet opgeslagen</string>
+    <string name="editor_note_changed_elsewhere">De notitie is in een ander venster gewijzigd. Wat u hier typte, staat in de versiegeschiedenis</string>
     <string name="speech_warn_read">‘Voorlezen’ geeft de ontsleutelde tekst van de notitie aan de spraakengine, een aparte app. Offline stemmen hebben de voorkeur, maar deze app kan niet controleren of de engine de tekst niet via het netwerk verstuurt.</string>
     <string name="speech_warn_dictate">Dicteren stuurt je stem naar de gekozen herkenningsengine. De app weet niet of die alleen op deze telefoon werkt, dus de opname kan het toestel verlaten. Veiliger: eigen model of ‘Op dit apparaat’ in Instellingen → Spraak.</string>
     <string name="speech_warn_transcribe">‘Transcriberen’ stuurt de opname naar de gekozen herkenningsapp. De app weet niet of die alleen op deze telefoon werkt, dus de opname kan het toestel verlaten. Veiliger: eigen model in Instellingen → Spraak.</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown kent geen eigen kleuren: de kleuren van tekst en markering gaan verloren.</string>
     <string name="export_missing">Niet leesbaar en niet in de back-up: %1$s</string>
     <string name="export_damaged">Beschadigde records die niet in de back-up zitten: %1$d</string>
+    <string name="export_unsealed">Eerdere versies van deze beveiligde notities zijn nog niet versleuteld en zijn weggelaten: %1$s. Open elke notitie met het wachtwoord en exporteer opnieuw.</string>
     <string name="restore_kept">Er stond hier al een bestand met dezelfde naam maar andere inhoud; dat is behouden. Een herstelde notitie kan het verkeerde tonen: %1$s</string>
     <string name="restore_folders_damaged">Deze mappen zijn hier beschadigd en niet hersteld: %1$s</string>
     <string name="restore_notes_damaged">Notities die hier beschadigd zijn en niet zijn hersteld: %1$d. Ze zitten nog in de back-up, bewaar het bestand.</string>

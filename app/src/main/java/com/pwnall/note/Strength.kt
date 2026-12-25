@@ -1,6 +1,7 @@
 package com.pwnall.note
 
 import com.pwnall.note.vault.Slots
+import java.text.Normalizer
 import kotlin.math.log2
 import kotlin.math.pow
 
@@ -8,8 +9,8 @@ import kotlin.math.pow
  * Оценка стойкости секрета хранилища: сколько бит перебора он стоит и как это назвать человеку.
  * Правила выбора секрета: ПИН не короче [PIN_MIN_DIGITS] цифр или пароль не короче
  * [PASSWORD_MIN_CHARS] знаков; дальше решает человек, а шкала под полем говорит, что он выбрал.
- * Мерится то, что войдёт в ключ: цифры любой письменности — латинские ([Slots.foldDigits]), и
- * «пароль» ۱۳۵۷۹۲۴۶ — тот же ПИН 13579246, а не восемь редких знаков.
+ * Мерится то, что войдёт в ключ ([Slots.normalizeSecret]): цифры любой письменности — латинские, и
+ * «пароль» ۱۳۵۷۹۲۴۶ — тот же ПИН 13579246, а не восемь редких знаков; буква со знаком над ней — одна, а не две.
  *
  * shortcut: оценка по алфавиту и длине с штрафами за повторы и последовательности, без словаря.
  * Словарные пароли она переоценивает; станет важно — zxcvbn-подобный список частых паролей.
@@ -33,11 +34,13 @@ object Strength {
      * Годится ли секрет вообще: ПИН из [PIN_MIN_DIGITS] цифр или пароль из [PASSWORD_MIN_CHARS] знаков. Без
      * [pinAllowed] (пароль заметки) и цифры — пароль: не короче [PASSWORD_MIN_CHARS].
      */
-    fun acceptable(secret: CharSequence, pinAllowed: Boolean = true): Boolean = Slots.foldDigits(secret).let {
+    fun acceptable(secret: CharSequence, pinAllowed: Boolean = true): Boolean = normalized(secret).let {
         if (pinAllowed && isPin(it)) it.length >= PIN_MIN_DIGITS else it.length >= PASSWORD_MIN_CHARS
     }
 
-    fun of(secret: CharSequence): Estimate = estimate(Slots.foldDigits(secret))
+    fun of(secret: CharSequence): Estimate = estimate(normalized(secret))
+
+    private fun normalized(secret: CharSequence) = Normalizer.normalize(Slots.foldDigits(secret), Normalizer.Form.NFC)
 
     private fun estimate(secret: String): Estimate {
         if (secret.isEmpty()) return Estimate(0.0, Level.WEAK, pin = false)

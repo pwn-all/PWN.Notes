@@ -68,7 +68,7 @@
     <string name="transcribe_again">Transcrever novamente</string>
     <string name="transcribing_audio">Transcrevendo…</string>
     <string name="transcription_failed">Não foi possível transcrever a gravação. Verifique o modelo no STT e tente novamente.</string>
-    <string name="file_recognizer_needed_msg">Para transcrever gravações, selecione o mecanismo STT local “Reconhecimento de fala” em Configurações → Fala.</string>
+    <string name="file_recognizer_needed_msg">Para transcrever gravações, selecione o mecanismo STT local “Modelo próprio no aparelho” em Configurações → Fala.</string>
     <string name="save">Salvar</string>
     <string name="locked_title">As notas estão bloqueadas</string>
     <string name="unlock">Desbloquear</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">É preciso a localização exata: com a aproximada, o Android não acompanha lugares. Permita a localização exata nas configurações do app.</string>
     <string name="remind_place_no_notifications">As notificações do app estão desativadas: o lembrete vai disparar, mas não vai aparecer. Ative-as nas configurações do app.</string>
     <string name="remind_place_failed">Não foi possível definir o lembrete de lugar.</string>
-    <string name="editor_note_changed_elsewhere">A nota foi alterada em outra janela — as edições feitas aqui não foram salvas</string>
+    <string name="editor_note_changed_elsewhere">A nota foi alterada em outra janela. O que você digitou aqui está no histórico de versões</string>
     <string name="speech_warn_read">“Ler em voz alta” entrega o texto descriptografado da nota ao mecanismo de voz, que é outro app. Vozes offline têm preferência, mas este app não consegue verificar se o mecanismo não vai enviar o texto pela rede.</string>
     <string name="speech_warn_dictate">O ditado envia sua voz ao mecanismo de reconhecimento escolhido. O app não sabe se ele funciona só neste telefone, então a gravação pode sair do aparelho. Mais seguro: modelo próprio ou “Neste aparelho” em Configurações → Fala.</string>
     <string name="speech_warn_transcribe">“Transcrever” envia a gravação ao app de reconhecimento escolhido. O app não sabe se ele funciona só neste telefone, então a gravação pode sair do aparelho. Mais seguro: modelo próprio em Configurações → Fala.</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">O Markdown não tem cores próprias: as cores do texto e do destaque serão perdidas.</string>
     <string name="export_missing">Não foi possível ler e não está na cópia: %1$s</string>
     <string name="export_damaged">Registros danificados que não estão na cópia: %1$d</string>
+    <string name="export_unsealed">As versões anteriores destas notas protegidas ainda não estão criptografadas e ficaram de fora: %1$s. Abra cada nota com a senha dela e exporte de novo.</string>
     <string name="restore_kept">Já havia aqui um arquivo com o mesmo nome e outro conteúdo, e ele foi mantido. Uma nota restaurada pode mostrar o errado: %1$s</string>
     <string name="restore_folders_damaged">Estas pastas estão danificadas aqui e não foram restauradas: %1$s</string>
     <string name="restore_notes_damaged">Notas danificadas aqui que não foram restauradas: %1$d. Continuam na cópia; guarde o arquivo.</string>

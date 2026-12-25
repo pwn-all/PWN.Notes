@@ -68,7 +68,7 @@
     <string name="transcribe_again">Trascrivi di nuovo</string>
     <string name="transcribing_audio">Trascrizione…</string>
     <string name="transcription_failed">Impossibile trascrivere la registrazione. Controlla il modello in STT e riprova.</string>
-    <string name="file_recognizer_needed_msg">Per trascrivere le registrazioni, seleziona il motore STT locale «Riconoscimento vocale» in Impostazioni → Voce.</string>
+    <string name="file_recognizer_needed_msg">Per trascrivere le registrazioni, seleziona il motore STT locale «Modello proprio sul dispositivo» in Impostazioni → Voce.</string>
     <string name="save">Salva</string>
     <string name="locked_title">Le note sono bloccate</string>
     <string name="unlock">Sblocca</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">Serve la posizione precisa: con quella approssimativa Android non controlla i luoghi. Consenti la posizione precisa nelle impostazioni dell\'app.</string>
     <string name="remind_place_no_notifications">Le notifiche dell\'app sono disattivate: il promemoria scatterà ma non verrà mostrato. Attivale nelle impostazioni dell\'app.</string>
     <string name="remind_place_failed">Impossibile impostare il promemoria di luogo.</string>
-    <string name="editor_note_changed_elsewhere">La nota è stata modificata in un\'altra finestra: le modifiche fatte qui non sono state salvate</string>
+    <string name="editor_note_changed_elsewhere">La nota è stata modificata in un\'altra finestra. Ciò che hai scritto qui è nella cronologia versioni</string>
     <string name="speech_warn_read">«Leggi ad alta voce» passa il testo decifrato della nota al motore di sintesi vocale, un\'app separata. Si preferiscono le voci offline, ma questa app non può verificare che il motore non invii il testo in rete.</string>
     <string name="speech_warn_dictate">La dettatura invia la tua voce al motore di riconoscimento scelto. L\'app non sa se funziona solo su questo telefono: la registrazione può lasciare il dispositivo. Più sicuro: modello proprio o «Su questo dispositivo» in Impostazioni → Voce.</string>
     <string name="speech_warn_transcribe">«Trascrivi» invia la registrazione all\'app di riconoscimento scelta. L\'app non sa se funziona solo su questo telefono: la registrazione può lasciare il dispositivo. Più sicuro: modello proprio in Impostazioni → Voce.</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown non ha colori personalizzati: quelli del testo e dell\'evidenziazione andranno persi.</string>
     <string name="export_missing">Non leggibile e assente dal backup: %1$s</string>
     <string name="export_damaged">Record danneggiati assenti dal backup: %1$d</string>
+    <string name="export_unsealed">Le versioni precedenti di queste note protette non sono ancora cifrate e sono state escluse: %1$s. Apri ogni nota con la sua password, poi esporta di nuovo.</string>
     <string name="restore_kept">Qui c\'era già un file con lo stesso nome ma contenuto diverso, ed è rimasto. Una nota ripristinata può mostrare quello sbagliato: %1$s</string>
     <string name="restore_folders_damaged">Queste cartelle qui sono danneggiate e non sono state ripristinate: %1$s</string>
     <string name="restore_notes_damaged">Note che qui sono danneggiate e non sono state ripristinate: %1$d. Sono ancora nel backup: conserva il file.</string>

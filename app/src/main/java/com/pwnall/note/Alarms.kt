@@ -259,10 +259,14 @@ object Alarms {
         list += entry
     }
 
-    /** Запись снята: из подписей — раньше очереди, это выходит и на запертом телефоне, — и из очереди. */
-    fun remove(context: Context, token: String): Boolean {
-        val untitled = titles(context) { list -> list.removeAll { it.token == token } }
-        return update(context) { list -> list.removeAll { it.token == token } } && untitled
+    /**
+     * Запись снята: из подписей — раньше очереди, это выходит и на запертом телефоне, — и из очереди. [until] —
+     * только со временем не позже него: переставленное, пока показывали прежнее, ждёт своего будильника.
+     */
+    fun remove(context: Context, token: String, until: Long = Long.MAX_VALUE): Boolean {
+        val gone = { entry: Entry -> entry.token == token && entry.at <= until }
+        val untitled = titles(context) { list -> list.removeAll(gone) }
+        return update(context) { list -> list.removeAll(gone) } && untitled
     }
 
     /** Ключ очереди, если он есть; не заводит. Подменяют только тесты: промах Keystore иначе не воспроизвести. */

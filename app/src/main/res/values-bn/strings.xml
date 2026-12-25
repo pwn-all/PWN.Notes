@@ -68,7 +68,7 @@
     <string name="transcribe_again">আবার লিখিত রূপ দিন</string>
     <string name="transcribing_audio">লিখিত রূপ দেওয়া হচ্ছে…</string>
     <string name="transcription_failed">রেকর্ডিংটির লিখিত রূপ তৈরি করা যায়নি। STT মডেল পরীক্ষা করে আবার চেষ্টা করুন।</string>
-    <string name="file_recognizer_needed_msg">রেকর্ডিং লিখিত রূপে নিতে সেটিংস → স্পিচে স্থানীয় “স্পিচ রিকগনিশন” STT ইঞ্জিন বেছে নিন।</string>
+    <string name="file_recognizer_needed_msg">রেকর্ডিং লিখিত রূপে নিতে সেটিংস → স্পিচে স্থানীয় “এই ডিভাইসে নিজের মডেল” STT ইঞ্জিন বেছে নিন।</string>
     <string name="save">সংরক্ষণ</string>
     <string name="locked_title">নোট লক করা</string>
     <string name="unlock">আনলক করুন</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">সঠিক অবস্থান দরকার: আনুমানিক অবস্থানে Android জায়গা নজরে রাখে না। অ্যাপের সেটিংসে সঠিক অবস্থানের অনুমতি দিন।</string>
     <string name="remind_place_no_notifications">অ্যাপের বিজ্ঞপ্তি বন্ধ: অনুস্মারক চালু হবে, কিন্তু দেখা যাবে না। অ্যাপের সেটিংসে বিজ্ঞপ্তি চালু করুন।</string>
     <string name="remind_place_failed">স্থানভিত্তিক অনুস্মারক সেট করা গেল না।</string>
-    <string name="editor_note_changed_elsewhere">নোটটি অন্য উইন্ডোতে বদলানো হয়েছে — এখানের সম্পাদনা সংরক্ষিত হয়নি</string>
+    <string name="editor_note_changed_elsewhere">নোটটি অন্য উইন্ডোতে বদলানো হয়েছে। এখানে যা লিখেছেন, তা সংস্করণের ইতিহাসে আছে</string>
     <string name="speech_warn_read">«জোরে পড়ুন» নোটের ডিক্রিপ্ট করা লেখা কথা বলার ইঞ্জিনকে দেয় — এটি আলাদা একটি অ্যাপ। অফলাইন কণ্ঠকে অগ্রাধিকার দেওয়া হয়, কিন্তু ইঞ্জিন লেখাটি নেটওয়ার্কে পাঠাবে না কিনা, এই অ্যাপ তা যাচাই করতে পারে না।</string>
     <string name="speech_warn_dictate">বলে লেখা আপনার কণ্ঠস্বর বেছে নেওয়া শনাক্তকরণ ইঞ্জিনে পাঠায়। সেটি শুধু এই ফোনেই কাজ করে কিনা অ্যাপ জানে না, তাই রেকর্ডিং ডিভাইসের বাইরে যেতে পারে। বেশি নিরাপদ: নিজের মডেল বা «এই ডিভাইসেই» — সেটিংস → বাচন।</string>
     <string name="speech_warn_transcribe">«লিখিত রূপ দিন» রেকর্ডিং বেছে নেওয়া শনাক্তকরণ অ্যাপে পাঠায়। সেটি শুধু এই ফোনেই কাজ করে কিনা অ্যাপ জানে না, তাই রেকর্ডিং ডিভাইসের বাইরে যেতে পারে। বেশি নিরাপদ: নিজের মডেল — সেটিংস → বাচন।</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown-এ নিজের রং নেই: লেখা ও হাইলাইটের রং হারিয়ে যাবে।</string>
     <string name="export_missing">পড়া যায়নি, তাই ব্যাকআপে নেই: %1$s</string>
     <string name="export_damaged">ব্যাকআপে নেই এমন ক্ষতিগ্রস্ত রেকর্ড: %1$d</string>
+    <string name="export_unsealed">এই সুরক্ষিত নোটগুলোর আগের সংস্করণ এখনও এনক্রিপ্ট করা হয়নি, তাই বাদ দেওয়া হয়েছে: %1$s। প্রতিটি নোট তার পাসওয়ার্ড দিয়ে খুলে আবার রপ্তানি করুন।</string>
     <string name="restore_kept">একই নামের কিন্তু অন্য বিষয়বস্তুর ফাইল এখানে আগে থেকেই ছিল, সেটিই রাখা হয়েছে। ফেরানো নোটে ভুল ফাইল দেখা যেতে পারে: %1$s</string>
     <string name="restore_folders_damaged">এই ফোল্ডারগুলো এখানে ক্ষতিগ্রস্ত, তাই ফেরানো হয়নি: %1$s</string>
     <string name="restore_notes_damaged">এখানে ক্ষতিগ্রস্ত, তাই ফেরানো হয়নি এমন নোট: %1$d। এগুলো ব্যাকআপে এখনও আছে, ফাইলটি রেখে দিন।</string>

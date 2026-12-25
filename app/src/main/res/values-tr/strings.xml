@@ -68,7 +68,7 @@
     <string name="transcribe_again">Yeniden yazıya dök</string>
     <string name="transcribing_audio">Yazıya dökülüyor…</string>
     <string name="transcription_failed">Kayıt yazıya dökülemedi. STT modelini kontrol edip tekrar deneyin.</string>
-    <string name="file_recognizer_needed_msg">Kayıtları yazıya dökmek için Ayarlar → Konuşma bölümünde yerel “Konuşma Tanıma” STT motorunu seçin.</string>
+    <string name="file_recognizer_needed_msg">Kayıtları yazıya dökmek için Ayarlar → Konuşma bölümünde yerel “Cihazdaki kendi modeliniz” STT motorunu seçin.</string>
     <string name="save">Kaydet</string>
     <string name="locked_title">Notlar kilitli</string>
     <string name="unlock">Kilidi aç</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">Kesin konum gerekiyor: yaklaşık konumla Android yerleri izlemez. Uygulama ayarlarından kesin konuma izin verin.</string>
     <string name="remind_place_no_notifications">Uygulamanın bildirimleri kapalı: hatırlatma tetiklenir ama gösterilmez. Uygulama ayarlarından açın.</string>
     <string name="remind_place_failed">Konum hatırlatması kurulamadı.</string>
-    <string name="editor_note_changed_elsewhere">Not başka bir pencerede değiştirildi — buradaki düzenlemeler kaydedilmedi</string>
+    <string name="editor_note_changed_elsewhere">Not başka bir pencerede değiştirildi. Burada yazdıklarınız sürüm geçmişinde</string>
     <string name="speech_warn_read">«Sesli oku», notun şifresi çözülmüş metnini ayrı bir uygulama olan konuşma motoruna verir. Çevrimdışı sesler tercih edilir, ancak bu uygulama motorun metni ağa göndermeyeceğini doğrulayamaz.</string>
     <string name="speech_warn_dictate">Dikte, sesinizi seçtiğiniz tanıma motoruna gönderir. Uygulama bu motorun yalnızca bu telefonda çalışıp çalışmadığını bilemez; kayıt cihazdan çıkabilir. Daha güvenli: kendi modeliniz veya Ayarlar → Konuşma\'daki «Bu cihazda».</string>
     <string name="speech_warn_transcribe">«Yazıya dök», kaydı seçtiğiniz tanıma uygulamasına gönderir. Uygulama onun yalnızca bu telefonda çalışıp çalışmadığını bilemez; kayıt cihazdan çıkabilir. Daha güvenli: Ayarlar → Konuşma\'da kendi modeliniz.</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown\'da özel renk yok: metin ve vurgu renkleri kaybolur.</string>
     <string name="export_missing">Okunamadı ve yedekte yok: %1$s</string>
     <string name="export_damaged">Yedekte olmayan hasarlı kayıtlar: %1$d</string>
+    <string name="export_unsealed">Bu korumalı notların önceki sürümleri henüz şifrelenmedi ve dışarıda bırakıldı: %1$s. Her notu kendi parolasıyla açın, sonra yeniden dışa aktarın.</string>
     <string name="restore_kept">Aynı adda ama içeriği farklı bir dosya burada zaten vardı ve korundu. Geri alınan not yanlış dosyayı gösterebilir: %1$s</string>
     <string name="restore_folders_damaged">Bu klasörler burada hasarlı ve geri alınmadı: %1$s</string>
     <string name="restore_notes_damaged">Burada hasarlı olan ve geri alınmayan notlar: %1$d. Yedekte hâlâ duruyorlar, dosyayı saklayın.</string>

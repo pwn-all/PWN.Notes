@@ -254,6 +254,12 @@ class Space private constructor(
         return ScrubResult(checked, first.repairedBlocks + second.repairedBlocks, first.lostRecords + second.lostRecords, checked == total)
     }
 
+    /** Записи, чей кусок этот сеанс уже не смог прочесть ни из одной копии: [knownLost]. */
+    private val lostIds = hashSetOf<String>()
+
+    /** Потеря записи [id] уже замечена — скрабом или чтением. Замену, положенную позже, видит только новое чтение. */
+    fun knownLost(id: String): Boolean = synchronized(container) { id in lostIds }
+
     /** Итог ограниченного скраба при open; потери остаются записями и сообщаются вызывающему. */
     var openingScrub: ScrubResult = ScrubResult(0, 0, emptySet(), true)
         private set
@@ -273,6 +279,8 @@ class Space private constructor(
         check(!container.busy) { NESTED }
         try {
             usable()
+            // Второй сеанс того же файла: область могла давно достаться другому пространству.
+            current()
             // Свой блок, который заняло другое пространство, теперь его: такой не трогаем.
             val foreign = foreign()
             val data = index.owned().also { it.andNot(foreign) }.stream().toArray().asList()
@@ -664,7 +672,10 @@ class Space private constructor(
                     lostData += entry.block(chunk, replica)
                 }
             }
-            if (!found) throw LostRecordException(entry.id)
+            if (!found) {
+                lostIds += entry.id
+                throw LostRecordException(entry.id)
+            }
             // Читают посреди записи ([Container.busy]): починка ждёт следующего чтения или скраба.
             if (bad.isEmpty() || container.busy) return 0
             try {
@@ -774,13 +785,22 @@ class Space private constructor(
         fun exists(container: Container, ref: LowerRef): Boolean =
             synchronized(container) { readRoots(container, ref.rootArea, ref.kMap).isNotEmpty() }
 
-        /** Null — нет читаемого корня/карты. Потеря записи не скрывает остальные записи пространства. */
-        fun open(container: Container, payload: SlotPayload, scrubBytes: Long = OPEN_SCRUB_BYTES): Space? = synchronized(container) {
+        /**
+         * Null — нет читаемого корня/карты. Потеря записи не скрывает остальные записи пространства. [diskRoom] — как
+         * [Space.diskRoom]: починке при открытии тоже бывает нужен рост файла.
+         */
+        fun open(
+            container: Container,
+            payload: SlotPayload,
+            scrubBytes: Long = OPEN_SCRUB_BYTES,
+            diskRoom: ((Long) -> Long)? = null,
+        ): Space? = synchronized(container) {
             validatePayload(payload)
             require(scrubBytes >= 0)
             val loaded = load(container, readRoots(container, payload.rootArea, payload.kMap), payload.kMap)
                 ?: return@synchronized null
             val space = Space(container, payload, loaded.root, loaded.index, loaded.map.toHashSet(), loaded.lost)
+            space.diskRoom = diskRoom
             try {
                 space.finishScrub(loaded.scrub)
                 // Без места починка карты и сжатие пула ждут следующего открытия: данные читаются и так.

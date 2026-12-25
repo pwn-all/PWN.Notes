@@ -68,7 +68,7 @@
     <string name="transcribe_again">다시 텍스트로 변환</string>
     <string name="transcribing_audio">텍스트로 변환 중…</string>
     <string name="transcription_failed">녹음을 텍스트로 변환하지 못했습니다. STT 모델을 확인하고 다시 시도하세요.</string>
-    <string name="file_recognizer_needed_msg">녹음을 텍스트로 변환하려면 설정 → 음성에서 로컬 STT ‘음성 인식’ 엔진을 선택하세요.</string>
+    <string name="file_recognizer_needed_msg">녹음을 텍스트로 변환하려면 설정 → 음성에서 로컬 STT ‘이 기기의 자체 모델’ 엔진을 선택하세요.</string>
     <string name="save">저장</string>
     <string name="locked_title">메모가 잠겨 있습니다</string>
     <string name="unlock">잠금 해제</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">정확한 위치가 필요합니다. 대략적인 위치로는 Android가 장소를 확인하지 않습니다. 앱 설정에서 정확한 위치를 허용해 주세요.</string>
     <string name="remind_place_no_notifications">앱 알림이 꺼져 있습니다. 리마인더는 작동하지만 표시되지 않습니다. 앱 설정에서 알림을 켜 주세요.</string>
     <string name="remind_place_failed">장소 알림을 설정하지 못했습니다.</string>
-    <string name="editor_note_changed_elsewhere">다른 창에서 메모가 변경되었습니다. 여기서 한 편집은 저장되지 않았습니다</string>
+    <string name="editor_note_changed_elsewhere">다른 창에서 메모가 변경되었습니다. 여기서 입력한 내용은 버전 기록에 있습니다</string>
     <string name="speech_warn_read">‘소리 내어 읽기’는 복호화된 메모 내용을 별도 앱인 음성 합성 엔진에 넘깁니다. 오프라인 음성을 우선 사용하지만, 엔진이 내용을 네트워크로 보내지 않는지는 이 앱이 확인할 수 없습니다.</string>
     <string name="speech_warn_dictate">받아쓰기는 선택한 인식 엔진에 목소리를 보냅니다. 엔진이 이 휴대전화에서만 작동하는지 앱은 알 수 없어 녹음이 기기 밖으로 나갈 수 있습니다. 더 안전한 선택: 자체 모델 또는 ‘이 기기에서’(설정 → 음성).</string>
     <string name="speech_warn_transcribe">‘텍스트로 변환’은 선택한 인식 앱에 녹음을 보냅니다. 그 앱이 이 휴대전화에서만 작동하는지 앱은 알 수 없어 녹음이 기기 밖으로 나갈 수 있습니다. 더 안전한 선택: 자체 모델(설정 → 음성).</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown에는 사용자 지정 색이 없습니다. 글자색과 강조색이 사라집니다.</string>
     <string name="export_missing">읽지 못해 백업에 없음: %1$s</string>
     <string name="export_damaged">백업에 없는 손상된 기록: %1$d</string>
+    <string name="export_unsealed">다음 보호된 메모의 이전 버전은 아직 암호화되지 않아 제외했습니다: %1$s. 각 메모를 비밀번호로 연 다음 다시 내보내세요.</string>
     <string name="restore_kept">이름은 같지만 내용이 다른 파일이 이미 있어 그대로 두었습니다. 복원한 메모에 잘못된 파일이 보일 수 있습니다: %1$s</string>
     <string name="restore_folders_damaged">다음 폴더는 여기에서 손상되어 복원하지 않았습니다: %1$s</string>
     <string name="restore_notes_damaged">여기에서 손상되어 복원하지 않은 메모: %1$d. 백업에는 아직 있으니 파일을 보관하세요.</string>

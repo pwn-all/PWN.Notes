@@ -333,10 +333,10 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
         }
     }
 
-    fun apply(received: SyncPackage) = scope.launch {
+    /** [plan] — тот, что человек видел: заметку, изменившуюся с тех пор, приёмка не тронет и назовёт в отчёте. */
+    fun apply(received: SyncPackage, plan: ApplyPlan) = scope.launch {
         // До первой приостановки: второе касание «Применить» записало бы всё ещё раз.
         step = Step.Busy
-        val plan = withContext(Dispatchers.Default) { planApply(mine(), received.payload, mode, copyTitle) }
         // Что приёмка не взяла (строка, которой план не видел, чужое вложение), в отчёте — «Останутся как есть».
         val skipped = HashSet<String>()
         val ok = vm.applySync(plan, received, skipped)
@@ -442,7 +442,7 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
                         }.value,
                         mode = mode,
                         onMode = { mode = it },
-                        onApply = { apply(current.received) },
+                        onApply = { plan -> apply(current.received, plan) },
                     )
 
                     is Step.Done -> {
@@ -587,7 +587,7 @@ private fun ReviewStep(
     restores: Boolean,
     mode: MergeMode,
     onMode: (MergeMode) -> Unit,
-    onApply: () -> Unit,
+    onApply: (ApplyPlan) -> Unit,
 ) {
     Title(stringResource(R.string.sync_plan_title))
     if (from.isNotBlank()) Hint(stringResource(R.string.sync_from, from))
@@ -629,7 +629,7 @@ private fun ReviewStep(
         ModeRow(stringResource(R.string.sync_mode_both), mode == MergeMode.BOTH) { onMode(MergeMode.BOTH) }
         ModeRow(stringResource(R.string.sync_mode_incoming), mode == MergeMode.INCOMING) { onMode(MergeMode.INCOMING) }
     }
-    Action(stringResource(R.string.sync_apply), enabled = counted == mode && (plan.changes > 0 || restores), onClick = onApply)
+    Action(stringResource(R.string.sync_apply), enabled = counted == mode && (plan.changes > 0 || restores), onClick = { onApply(plan) })
 }
 
 @Composable

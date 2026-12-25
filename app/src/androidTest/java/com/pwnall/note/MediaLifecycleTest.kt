@@ -1135,6 +1135,41 @@ class MediaLifecycleTest {
         assertNull(importBackup(context, backup.toByteArray().inputStream(), null))
         assertNull(db.notes().byId("n"))
         assertFalse(exists("a.jpg"))
+        // Своей заметке этого файла как раз недостаёт: чужой за него не выдаётся — целая копия его уже не заменила бы.
+        save("here", null, image("a.jpg"))
+        assertNull(importBackup(context, backup.toByteArray().inputStream(), null))
+        assertFalse(exists("a.jpg"))
+    }
+
+    /** Опись, которая не влезает в память, — отказ, а не падение посреди восстановления или проверки. */
+    @Test
+    fun опись_больше_памяти_это_отказ() {
+        val file = File(context.cacheDir, "bomb.zip")
+        try {
+            ZipOutputStream(file.outputStream().buffered()).use { zip ->
+                zip.putNextEntry(ZipEntry("notes.json"))
+                val zeros = ByteArray(1 shl 20)
+                repeat((Runtime.getRuntime().maxMemory() / 4 shr 20).toInt() + 2) { zip.write(zeros) }
+            }
+            assertThrows(ArchiveTooBig::class.java) { runBlocking { file.inputStream().use { importBackup(context, it, null) } } }
+            assertThrows(ArchiveTooBig::class.java) { file.inputStream().use { verifyBackup(it, null, BackupManifest()) } }
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** Снимок, который ещё держит редактор другого окна, ни в одной заметке не числится: в копии ему не место. */
+    @Test
+    fun в_копию_не_едет_то_что_держит_только_открытый_редактор() = runBlocking {
+        val shown = file(photo)
+        val held = file(other)
+        save("n", null, image(shown))
+        try {
+            LiveMedia.hold(this@MediaLifecycleTest, setOf(shown, held))
+            assertEquals(listOf(shown), backupOf(vault).attachments)
+        } finally {
+            LiveMedia.release(this@MediaLifecycleTest)
+        }
     }
 
     /**
@@ -1187,12 +1222,13 @@ class MediaLifecycleTest {
     @Test
     fun подделанная_копия_с_полями_в_мегабайты_не_запирает_пространство() = runBlocking {
         val long = "а".repeat(1_500_000)
+        val files = List(60_000) { "аа$it-снимок.jpg" }.joinToString(" ")
         val backup = ByteArrayOutputStream()
         exportNotes(
             backup,
             BackupContent(
-                notes = listOf(Note(id = "long", title = long, preview = long, tag = long, media = long, bgPhoto = long, salt = long, hint = long, folderId = long)),
-                revisions = listOf(Revision(noteId = "long", title = long, body = "[]", at = 1, media = long)),
+                notes = listOf(Note(id = "long", title = long, preview = long, tag = long, media = files, bgPhoto = long, salt = long, hint = long, folderId = long)),
+                revisions = listOf(Revision(noteId = "long", title = long, body = "[]", at = 1, media = files)),
                 folders = listOf(Folder(id = "f", name = long, parentId = long)),
                 prefs = mapOf("list_bg_opacity" to "NaN", "list_bg_blur" to "Infinity"),
                 attachments = emptyList(),

@@ -5,7 +5,10 @@ OSV-Scanner по verification-metadata.xml видит и инструменты 
 сами разрешённые версии он у Gradle спросить не умеет. Поэтому сканируем итог разрешения runtime-classpath:
 `g:a:v -> v2` берём как v2, `g:a -> v` (версия из BOM) — как v, проектные модули пропускаем.
 
-    ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath | scripts/runtime-lockfile.py > gradle.lockfile
+Отчётов два, приложения и ядра, подряд:
+
+    { ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath
+      (cd vault && ./gradlew -q dependencies --configuration runtimeClasspath); } | scripts/runtime-lockfile.py > gradle.lockfile
 """
 import re
 import sys
@@ -13,13 +16,16 @@ import sys
 LINE = re.compile(r"[-+\\| ]*([\w.\-]+):([\w.\-]+)(?::([\w.\-+]+))?(?: -> ([\w.\-+]+))?")
 
 
+REPORTS = ("releaseRuntimeClasspath", "runtimeClasspath")
+
+
 def runtime_coords(lines):
-    """Разрешённые версии из отчёта. Неполный отчёт — ошибка: проверка чужих уязвимостей по нему прошла бы зря."""
+    """Разрешённые версии из отчётов. Неполный — ошибка: проверка чужих уязвимостей по нему прошла бы зря."""
+    found = {report: set() for report in REPORTS}
     coords = set()
-    app = False
     for raw in lines:
         # Упавшая сборка печатает не отчёт, а ошибку, и в конвейере оболочки её код возврата теряется.
-        app = app or raw.startswith("releaseRuntimeClasspath - ")
+        coords = found.get(raw.split(" - ", 1)[0], coords)
         if "---" not in raw:
             continue
         if raw.rstrip().endswith("FAILED"):
@@ -33,9 +39,10 @@ def runtime_coords(lines):
         version = resolved or version
         if version and not version.startswith("{"):
             coords.add(f"{group}:{name}:{version}")
-    if not app or not coords:
-        raise ValueError("нет зависимостей приложения (releaseRuntimeClasspath)")
-    return coords
+    for report, listed in found.items():
+        if not listed:
+            raise ValueError(f"нет зависимостей в отчёте {report}")
+    return set().union(*found.values())
 
 
 def main():

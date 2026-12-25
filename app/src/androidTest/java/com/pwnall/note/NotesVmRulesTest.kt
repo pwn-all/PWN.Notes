@@ -301,6 +301,57 @@ class NotesVmRulesTest {
         vm.save(opened.typed("не легло"), seen = seen, instead = spare).join()
         assertEquals("шифр", db.notes().byId(opened.id)!!.body)
         assertEquals(text("звук"), db.notes().byId("spare")!!.body)
+        // Набранного больше нет нигде: оно — в истории заметки, и её ключ закроет его при первом открытии.
+        assertTrue(text("не легло") in history(opened.id))
+    }
+
+    @Test
+    fun набранное_при_удалении_не_пропадает_и_под_чужой_защитой() = runBlocking {
+        val opened = Note(id = "n", body = text("было"), updatedAt = 1_000)
+        db.notes().put(opened.copy(encrypted = true, salt = "c29sdA==", body = "шифр"))
+        vm.delete(opened, typed = opened.typed("набрано")).join()
+        val trashed = db.notes().byId("n")!!
+        assertEquals("шифр", trashed.body)
+        assertTrue(trashed.deletedAt > 0)
+        assertEquals(listOf(text("набрано")), history("n"))
+    }
+
+    /** Одно окно правит текст, другое — метку и напоминание: каждое пишет своё. */
+    @Test
+    fun сохранение_текста_не_возвращает_напоминание_переставленное_в_другом_окне() = runBlocking {
+        val at = System.currentTimeMillis() + 600_000
+        val opened = Note(id = "n", body = text("было"), tag = "дом", remindAt = at, updatedAt = 1_000)
+        db.notes().put(opened)
+        val seen = Seen().apply { read(opened) }
+        db.change("n") { it.copy(tag = "дача", remindAt = at + 60_000) }
+
+        assertTrue(vm.put(opened.typed("стало"), seen = seen))
+        val stored = db.notes().byId("n")!!
+        assertEquals(listOf(text("стало"), "дача", at + 60_000), listOf(stored.body, stored.tag, stored.remindAt))
+        // А снятое этим окном — снято.
+        assertTrue(vm.put(opened.typed("стало").copy(remindAt = 0), seen = seen))
+        assertEquals(0L, db.notes().byId("n")!!.remindAt)
+    }
+
+    /** Экран с прежним ключом остался в стопке: ни сменить им защиту, ни закрыть историю нельзя — её не открыл бы никто. */
+    @Test
+    fun прежним_ключом_защиту_не_меняют_и_историю_не_закрывают() = runBlocking {
+        fun key(secret: String, salt: String) = Crypto.noteKey(secret, salt)
+        val (first, second) = List(2) { "1:" + Crypto.newSalt().b64() }
+        val note = Note(id = "n", body = text("текст"), updatedAt = 1_000)
+        db.notes().put(note)
+        vm.rekey(note, "", decodeBlocks(note.body), null, key("раз", first), first, "")
+        assertTrue(runCatching { vm.rekey(note, "", decodeBlocks(note.body), null, key("два", second), second, "") }.isFailure)
+        val stored = db.notes().byId("n")!!
+        assertEquals(first, stored.salt)
+
+        db.revisions().put(Revision(noteId = "n", title = "", body = text("открытая"), at = 5, media = ""))
+        vm.seal("n", key("два", second))
+        assertTrue(text("открытая") in history("n"))
+        vm.seal("n", key("раз", first))
+        assertEquals(stored, db.notes().byId("n"))
+        assertTrue(history("n").isNotEmpty())
+        history("n").forEach { assertNotNull(Crypto.decrypt(key("раз", first), it.unb64())) }
     }
 
     @Test
@@ -317,8 +368,9 @@ class NotesVmRulesTest {
     @Test
     fun виджет_не_показывает_архив_и_шаблоны() = runBlocking {
         val shown = Note(title = "обычная")
-        listOf(shown, Note(title = "архив", archived = true), Note(title = "шаблон", template = true)).forEach { db.notes().put(it) }
+        val long = Note(title = "длинная", body = text("а".repeat(1_500_000)), preview = "а".repeat(300), updatedAt = shown.updatedAt - 1)
+        listOf(shown, long, Note(title = "архив", archived = true), Note(title = "шаблон", template = true)).forEach { db.notes().put(it) }
 
-        assertEquals(listOf(shown.id), db.notes().recent(10).map { it.id })
+        assertEquals(listOf(WidgetRow(shown.id, "обычная", ""), WidgetRow(long.id, "длинная", "а".repeat(80))), db.notes().recent(10))
     }
 }

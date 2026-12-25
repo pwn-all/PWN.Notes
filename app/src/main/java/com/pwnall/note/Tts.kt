@@ -188,16 +188,25 @@ class Speaker(context: Context) {
      * попавшегося» из неупорядоченного набора (на устройстве их под пятьсот) каждый раз
      * давал разный голос.
      */
-    internal fun voiceFor(language: String): Voice? = voices.getOrPut(language) {
-        val tts = engine ?: return@getOrPut null
+    internal fun voiceFor(language: String): Voice? {
+        // Не getOrPut: «голоса нет» — тоже ответ, а он перебирал бы весь список заново на каждый кусок.
+        if (language !in voices) voices[language] = find(language)
+        return voices[language]
+    }
+
+    /** Голос на этом телефоне и без сети: синтез остаётся здесь. */
+    private fun Voice.local(): Boolean =
+        !isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in features.orEmpty()
+
+    private fun find(language: String): Voice? {
+        val tts = engine ?: return null
         val locale = Locale.forLanguageTag(language)
         val names = setOfNotNull(language, runCatching { locale.isO3Language }.getOrNull())
-        runCatching { tts.voices.orEmpty() }.getOrDefault(emptySet())
+        return runCatching { tts.voices.orEmpty() }.getOrDefault(emptySet())
             .filter { it.locale.language.lowercase(Locale.ROOT) in names }
-            .filterNot { it.isNetworkConnectionRequired }
             // Движок перечисляет и не скачанные голоса: на английском телефоне русский в списке
             // есть, а данных под него нет — реплика на нём срывалась ошибкой.
-            .filterNot { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in it.features.orEmpty() }
+            .filter { it.local() }
             .maxByOrNull { it.quality }
     }
 
@@ -212,6 +221,8 @@ class Speaker(context: Context) {
         // Прошлое чтение обрываем целиком: ответы движка на его реплики нас уже не касаются.
         stop()
         missing = emptySet()
+        // Недостающий голос могли тем временем скачать.
+        voices.values.removeAll { it == null }
         // Движок глотает длинные реплики целиком не всегда — режем по предложениям с запасом.
         val limit = TextToSpeech.getMaxSpeechInputLength()
         val parts = if (language == null) byScript(clean, Locale.getDefault().language)
@@ -230,8 +241,7 @@ class Speaker(context: Context) {
     fun languages(): List<Locale> {
         val tts = engine ?: return emptyList()
         return runCatching { tts.voices.orEmpty() }.getOrDefault(emptySet())
-            .filterNot { it.isNetworkConnectionRequired }
-            .filterNot { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in it.features.orEmpty() }
+            .filter { it.local() }
             .map { Locale.forLanguageTag(it.locale.language) }
             .distinctBy { it.language }
             .sortedBy { it.getDisplayLanguage(it) }
@@ -251,10 +261,11 @@ class Speaker(context: Context) {
                 return
             }
             val voice = voiceFor(part.language)
-            // Язык без своего голоса движок вправе отдать сетевому — такой не берём: текст ушёл бы с телефона.
+            // Язык без своего голоса движок вправе отдать сетевому — такой не берём: текст ушёл бы с телефона. И тот, о
+            // котором движок ничего не говорит, — тоже.
             val ready = if (voice != null) tts.setVoice(voice) == TextToSpeech.SUCCESS
             else tts.setLanguage(Locale.forLanguageTag(part.language)) >= TextToSpeech.LANG_AVAILABLE &&
-                tts.voice?.isNetworkConnectionRequired != true
+                tts.voice?.local() == true
             if (!ready) {
                 missing = missing + part.language
                 continue

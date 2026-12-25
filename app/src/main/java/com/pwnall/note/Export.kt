@@ -7,8 +7,11 @@ import androidx.room.withTransaction
 import com.pwnall.note.ui.hasClearPixels
 import com.pwnall.note.vault.Container
 import com.pwnall.note.vault.Space
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
@@ -92,6 +95,8 @@ class BackupManifest(
     val files: List<BackupFile> = emptyList(),
     /** Вложения, которых в копии нет: не прочлись или на них лишь ссылаются. Для человека, в саму опись не пишется. */
     @kotlinx.serialization.Transient val missing: List<String> = emptyList(),
+    /** Заголовки защищённых заметок, чьи ещё открытые версии в копию без пароля не вошли ([exportNotes]). Тоже для человека. */
+    @kotlinx.serialization.Transient val unsealed: List<String> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable
@@ -113,8 +118,9 @@ suspend fun backupOf(vault: Vault): BackupContent = withContext(Dispatchers.IO) 
                 revisions = ids.flatMap { db.history(it) },
                 folders = db.folders().list(),
                 prefs = vault.prefs.flow.value,
-                // Кроме ничьих: среди них бывают снимки стёртых заметок и открытые копии закрытых паролем.
-                attachments = vault.attachmentNames().let { all -> all - strays(vault, all).toSet() },
+                // Кроме ничьих: среди них бывают снимки стёртых заметок и открытые копии закрытых паролем — и те, что ещё
+                // держит редактор другого окна.
+                attachments = vault.attachmentNames().let { all -> all - strays(vault, all, open = "").toSet() },
                 damaged = unread.size + vault.space.entries().count { record ->
                     record.id !in unread && Records.historyOf(record.id)?.let { Records.note(it) in unread } == true
                 },
@@ -139,6 +145,9 @@ suspend fun exportNotes(
  * добавляет второй слой поверх всего архива. Последний кусок дописывается явно и до возврата: ошибка записи —
  * исключение, а не «выгружено». Вложение, которого нет или блоки которого потеряны, копию не отменяет — остальное
  * тем нужнее, — но называется в [BackupManifest.missing].
+ *
+ * У защищённой заметки бывает открытая версия: правка, разошедшаяся с паролем с другого телефона. Закроется она, когда
+ * заметку откроют ([NotesVm.seal]), а до тех пор без [password] в копию не идёт — [BackupManifest.unsealed].
  */
 suspend fun exportNotes(
     target: OutputStream,
@@ -154,17 +163,18 @@ suspend fun exportNotes(
         zip.write(bytes)
         zip.closeEntry()
     }
+    val guarded = if (password == null) content.notes.filter { it.encrypted }.associateBy { it.id } else emptyMap()
+    val (open, revisions) = content.revisions.partition { it.noteId in guarded && it.body.startsWith("[") }
+    val named = content.notes.map { "${it.media} ${it.bgPhoto}" } + revisions.mapNotNull { it.media } + listOfNotNull(content.prefs[LIST_BG_PHOTO])
+    val attachments = content.attachments - (namedIn(open.mapNotNull { it.media }, content.attachments) - namedIn(named, content.attachments))
     entry("notes.json", json.encodeToString(content.notes.map { it.portable() }).toByteArray())
-    entry("revisions.json", json.encodeToString(content.revisions).toByteArray())
+    entry("revisions.json", json.encodeToString(revisions).toByteArray())
     entry("folders.json", json.encodeToString(content.folders).toByteArray())
     entry("prefs.json", json.encodeToString(content.prefs).toByteArray())
-    val missing = namesOf(
-        content.notes.map { "${it.media} ${it.bgPhoto}" } + content.revisions.mapNotNull { it.media } + listOfNotNull(content.prefs[LIST_BG_PHOTO]),
-        content.attachments,
-    ).minus(content.attachments.toSet()).toMutableList()
+    val missing = namesOf(named, attachments).minus(attachments.toSet()).toMutableList()
     // Снимки, звук и всё защищённое не сжимаются и так, а сжатое во много раз восстановление приняло бы за бомбу.
     zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
-    val files = content.attachments.distinct().mapNotNull { name ->
+    val files = attachments.distinct().mapNotNull { name ->
         // Имя из заметки, а заметка могла приехать чужая: путь в нём испортил бы архив. Читается ли вложение, надо
         // знать до начала записи zip: начатую не отменить, и в копии остался бы обрывок под именем целого.
         val source = if (validMediaName(name) && readable(name, attachment)) attachment(name) else null
@@ -179,7 +189,8 @@ suspend fun exportNotes(
         BackupFile(name, size, digest.digest().toHex())
     }
     val manifest = BackupManifest(
-        notes = content.notes.size, revisions = content.revisions.size, folders = content.folders.size, files = files, missing = missing,
+        notes = content.notes.size, revisions = revisions.size, folders = content.folders.size, files = files, missing = missing,
+        unsealed = open.map { it.noteId }.distinct().map { guarded.getValue(it).title },
     )
     entry("manifest.json", json.encodeToString(manifest).toByteArray())
     zip.finish()
@@ -197,6 +208,14 @@ internal fun readable(name: String, attachment: (String) -> InputStream?): Boole
 }
 
 /**
+ * Опись копии — в память: четверти кучи не разобрать и так, и бомба упирается в этот предел, а не в конец памяти.
+ */
+private fun InputStream.readListing(): String {
+    val limit = Runtime.getRuntime().maxMemory() / 4
+    return UnpackBudget(limit).counted(this).readBytes().decodeToString()
+}
+
+/**
  * Проверка записанной копии: прочесть её заново, как прочтёт восстановление, и сверить с описью — заметки,
  * история, папки и каждое вложение по длине и SHA-256. «Файл создан» — ещё не копия.
  */
@@ -211,10 +230,10 @@ fun verifyBackup(source: InputStream, password: String?, expected: BackupManifes
         while (true) {
             val entry = zip.nextEntry ?: break
             when {
-                entry.name == "notes.json" -> notes = json.decodeFromString<List<Note>>(zip.readBytes().decodeToString()).size
-                entry.name == "revisions.json" -> revisions = json.decodeFromString<List<Revision>>(zip.readBytes().decodeToString()).size
-                entry.name == "folders.json" -> folders = json.decodeFromString<List<Folder>>(zip.readBytes().decodeToString()).size
-                entry.name == "manifest.json" -> manifest = json.decodeFromString<BackupManifest>(zip.readBytes().decodeToString())
+                entry.name == "notes.json" -> notes = json.decodeFromString<List<Note>>(zip.readListing()).size
+                entry.name == "revisions.json" -> revisions = json.decodeFromString<List<Revision>>(zip.readListing()).size
+                entry.name == "folders.json" -> folders = json.decodeFromString<List<Folder>>(zip.readListing()).size
+                entry.name == "manifest.json" -> manifest = json.decodeFromString<BackupManifest>(zip.readListing())
                 entry.name.startsWith("media/") -> {
                     val digest = java.security.MessageDigest.getInstance("SHA-256")
                     val size = java.security.DigestInputStream(zip, digest).copyTo(NOWHERE)
@@ -332,8 +351,8 @@ internal fun vaultSpare(context: Context): Long = maxOf(64L shl 20, android.os.S
  * у кого здесь не прочлась история: без него человек решил бы, что в копии их нет, и мог бы стереть последнюю целую.
  *
  * Возвращает, сколько заметок добавилось, или null, если архив не читается (обычно — пароль) или это не копия.
- * Архив больше предела распаковки — [ArchiveTooBig], кончилось место — [Space.NoSpaceException]: это не пароль, и
- * человеку говорится иначе.
+ * Архив больше предела распаковки — [ArchiveTooBig], кончилось место — [Space.NoSpaceException], прочиталось, но до
+ * хранилища не дошло — [UnsavedException]: это не пароль, и человеку говорится иначе.
  */
 suspend fun importBackup(
     context: Context,
@@ -345,6 +364,10 @@ suspend fun importBackup(
     onKept: (List<String>) -> Unit = {},
 ): Int? = withContext(Dispatchers.IO) {
     val vault = Vault.current ?: throw LockedException()
+    // Работа сеанса, как и ввоз: замок отменяет её и дожидается уборки ниже ([Vault.attach]), прежде чем закрыть базу.
+    vault.attach(currentCoroutineContext().job)
+    val alive = alive()
+    val wanted = vault.db.notes().allMedia() + vault.db.revisions().allMedia().filterNotNull() + listOfNotNull(vault.prefs[LIST_BG_PHOTO])
     // Уборка — только по записанному здесь: вложения, появившиеся тем временем (другое окно, ввоз), не её.
     val written = HashSet<String>()
     // А до записи заметок держим сами всё, что им понадобится, — и записанное, и уже лежавшее: смена защиты или
@@ -368,14 +391,15 @@ suspend fun importBackup(
         // Копия бывает чужой — и бомбой: всё, что читается в память (описи), или пропускается, считается.
         // Вложениям предел — по размеру самой копии: с постоянным копия большого пространства, сделанная самим
         // приложением, не вернулась бы, а без него бомба заняла бы весь телефон насовсем — контейнер не сжимается.
-        val budget = UnpackBudget()
+        val budget = UnpackBudget(alive = alive)
         // Места на диске хватит не всякой копии, и сказано так же: освободить место помогает, предел растёт с ним.
         val files = UnpackBudget(spare, { plain.taken }, Space::NoSpaceException)
         val zip = ZipInputStream(plain)
         while (true) {
+            alive()
             val entry = zip.nextEntry ?: break
             val data = budget.counted(zip)
-            fun text() = data.readBytes().decodeToString()
+            fun text() = data.readListing()
             when {
                 entry.name == "notes.json" -> notes = json.decodeFromString(text())
                 entry.name == "revisions.json" -> revisions = json.decodeFromString(text())
@@ -401,7 +425,7 @@ suspend fun importBackup(
                             written += name
                             // Меньше блока вложение в хранилище не занимает, даже пустое.
                             files.take(Container.BLOCK.toLong())
-                            putAttachmentStreamed(context, name, hashing)
+                            putAttachmentStreamed(context, vault, name, hashing)
                         }
                         received[name] = BackupFile(name, size, hashing.hex())
                     }
@@ -462,18 +486,28 @@ suspend fun importBackup(
     withContext(NonCancellable) {
         mediaLock.withLock {
             LiveMedia.release(owner)
-            if (Vault.current === vault) dropFiles(context, written)
+            if (Vault.current === vault) {
+                // Копия не подошла, а её файл лёг туда, где здешней заметке его недоставало: не сверенный ни с чем, он
+                // остался бы за настоящий, и целая копия его уже не заменила бы.
+                if (restored.getOrNull() == null) vault.deleteAttachments(namedIn(wanted, written))
+                dropFiles(context, written)
+            }
         }
     }
     Widget.refresh(context)
-    // Не записалось — об этом говорит полоса над экраном ([Persist.error]): заметки уже здесь, и копия прочиталась.
-    vault.persist.flush()
-    restored.exceptionOrNull()?.takeIf { it is ArchiveTooBig || it is Space.NoSpaceException }?.let { throw it }
+    restored.exceptionOrNull()?.takeIf { it is CancellationException || it is ArchiveTooBig || it is Space.NoSpaceException }?.let { throw it }
+    if (!vault.persist.flush() && restored.getOrNull() != null) {
+        // Заметки в памяти, а замок их потеряет: «восстановлено» было бы неправдой.
+        throw vault.persist.error.value.let { it as? Space.NoSpaceException ?: UnsavedException(it) }
+    }
     if (kept.isNotEmpty()) onKept(kept)
     if (restored.isSuccess && lostFolders.isNotEmpty()) onFolders(lostFolders)
     if (restored.isSuccess && lostNotes > 0) onNotes(lostNotes)
     restored.getOrNull()
 }
+
+/** Прочитано и разобрано, но в хранилище не записалось. */
+class UnsavedException(cause: Throwable?) : IOException("изменения не сохранены", cause)
 
 /** Размер и хэш лежащего вложения. null — его нет или блоки потеряны, как в [readable]: место свободно для целого. */
 internal fun stored(vault: Vault, name: String): BackupFile? = try {
@@ -1124,7 +1158,7 @@ private fun drawNotes(
                     if (block.transcript.isNotBlank()) page.line(block.transcript, body, PDF_INDENT)
                 }
                 BlockType.LOCATION ->
-                    page.line("%.5f, %.5f".format(block.latitude, block.longitude), body, PDF_INDENT)
+                    page.line("%.5f, %.5f".format(java.util.Locale.US, block.latitude, block.longitude), body, PDF_INDENT)
                 BlockType.TEXT -> page.line(block.html.htmlToPlainText(), body, 0f)
             }
         }
@@ -1182,14 +1216,17 @@ private class PdfPage(private val document: android.graphics.pdf.PdfDocument) {
             }
             if (current.isNotEmpty()) out += current.toString()
             current = StringBuilder()
-            var rest = word
-            while (paint.measureText(rest) > width && rest.length > 1) {
-                var cut = rest.length
-                while (cut > 1 && paint.measureText(rest.take(cut)) > width) cut--
-                out += rest.take(cut)
-                rest = rest.drop(cut)
+            var at = 0
+            while (true) {
+                // Не меряя весь остаток на каждой строке: иначе абзац без пробелов — японский — стоил бы минут.
+                var end = at + paint.breakText(word, at, word.length, true, width, null).coerceAtLeast(1)
+                if (end >= word.length) break
+                // Знак из двух половин пополам не режем.
+                if (word[end - 1].isHighSurrogate()) end += if (end - at > 1) -1 else 1
+                out += word.substring(at, end)
+                at = end
             }
-            current = StringBuilder(rest)
+            current = StringBuilder(word.substring(at))
         }
         if (current.isNotEmpty()) out += current.toString()
         return out

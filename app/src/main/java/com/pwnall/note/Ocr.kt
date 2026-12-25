@@ -429,12 +429,14 @@ internal suspend fun installOcrFrom(
         detYml?.let { File(staging, DET_YML).writeText(it) }
         models.forEach { it.first.delete() }
         writeHashes(staging, mapOf(DET to det.second, REC to rec.second))
-        reader?.second?.repo ?: rec.third.substringBeforeLast('.')
+        // Имя из каталога — только паре из каталога: с чужим поиском строк это уже своя модель.
+        reader?.second?.repo?.takeIf { det.second in detectors } ?: rec.third.substringBeforeLast('.')
     }.getOrNull()
     val dir = ocrDir(context)
     if (result == null || !isActive || !replaceModel(dir, staging)) {
         staging.deleteRecursively()
         return@withContext null
     }
-    result
+    // Имя — вместе с заменой, без точки отмены между ними: иначе новая модель числилась бы прежней.
+    result.also { Prefs(context).ocrModel = it }
 }

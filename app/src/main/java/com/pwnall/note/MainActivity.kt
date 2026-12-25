@@ -763,19 +763,20 @@ private fun App(
                             key != null
                         },
                         onBio = {
+                            val before = vm.closings
                             val blob = target.bioWrapped.ifEmpty { null }
                             val raw = blob?.let { BioKey.decryptCipher(it) }
                                 ?.let { bioCipher(activity, activity.getString(R.string.open_note), it) }
                                 ?.let { BioKey.unwrap(it, blob) }
-                                // Ключ из-под отпечатка должен открывать заметку: устаревший (заметку сменили в
-                                // другом окне или на другом телефоне) — значит, входить паролем. Битое тело — тоже.
-                                ?.takeIf { runCatching { Crypto.decrypt(SecretKeySpec(it, "AES"), target.body.unb64()) }.getOrNull() != null }
-                            if (raw != null) {
-                                replace(Screen.Editor(target.id, SecretKeySpec(raw, "AES")))
-                                true
-                            } else {
-                                false
+                            // Ключ из-под отпечатка должен открывать заметку: устаревший (заметку сменили в
+                            // другом окне или на другом телефоне) — значит, входить паролем. Битое тело — тоже.
+                            val key = raw?.let { SecretKeySpec(it, "AES") }?.takeIf {
+                                withContext(Dispatchers.Default) { runCatching { Crypto.decrypt(it, target.body.unb64()) }.getOrNull() } != null
                             }
+                            raw?.fill(0)
+                            // Уходили, пока система спрашивала отпечаток, — как с паролем: вернуться мог и другой.
+                            if (key != null && stack.lastOrNull() == screen && vm.closings == before) replace(Screen.Editor(target.id, key))
+                            key != null
                         },
                         prefs = prefs,
                     )

@@ -6,6 +6,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.room.InvalidationTracker
 import androidx.room.withTransaction
+import com.pwnall.note.ui.savedHere
 import com.pwnall.note.vault.Container
 import com.pwnall.note.vault.LowerRef
 import com.pwnall.note.vault.PlainSecret
@@ -253,8 +254,8 @@ class Vault private constructor(
     /** Вложение есть и читается до конца. Читает его целиком: зовут там, где потерянное надо заменить или не обещать. */
     fun attachmentReads(name: String): Boolean = readable(name, ::openAttachment)
 
-    /** Среди потерь, найденных при открытии. Большие вложения скраб проверяет не за один раз, зато ответ — сразу. */
-    fun attachmentKnownLost(name: String): Boolean = Records.attachment(name) in space.openingScrub.lostRecords
+    /** Среди потерь, найденных при открытии или чтением. Большие вложения скраб проверяет не за один раз, зато ответ — сразу. */
+    fun attachmentKnownLost(name: String): Boolean = space.knownLost(Records.attachment(name))
 
     fun attachmentNames(): List<String> =
         space.entries().filter { it.type == Records.ATTACHMENT }.map { Records.attachmentName(it.id) }
@@ -272,6 +273,8 @@ class Vault private constructor(
     fun deleteAttachments(names: Collection<String>) {
         val changes = names.distinct().filter { hasAttachment(it) }.map { Space.Change.Del(Records.attachment(it)) }
         if (changes.isNotEmpty()) space.commit(changes)
+        added -= names.toSet()
+        names.forEach(savedHere::remove)
     }
 
     fun usage(): Space.Usage = space.usage()
@@ -296,8 +299,12 @@ class Vault private constructor(
         writers.first { it <= 0 }
     }
 
-    /** Вторая половина, уже снятая с публикации ([stop] — до неё): последнее — в контейнер, ключи — в ноль. */
-    private suspend fun close(destroy: Boolean = false) {
+    /**
+     * Вторая половина, уже снятая с публикации ([stop] — до неё): последнее — в контейнер, ключи — в ноль. Возвращает,
+     * почему пространство не стёрлось до конца ([destroy]).
+     */
+    private suspend fun close(destroy: Boolean = false): Throwable? {
+        var undestroyed: Throwable? = null
         try {
             runCatching { Remind.suspend(context, this) }
             // Удачная последняя запись снимает и прежнюю ошибку: экран входа не пугает тем, что уже
@@ -309,12 +316,13 @@ class Vault private constructor(
         } finally {
             scope.cancel()
             runCatching { db.close() }
-            if (destroy) runCatching { space.destroy() } else space.close()
+            if (destroy) undestroyed = runCatching { space.destroy() }.exceptionOrNull() else space.close()
             runCatching { container.close() }
             payload.wipe()
             spaceId.fill(0)
             runCatching { Widget.refresh(context) }
         }
+        return undestroyed
     }
 
     companion object {
@@ -576,11 +584,10 @@ class Vault private constructor(
             // Быстрый вход тоже открывает пространство — снимаем раньше ячейки. Привязан ли он к этому, без отпечатка
             // не узнать: снимаем в любом случае, в оставшемся включат заново. Не снялся — пространство не трогаем.
             val unbound = runCatching { QuickAccess.disable(session.container) }
-            session.close(destroy = unbound.isSuccess)
+            val failed = session.close(destroy = unbound.isSuccess)
             try {
                 unbound.getOrThrow()
-                // Ячейку destroy стирает первой, но его сбой close глотает: повторяем, и ошибка видна.
-                Container.open(file(context))?.use { Slots.erase(it, session.slot) }
+                if (failed != null) throw failed
             } catch (e: Throwable) {
                 // Сеанса уже нет, на экране — вход, как после удачного удаления: сказать о сбое может только он.
                 undeleted.value = true
@@ -753,7 +760,7 @@ class Vault private constructor(
         }
 
         private suspend fun openFound(context: Context, container: Container, payload: SlotPayload): Vault = try {
-            val space = Space.open(container, payload) ?: throw IOException("хранилище повреждено")
+            val space = Space.open(container, payload, diskRoom = diskRoom(context, file(context))) ?: throw IOException("хранилище повреждено")
             // Смена пароля, оборванная раньше [endPlain], замка при уходе не включила, а секрет экран входа уже забыл.
             val lock = plainEnded && payload.level == 0
             open(context, container, payload, space).also { if (lock) Prefs(context).appLock = true }

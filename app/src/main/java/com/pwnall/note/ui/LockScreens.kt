@@ -67,7 +67,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -282,6 +281,8 @@ fun CreateSecureNoteScreen(
     )
 
     fun submit() {
+        // «Готово» на клавиатуре зовёт и второй раз, пока выводится ключ: вышло бы две заметки.
+        if (busy) return
         draft.error = draft.validate()
         if (draft.error != null) return
         busy = true
@@ -499,7 +500,13 @@ fun UnlockNoteScreen(
                 if (canUseBio) {
                     Spacer(Modifier.height(10.dp))
                     OutlinedButton(
-                        onClick = { scope.launch { onBio() } },
+                        onClick = {
+                            if (!busy) {
+                                busy = true
+                                scope.launch { try { onBio() } finally { busy = false } }
+                            }
+                        },
+                        enabled = !busy,
                         modifier = Modifier.fillMaxWidth().heightIn(min = BUTTON_HEIGHT),
                     ) {
                         Icon(

@@ -32,10 +32,15 @@ interface RandomSource : Closeable {
     override fun close() = Unit
 }
 
-class BytesSource(private val bytes: ByteArray) : RandomSource {
+/** Расшифрованное в памяти. Как и запись хранилища, читается только в сеансе [vault]: дескриптор у чужого просмотрщика его переживает. */
+class BytesSource(private val bytes: ByteArray, private val vault: Vault) : RandomSource {
     override val size: Long get() = bytes.size.toLong()
 
     override fun read(position: Long, into: ByteArray, offset: Int, count: Int): Int {
+        if (Vault.current !== vault) {
+            close()
+            throw LockedException()
+        }
         if (position >= bytes.size) return 0
         val take = minOf(count.toLong(), bytes.size - position).toInt()
         bytes.copyInto(into, offset, position.toInt(), position.toInt() + take)

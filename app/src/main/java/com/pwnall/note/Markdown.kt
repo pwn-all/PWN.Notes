@@ -70,6 +70,9 @@ private fun spansToTags(html: String): String {
  * регулярка на всю ссылку (`…([\s\S]*?)</a>`) на тысячах незакрытых `<a>` шла бы квадратом.
  */
 private val LINK_OPEN = tagRegex("""<a\s+href="([^"]*)"[^>]*>""")
+
+/** Адреса ссылок куска, по порядку. */
+internal fun linkAddresses(html: String): List<String> = buildList { html.eachMatch(LINK_OPEN) { add(it.groupValues[1]) } }
 private val LINK_CLOSE = tagRegex("</a>")
 
 private val CODE_OPEN = Regex("<tt>")
@@ -299,7 +302,7 @@ fun blockLines(blocks: List<Block>): List<String> {
             BlockType.CODE -> block.html.htmlToPlainText().split('\n')
             BlockType.TABLE -> block.rows.map { it.joinToString(" | ") }
             BlockType.IMAGE, BlockType.AUDIO, BlockType.FILE -> listOf("[${block.file}]")
-            BlockType.LOCATION -> listOf("%.5f, %.5f".format(block.latitude, block.longitude))
+            BlockType.LOCATION -> listOf("%.5f, %.5f".format(Locale.US, block.latitude, block.longitude))
             BlockType.TEXT -> listOf(block.html.htmlToPlainText())
         }
     }
@@ -424,6 +427,37 @@ fun mdIndent(text: String, cursor: Int, deeper: Boolean): MdEdit {
     return MdEdit(text.removeRange(from, from + width), moved, moved)
 }
 
+/**
+ * Кусок, которому нужны свои строки, — вложение или таблица — туда, где курсор. Посреди блока кода он стал бы кодом, а
+ * вложение пропало бы из заметки: ложится за ограду, у незакрытой — перед ней.
+ */
+fun mdInsert(text: String, cursor: Int, piece: String): MdEdit {
+    val at = outsideCode(text, cursor.coerceIn(0, text.length))
+    val head = if (at == 0 || text[at - 1] == '\n') "" else "\n"
+    val tail = if (at == text.length || text[at] == '\n') "" else "\n"
+    val moved = at + head.length + piece.length
+    return MdEdit(text.replaceRange(at, at, head + piece + tail), moved, moved)
+}
+
+private fun outsideCode(text: String, cursor: Int): Int {
+    var fence = ""
+    var opened = 0
+    var from = 0
+    text.split('\n').forEach { line ->
+        val end = from + line.length
+        if (fence.isEmpty()) {
+            if (cursor <= from) return cursor
+            fence = fenceOf(line)
+            opened = from
+        } else if (closesFence(line, fence)) {
+            if (cursor <= end) return end
+            fence = ""
+        }
+        from = end + 1
+    }
+    return if (fence.isEmpty()) cursor else opened
+}
+
 /** Пустая таблица разметкой: шапка, разделитель и строка данных. */
 fun markdownTable(): String = "|  |  |\n| --- | --- |\n|  |  |"
 
@@ -476,9 +510,9 @@ fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
         .associateBy(::geoKey)
     // Типы столбцов, сортировку и фильтр разметка не пишет: таблицу узнаём по строке заголовка, как вложение по имени.
     // Разбор обрезает пробелы в ячейках — сравниваем обрезанные. Сменили заголовок — таблица снова простая, ячейки целы.
-    val tables = previous.filter { it.type == BlockType.TABLE && it.table != null }
-        .groupBy { it.rows.firstOrNull()?.map(String::trim) }
-        .mapValues { ArrayDeque(it.value) }
+    // Заголовок бывает и общим: тогда — та же самая, а изменённая — по порядку, и простые в очереди тоже.
+    fun Block.cells() = rows.map { row -> row.map(String::trim) }
+    val tables = previous.filter { it.type == BlockType.TABLE }.groupBy { it.cells().firstOrNull() }.mapValues { it.value.toMutableList() }
     val out = mutableListOf<Block>()
     val used = HashSet<String>()
     // Расшифровка записи идёт в файле следом за ссылкой на неё — вторым блоком она не нужна.
@@ -493,7 +527,9 @@ fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
             ?: GEO_LINK.find(plain)?.let { byPlace[it.groupValues[1]] }
             ?: block.takeIf { it.type == BlockType.TABLE }
                 ?.let { table ->
-                    tables[table.rows.firstOrNull()?.map(String::trim)]?.removeFirstOrNull()?.let { table.copy(table = it.table) }
+                    val cells = table.cells()
+                    val alike = tables[cells.firstOrNull()]?.ifEmpty { null } ?: return@let null
+                    table.copy(table = alike.removeAt(alike.indexOfFirst { it.cells() == cells }.coerceAtLeast(0)).table)
                 }
         // Строку вложения вставили дважды: у второго блока своё имя, иначе вместе с одним удалились бы оба.
         out += restored?.let { if (used.add(it.id)) it else it.copy(id = Block().id) } ?: block

@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -224,7 +225,7 @@ private suspend fun transcribeWithModel(
     prefs: Prefs,
     open: () -> ParcelFileDescriptor,
 ): AudioTranscription = withContext(Dispatchers.Default) {
-    val samples = runCatching { open() }.getOrNull()?.use { decodeAudio(it.fileDescriptor) }
+    val samples = runCatching { open() }.getOrNull()?.use { fd -> decodeAudio(fd.fileDescriptor) { isActive } }
         ?: return@withContext AudioTranscription.Failed(SpeechRecognizer.ERROR_CLIENT)
     val model = SttModel.open(context, prefs) ?: return@withContext AudioTranscription.NoEngine
     try {
@@ -289,14 +290,26 @@ class Dictation(private val context: Context, private val prefs: Prefs) {
 
     /**
      * Диктовка остановлена, но текст ещё не весь. Своя модель дочитывает последнюю фразу уже
-     * после остановки, а непотоковая — разбирает всё надиктованное только там. Пока это true,
-     * [text] читать рано.
+     * после остановки, а непотоковая — разбирает всё надиктованное только там; и системный движок
+     * отвечает на остановку последней фразой. Пока это true, [text] читать рано.
      */
     var finishing by mutableStateOf(false)
         private set
 
     /** Жив ли поток своей модели. По нему и только по нему ставится [finishing]. */
     private var working = false
+
+    /** Заход своей модели: поток прежнего захода ни слушать, ни отмечаться за нынешний не должен. */
+    @Volatile private var run: Any? = null
+
+    /** Системный движок слушает и своего ответа — фразы или ошибки — ещё не дал. */
+    private var awaited = false
+
+    /** Ответ пришёл — или ждать его больше незачем. */
+    private val answered = Runnable {
+        awaited = false
+        if (!working) finishing = false
+    }
 
     /** Куда уходит разобранный кусок. Ставится в [begin] — до него писать некуда. */
     private var onHeard: (String) -> Unit = {}
@@ -331,6 +344,7 @@ class Dictation(private val context: Context, private val prefs: Prefs) {
             add(first(results))
             partial = ""
             stumbles = 0
+            answered.run()
             // Движок замолчал на паузе — для диктовки это не конец, а запятая.
             again(GAP_MS)
         }
@@ -338,6 +352,7 @@ class Dictation(private val context: Context, private val prefs: Prefs) {
         override fun onError(error: Int) {
             partial = ""
             level = 0
+            answered.run()
             when {
                 !listening -> Unit
                 // Отказ по существу: ни разрешения, ни языка перезапуск не добудет.
@@ -409,6 +424,8 @@ class Dictation(private val context: Context, private val prefs: Prefs) {
      * [listening], — держать его в поле незачем.
      */
     private fun beginWithModel(): Boolean {
+        val mine = Any()
+        run = mine
         listening = true
         working = true
         finishing = false
@@ -416,7 +433,7 @@ class Dictation(private val context: Context, private val prefs: Prefs) {
             val worked = dictateWithModel(
                 context,
                 prefs,
-                listening = { listening },
+                listening = { listening && run === mine },
                 onReady = { main.post { hearing = true } },
                 onPartial = { piece -> main.post { partial = piece } },
                 onPhrase = { piece -> main.post { add(piece) } },
@@ -425,6 +442,7 @@ class Dictation(private val context: Context, private val prefs: Prefs) {
             // Последним сообщением в очереди: разобранный текст уже разложен по предыдущим,
             // и тот, кто ждал конца, увидит его целиком.
             main.post {
+                if (run !== mine) return@post
                 if (!worked && listening) failed = SpeechRecognizer.ERROR_CLIENT
                 listening = false
                 hearing = false
@@ -476,7 +494,7 @@ class Dictation(private val context: Context, private val prefs: Prefs) {
             // выбор «на устройстве», там системное API само не пускает сеанс в сеть.
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
-        runCatching { engine?.startListening(intent) }
+        awaited = runCatching { engine?.startListening(intent) }.isSuccess
     }
 
     /** Останавливает диктовку и оставляет разобранное в [text]. Сама она не останавливается. */
@@ -491,8 +509,14 @@ class Dictation(private val context: Context, private val prefs: Prefs) {
             finishing = working
             return
         }
+        // Уже останавливали: последней фразы ещё ждут.
+        if (finishing) return
         main.removeCallbacksAndMessages(null)
         runCatching { engine?.stopListening() }
+        if (awaited) {
+            finishing = true
+            main.postDelayed(answered, LAST_MS)
+        }
     }
 
     fun release() {
@@ -502,6 +526,8 @@ class Dictation(private val context: Context, private val prefs: Prefs) {
         onHeard = {}
         runCatching { engine?.destroy() }
         engine = null
+        main.removeCallbacks(answered)
+        answered.run()
     }
 
     private companion object {
@@ -510,6 +536,9 @@ class Dictation(private val context: Context, private val prefs: Prefs) {
 
         /** То же после сбоя: движку нужно больше времени, чтобы отпустить микрофон. */
         const val RETRY_MS = 600L
+
+        /** Сколько ждать последней фразы после остановки: движок вправе и не ответить. */
+        const val LAST_MS = 4_000L
 
         /** Сколько сбоев подряд терпим, прежде чем признать, что движок не работает. */
         const val STUMBLES = 5

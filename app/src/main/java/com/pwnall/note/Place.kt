@@ -174,29 +174,29 @@ object Place {
     /** Вошли в зону: по токену — из открытого пространства или из очереди. */
     internal suspend fun entered(context: Context, token: String) {
         val vault = Vault.current
-        val noteId = vault?.noteIdOf(token)
-        if (vault != null && noteId != null) {
-            val note = vault.db.note(noteId)
-            // Напоминание по месту не снимается: «покупки рядом с магазином» нужны
-            // каждый раз, а не однажды. Снимает его человек, а не срабатывание.
-            if (note != null && note.deletedAt == 0L && note.placeRadius > 0f) {
-                // Карточка — только тому, кто не в приложении и ещё не позван: геозону заводят заново при каждом
-                // открытии, и вход, присланный тут же, звенел бы при каждом входе в приложение на месте.
-                if (Remind.windows.value == 0 && vault.db.alerts().of(note.id) == null) Remind.showNote(context, note, place = true)
-                // Заметка наверху списка, пока её не откроют. Геозону заводят заново при каждом открытии
-                // ([Remind.sync]), и, если телефон уже в зоне, система тут же присылает вход: так и проверяется
-                // «пришёл ли человек на место» к открытию приложения — без единого запроса местоположения.
-                // Через ворота записи: приёмник не клиент сеанса.
-                if (vault.enter()) try {
+        // Через ворота записи и до первого чтения, как в [Remind.fire]; не вошли — отвечает очередь.
+        if (vault != null && vault.enter()) try {
+            val noteId = vault.noteIdOf(token)
+            if (noteId != null) {
+                val note = vault.db.note(noteId)
+                // Напоминание по месту не снимается: «покупки рядом с магазином» нужны
+                // каждый раз, а не однажды. Снимает его человек, а не срабатывание.
+                if (note != null && note.deletedAt == 0L && note.placeRadius > 0f) {
+                    // Карточка — только тому, кто не в приложении и ещё не позван: геозону заводят заново при каждом
+                    // открытии, и вход, присланный тут же, звенел бы при каждом входе в приложение на месте.
+                    if (Remind.windows.value == 0 && vault.db.alerts().of(note.id) == null) Remind.showNote(context, vault, note, place = true)
+                    // Заметка наверху списка, пока её не откроют. Геозону заводят заново при каждом открытии
+                    // ([Remind.sync]), и, если телефон уже в зоне, система тут же присылает вход: так и проверяется
+                    // «пришёл ли человек на место» к открытию приложения — без единого запроса местоположения.
                     vault.db.alerts().put(Alert(note.id, System.currentTimeMillis(), place = true))
-                } finally {
-                    vault.leave()
+                } else {
+                    unregister(context, token)
+                    Alarms.remove(context, token)
                 }
-            } else {
-                unregister(context, token)
-                Alarms.remove(context, token)
+                return
             }
-            return
+        } finally {
+            vault.leave()
         }
         // Заметку здесь не узнать, поэтому карточка — под токеном места: гасят её [cancel], [Remind.dismiss] и
         // [Remind.cancelNotes].

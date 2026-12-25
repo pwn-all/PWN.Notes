@@ -68,7 +68,7 @@
     <string name="transcribe_again">Volver a transcribir</string>
     <string name="transcribing_audio">Transcribiendo…</string>
     <string name="transcription_failed">No se pudo transcribir la grabación. Comprueba el modelo en STT e inténtalo de nuevo.</string>
-    <string name="file_recognizer_needed_msg">Para transcribir grabaciones, selecciona el motor STT local «Reconocimiento de voz» en Ajustes → Voz.</string>
+    <string name="file_recognizer_needed_msg">Para transcribir grabaciones, selecciona el motor STT local «Modelo propio en el dispositivo» en Ajustes → Voz.</string>
     <string name="save">Guardar</string>
     <string name="locked_title">Las notas están bloqueadas</string>
     <string name="unlock">Desbloquear</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">Hace falta la ubicación exacta: con la aproximada Android no vigila lugares. Permite la ubicación exacta en los ajustes de la app.</string>
     <string name="remind_place_no_notifications">Las notificaciones de la app están desactivadas: el recordatorio saltará, pero no se verá. Actívalas en los ajustes de la app.</string>
     <string name="remind_place_failed">No se pudo poner el recordatorio por lugar.</string>
-    <string name="editor_note_changed_elsewhere">La nota se cambió en otra ventana: los cambios hechos aquí no se guardaron</string>
+    <string name="editor_note_changed_elsewhere">La nota se cambió en otra ventana. Lo que escribiste aquí está en el historial de versiones</string>
     <string name="speech_warn_read">«Leer en voz alta» entrega el texto descifrado de la nota al motor de voz, que es otra app. Se prefieren voces sin conexión, pero esta app no puede comprobar que el motor no envíe el texto por la red.</string>
     <string name="speech_warn_dictate">El dictado envía tu voz al motor de reconocimiento que elegiste. La app no sabe si funciona solo en este teléfono, así que la grabación puede salir del dispositivo. Más seguro: modelo propio o «En este dispositivo» en Ajustes → Voz.</string>
     <string name="speech_warn_transcribe">«Transcribir» envía la grabación a la app de reconocimiento que elegiste. La app no sabe si funciona solo en este teléfono, así que la grabación puede salir del dispositivo. Más seguro: modelo propio en Ajustes → Voz.</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown no tiene colores propios: se perderán los colores del texto y del resaltado.</string>
     <string name="export_missing">No se pudo leer y no está en la copia: %1$s</string>
     <string name="export_damaged">Registros dañados que no están en la copia: %1$d</string>
+    <string name="export_unsealed">Las versiones anteriores de estas notas protegidas aún no están cifradas y no se incluyeron: %1$s. Abre cada nota con su contraseña y vuelve a exportar.</string>
     <string name="restore_kept">Ya había aquí un archivo con el mismo nombre y otro contenido, y se conservó. Una nota restaurada puede mostrar el equivocado: %1$s</string>
     <string name="restore_folders_damaged">Estas carpetas están dañadas aquí y no se restauraron: %1$s</string>
     <string name="restore_notes_damaged">Notas dañadas aquí que no se restauraron: %1$d. Siguen en la copia; conserva el archivo.</string>

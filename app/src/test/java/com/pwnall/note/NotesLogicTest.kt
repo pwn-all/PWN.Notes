@@ -113,6 +113,56 @@ class NotesLogicTest {
         assertEquals(emptyList<Block>(), decodeBlocks("not json"))
     }
 
+    /** Экран списком держит блоки по id: на двух одинаковых он падает при каждом открытии заметки. */
+    @Test
+    fun `у подделанных блоков с одним id он становится своим у каждого`() {
+        val twins = listOf(Block(id = "x", html = "раз"), Block(id = "x", html = "два"), Block(id = "y", html = "три"))
+        val read = decodeBlocks(twins.encode())
+        assertEquals(twins.map { it.html }, read.map { it.html })
+        assertEquals(listOf("x", "y"), listOf(read[0].id, read[2].id))
+        assertEquals(3, read.map { it.id }.toSet().size)
+    }
+
+    /** Чужой заголовок на мегабайты поле ввода не покажет, а потерять его нельзя. */
+    @Test
+    fun `длинный заголовок целиком уходит в текст кусками`() {
+        val text = listOf(Block(html = "текст"))
+        assertEquals("План" to text, shortTitle("План", text))
+        val long = "а".repeat(TITLE_MAX - 1) + "😀" + "<b>".repeat(TITLE_MAX)
+        val (title, blocks) = shortTitle(long, text)
+        assertEquals("а".repeat(TITLE_MAX - 1), title)
+        assertEquals(text.single(), blocks.last())
+        assertTrue(blocks.dropLast(1).all { it.html.htmlToPlainText().length <= TITLE_MAX })
+        assertEquals(long, blocks.dropLast(1).joinToString("") { it.html.htmlToPlainText() })
+    }
+
+    /** Окно редактора держит заметку такой, какой открыло: чего само не меняло, берёт из лежащей. */
+    @Test
+    fun `сохранение текста не возвращает прежнее напоминание, метку и место`() {
+        val held = Note(id = "a", tag = "дом", remindAt = 5, placeLat = 1.0, placeLon = 2.0, placeRadius = 3f, prevId = "п", nextId = "с")
+        val stored = held.copy(tag = "дача", remindAt = 9, placeLat = 7.0, placeRadius = 100f, nextId = "д")
+        assertEquals(stored.copy(title = "новый"), held.copy(title = "новый").withOthers(stored, held))
+        // Место — целиком чьё-то одно: от половины его координат толку нет.
+        val mine = held.copy(remindAt = 0, placeLon = 4.0)
+        assertEquals(stored.copy(remindAt = 0, placeLat = 1.0, placeLon = 4.0, placeRadius = 3f), mine.withOthers(stored, held))
+        assertEquals(mine, mine.withOthers(stored, null))
+    }
+
+    /** Обрезанное имя сочли бы ничьим, и файл стёрла бы уборка. */
+    @Test
+    fun `длинный список файлов теряет повторы, а имена остаются целыми`() {
+        assertEquals("a.jpg b.jpg", readableFiles("a.jpg b.jpg"))
+        val twice = mediaOf(List(50_000) { Block(type = BlockType.IMAGE, file = "0f8a-${it % 100}-снимок.jpg") }, "фон.jpg")
+        assertEquals(101, twice.split(' ').size)
+        assertTrue(twice.endsWith("фон.jpg"))
+        val names = List(60_000) { "0f8a4c1e-$it-снимок.jpg" }
+        val short = readableFiles(names.joinToString(" "))
+        assertTrue(short.toByteArray().size <= 1 shl 20)
+        val kept = short.split(' ')
+        assertTrue(kept.size > 30_000)
+        assertEquals(names.take(kept.size), kept)
+    }
+
     @Test
     fun `search skips encrypted notes but the list shows them`() {
         val plain = Note(title = "План", preview = "созвон с командой")
@@ -217,6 +267,40 @@ class ExportTest {
         assertEquals(2, manifest.notes)
         assertEquals(listOf("a.jpg"), manifest.files.map { it.name })
         assertTrue(verifyBackup(out.toByteArray().inputStream(), null, manifest))
+    }
+
+    /** Текст закрытой паролем заметки в копию без пароля не едет ни с версией, ни с её снимком. */
+    @Test
+    fun `открытые версии защищённой заметки - только в копию с паролем`() = runBlocking {
+        val open = listOf(Block(type = BlockType.IMAGE, file = "b.jpg"), Block(type = BlockType.IMAGE, file = "a.jpg"))
+        val content = BackupContent(
+            notes,
+            revisions = listOf(
+                Revision(noteId = notes[1].id, title = "Личное", body = open.encode(), at = 1, media = "b.jpg a.jpg"),
+                Revision(noteId = notes[1].id, title = "Личное", body = "Y2lwaGVy", at = 2, media = ""),
+                Revision(noteId = notes[0].id, title = "План", body = open.encode(), at = 3, media = ""),
+            ),
+            attachments = listOf("a.jpg", "b.jpg"),
+        )
+        fun made(password: String?) = runBlocking {
+            val out = ByteArrayOutputStream()
+            val manifest = exportNotes(out, content, password) { byteArrayOf(1, 2, 3).inputStream() }
+            assertTrue(verifyBackup(out.toByteArray().inputStream(), password, manifest))
+            manifest to out.toByteArray()
+        }
+        val (bare, zip) = made(null)
+        assertEquals(listOf("Личное"), bare.unsealed)
+        assertEquals(emptyList<String>(), bare.missing)
+        // Снимок открытой заметки остаётся, хоть его и называла не вошедшая версия.
+        assertEquals(listOf("a.jpg"), bare.files.map { it.name })
+        assertEquals(
+            listOf(2L, 3L),
+            json.decodeFromString<List<Revision>>(unzip(zip).getValue("revisions.json").decodeToString()).map { it.at },
+        )
+        val (sealed, _) = made("archive-pass")
+        assertEquals(emptyList<String>(), sealed.unsealed)
+        assertEquals(3, sealed.revisions)
+        assertEquals(2, sealed.files.size)
     }
 
     /** Такие имена бывают у вложений из 3.x: в копии им место, а не в списке недостающего. */

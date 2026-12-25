@@ -816,14 +816,15 @@ internal fun List<Stroke>.inside(width: Float, height: Float): List<Stroke> {
         ?.coerceAtLeast(1f) ?: 1f
     val right = edge(0)
     val bottom = edge(1)
-    return if (right <= width && bottom <= height) this else Sketch(right, bottom, this).fitTo(width, height).strokes
+    // И на полпроцента: точка за краем обрезана и на экране, и в снимке.
+    return if (right <= width && bottom <= height) this else Sketch(right, bottom, this).fitTo(width, height, exact = true).strokes
 }
 
-/** Рисунок с чужого экрана: штрихи ужимаются под нынешний холст, а не уезжают за край. */
-fun Sketch.fitTo(width: Float, height: Float): Sketch {
+/** Рисунок с чужого экрана: штрихи ужимаются под нынешний холст, а не уезжают за край. Почти совпавший — как есть, если не [exact]. */
+fun Sketch.fitTo(width: Float, height: Float, exact: Boolean = false): Sketch {
     if (this.width <= 0f || this.height <= 0f || width <= 0f || height <= 0f) return this
     val scale = min(width / this.width, height / this.height)
-    if (scale in 0.99f..1.01f) return this
+    if (!exact && scale in 0.99f..1.01f) return this
     val fitted = Sketch(
         width = width,
         height = height,

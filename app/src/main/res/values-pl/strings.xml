@@ -68,7 +68,7 @@
     <string name="transcribe_again">Transkrybuj ponownie</string>
     <string name="transcribing_audio">Transkrybowanie…</string>
     <string name="transcription_failed">Nie udało się utworzyć transkrypcji. Sprawdź model w STT i spróbuj ponownie.</string>
-    <string name="file_recognizer_needed_msg">Aby transkrybować nagrania, wybierz lokalny silnik STT „Rozpoznawanie mowy” w Ustawienia → Mowa.</string>
+    <string name="file_recognizer_needed_msg">Aby transkrybować nagrania, wybierz lokalny silnik STT „Własny model na urządzeniu” w Ustawienia → Mowa.</string>
     <string name="save">Zapisz</string>
     <string name="locked_title">Notatki są zablokowane</string>
     <string name="unlock">Odblokuj</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">Potrzebna jest dokładna lokalizacja: przy przybliżonej Android nie śledzi miejsc. Zezwól na dokładną lokalizację w ustawieniach aplikacji.</string>
     <string name="remind_place_no_notifications">Powiadomienia aplikacji są wyłączone: przypomnienie zadziała, ale się nie pokaże. Włącz je w ustawieniach aplikacji.</string>
     <string name="remind_place_failed">Nie udało się ustawić przypomnienia o miejscu.</string>
-    <string name="editor_note_changed_elsewhere">Notatkę zmieniono w innym oknie — zmiany z tego okna nie zostały zapisane</string>
+    <string name="editor_note_changed_elsewhere">Notatkę zmieniono w innym oknie. To, co wpisano tutaj, jest w historii wersji</string>
     <string name="speech_warn_read">„Przeczytaj na głos” przekazuje odszyfrowany tekst notatki silnikowi syntezy mowy — osobnej aplikacji. Preferowane są głosy offline, ale ta aplikacja nie może sprawdzić, czy silnik nie wyśle tekstu do sieci.</string>
     <string name="speech_warn_dictate">Dyktowanie przekazuje twój głos wybranemu silnikowi rozpoznawania. Aplikacja nie wie, czy działa on tylko na tym telefonie, więc nagranie może opuścić urządzenie. Bezpieczniej: własny model lub „Na tym urządzeniu” w Ustawienia → Mowa.</string>
     <string name="speech_warn_transcribe">„Transkrybuj” przekazuje nagranie wybranej aplikacji rozpoznawania. Aplikacja nie wie, czy działa ona tylko na tym telefonie, więc nagranie może opuścić urządzenie. Bezpieczniej: własny model w Ustawienia → Mowa.</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown nie ma własnych kolorów: kolory tekstu i wyróżnienia zostaną utracone.</string>
     <string name="export_missing">Nie dało się odczytać i nie ma w kopii: %1$s</string>
     <string name="export_damaged">Uszkodzone rekordy, których nie ma w kopii: %1$d</string>
+    <string name="export_unsealed">Wcześniejsze wersje tych chronionych notatek nie są jeszcze zaszyfrowane i zostały pominięte: %1$s. Otwórz każdą notatkę jej hasłem i wyeksportuj ponownie.</string>
     <string name="restore_kept">Plik o tej samej nazwie, ale innej treści, już tu był i został zachowany. Przywrócona notatka może pokazać niewłaściwy: %1$s</string>
     <string name="restore_folders_damaged">Te foldery są tutaj uszkodzone i nie zostały przywrócone: %1$s</string>
     <string name="restore_notes_damaged">Notatki, które są tutaj uszkodzone i nie zostały przywrócone: %1$d. Nadal są w kopii, zachowaj plik.</string>

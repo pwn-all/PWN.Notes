@@ -523,23 +523,33 @@ private fun PreviewBlock(
     }
 }
 
+/** Столько столбцов таблицы делят ширину экрана в просмотре. */
+private const val FITTING_COLUMNS = 4
+
 /** Таблицей, а не россыпью ячеек: TalkBack называет строку и столбец каждой. */
 @Composable
 private fun TablePreview(rows: List<List<String>>, outline: Color) {
     val columns = rows.maxOfOrNull { it.size } ?: 0
     var pages by remember { mutableIntStateOf(1) }
     val (high, wide) = visibleCells(rows.size, columns, pages)
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics { collectionInfo = CollectionInfo(rows.size, columns) }) {
+    // Больше столбцов на ширину экрана не ложится: такая таблица прокручивается вбок, как и в правке.
+    val scrolls = wide > FITTING_COLUMNS
+    val scroll = rememberScrollState()
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp)
+            .then(if (scrolls) Modifier.horizontalScroll(scroll) else Modifier)
+            .semantics { collectionInfo = CollectionInfo(rows.size, columns) },
+    ) {
         rows.take(high).forEachIndexed { row, cells ->
-            Row(Modifier.fillMaxWidth()) {
-                cells.take(wide).forEachIndexed { column, cell ->
+            Row(if (scrolls) Modifier else Modifier.fillMaxWidth()) {
+                // Недостающие ячейки короткой строки — пустыми: иначе остальные встали бы не под свои заголовки.
+                repeat(wide) { column ->
                     Text(
-                        cell,
+                        cells.getOrElse(column) { "" },
                         fontSize = 14.sp,
                         fontWeight = if (row == 0) FontWeight.SemiBold else FontWeight.Normal,
                         color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = (if (scrolls) Modifier.width(TABLE_COLUMN_WIDTH) else Modifier.weight(1f))
                             .border(1.dp, outline)
                             .padding(horizontal = 8.dp, vertical = 6.dp)
                             .semantics { collectionItemInfo = CollectionItemInfo(row, 1, column, 1) },
@@ -547,8 +557,8 @@ private fun TablePreview(rows: List<List<String>>, outline: Color) {
                 }
             }
         }
-        if (high < rows.size) ShowMore(high, rows.size) { pages++ } else ShowMore(wide, columns) { pages++ }
     }
+    if (high < rows.size) ShowMore(high, rows.size) { pages++ } else ShowMore(wide, columns) { pages++ }
 }
 
 @Composable

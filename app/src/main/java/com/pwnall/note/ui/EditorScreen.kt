@@ -126,6 +126,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import com.pwnall.note.Align
@@ -160,6 +162,7 @@ import com.pwnall.note.b64
 import com.pwnall.note.blockLines
 import com.pwnall.note.blocksToMarkdown
 import com.pwnall.note.MdEdit
+import com.pwnall.note.mdInsert
 import com.pwnall.note.markdownLosesAlign
 import com.pwnall.note.markdownLosesColour
 import com.pwnall.note.markdownTable
@@ -181,6 +184,7 @@ import com.pwnall.note.htmlToPlainText
 import com.pwnall.note.fileSttChosen
 import com.pwnall.note.LiveMedia
 import com.pwnall.note.TITLE_MAX
+import com.pwnall.note.shortTitle
 import com.pwnall.note.Vault
 import com.pwnall.note.mediaOf
 import com.pwnall.note.transcribeAudio
@@ -281,7 +285,7 @@ fun EditorScreen(
     // shortcut: разбор на каждую букву — заметка это единицы килобайт. Станет тяжело — debounce.
     var mode by remember { mutableStateOf(EditMode.VISUAL) }
     // Сколько порций строк на экране ([visibleCount]).
-    var pages by remember(mode) { mutableIntStateOf(1) }
+    var pages by remember { mutableIntStateOf(1) }
     val markdown = remember { MarkdownText(blocks) }
     var modeLosses by remember { mutableStateOf(emptyList<Int>()) }
     // Цвет выделенного, с которого начат выбор нового. Пусто — круг цветов закрыт.
@@ -399,11 +403,12 @@ fun EditorScreen(
             return@LaunchedEffect
         }
         note = stored
-        files.seen.at = stored.updatedAt
-        title = stored.title
-        val loadedBlocks = decodeBlocks(raw).ifEmpty { listOf(Block()) }
+        files.seen.read(stored)
+        val kept = decodeBlocks(raw).ifEmpty { listOf(Block()) }
+        val (shownTitle, loadedBlocks) = shortTitle(stored.title, kept)
+        title = shownTitle
         blocks.addAll(loadedBlocks)
-        files.sealed = Triple(key, loadedBlocks, stored.body)
+        files.sealed = Triple(key, kept, stored.body)
         loaded = true
         // Пустая заметка: сразу курсор и клавиатура — её открыли, чтобы писать.
         val only = loadedBlocks.singleOrNull()
@@ -474,8 +479,8 @@ fun EditorScreen(
     /**
      * Заметку сменили в другом окне приложения — поставили или сняли защиту, сменили пароль, — и
      * запись этого окна не легла ([NotesVm.put]): иначе она вернула бы прежнюю защиту или сняла новую.
-     * Перечитываем заметку из базы, а если нашим ключом она больше не открывается, закрываем экран —
-     * как устаревший ключ при открытии. false — экран закрыт.
+     * Набранное здесь остаётся версией в истории, а заметку перечитываем из базы; нашим ключом она больше не
+     * открывается — закрываем экран, как устаревший ключ при открытии. false — экран закрыт.
      */
     suspend fun reload(): Boolean {
         val stored = vm.byId(noteId)
@@ -496,6 +501,7 @@ fun EditorScreen(
                 return true
             }
         }
+        buildNote()?.let { vm.setAside(it, at) }
         Toast.makeText(context, R.string.editor_note_changed_elsewhere, Toast.LENGTH_LONG).show()
         if (stored == null || raw == null) {
             deleted = true
@@ -503,11 +509,12 @@ fun EditorScreen(
             return false
         }
         note = stored
-        files.seen.at = stored.updatedAt
-        title = stored.title
+        files.seen.read(stored)
         val fresh = decodeBlocks(raw).ifEmpty { listOf(Block()) }
+        val (shownTitle, shown) = shortTitle(stored.title, fresh)
+        title = shownTitle
         blocks.clear()
-        blocks.addAll(fresh)
+        blocks.addAll(shown)
         files.sealed = Triple(at, fresh, stored.body)
         savedSnapshot = snapshot()
         return true
@@ -535,13 +542,13 @@ fun EditorScreen(
      * Сохранить сразу и мимо области экрана — её уже гасят: уход в фон, переход по ссылке
      * «[[…]]», по цепочке заметок, в настройки. Пишет scope вьюмодели, он переживает экран;
      * без этого отложенное автосохранение отменилось бы вместе с экраном и последние секунды
-     * набора пропали бы. Заметка их не приняла ([NotesVm.put]) — вместо неё ложится [instead].
+     * набора пропали бы. Заметка их не приняла ([NotesVm.put]) — они уходят в её историю, а рядом ложится [instead].
      */
     fun flush(instead: Note? = null) {
         if (!loaded || converting || deleted || snapshot() == savedSnapshot) return
         val built = buildNote() ?: return
         savedSnapshot = snapshot()
-        vm.save(built, checkpoint, files.seen, instead)
+        vm.save(built, checkpoint, files.seen, files.keyNow, instead)
         checkpoint = false
     }
 
@@ -635,7 +642,9 @@ fun EditorScreen(
      */
     fun applyRun(runKey: String, composed: List<String>, htmls: List<String>) {
         val runIds = runMembers(blocks, runIdsOf[runKey], composed)
-        val alive = runIds.mapNotNull { id -> blocks.indexOfFirst { it.id == id }.takeIf { at -> at >= 0 } }
+        val places = HashMap<String, Int>()
+        blocks.forEachIndexed { at, block -> places.putIfAbsent(block.id, at) }
+        val alive = runIds.mapNotNull(places::get)
         if (alive.isEmpty()) return
         val from = alive.first()
         val to = alive.last()
@@ -843,12 +852,7 @@ fun EditorScreen(
 
     /** Кусок, которому нужна отдельная строка: таблица целиком, а не посреди абзаца. */
     fun mdBlock(piece: String) {
-        val text = markdown.value.text
-        val at = markdown.value.selection.max.coerceIn(0, text.length)
-        val head = if (at == 0 || text[at - 1] == '\n') "" else "\n"
-        val tail = if (at == text.length || text[at] == '\n') "" else "\n"
-        val cursor = at + head.length + piece.length
-        applyMd(MdEdit(text.replaceRange(at, at, head + piece + tail), cursor, cursor))
+        applyMd(mdInsert(markdown.value.text, markdown.value.selection.max, piece))
     }
 
     /** Метка целой строки: заголовок, список, галочка, цитата. */
@@ -860,6 +864,7 @@ fun EditorScreen(
         // иначе «жирный» из тулбара уедет в невидимое поле.
         lastFocused = null
         focusedId = null
+        pages = 1
         mode = next
     }
 
@@ -903,7 +908,10 @@ fun EditorScreen(
         val at = focusedIndex()
         val view = lastFocused
         if (at < 0 || !blocks[at].isText) {
-            insertBlock(Block(html = escapeHtmlText(piece)))
+            val block = Block(html = escapeHtmlText(piece))
+            insertBlock(block)
+            // Следующий кусок диктовки продолжает этот.
+            focusRequest = block.id to CARET_END
             return
         }
         // Пробел нужен, только если курсор стоит вплотную к слову: конец всего поля тут ни при чём.
@@ -1144,7 +1152,7 @@ fun EditorScreen(
             }
             files.keyNow = fresh
             note = updated
-            files.seen.at = updated.updatedAt
+            files.seen.read(updated)
             files.sealed = Triple(fresh, moved, updated.body)
             blocks.clear()
             blocks.addAll(moved)
@@ -1511,7 +1519,7 @@ fun EditorScreen(
                             @Suppress("DEPRECATION")
                             BasicTextField(
                                 value = title,
-                                onValueChange = { title = it.replace("\n", "").take(maxOf(TITLE_MAX, title.length)) },
+                                onValueChange = { title = it.replace("\n", "").take(TITLE_MAX) },
                                 singleLine = true,
                                 textStyle = TextStyle(
                                     color = MaterialTheme.colorScheme.onBackground,
@@ -2024,7 +2032,11 @@ fun EditorScreen(
                                 block = block,
                                 onChange = { changed ->
                                     val at = blocks.indexOfFirst { it.id == block.id }
-                                    if (at >= 0) blocks[at] = changed
+                                    if (at >= 0) {
+                                        blocks[at] = changed
+                                        // Выросшая таблица — на виду, а не под «Ещё».
+                                        reveal(at)
+                                    }
                                 },
                                 onDelete = { deleteBlock = block },
                             )
@@ -2135,7 +2147,7 @@ fun EditorScreen(
                         val linkInk = LocalNoteInk.current(MaterialTheme.colorScheme.primary)
                         similar.forEach { hit ->
                             Text(
-                                hit.note.title.ifBlank { stringResource(R.string.untitled) },
+                                hit.note.title.take(TITLE_MAX).ifBlank { stringResource(R.string.untitled) },
                                 fontSize = 14.sp,
                                 maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -2417,7 +2429,7 @@ fun EditorScreen(
                 // соседство по списку и не похожесть текста. По умолчанию тут пусто.
                 fun titleOf(id: String): String? = id.takeIf { it.isNotBlank() }?.let { target ->
                     (listed.firstOrNull { it.id == target }?.title
-                        ?: allTitles.firstOrNull { it.id == target }?.title)?.ifBlank { untitled }
+                        ?: allTitles.firstOrNull { it.id == target }?.title)?.take(TITLE_MAX)?.ifBlank { untitled }
                 }
                 LinkRow(
                     title = stringResource(R.string.previous_note),
@@ -2477,7 +2489,7 @@ fun EditorScreen(
                     Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                         others.forEach { other ->
                             Text(
-                                other.title.ifBlank { stringResource(R.string.untitled) },
+                                other.title.take(TITLE_MAX).ifBlank { stringResource(R.string.untitled) },
                                 fontSize = 15.sp,
                                 maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -2517,7 +2529,7 @@ fun EditorScreen(
         AppDialog(
             onDismissRequest = { pickCandidate = null },
             title = { Text(stringResource(R.string.choose_this_q)) },
-            text = { Text(candidate.title.ifBlank { stringResource(R.string.untitled) }) },
+            text = { Text(candidate.title.take(TITLE_MAX).ifBlank { stringResource(R.string.untitled) }) },
             confirmButton = {
                 TextButton(onClick = {
                     note = current?.let {
@@ -2812,6 +2824,7 @@ fun EditorScreen(
             val differ = stringResource(R.string.passwords_differ)
             AppDialog(
                 onDismissRequest = { protectDialog = false },
+                properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
                 title = { Text(stringResource(R.string.protect_note)) },
                 text = {
                     // Набирают пароль: окно диалога не снимается и не принимает касаний сквозь чужие окна.
@@ -3180,9 +3193,10 @@ fun EditorScreen(
                         if (!persist()) return@launch
                         checkpoint = true
                         historyDialog = false
-                        title = revision.title
+                        val (shownTitle, shown) = shortTitle(revision.title, restored)
+                        title = shownTitle
                         blocks.clear()
-                        blocks.addAll(restored)
+                        blocks.addAll(shown)
                         persist()
                     } finally {
                         LiveMedia.release(owner)
@@ -3374,7 +3388,7 @@ fun EditorScreen(
                     deleted = true
                     // В корзину — то, что на экране: правки последних секунд и только что вставленные
                     // вложения, иначе восстановление из корзины вернуло бы заметку без них.
-                    current?.let { vm.delete(it, typed = buildNote()) }
+                    current?.let { vm.delete(it, typed = buildNote(), key = files.keyNow) }
                     onBack()
                 }
             }

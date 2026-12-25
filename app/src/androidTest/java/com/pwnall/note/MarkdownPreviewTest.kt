@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -150,6 +152,16 @@ class MarkdownPreviewTest {
         preview(Block(type = BlockType.TABLE, rows = listOf(listOf("a", "b"), listOf("1"))))
 
         listOf("a", "b", "1").forEach { assertTrue(it, shown(it)) }
+    }
+
+    /** Двадцать столбцов на ширине экрана — по букве в строке: такая таблица прокручивается вбок, а ячейки остаются широкими. */
+    @Test
+    fun широкая_таблица_прокручивается_вбок() {
+        preview(Block(type = BlockType.TABLE, rows = listOf(List(20) { "столбец $it" }, listOf("x"))))
+
+        val first = compose.onNodeWithText("столбец 0").fetchSemanticsNode().size.width
+        assertTrue("$first", first >= 100 * context.resources.displayMetrics.density)
+        compose.onNodeWithText("столбец 19").performScrollTo().assertIsDisplayed()
     }
 
     @Test

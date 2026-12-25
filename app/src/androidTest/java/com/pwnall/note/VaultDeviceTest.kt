@@ -70,8 +70,9 @@ class VaultDeviceTest {
     /** Запись с полем в мегабайты уже лежит в хранилище: список папок и карточка заметки читают её короткой. */
     @Test fun stored_megabyte_fields_are_loaded_short() = runBlocking {
         val long = "а".repeat(1_500_000)
+        val files = List(60_000) { "0f8a4c1e-$it-снимок.jpg" }
         db.notes().put(Note(id = "long", title = "kept", preview = long, tag = long))
-        db.revisions().put(Revision(noteId = "long", title = "old", body = "previous", at = 1, media = long))
+        db.revisions().put(Revision(noteId = "long", title = "old", body = "previous", at = 1, media = files.joinToString(" ")))
         val folder = Json.encodeToString(Folder(id = "long", name = long)).toByteArray()
         assertTrue(Vault.current!!.persist.flush())
         Vault.current!!.space.commit(listOf(Space.Change.Put(Records.folder("long"), Records.FOLDER, folder)))
@@ -80,7 +81,19 @@ class VaultDeviceTest {
         val note = db.notes().fitting("long")!!
         assertEquals("kept", note.title)
         assertEquals(TITLE_MAX, note.preview.length)
-        assertTrue(db.revisions().allMedia().single().orEmpty().length in 1 until long.length)
+        // Имена остаются целыми: обрезанное сочли бы ничьим файлом.
+        val named = db.revisions().allMedia().single().orEmpty().split(' ')
+        assertTrue(named.size in 1 until files.size)
+        assertEquals(files.take(named.size), named)
+    }
+
+    /** Заметку длиннее окна курсора читают кусками, и её метки — тоже целиком. */
+    @Test fun tags_of_a_long_note_are_read_whole() = runBlocking {
+        val tags = List(1_000) { "метка$it" }.joinToString(" ")
+        db.notes().put(Note(id = "long", tag = tags, body = listOf(Block(html = "а".repeat(1_500_000))).encode()))
+        assertEquals(tags, db.note("long")!!.tag)
+        db.change("long") { it.copy(pinned = true) }
+        assertEquals(tags, db.note("long")!!.tag)
     }
 
     @Test fun observer_saves_without_explicit_flush() = runBlocking {
@@ -514,7 +527,11 @@ class VaultDeviceTest {
             // remove снимает и подпись, и запись очереди.
             assertTrue(Alarms.put(context, Alarms.Entry("t2", at = 7)))
             assertTrue(Alarms.putTitle(context, "t2", 7, "Later"))
-            assertTrue(Alarms.remove(context, "t2"))
+            // Сработавшее снимает себя, а не то, на что его тем временем переставили.
+            assertTrue(Alarms.remove(context, "t2", until = 6))
+            assertNotNull(Alarms.get(context, "t2"))
+            assertEquals("Later", Alarms.title(context, "t2"))
+            assertTrue(Alarms.remove(context, "t2", until = 7))
             assertNull(Alarms.get(context, "t2"))
             assertNull(Alarms.title(context, "t2"))
         } finally {
@@ -918,12 +935,12 @@ class VaultDeviceTest {
         val place = session.placeToken(note.id)
         try {
             // Место — под токеном места, как карточка геозоны при закрытом хранилище.
-            Remind.showNote(context, note, place = true)
+            Remind.showNote(context, session, note, place = true)
             assumeTrue("уведомления здесь не показываются", eventually { shown(place) })
             assertFalse(shown(time))
             assertEquals(Remind.label(context, 0, "Shop"), titleOf(place))
             // Время — под своим.
-            Remind.showNote(context, note)
+            Remind.showNote(context, session, note)
             assertTrue(eventually { shown(time) })
             assertEquals(Remind.label(context, at, "Shop"), titleOf(time))
             // Настройка обещает время и заголовок — текста заметки в карточке нет.

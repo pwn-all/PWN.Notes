@@ -68,7 +68,7 @@
     <string name="transcribe_again">重新转写</string>
     <string name="transcribing_audio">正在转写…</string>
     <string name="transcription_failed">无法转写录音。请检查 STT 中的模型后重试。</string>
-    <string name="file_recognizer_needed_msg">要转写录音，请在“设置 → 语音”中选择本地 STT“语音识别”引擎。</string>
+    <string name="file_recognizer_needed_msg">要转写录音，请在“设置 → 语音”中选择本地 STT“本机自带模型”引擎。</string>
     <string name="save">保存</string>
     <string name="locked_title">笔记已锁定</string>
     <string name="unlock">解锁</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">需要精确位置：使用大致位置时，Android 不会留意地点。请在应用设置中允许精确位置。</string>
     <string name="remind_place_no_notifications">应用通知已关闭：提醒会触发，但不会显示。请在应用设置中开启通知。</string>
     <string name="remind_place_failed">无法设置地点提醒。</string>
-    <string name="editor_note_changed_elsewhere">笔记已在另一个窗口中被修改，这里的编辑未保存</string>
+    <string name="editor_note_changed_elsewhere">笔记已在另一个窗口中被修改。您在这里输入的内容在版本历史中</string>
     <string name="speech_warn_read">“朗读”会把笔记解密后的文字交给语音合成引擎——另一个应用。会优先选择离线语音，但本应用无法确认引擎不会把文字发送到网络。</string>
     <string name="speech_warn_dictate">语音输入会把你的声音交给所选的识别引擎。本应用无法得知它是否只在这部手机上运行，录音可能离开设备。更稳妥的是本机自带模型或“在本机上”：设置 → 语音。</string>
     <string name="speech_warn_transcribe">“转写”会把录音交给所选的识别应用。本应用无法得知它是否只在这部手机上运行，录音可能离开设备。更稳妥的是本机自带模型：设置 → 语音。</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown 没有自定义颜色：文字颜色和高亮颜色都会丢失。</string>
     <string name="export_missing">无法读取，未包含在备份中：%1$s</string>
     <string name="export_damaged">未包含在备份中的损坏记录：%1$d</string>
+    <string name="export_unsealed">以下受保护笔记的早期版本尚未加密，因此未包含在备份中：%1$s。请用各自的密码打开每条笔记，然后重新导出。</string>
     <string name="restore_kept">这里已有同名但内容不同的文件，已保留原文件。恢复的笔记可能显示错误的文件：%1$s</string>
     <string name="restore_folders_damaged">以下文件夹在此处已损坏，未恢复：%1$s</string>
     <string name="restore_notes_damaged">在此处已损坏、未恢复的笔记：%1$d。备份中仍有这些笔记，请保留该文件。</string>

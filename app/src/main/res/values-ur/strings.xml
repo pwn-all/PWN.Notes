@@ -68,7 +68,7 @@
     <string name="transcribe_again">دوبارہ متن میں بدلیں</string>
     <string name="transcribing_audio">متن میں بدلا جا رہا ہے…</string>
     <string name="transcription_failed">ریکارڈنگ کو متن میں نہیں بدلا جا سکا۔ STT میں ماڈل چیک کریں اور دوبارہ کوشش کریں۔</string>
-    <string name="file_recognizer_needed_msg">ریکارڈنگ کو متن میں بدلنے کے لیے ترتیبات ← تقریر میں مقامی “تقریر کی شناخت” STT انجن منتخب کریں۔</string>
+    <string name="file_recognizer_needed_msg">ریکارڈنگ کو متن میں بدلنے کے لیے ترتیبات ← تقریر میں مقامی “اس آلے پر اپنا ماڈل” STT انجن منتخب کریں۔</string>
     <string name="save">محفوظ کریں</string>
     <string name="locked_title">نوٹس مقفل ہیں</string>
     <string name="unlock">غیر مقفل کریں</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">درست مقام درکار ہے: تخمینی مقام کے ساتھ اینڈرائیڈ جگہوں پر نظر نہیں رکھتا۔ ایپ کی ترتیبات میں درست مقام کی اجازت دیں۔</string>
     <string name="remind_place_no_notifications">ایپ کی اطلاعات بند ہیں: یاد دہانی چلے گی مگر دکھائی نہیں دے گی۔ ایپ کی ترتیبات میں انہیں آن کریں۔</string>
     <string name="remind_place_failed">مقام والی یاد دہانی سیٹ نہیں ہو سکی۔</string>
-    <string name="editor_note_changed_elsewhere">نوٹ کسی اور ونڈو میں بدل دیا گیا — یہاں کی تبدیلیاں محفوظ نہیں ہوئیں</string>
+    <string name="editor_note_changed_elsewhere">نوٹ کسی اور ونڈو میں بدل دیا گیا۔ آپ نے یہاں جو لکھا وہ ورژن کی تاریخ میں ہے</string>
     <string name="speech_warn_read">«بلند آواز میں پڑھیں» نوٹ کا ڈکرپٹ شدہ متن تقریر کے انجن کو دیتا ہے، جو ایک الگ ایپ ہے۔ آف لائن آوازوں کو ترجیح دی جاتی ہے، مگر یہ ایپ جانچ نہیں سکتی کہ انجن متن نیٹ ورک پر نہیں بھیجے گا۔</string>
     <string name="speech_warn_dictate">بول کر لکھنا آپ کی آواز چُنے گئے شناختی انجن کو بھیجتا ہے۔ ایپ نہیں جانتی کہ وہ صرف اسی فون پر کام کرتا ہے یا نہیں، اس لیے ریکارڈنگ آلے سے باہر جا سکتی ہے۔ زیادہ محفوظ: اپنا ماڈل یا «اسی آلے پر» — ترتیبات ← تقریر۔</string>
     <string name="speech_warn_transcribe">«متن میں بدلیں» ریکارڈنگ چُنی گئی شناختی ایپ کو بھیجتا ہے۔ یہ ایپ نہیں جانتی کہ وہ صرف اسی فون پر کام کرتی ہے یا نہیں، اس لیے ریکارڈنگ آلے سے باہر جا سکتی ہے۔ زیادہ محفوظ: اپنا ماڈل — ترتیبات ← تقریر۔</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">Markdown میں اپنے رنگ نہیں ہوتے: متن اور نمایاں کرنے کے رنگ ختم ہو جائیں گے۔</string>
     <string name="export_missing">پڑھا نہ جا سکا اور بیک اپ میں نہیں ہے: %1$s</string>
     <string name="export_damaged">خراب ریکارڈ جو بیک اپ میں نہیں ہیں: %1$d</string>
+    <string name="export_unsealed">ان محفوظ نوٹس کے پچھلے ورژن ابھی انکرپٹ نہیں ہوئے، اس لیے شامل نہیں کیے گئے: %1$s۔ ہر نوٹ کو اس کے پاس ورڈ سے کھولیں، پھر دوبارہ ایکسپورٹ کریں۔</string>
     <string name="restore_kept">اسی نام کی مگر مختلف مواد والی فائل یہاں پہلے سے تھی اور وہی رکھی گئی۔ بحال شدہ نوٹ غلط فائل دکھا سکتا ہے: %1$s</string>
     <string name="restore_folders_damaged">یہ فولڈرز یہاں خراب ہیں اور بحال نہیں ہوئے: %1$s</string>
     <string name="restore_notes_damaged">یہاں خراب نوٹس جو بحال نہیں ہوئے: %1$d۔ یہ بیک اپ میں اب بھی موجود ہیں، فائل سنبھال کر رکھیں۔</string>

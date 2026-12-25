@@ -503,6 +503,23 @@ class MarkdownTest {
     }
 
     @Test
+    fun `вложение посреди кода ложится за ограду, а не внутрь`() {
+        val code = "до\n```kotlin\nраз\nдва\n```\nпосле"
+        fun put(text: String, cursor: Int) = mdInsert(text, cursor, "![](media/a.jpg)").text
+        val beyond = "до\n```kotlin\nраз\nдва\n```\n![](media/a.jpg)\nпосле"
+        // С любого места между оградами, и с самих оград тоже.
+        for (cursor in code.indexOf("```") + 1..code.lastIndexOf("```") + 3) assertEquals("$cursor", beyond, put(code, cursor))
+        assertEquals("до\n![](media/a.jpg)\n" + code.removePrefix("до\n"), put(code, code.indexOf("```")))
+        assertEquals("$code\n![](media/a.jpg)", put(code, code.length))
+        // Ограда не закрыта: за ней кода нет конца, и ложится перед ней.
+        assertEquals("до\n![](media/a.jpg)\n```\nраз", put("до\n```\nраз", 9))
+        val edit = mdInsert("аб", 1, "X")
+        assertEquals("а\nX\nб", edit.text)
+        assertEquals(3, edit.start)
+        assertEquals("X", mdInsert("", 5, "X").text)
+    }
+
+    @Test
     fun `таблица из тулбара разметки читается таблицей`() {
         val block = markdownToBlocks(markdownTable()).single()
         assertEquals(BlockType.TABLE, block.type)

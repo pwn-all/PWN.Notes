@@ -185,12 +185,13 @@ suspend fun installModel(
         writeHashes(staging, hashes)
         true
     }.getOrDefault(false)
-    if (!copied || !isActive || !swapIn(context, staging)) {
+    // «primary:Download/sherpa-onnx-whisper-base» — нас интересует последний кусок.
+    val name = treeId.substringAfterLast('/').substringAfterLast(':').ifEmpty { "model" }
+    if (!copied || !isActive || !swapIn(context, staging, name)) {
         staging.deleteRecursively()
         return@installing null
     }
-    // «primary:Download/sherpa-onnx-whisper-base» — нас интересует последний кусок.
-    treeId.substringAfterLast('/').substringAfterLast(':').ifEmpty { "model" }
+    name
 }
 
 /**
@@ -214,7 +215,7 @@ suspend fun installModelArchive(
         }
     }
     val model = unpacked.getOrNull()
-    if (model == null || !isActive || !swapIn(context, staging)) {
+    if (model == null || !isActive || !swapIn(context, staging, model)) {
         staging.deleteRecursively()
         // Предел распаковки — не «в архиве нет модели»: пусть вызывающий скажет это прямо.
         (unpacked.exceptionOrNull() as? ArchiveTooBig)?.let { throw it }
@@ -469,7 +470,7 @@ internal fun installSttFiles(
     }
     dropExtraHead(taken).forEach { roleFile(staging, it).delete() }
     writeHashes(staging, mapOf(ARCHIVE to archiveSha))
-    if (!alive() || !swapIn(context, staging)) {
+    if (!alive() || !swapIn(context, staging, folder)) {
         staging.deleteRecursively()
         return null
     }
@@ -478,11 +479,18 @@ internal fun installSttFiles(
 
 /**
  * Меняет установленную модель на собранную. Отдельным шагом: обрыв на середине распаковки
- * не должен оставлять половину модели там, где приложение ищет целую.
+ * не должен оставлять половину модели там, где приложение ищет целую. Имя [name] — тут же, без точки отмены между ними:
+ * по нему узнаётся семейство, и новая модель под прежним именем не открылась бы. Выбор модели — это и выбор движка: иначе
+ * поле заполнено, а слушает чужой.
  */
-private fun swapIn(context: Context, staging: File): Boolean {
+private fun swapIn(context: Context, staging: File, name: String): Boolean {
     val roles = staging.list().orEmpty().mapNotNull { modelRole(it) }.toSet()
-    return sttComplete(roles) && replaceModel(modelDir(context), staging)
+    val placed = sttComplete(roles) && replaceModel(modelDir(context), staging)
+    if (placed) Prefs(context).run {
+        sttModel = name
+        recognizer = MODEL
+    }
+    return placed
 }
 
 /** Хватает ли файлов хоть одному семейству: один `tokens.txt` без весов рабочую модель не сменит. */
@@ -710,6 +718,11 @@ fun dictateWithModel(
     onLevel: (Int) -> Unit = {},
 ): Boolean {
     val model = SttModel.open(context, prefs) ?: return false
+    // Ушли, пока модель грузилась: микрофон уже нужен следующей диктовке.
+    if (!listening()) {
+        model.release()
+        return true
+    }
     val size = AudioRecord.getMinBufferSize(
         MODEL_RATE,
         AudioFormat.CHANNEL_IN_MONO,
@@ -842,12 +855,13 @@ fun dictateWithModel(
  * по частоте. Ничего, кроме этого, со звуком делать не нужно: старые записи ничем не отличаются
  * от новых, а зашифрованные экран отдаёт дескриптором из памяти.
  *
- * null — дескриптор не открылся, в нём нет звука или его больше, чем поместится в память.
+ * null — дескриптор не открылся, в нём нет звука или его больше, чем поместится в память, кодек замолчал на битой
+ * записи или расшифровку отменили ([alive]).
  *
  * shortcut: запись разбирается целиком, в памяти её две копии — куски и склейка. Долгая запись (на 256 МБ кучи —
  * около двадцати минут) не расшифруется вовсе; понадобится — отдавать модели окнами, как в диктовке.
  */
-fun decodeAudio(source: java.io.FileDescriptor): FloatArray? {
+fun decodeAudio(source: java.io.FileDescriptor, alive: () -> Boolean = { true }): FloatArray? {
     val extractor = MediaExtractor()
     var codec: MediaCodec? = null
     return try {
@@ -870,10 +884,14 @@ fun decodeAudio(source: java.io.FileDescriptor): FloatArray? {
         var room = Runtime.getRuntime().maxMemory() / 12
         var fed = false
         var done = false
+        var idle = 0
         while (!done) {
+            // На битой записи конца можно и не дождаться, а за ней стоит очередь остальных.
+            if (!alive() || ++idle > MAX_IDLE) return null
             if (!fed) {
                 val index = codec.dequeueInputBuffer(TIMEOUT_US)
                 if (index >= 0) {
+                    idle = 0
                     val input = codec.getInputBuffer(index)
                     val read = if (input == null) -1 else extractor.readSampleData(input, 0)
                     if (read < 0) {
@@ -893,8 +911,11 @@ fun decodeAudio(source: java.io.FileDescriptor): FloatArray? {
                 }
                 MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
                 else -> if (index >= 0) {
-                    codec.getOutputBuffer(index)?.let { chunks.add(mono(it, info, channels)) }
-                    room -= chunks.lastOrNull()?.size ?: 0
+                    idle = 0
+                    codec.getOutputBuffer(index)?.let { mono(it, info, channels) }?.let {
+                        chunks.add(it)
+                        room -= it.size
+                    }
                     if (room < 0) return null
                     codec.releaseOutputBuffer(index, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) done = true
@@ -913,6 +934,9 @@ fun decodeAudio(source: java.io.FileDescriptor): FloatArray? {
 }
 
 private const val TIMEOUT_US = 10_000L
+
+/** Сколько раз подряд кодек вправе не взять и не отдать ничего: с [TIMEOUT_US] это не меньше десяти секунд. */
+private const val MAX_IDLE = 1_000
 
 /** Один буфер кодека в моно float: каналы усредняем, а не берём первый — так тише шум. */
 private fun mono(buffer: ByteBuffer, info: MediaCodec.BufferInfo, channels: Int): FloatArray {

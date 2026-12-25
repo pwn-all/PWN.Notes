@@ -288,14 +288,14 @@ suspend fun sweepMedia(context: Context, now: Long) = withContext(Dispatchers.IO
 
 /**
  * Какие из вложений [names] — именами или строками вида [Note.media] — не держит никто: ни заметка, ни версия, ни открытый редактор, ни фон списка, ни — насколько
- * это видно — непрочитанная запись ([Vault.free]). Ссылки считаются по всей базе.
+ * это видно — непрочитанная запись ([Vault.free]). Ссылки считаются по всей базе. [open] — что держат редакторы.
  */
-suspend fun strays(vault: Vault, names: Collection<String>, own: Boolean = false): List<String> {
+suspend fun strays(vault: Vault, names: Collection<String>, own: Boolean = false, open: String = LiveMedia.media()): List<String> {
     val revisions = vault.db.revisions()
     // Перенос первого запуска не закончен: у каких-то версий ещё не прочитаны ссылки на файлы.
     // Любой файл может оказаться их — ничьих нет, доделает следующий запуск ([Upgrade]).
     if (revisions.anyUnknownPlain()) return emptyList()
-    val held = vault.db.notes().allMedia() + LiveMedia.media() + listOfNotNull(vault.prefs[LIST_BG_PHOTO])
+    val held = vault.db.notes().allMedia() + open + listOfNotNull(vault.prefs[LIST_BG_PHOTO])
     return vault.free(unreferenced(namesOf(names, vault.attachmentNames()), held, revisions.allMedia()), own)
 }
 
@@ -392,8 +392,7 @@ suspend fun dropFiles(context: Context, names: Collection<String>, own: Boolean 
  * Вложение из потока неизвестной длины (запись архива): сначала в зашифрованный временный файл,
  * чтобы узнать длину, потом в хранилище блоками. Открытой копии на диске нет. Возвращает длину.
  */
-fun putAttachmentStreamed(context: Context, name: String, source: java.io.InputStream): Long {
-    val vault = Vault.current ?: throw LockedException()
+fun putAttachmentStreamed(context: Context, vault: Vault, name: String, source: java.io.InputStream): Long {
     val size = EphemeralFile(context).use { buffer ->
         buffer.outputStream().use { source.copyTo(it) }
         vault.putAttachment(name, buffer.size, buffer.inputStream())
@@ -418,6 +417,33 @@ class Seen(@Volatile var at: Long? = null) {
     fun moved(step: Redated) {
         if (at == step.from) at = step.to
     }
+
+    /** Заметка в руках пишущего: по ней видно, что из мелочей поменял он сам, а что — другое окно ([Note.withOthers]). */
+    @Volatile var held: Note? = null
+
+    /** Пишущий прочитал эту строку. */
+    fun read(note: Note) {
+        at = note.updatedAt
+        held = note
+    }
+}
+
+/**
+ * Метка, соседи и напоминание, которых пишущий не менял с [held], — из лежащей строки [stored]: его копия бывает старше,
+ * и сохранение текста вернуло бы напоминание, переставленное в другом окне. Правил сам — остаётся его.
+ */
+internal fun Note.withOthers(stored: Note, held: Note?): Note {
+    if (held == null) return this
+    val place = listOf(placeLat, placeLon, placeRadius) == listOf(held.placeLat, held.placeLon, held.placeRadius)
+    return copy(
+        tag = if (tag == held.tag) stored.tag else tag,
+        prevId = if (prevId == held.prevId) stored.prevId else prevId,
+        nextId = if (nextId == held.nextId) stored.nextId else nextId,
+        remindAt = if (remindAt == held.remindAt) stored.remindAt else remindAt,
+        placeLat = if (place) stored.placeLat else placeLat,
+        placeLon = if (place) stored.placeLon else placeLon,
+        placeRadius = if (place) stored.placeRadius else placeRadius,
+    )
 }
 
 /** Мелочь мимо редактора сдвинула дату заметки [id] с [from] на [to]. */
@@ -765,12 +791,13 @@ interface NoteDao {
     @Query("UPDATE notes SET placeLat = 0, placeLon = 0 WHERE placeRadius <= 0 AND (placeLat != 0 OR placeLon != 0)")
     suspend fun clearDeadPlaces(): Int
 
-    /** Для окна на рабочем столе: без защищённых — их там быть не должно, — архива и шаблонов, как в списке. Длинных тоже ([FITS]). */
+    /** Для окна на рабочем столе: без защищённых — их там быть не должно, — архива и шаблонов, как в списке. */
     @Query(
-        "SELECT * FROM notes WHERE deletedAt = 0 AND encrypted = 0 AND archived = 0 AND template = 0 AND $FITS " +
+        "SELECT id, $SHORT_TITLE, substr(preview, 1, 80) AS preview FROM notes " +
+            "WHERE deletedAt = 0 AND encrypted = 0 AND archived = 0 AND template = 0 " +
             "ORDER BY pinned DESC, updatedAt DESC LIMIT :limit"
     )
-    suspend fun recent(limit: Int): List<Note>
+    suspend fun recent(limit: Int): List<WidgetRow>
 
     @Query("SELECT id FROM notes")
     suspend fun allIds(): List<String>
@@ -812,6 +839,9 @@ interface NoteDao {
 /** Пара «идентификатор — заголовок» для разрешения ссылок между заметками. */
 data class NoteTitle(val id: String, val title: String)
 
+/** Строка окна на рабочем столе ([NoteDao.recent]): заметка любой длины, а читается только показанное. */
+data class WidgetRow(val id: String, val title: String, val preview: String)
+
 /** Напоминание по времени: что нужно очереди и будильнику. */
 data class ReminderRow(val id: String, val remindAt: Long, val title: String, val encrypted: Boolean)
 
@@ -840,45 +870,77 @@ private const val REVISION_FITS = "length(CAST(body AS BLOB)) + length(CAST(titl
     "ifnull(length(CAST(media AS BLOB)), 0) <= 1048576"
 
 /**
- * Все колонки заметки: длинные — пустыми (их дочитывают кусками), прочие — не длиннее 4096 знаков.
- * Новую колонку заметки дописывать и сюда.
- *
- * shortcut: метка, подсказка, соль и ссылки на другие заметки и папку длиннее 4096 знаков бывают только в
- * подделанной копии — такие читаются обрезанными, и при записи обрезанными и лягут.
- */
-private const val SHORT = "id, '' AS title, '' AS body, '' AS preview, substr(tag, 1, 4096) AS tag, encrypted, " +
-    "pinned, substr(hint, 1, 4096) AS hint, bioUnlock, substr(salt, 1, 4096) AS salt, '' AS media, updatedAt, " +
-    "deletedAt, remindAt, substr(folderId, 1, 4096) AS folderId, archived, favorite, template, '' AS plain, " +
-    "placeLat, placeLon, placeRadius, substr(prevId, 1, 4096) AS prevId, substr(nextId, 1, 4096) AS nextId, " +
-    "bgColour, substr(bgPhoto, 1, 4096) AS bgPhoto, bgOpacity, bgBlur, substr(bioWrapped, 1, 4096) AS bioWrapped, " +
-    "'' AS attached, substr(past, 1, 4096) AS past"
-
-/**
  * Заметка и папка из копии, пакета и самого хранилища — такими, чтобы их прочёл любой запрос и показал список: строка
  * больше окна курсора и мегабайты в карточке роняли бы приложение при каждом запуске. Настоящие далеко не так длинны,
  * а длинный заголовок бывает и настоящим: его режут там, где показывают ([TITLE_MAX]).
  */
 internal fun Note.readable() = copy(
     preview = preview.take(TITLE_MAX),
-    tag = tag.take(4 * TITLE_MAX),
+    tag = tag.take(TAG_MAX),
     hint = hint.take(TITLE_MAX),
     media = readableFiles(media),
     bgPhoto = bgPhoto.take(NAME_MAX),
 )
 
-/** Мегабайт имён файлов — это десятки тысяч вложений: больше бывает только в подделке. Знак — до трёх байт. */
-internal fun readableFiles(media: String): String =
-    if (media.toByteArray().size <= PART_BYTES) media else media.take(PART_BYTES / 3)
+/**
+ * Файлы заметки или версии строкой, которую прочтёт запрос. Повторы уходят первыми: один снимок бывает вставлен тысячи раз,
+ * а обрезанное имя сочли бы ничьим, и файл стёрла бы уборка. Мегабайт разных имён — это десятки тысяч вложений: больше
+ * бывает только в подделке.
+ */
+internal fun readableFiles(media: String): String {
+    if (media.toByteArray().size <= PART_BYTES) return media
+    var bytes = 0
+    return namesOf(listOf(media), emptyList()).takeWhile { name ->
+        bytes += name.toByteArray().size + 1
+        bytes <= PART_BYTES
+    }.joinToString(" ")
+}
 
 internal fun Folder.readable() = copy(name = name.take(NAME_MAX), parentId = parentId.take(NAME_MAX))
 
 /**
- * Самый длинный заголовок, знаков. Ввоз уносит заголовок длиннее в текст заметки ([ImportedNote.withShortTitle]), но
+ * Самый длинный заголовок, знаков. Ввоз и редактор уносят заголовок длиннее в текст заметки ([shortTitle]), но
  * длинный приходит и с копией, и с другого телефона: списки заголовков читают его началом ([SHORT_TITLE]).
  */
 internal const val TITLE_MAX = 4096
 
+/**
+ * Заголовок и текст заметки, чей [title] длиннее [TITLE_MAX]: названием остаётся его начало, а целиком он встаёт перед
+ * текстом абзацами той же длины — мегабайты одной строкой не покажет ни одно поле. Ничего не пропадает.
+ */
+internal fun shortTitle(title: String, blocks: List<Block>): Pair<String, List<Block>> {
+    if (title.length <= TITLE_MAX) return title to blocks
+    val parts = buildList {
+        var at = 0
+        while (at < title.length) {
+            var end = minOf(at + TITLE_MAX, title.length)
+            // Знак из двух половин пополам не режем.
+            if (end < title.length && title[end - 1].isHighSurrogate()) end--
+            add(title.substring(at, end))
+            at = end
+        }
+    }
+    return parts.first() to parts.map { Block(html = escapeHtmlText(it)) } + blocks
+}
+
 private const val SHORT_TITLE = "substr(title, 1, $TITLE_MAX) AS title"
+
+/** Метки заметки одной строкой, знаков. */
+private const val TAG_MAX = 4 * TITLE_MAX
+
+/**
+ * Все колонки заметки: длинные — пустыми (их дочитывают кусками), прочие — не длиннее 4096 знаков.
+ * Новую колонку заметки дописывать и сюда.
+ *
+ * shortcut: подсказка, соль и ссылки на другие заметки и папку длиннее 4096 знаков, а метки длиннее [TAG_MAX] бывают
+ * только в подделанной копии — такие читаются обрезанными, и при записи обрезанными и лягут.
+ */
+private const val SHORT = "id, '' AS title, '' AS body, '' AS preview, substr(tag, 1, $TAG_MAX) AS tag, encrypted, " +
+    "pinned, substr(hint, 1, 4096) AS hint, bioUnlock, substr(salt, 1, 4096) AS salt, '' AS media, updatedAt, " +
+    "deletedAt, remindAt, substr(folderId, 1, 4096) AS folderId, archived, favorite, template, '' AS plain, " +
+    "placeLat, placeLon, placeRadius, substr(prevId, 1, 4096) AS prevId, substr(nextId, 1, 4096) AS nextId, " +
+    "bgColour, substr(bgPhoto, 1, 4096) AS bgPhoto, bgOpacity, bgBlur, substr(bioWrapped, 1, 4096) AS bioWrapped, " +
+    "'' AS attached, substr(past, 1, 4096) AS past"
 
 /** Сколько байт длинного поля читает один запрос: мегабайт — с запасом в окне курсора. */
 private const val PART_BYTES = 1 shl 20
@@ -1205,8 +1267,12 @@ val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 fun List<Block>.encode(): String = json.encodeToString(this)
 
-fun decodeBlocks(raw: String): List<Block> =
-    runCatching { json.decodeFromString<List<Block>>(raw) }.getOrDefault(emptyList())
+/** Блоки тела [raw]. Один id у двух блоков бывает только в подделке, а экран, где он служит ключом, на этом падает. */
+fun decodeBlocks(raw: String): List<Block> {
+    val ids = HashSet<String>()
+    return runCatching { json.decodeFromString<List<Block>>(raw) }.getOrDefault(emptyList())
+        .map { if (ids.add(it.id)) it else it.copy(id = Block().id) }
+}
 
 /**
  * Годится ли id заметки или папки из копии или пакета синхронизации как имя записи. Свои id — UUID; длинное имя

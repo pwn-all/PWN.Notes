@@ -68,7 +68,7 @@
     <string name="transcribe_again">إعادة النسخ</string>
     <string name="transcribing_audio">جارٍ النسخ…</string>
     <string name="transcription_failed">تعذّر نسخ التسجيل. تحقّق من النموذج في STT ثم أعد المحاولة.</string>
-    <string name="file_recognizer_needed_msg">لنسخ التسجيلات، اختر محرك STT المحلي «التعرّف على الكلام» من الإعدادات ← الكلام.</string>
+    <string name="file_recognizer_needed_msg">لنسخ التسجيلات، اختر محرك STT المحلي «نموذج خاص على هذا الجهاز» من الإعدادات ← الكلام.</string>
     <string name="save">حفظ</string>
     <string name="locked_title">الملاحظات مقفلة</string>
     <string name="unlock">فتح القفل</string>
@@ -499,7 +499,7 @@
     <string name="remind_place_no_precise">يلزم الموقع الدقيق: مع الموقع التقريبي لا يتابع أندرويد الأماكن. اسمح بالموقع الدقيق من إعدادات التطبيق.</string>
     <string name="remind_place_no_notifications">إشعارات التطبيق متوقفة: سيعمل التذكير لكنه لن يظهر. فعّلها من إعدادات التطبيق.</string>
     <string name="remind_place_failed">تعذّر ضبط التذكير بالمكان.</string>
-    <string name="editor_note_changed_elsewhere">تغيّرت الملاحظة في نافذة أخرى — لم تُحفظ التعديلات هنا</string>
+    <string name="editor_note_changed_elsewhere">تغيّرت الملاحظة في نافذة أخرى. ما كتبته هنا موجود في سجل النسخ</string>
     <string name="speech_warn_read">«قراءة بصوت عالٍ» تسلّم نص الملاحظة بعد فك تشفيره إلى محرك تحويل النص إلى كلام، وهو تطبيق منفصل. تُفضَّل الأصوات التي تعمل دون إنترنت، لكن لا يستطيع هذا التطبيق التحقق من أن المحرك لن يرسل النص عبر الشبكة.</string>
     <string name="speech_warn_dictate">الإملاء يرسل صوتك إلى محرك التعرّف الذي اخترته. لا يعرف التطبيق هل يعمل على هذا الهاتف فقط، لذا قد يغادر التسجيل الجهاز. الأكثر أمانًا: نموذج خاص أو «على هذا الجهاز» في الإعدادات ← الكلام.</string>
     <string name="speech_warn_transcribe">«نسخ التسجيل» يرسل التسجيل إلى تطبيق التعرّف الذي اخترته. لا يعرف التطبيق هل يعمل ذلك التطبيق على هذا الهاتف فقط، لذا قد يغادر التسجيل الجهاز. الأكثر أمانًا: نموذج خاص في الإعدادات ← الكلام.</string>
@@ -643,6 +643,7 @@
     <string name="mode_markdown_colour_lost">لا يدعم Markdown الألوان المخصصة: ستُفقد ألوان النص والتمييز.</string>
     <string name="export_missing">تعذّرت قراءته وليس في النسخة الاحتياطية: %1$s</string>
     <string name="export_damaged">سجلات تالفة غير موجودة في النسخة الاحتياطية: %1$d</string>
+    <string name="export_unsealed">نسخ سابقة من هذه الملاحظات المحمية لم تُشفَّر بعد، ولذلك تُركت خارج النسخة الاحتياطية: %1$s. افتح كل ملاحظة بكلمة مرورها ثم صدّر مرة أخرى.</string>
     <string name="restore_kept">كان هنا ملف بالاسم نفسه ومحتوى مختلف، وأُبقي عليه. قد تعرض الملاحظة المستعادة الملف الخطأ: %1$s</string>
     <string name="restore_folders_damaged">هذه المجلدات تالفة هنا ولم تُستعد: %1$s</string>
     <string name="restore_notes_damaged">ملاحظات تالفة هنا ولم تُستعد: %1$d. ما زالت في النسخة الاحتياطية، فاحتفظ بالملف.</string>
