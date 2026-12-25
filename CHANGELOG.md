@@ -1,12 +1,15 @@
 # Changelog
 
-## 4.0.5 — 2026-12-24
+## 4.0.5 — 2026-12-25
 
 Your notes, passwords, PINs, fingerprints and backups keep working. A phone with 4.0.4 can still sync with this version.
 
 ### Notes are not lost
 - Two windows on one note no longer overwrite each other's text without a trace: text a window has not seen goes to
   the version history. This also holds for leaving a blank note, deleting, restoring and changing the protection.
+- An edit on a phone whose clock is behind that of the other phone survives the next sync. The older text came back, and
+  with it the older password or no password at all. A note dated years ahead by a wrong clock can be edited on either
+  phone again, once both have this version.
 - The app asks before you leave a note whose last changes could not be stored, for example on a full disk.
 - Protecting or deleting a note while a recording or dictation runs finishes and stores it first. The recording used to
   be lost. If the storage is full, the recording stays on the screen until it can be saved.
@@ -46,6 +49,11 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A link with brackets in its address, such as `https://en.wikipedia.org/wiki/Mercury_(planet)`, or with a title behind
   it arrives whole from Markdown, Joplin and Bear. It was cut at the first bracket or stayed as text. A bare address
   like `https://e.org/pkg/__init__.py` keeps its underscores.
+- Pictures and files that Joplin, Obsidian or Bear write into Markdown as an HTML tag, such as a resized picture, arrive
+  with the note. So do those in the cells of a Markdown table, which now stand below it. Both were deleted after the
+  import.
+- `&nbsp;`, `&mdash;` and `<br>` in imported Markdown arrive as signs and line breaks. They stood there as letters. Code
+  stays as it is, and a Markdown export marks such letters if you typed them yourself.
 - Line breaks and indents in the source of a web page, an Evernote or a Keep note count as one space, as in a browser.
   They split sentences into several lines. Comments in the source no longer arrive as text.
 - Pictures, links, styles and check boxes in a web page are found in any way of quoting, such as `src='cat.png'`. Such a
@@ -114,6 +122,9 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Dictation started from outside the app needs one tap before the microphone turns on.
 
 ### Fixes
+- The question before a backup counts the notes in the trash, which the backup contains, and names their number.
+- An attachment is deleted also if its transcription or recognised text arrives while the app asks. It stayed.
+- A long note no longer holds up the screen while an older version is compared with it.
 - A link of a note to itself no longer opens the note on top of itself. "Back" had to be pressed twice, and could stop
   working if the protection was changed in a second window.
 - The preview shows a Mermaid chart as code if it cannot draw all of it. It left out arrows, nodes and groups, drew
