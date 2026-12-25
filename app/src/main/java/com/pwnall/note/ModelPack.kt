@@ -110,9 +110,9 @@ internal fun checkedManifest(described: File, files: List<Unzipped>): Pair<PackM
     return if (ok) manifest to type else null
 }
 
-/** Вид модели без `model.json` — по файлам: `tokens.txt` у речи, словарь CTC у чтения текста, кодировщик у проверки. */
+/** Вид модели без `model.json` — по файлам: список токенов у речи, словарь CTC у чтения текста, кодировщик у проверки. */
 internal fun guessType(names: List<String>, ymlText: (String) -> String): PackType? = when {
-    names.any { it.equals("tokens.txt", ignoreCase = true) } -> PackType.DICTATION
+    names.any { modelRole(it) == "tokens" } -> PackType.DICTATION
     names.filter { it.endsWith(".yml", ignoreCase = true) }.any { "CTCLabelDecode" in ymlText(it) } -> PackType.OCR
     grammarComplete(names.mapNotNull { grammarRole(it) }.toSet()) -> PackType.SPELLCHECK
     else -> null

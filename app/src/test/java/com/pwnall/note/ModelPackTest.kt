@@ -45,6 +45,8 @@ class ModelPackTest {
     fun без_описания_вид_угадывается_по_файлам() {
         val yml = mapOf("rec.yml" to "PostProcess:\n  name: CTCLabelDecode")
         assertEquals(PackType.DICTATION, guessType(listOf("encoder.int8.onnx", "tokens.txt")) { "" })
+        // У Whisper все файлы с именем модели впереди.
+        assertEquals(PackType.DICTATION, guessType(listOf("base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt")) { "" })
         assertEquals(PackType.OCR, guessType(listOf("det.onnx", "rec.onnx", "rec.yml")) { yml.getValue(it) })
         assertEquals(PackType.SPELLCHECK, guessType(listOf("encoder_model.onnx", "decoder_model.onnx", "tokenizer.json")) { "" })
         assertNull(guessType(listOf("photo.jpg")) { "" })
