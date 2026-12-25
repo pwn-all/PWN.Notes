@@ -419,7 +419,7 @@ internal fun reencoded(raw: ByteArray): Pair<String, ByteArray>? = unlessStarved
 }
 
 /** [Bitmap.hasAlpha] — о формате, а не о точках: у обычного скриншота в PNG он тоже true, а PNG в разы больше JPEG. */
-private fun Bitmap.hasClearPixels(): Boolean {
+internal fun Bitmap.hasClearPixels(): Boolean {
     if (!hasAlpha()) return false
     val row = IntArray(width)
     return (0 until height).any { y ->

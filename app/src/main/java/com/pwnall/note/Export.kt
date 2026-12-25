@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.room.withTransaction
+import com.pwnall.note.ui.hasClearPixels
 import com.pwnall.note.vault.Space
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -1022,10 +1023,14 @@ private fun shownName(block: Block): String = block.html.ifBlank { outsideName(b
 /** Вложенная в страницу картинка; [key] — у защищённой заметки. Null — файла нет, он не читается или не картинка. */
 private fun imageData(context: Context, name: String, key: javax.crypto.SecretKey?): String? {
     if (name.isBlank()) return null
-    val bytes = runCatching { com.pwnall.note.ui.readMedia(context, name, key) }.getOrNull() ?: return null
+    return printedImage(runCatching { com.pwnall.note.ui.readMedia(context, name, key) }.getOrNull() ?: return null)
+}
+
+/** Картинка строкой `data:` для страницы печати. PNG — если сквозь неё видно: в JPEG прозрачное стало бы чёрным. */
+internal fun printedImage(bytes: ByteArray): String? {
     val bitmap = com.pwnall.note.ui.decodeFitted(bytes, com.pwnall.note.ui.PHOTO_PIXELS / 2, PDF_IMAGE_WIDTH) ?: return null
-    // Рисунок лежит в PNG и бывает с прозрачным фоном: в JPEG прозрачность стала бы чёрным.
-    val png = outsideName(name).substringAfterLast('.', "").lowercase() == "png"
+    // По точкам, а не по имени файла: ввезённые WebP и GIF тоже бывают прозрачными.
+    val png = bitmap.hasClearPixels()
     val encoded = java.io.ByteArrayOutputStream()
     bitmap.compress(
         if (png) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG,

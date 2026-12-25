@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.util.Base64
 import androidx.core.graphics.createBitmap
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -70,6 +71,22 @@ class PictureDeviceTest {
         val back = BitmapFactory.decodeByteArray(stored, 0, stored.size)
         assertEquals(0, Color.alpha(back.getPixel(200, 20)))
         assertEquals(Color.BLACK, back.getPixel(200, 150))
+    }
+
+    /** Ввоз кладёт WebP и GIF как есть: по имени файла их прозрачность не видна. */
+    @Test
+    fun в_PDF_прозрачный_webp_уходит_прозрачным_а_непрозрачный_png_снимком() {
+        val lines = createBitmap(400, 300).also { Canvas(it).drawLine(0f, 150f, 400f, 150f, Paint().apply { strokeWidth = 20f }) }
+        @Suppress("DEPRECATION")
+        val printed = printedImage(lines.bytes(Bitmap.CompressFormat.WEBP))!!
+        assertEquals("data:image/png;base64", printed.substringBefore(','))
+        val bytes = Base64.decode(printed.substringAfter(','), Base64.DEFAULT)
+        val back = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        assertEquals(0, Color.alpha(back.getPixel(200, 20)))
+        assertEquals(255, Color.alpha(back.getPixel(200, 150)))
+
+        val solid = printedImage(quarters(400, 300).bytes(Bitmap.CompressFormat.PNG))!!
+        assertEquals("data:image/jpeg;base64", solid.substringBefore(','))
     }
 
     @Test
