@@ -120,6 +120,10 @@ internal const val START_RESERVE = 1L shl 30
 /** Старт, когда гигабайта на телефоне нет: хранилище всё равно растёт само, пока есть место. */
 internal const val SMALL_RESERVE = 256L shl 20
 
+/** Гигабайт — только если после него телефону останется место: файл хранилища не сжимается. [free] — свободно на диске. */
+internal fun startReserve(free: Long): Long =
+    if (Container.HEADER_BYTES + START_RESERVE + (64L shl 20) <= free) START_RESERVE else SMALL_RESERVE
+
 private enum class SetupStep { Welcome, Mode, Recovery, Secret }
 
 /** Доля хода ползунка, за которую гаснут подписи сторон; выбранная проявляется только после неё. */
@@ -145,7 +149,7 @@ fun VaultSetupScreen() {
     var failed by remember { mutableStateOf(false) }
     var disclose by remember { mutableStateOf(false) }
     val free = remember { runCatching { StatFs(context.filesDir.path).availableBytes }.getOrDefault(0L) }
-    val reserve = if (START_RESERVE < free) START_RESERVE else SMALL_RESERVE
+    val reserve = startReserve(free)
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { step = SetupStep.Mode }
 
     fun create() {

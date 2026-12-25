@@ -1,13 +1,17 @@
 package com.pwnall.note
 
 import com.pwnall.note.ui.Day
+import com.pwnall.note.ui.SMALL_RESERVE
+import com.pwnall.note.ui.START_RESERVE
 import com.pwnall.note.ui.clearance
 import com.pwnall.note.ui.folderTree
 import com.pwnall.note.ui.monthDays
 import com.pwnall.note.ui.shiftMonth
 import com.pwnall.note.ui.startOfDay
 import com.pwnall.note.ui.startOfMonth
+import com.pwnall.note.ui.startReserve
 import com.pwnall.note.ui.visibleFolders
+import com.pwnall.note.vault.Container
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -44,6 +48,12 @@ class ScreenLogicTest {
 
     private fun titles(all: List<Note>, query: String = "", filter: Filter = Filter()) =
         filterNotes(all, query, filter).map { it.title }
+
+    @Test
+    fun `гигабайт под хранилище берётся, только если телефону останется место`() {
+        val enough = START_RESERVE + Container.HEADER_BYTES + (64L shl 20)
+        assertEquals(listOf(START_RESERVE, SMALL_RESERVE, SMALL_RESERVE), listOf(enough, enough - 1, 0L).map(::startReserve))
+    }
 
     // ------------------------------------------------------------------ поиск и фильтр
 
