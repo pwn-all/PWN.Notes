@@ -35,6 +35,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,6 +76,7 @@ import com.pwnall.note.DiffLine
 import com.pwnall.note.FileStat
 import com.pwnall.note.GitCommit
 import com.pwnall.note.HASH_MIN
+import com.pwnall.note.MarkedBlock
 import com.pwnall.note.PatchKind
 import com.pwnall.note.PatchLine
 import com.pwnall.note.R
@@ -314,7 +316,10 @@ fun HistoryDialog(
  */
 @Composable
 private fun NotePane(version: HistoryVersion, key: SecretKey?, diff: List<DiffLine>) {
-    val marked = remember(version.blocks, diff) { markBlocks(version.blocks, diff) }
+    // Сравнение слов — в фоне, как у патча: на длинной заметке оно держало бы экран. До него версия видна без пометок.
+    val marked by produceState(version.blocks.map { MarkedBlock(it) }, version.blocks, diff) {
+        value = withContext(Dispatchers.Default) { markBlocks(version.blocks, diff) }
+    }
     val marks = remember(marked) { BlockMarks(marked.associateBy { it.block.id }) }
     Column(
         Modifier
