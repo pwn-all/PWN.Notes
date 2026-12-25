@@ -123,6 +123,8 @@ inline fun filesInJson(size: Int, chunk: Int = BODY_CHUNK, read: (from: Int, cou
 }
 
 /** Имена файлов в куске JSON блоков. */
-fun filesIn(part: String): List<String> = FILE_FIELD.findAll(part)
-    .mapNotNull { runCatching { json.decodeFromString<String>("\"" + it.groupValues[1] + "\"") }.getOrNull() }
-    .filter { it.isNotBlank() }.toList()
+fun filesIn(part: String): List<String> = buildList {
+    part.eachMatch(FILE_FIELD) { field ->
+        runCatching { json.decodeFromString<String>("\"" + field.groupValues[1] + "\"") }.getOrNull()?.takeIf { it.isNotBlank() }?.let(::add)
+    }
+}

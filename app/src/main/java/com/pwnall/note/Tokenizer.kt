@@ -420,10 +420,12 @@ internal class Tokenizer private constructor(
         /** Разбивка GPT-2: регулярка по словам, потом каждый байт — в свой печатный знак. */
         private fun byteLevelSplit(prefixSpace: Boolean): (String, Boolean) -> List<String> = { text, _ ->
             val spaced = if (prefixSpace && !text.startsWith(' ')) " $text" else text
-            GPT2_SPLIT.findAll(spaced).map { match ->
-                val bytes = match.value.toByteArray(Charsets.UTF_8)
-                String(CharArray(bytes.size) { BYTE_TO_UNICODE[bytes[it].toInt() and 0xFF] })
-            }.toList()
+            buildList {
+                spaced.eachMatch(GPT2_SPLIT) { match ->
+                    val bytes = match.value.toByteArray(Charsets.UTF_8)
+                    add(String(CharArray(bytes.size) { BYTE_TO_UNICODE[bytes[it].toInt() and 0xFF] }))
+                }
+            }
         }
 
         /** Обёртка из служебных слов вокруг текста. Пустая — текст идёт как есть. */

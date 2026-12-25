@@ -1109,8 +1109,9 @@ private val HTML_IN_ROW = tagRegex(
 
 private val BREAK = tagRegex("""<br\s*/?>\s*""")
 
-/** Начало строки цитаты. Не длиннее двух десятков знаков: оно повторяется за каждым `<br>`, и файл из них раздулся бы в квадрат. */
+/** Начало строки цитаты. Не длиннее [QUOTE_START]: оно повторяется за каждым `<br>`, и файл из них раздулся бы в квадрат. */
 private val QUOTED = Regex("""^\s{0,9}>[>\s]{0,9}""")
+private const val QUOTE_START = 19
 private val SRC = attribute("src")
 private val ALT = attribute("alt")
 
@@ -1149,7 +1150,7 @@ internal fun importedMarkdown(text: String, attachment: ((String) -> String?)? =
                 row -> found
                 // В конце строки она и так кончается.
                 piece.range.last == line.lastIndex -> ""
-                else -> "\n" + QUOTED.find(line)?.value.orEmpty()
+                else -> "\n" + QUOTED.find(line.take(QUOTE_START))?.value.orEmpty()
             }
             !readAsHtml(found) -> found
             found[0] == '<' -> fileTag(found, piece.groupValues[2], original, attachment) ?: found

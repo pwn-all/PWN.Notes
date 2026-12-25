@@ -511,9 +511,11 @@ private val SPAN_COLOUR = Regex("""<span style="(background-)?color:\s*#([0-9a-f
 
 /** То же о своём цвете букв и выделения: в разметке есть только обычное выделение, со своим цветом букв ([highlightHtml]). */
 fun markdownLosesColour(blocks: List<Block>): Boolean = blocks.any { block ->
-    block.isText && SPAN_COLOUR.findAll(block.html).any { span ->
-        span.groupValues[2].toInt(16) != if (span.groupValues[1].isEmpty()) HIGHLIGHT_FG else HIGHLIGHT_BG
+    var own = false
+    if (block.isText) block.html.eachMatch(SPAN_COLOUR) { span ->
+        own = own || span.groupValues[2].toInt(16) != if (span.groupValues[1].isEmpty()) HIGHLIGHT_FG else HIGHLIGHT_BG
     }
+    own
 }
 
 /** Язык блока кода, которым помечены выключная формула и схема: `$$…$$` и ```mermaid. */

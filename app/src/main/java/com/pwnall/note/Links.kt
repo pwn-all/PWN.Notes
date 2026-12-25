@@ -74,17 +74,11 @@ data class LinkTarget(val text: String, val external: Boolean)
  */
 fun linkAt(text: String, offset: Int): LinkTarget? {
     if (offset < 0) return null
-    WIKI_LINK.findAll(text).forEach { match ->
-        if (offset in match.range.first..match.range.last + 1) {
-            return LinkTarget(match.groupValues[1].trim(), external = false)
-        }
-    }
-    WEB_LINK.findAll(text).forEach { match ->
-        if (offset in match.range.first..match.range.last + 1) {
-            return LinkTarget(match.value.withoutTrailingMarks(), external = true)
-        }
-    }
-    return null
+    var found: LinkTarget? = null
+    fun covers(match: MatchResult) = found == null && offset in match.range.first..match.range.last + 1
+    text.eachMatch(WIKI_LINK) { if (covers(it)) found = LinkTarget(it.groupValues[1].trim(), external = false) }
+    text.eachMatch(WEB_LINK) { if (covers(it)) found = LinkTarget(it.value.withoutTrailingMarks(), external = true) }
+    return found
 }
 
 /**

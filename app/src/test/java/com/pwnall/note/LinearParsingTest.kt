@@ -44,17 +44,70 @@ class LinearParsingTest {
 
     /**
      * `findAll`, `find` с места и `replace` с вычислением заводят Matcher на каждое совпадение, а в Android он всякий раз
-     * копирует весь текст — квадрат, которого на JVM не увидеть. Разбор чужих файлов ищет через `eachMatch`.
+     * копирует весь текст — квадрат, которого на JVM не увидеть. Ищем через `eachMatch`.
      */
     @Test
-    fun `разбор чужих файлов не заводит Matcher на каждое совпадение`() {
+    fun `ни один разбор не заводит Matcher на каждое совпадение`() {
         val costly = Regex("""\.findAll\(|\.find\([^()]*, |[A-Z]\.replace\(.*\) ?\{|\.replace\((?:[A-Z_]+|(?:Regex|tagRegex)\([^\n]*"\))\) ?\{""")
-        val found = listOf("Import.kt", "ImportFormats.kt").flatMap { name ->
-            File("src/main/java/com/pwnall/note/$name").readLines().mapIndexedNotNull { at, line ->
-                "$name:${at + 1} ${line.trim()}".takeIf { costly.containsMatchIn(line) }
-            }
+        val found = sources().flatMap { file ->
+            file.readLines().mapIndexedNotNull { at, line -> "${file.name}:${at + 1} ${line.trim()}".takeIf { costly.containsMatchIn(line) } }
         }
         assertEquals("", found.joinToString("\n"))
+    }
+
+    /**
+     * А за каждым совпадением искать можно только в его куске: `find(line)` и `indexOf` по всей строке — та же копия и тот
+     * же квадрат. Здесь — всё, что ищут внутри `eachMatch` и прочих; новое дописывают, убедившись, что ищут в куске.
+     */
+    @Test
+    fun `за каждым совпадением ищут только в его куске`() {
+        val each = Regex("""\b(?:eachMatch|replaceEach|replaceTagPairs|replaceElements|eachHtml|eachText|tagPairs)(?=\(| \{)""")
+        val search = Regex("""[\w)]+\.(?:find|containsMatchIn|matchEntire|matches|indexOf|lastIndexOf)\((?=[^)])[^,()\n]*""")
+        val found = sources().flatMap { file ->
+            // Скобки в строках и пояснениях — не скобки кода.
+            val code = NOT_CODE.replace(file.readText(), "\"\"")
+            assertEquals("${file.name}: скобки не сошлись", code.count { it == '{' }, code.count { it == '}' })
+            each.findAll(code).flatMap { call ->
+                val called = call.range.last + 1
+                val from = if (code[called] == '(') closing(code, called, '(', ')') else called
+                val open = code.indexOf('{', from)
+                if (open < 0 || '\n' in code.substring(from, open)) emptySequence()
+                else search.findAll(code.substring(open, closing(code, open, '{', '}'))).map { "${file.name} ${it.value}" }
+            }
+        }
+        assertEquals(
+            listOf(
+                "Import.kt BAR.containsMatchIn(label",
+                "Import.kt BREAK.matches(found",
+                // Начало строки, два десятка знаков.
+                "Import.kt QUOTED.find(line.take",
+                "ImportFormats.kt CODE_LANG.find(m.tag + m.inner.tagHead",
+                // Каждый конец ищут за прошлым, а не нашедшийся — один раз.
+                "ImportFormats.kt html.indexOf(close",
+                "Markdown.kt MARK_TAG.matchEntire(piece.value",
+            ),
+            found.distinct().sorted(),
+        )
+    }
+
+    /** Скобка, которая закрывает стоящую в [at]. */
+    private fun closing(code: String, at: Int, open: Char, close: Char): Int {
+        var depth = 0
+        for (i in at until code.length) {
+            if (code[i] == open) depth++
+            if (code[i] == close && --depth == 0) return i
+        }
+        error("не закрыта скобка: ${code.substring(at).take(80)}")
+    }
+
+    /** `indexOf` быстр, и на тексте в [LONG] знаков его квадрата не видно; на формуле в мегабайт это уже десятки секунд. */
+    @Test(timeout = 60_000)
+    fun `незакрытая степень корня не ищет скобку до конца формулы`() {
+        val cpu = ManagementFactory.getThreadMXBean()
+        val started = cpu.currentThreadCpuTime
+        formulaText("\\sqrt[".repeat(1_000_000 / 6))
+        val ms = (cpu.currentThreadCpuTime - started) / 1_000_000
+        assertTrue("$ms мс", ms < 3_000)
     }
 
     @Test(timeout = 180_000)
@@ -86,8 +139,7 @@ class LinearParsingTest {
     private fun sourcePatterns(): List<Pair<String, String>> {
         val call = Regex("""\b(?:Regex|tagRegex)\(\s*(?=")""")
         val inserted = Regex("""\$\{[^}]*}|\$[A-Za-z_]\w*""")
-        // Рабочий каталог юнит-тестов — модуль `app`.
-        return File("src/main/java").walkTopDown().filter { it.extension == "kt" }.flatMap { file ->
+        return sources().flatMap { file ->
             val source = file.readText()
             call.findAll(source).map { found ->
                 val pattern = StringBuilder()
@@ -101,8 +153,11 @@ class LinearParsingTest {
                 }
                 "${file.name}:${source.take(found.range.first).count { it == '\n' } + 1}" to pattern.toString()
             }
-        }.toList()
+        }
     }
+
+    /** Рабочий каталог юнит-тестов — модуль `app`. */
+    private fun sources(): List<File> = File("src/main/java").walkTopDown().filter { it.extension == "kt" }.toList()
 
     private fun unescaped(escape: String): String = when (escape[0]) {
         'n' -> "\n"
@@ -156,6 +211,12 @@ class LinearParsingTest {
         val RAW_LITERAL = Regex("\"\"\"([\\s\\S]*?\"*)\"\"\"(?!\")")
         val LITERAL = Regex("\"((?:[^\"\\\\]|\\\\.)*)\"")
         val ESCAPE = Regex("""\\(u[0-9A-Fa-f]{4}|.)""")
+
+        /** Строка (и подставленное в неё), знак в апострофах, пояснение. */
+        val NOT_CODE = Regex(
+            "\"\"\"[\\s\\S]*?\"*\"\"\"(?!\")|\"(?:[^\"\\\\$]|\\\\.|\\$(?!\\{)|\\$\\{(?:[^{}\"]|\"(?:[^\"\\\\]|\\\\.)*\"|\\{[^{}]*})*})*\"|" +
+                """'(?:\\u[0-9a-fA-F]{4}|\\.|[^'\\])'|//[^\n]*|/\*[\s\S]*?\*/""",
+        )
         val PLUS = Regex("""\s*\+\s*(?://[^\n]*\s*)*(?=")""")
 
         /** Начала разметки, за которыми разбор ищет конец. Новая разметка — новая строка здесь. */
@@ -168,7 +229,7 @@ class LinearParsingTest {
             "<div style=\"--en-codeblock:true\">", "<span class=\"katex\">", "<en-crypt>", "<mark>", "<input ", "<caption>", "<table><caption>", "<summary style=\"font-size:1.5em\">",
             "![a](b)<!-- {", "&", "&lt;", "&lt;http:", "<http:", "&#", "&#1;",
             "https://", "graph ", "graph TD\n", "graph TD\na-->", "tags:", "tags: [", "tags: a, ", "tags: a #", " # ", "tags:\n", "---\ntags:\n", "---\ntags: [", "mean:", "model_name:",
-            "a: ", "\"", "\"file\":\"", "'", "/*", "//", "\\frac{", "{", "a\r", "\uE000", "\uE020",
+            "a: ", "\"", "\"file\":\"", "'", "/*", "//", "\\frac{", "\\sqrt[", "{", "a\r", "\uE000", "\uE020",
         )
 
         val PARSERS: List<Pair<String, (String) -> Unit>> = listOf(

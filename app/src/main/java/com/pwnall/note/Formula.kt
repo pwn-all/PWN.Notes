@@ -79,6 +79,9 @@ private val LITERAL = setOf("text", "mathrm", "mathbf", "mathit", "mathsf", "ope
  */
 private const val MAX_DEPTH = 32
 
+/** Дальше этого скобку, закрывающую степень корня, не ищем: от каждой незакрытой `\sqrt[` до конца формулы — квадрат. */
+private const val ROOT_DEGREE = 200
+
 /** Формула в куски с уровнями. Соседние куски одного уровня склеиваются. */
 fun formulaParts(tex: String): List<MathPart> = formulaParts(tex, 0)
 
@@ -191,10 +194,11 @@ private fun command(src: String, at: Int, level: MathLevel, out: MutableList<Mat
             var next = i
             var sign = "√"
             if (next < src.length && src[next] == '[') {
-                val close = src.indexOf(']', next)
-                if (close > 0) {
-                    if (src.substring(next + 1, close).trim() == "3") sign = "∛"
-                    next = close + 1
+                val inside = src.substring(next + 1, minOf(src.length, next + 1 + ROOT_DEGREE))
+                val close = inside.indexOf(']')
+                if (close >= 0) {
+                    if (inside.take(close).trim() == "3") sign = "∛"
+                    next += close + 2
                 }
             }
             val (body, after) = group(src, next)
@@ -256,15 +260,14 @@ private val INLINE = Regex(
         """|\[\^([^\[\]\s]+)]"""                          // ссылка на сноску
 )
 
-fun inlineMarks(text: String): List<InlineMark> = INLINE.findAll(text).map { match ->
-    val display = match.groupValues[1]
-    val inline = match.groupValues[2]
-    when {
-        display.isNotEmpty() ->
-            InlineMark(match.range.first, match.range.last + 1, InlineKind.DISPLAY_MATH, display)
-        inline.isNotEmpty() ->
-            InlineMark(match.range.first, match.range.last + 1, InlineKind.MATH, inline)
-        else ->
-            InlineMark(match.range.first, match.range.last + 1, InlineKind.FOOTNOTE, match.groupValues[3])
+fun inlineMarks(text: String): List<InlineMark> = buildList {
+    text.eachMatch(INLINE) { match ->
+        val (display, inline, footnote) = match.destructured
+        val (kind, inner) = when {
+            display.isNotEmpty() -> InlineKind.DISPLAY_MATH to display
+            inline.isNotEmpty() -> InlineKind.MATH to inline
+            else -> InlineKind.FOOTNOTE to footnote
+        }
+        add(InlineMark(match.range.first, match.range.last + 1, kind, inner))
     }
-}.toList()
+}

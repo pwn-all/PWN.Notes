@@ -42,6 +42,8 @@ class FormulaTest {
         assertEquals("√2", formulaText("""\sqrt{2}"""))
         assertEquals("√(x+1)", formulaText("""\sqrt{x+1}"""))
         assertEquals("∛8", formulaText("""\sqrt[3]{8}"""))
+        assertEquals("√x", formulaText("""\sqrt[n]{x}"""))
+        assertEquals("√[38", formulaText("""\sqrt[3{8}"""))
     }
 
     @Test
