@@ -402,6 +402,7 @@ class MediaLifecycleTest {
                 save(id, null, image(file))
                 save(id, null, text("картинку убрали"))
             }
+            repeat(3) { save("moved", null, text("текст $it")) }
             checkpoint(context)
         }
         TestVault.full {
@@ -420,7 +421,11 @@ class MediaLifecycleTest {
                     assertFalse(exists(file))
                     assertNotNull(vault.space.entry(Records.note(id)))
                 }
+                // Стёрли одну из версий, а прочие забрала синхронизация: у новой хозяйки они ещё не записаны.
+                vm.deleteRevision(history("moved").first().id)
+                db.revisions().move("moved", "edited")
                 assertFalse("правка легла раньше, чем освободили место", vault.persist.flush())
+                assertNotNull("переехавшие версии не лежат нигде", vault.space.entry(Records.revisions("moved")))
 
                 purge("gone")
 

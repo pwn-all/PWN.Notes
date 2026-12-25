@@ -86,7 +86,7 @@ The app repository contains this directory as `vault/` and builds it as a Gradle
 which Gradle replaces with this build. The package name is the same on both sides.
 
 The Android-only parts stay in the app: biometric quick unlock and the device-bound secret of the
-default mode (`QuickAccess`, `PlainSecret`, both on Android Keystore), the in-memory Room database,
+mode without a password (`QuickAccess`, `PlainSecret`, both on Android Keystore), the in-memory Room database,
 attachments and the UI. They call only the public API above.
 
 ## Reporting a vulnerability

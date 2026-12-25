@@ -281,9 +281,11 @@ suspend fun sweepMedia(context: Context, now: Long) = withContext(Dispatchers.IO
     val notes = db.notes().allMedia() + LiveMedia.media() + listOfNotNull(vault.prefs[LIST_BG_PHOTO])
     val revisions = db.revisions().allMedia()
     val files = vault.attachmentNames().associateWith { com.pwnall.note.ui.savedHere[it] ?: Long.MIN_VALUE }
-    // Ссылки считались по базе в памяти: на диске они должны быть такими же, прежде чем файл исчезнет.
-    if (!vault.persist.flush()) return@withContext
-    vault.deleteAttachments(vault.free(sweepable(files, notes, revisions, now, processStart)))
+    // Ссылки считались по базе в памяти: на диске они должны быть такими же, прежде чем файл исчезнет. Не записалось —
+    // уходят только те, что не нужны и там.
+    val saved = vault.persist.flush()
+    val dead = vault.free(sweepable(files, notes, revisions, now, processStart))
+    vault.deleteAttachments(if (saved) dead else vault.persist.unstored(dead))
 }
 
 /**

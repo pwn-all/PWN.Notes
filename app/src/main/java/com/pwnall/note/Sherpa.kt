@@ -572,7 +572,7 @@ class SttModel private constructor(
     /** Сколько отсчётов непотоковая модель разбирает за раз. */
     private val limit: Int = Int.MAX_VALUE,
 ) {
-    /** Разбирает готовый кусок звука целиком: запись или всё, что надиктовали. [alive] — нужно ли ещё: спрашивается перед каждым куском. */
+    /** Разбирает готовый кусок звука целиком: запись или всё, что надиктовали. [alive] — нужно ли ещё: спрашивается перед каждым куском, а у потоковой — перед каждым шагом. */
     fun decode(samples: FloatArray, alive: () -> Boolean = { true }): Transcript {
         if (samples.isEmpty()) return Transcript("", "")
         online?.let { engine ->
@@ -580,7 +580,7 @@ class SttModel private constructor(
             return try {
                 stream.acceptWaveform(samples, MODEL_RATE)
                 stream.inputFinished()
-                while (engine.isReady(stream)) engine.decode(stream)
+                while (alive() && engine.isReady(stream)) engine.decode(stream)
                 Transcript(engine.getResult(stream).text.trim(), "")
             } finally {
                 stream.release()
