@@ -316,11 +316,15 @@ object Migration {
         }
         // ---- точка невозврата: сверено и закрыто, дальше данные — контейнер. Отметка — на диск до первого стёртого байта.
         val mark = sp.edit().putInt("data_version", DATA_VERSION)
-        if (!mark.commit()) {
-            // Диск отказал, а в памяти настроек отметка уже стоит: вернуть прежнюю, иначе откат счёл бы контейнер
-            // данными, а этот процесс — перенос сделанным, хотя следующий запуск начнёт его заново. Важна память:
-            // на диске и так прежняя, поэтому apply.
-            sp.edit { putInt("data_version", version) }
+        val marked = synchronized(wiping) {
+            mark.commit().also { written ->
+                // Диск отказал, а в памяти настроек отметка уже стоит: вернуть прежнюю, иначе откат счёл бы контейнер
+                // данными, а этот процесс — перенос сделанным, хотя следующий запуск начнёт его заново. Важна память:
+                // на диске и так прежняя, поэтому apply.
+                if (!written) sp.edit { putInt("data_version", version) }
+            }
+        }
+        if (!marked) {
             // Сверенная копия не нужна: исходник цел, и следующий запуск начнёт перенос с него.
             Vault.file(app).renameTo(build)
             throw IOException("отметка не записалась")
@@ -377,7 +381,8 @@ object Migration {
      */
     fun resumeWipe(context: Context) {
         val app = context.applicationContext
-        if (Prefs(app).dataVersion >= DATA_VERSION) wipeLegacy(app)
+        // Под замком: отметка, которую диск не принял, миг стоит в памяти настроек, пока перенос её не вернёт.
+        synchronized(wiping) { if (Prefs(app).dataVersion >= DATA_VERSION) wipeLegacy(app) }
     }
 
     private val wiping = Any()

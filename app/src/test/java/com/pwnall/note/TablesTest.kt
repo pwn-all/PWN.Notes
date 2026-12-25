@@ -1,5 +1,7 @@
 package com.pwnall.note
 
+import com.pwnall.note.ui.visibleCells
+import com.pwnall.note.ui.visibleCount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -144,6 +146,30 @@ class TablesTest {
         val rows = table("Позже", "готово", "", "Готово", "В работе")
         // Collator JVM для корня кириллицы не знает (на Android — ICU, знает): алфавит берём русский.
         assertEquals(listOf("В работе", "готово", "Позже"), columnChoices(rows, 0, Collator.getInstance(Locale.forLanguageTag("ru"))))
+        assertEquals(CHOICES_MAX, columnChoices(table(*Array(5_000) { "$it" }), 0, root).size)
+    }
+
+    /** Экран строится за один кадр: сколько бы строк ни принёс чужой файл, полей в нём — порция. */
+    @Test fun a_huge_table_or_list_is_shown_in_parts() {
+        assertEquals(10 to 5, visibleCells(10, 5, 1))
+        for ((rows, columns) in listOf(20_000 to 5, 3 to 40_000, 20_000 to 20_000, 20_000 to 1)) {
+            var before = 0 to 0
+            for (pages in 1..5) {
+                val now = visibleCells(rows, columns, pages)
+                assertTrue("$now", now.first * now.second <= 400 * pages)
+                assertTrue("$before → $now", now.first >= before.first && now.second >= before.second && now != before || now == rows to columns)
+                before = now
+            }
+        }
+        assertEquals(0 to 1, visibleCells(0, 0, 1))
+
+        val item = Block(type = BlockType.BULLET)
+        val big = Block(type = BlockType.TABLE, rows = List(20_000) { listOf("a", "b") })
+        assertEquals(599, visibleCount(List(599) { item }, 1) { it })
+        assertEquals(600, visibleCount(List(50_000) { item }, 1) { it })
+        assertEquals(1_200, visibleCount(List(50_000) { item }, 2) { it })
+        assertEquals("таблица занимает место своих ячеек", 1, visibleCount(List(500) { big }, 1) { it })
+        assertEquals("и пустая — место строки", 600, visibleCount(List(5_000) { Block(type = BlockType.TABLE) }, 1) { it })
     }
 
     @Test fun unknown_type_from_a_newer_version_reads_as_text_and_old_notes_have_no_meta() {

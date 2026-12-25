@@ -204,13 +204,20 @@ fun DrawSheet(initial: Sketch, onDone: (Sketch) -> Unit, onCancel: () -> Unit) {
                         .onSizeChanged { measured ->
                             canvasWidth = measured.width.toFloat()
                             canvasHeight = measured.height.toFloat()
-                            // Рисунок с другого экрана (или до поворота) ужимается под нынешний холст.
-                            if (!fitted && strokes.isNotEmpty()) {
-                                val scaled = initial.fitTo(canvasWidth, canvasHeight)
-                                strokes.clear()
-                                strokes.addAll(scaled.strokes)
-                            }
+                            // Рисунок с другого экрана подгоняется под нынешний холст, а холст, сменившийся посреди
+                            // рисования (телефон повернули), ужимает лишь вышедшее за край — и отменённое с ним:
+                            // его ещё могут вернуть.
+                            val all = strokes + undone
+                            val scaled = if (fitted) all.inside(canvasWidth, canvasHeight)
+                            else initial.fitTo(canvasWidth, canvasHeight).strokes
                             fitted = true
+                            if (scaled !== all) {
+                                val drawn = strokes.size
+                                strokes.clear()
+                                strokes.addAll(scaled.take(drawn))
+                                undone.clear()
+                                undone.addAll(scaled.drop(drawn))
+                            }
                         }
                         .clip(RoundedCornerShape(12.dp))
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
@@ -798,6 +805,18 @@ fun rasterizeSketch(sketch: Sketch): ByteArray? {
     bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
     bitmap.recycle()
     return out.toByteArray()
+}
+
+/**
+ * Те же штрихи целиком внутри холста [width]×[height]. Только ужимаются: рост в ответ менял бы рисунок каждым поворотом
+ * туда и обратно.
+ */
+internal fun List<Stroke>.inside(width: Float, height: Float): List<Stroke> {
+    fun edge(axis: Int) = maxOfOrNull { stroke -> (axis until stroke.points.size step 2).maxOfOrNull { stroke.points[it] } ?: 1f }
+        ?.coerceAtLeast(1f) ?: 1f
+    val right = edge(0)
+    val bottom = edge(1)
+    return if (right <= width && bottom <= height) this else Sketch(right, bottom, this).fitTo(width, height).strokes
 }
 
 /** Рисунок с чужого экрана: штрихи ужимаются под нынешний холст, а не уезжают за край. */

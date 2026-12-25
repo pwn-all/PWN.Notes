@@ -32,6 +32,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -310,6 +311,9 @@ private val OPEN_SCHEMES = setOf("http", "https", "mailto", "tel")
 /** Сколько знаков адреса показываем в вопросе: длиннее — кнопки уехали бы за край окна. */
 private const val LINK_SHOWN = 200
 
+/** Сколько сносок показываем сразу, остальные — по «Ещё», как и строки ([visibleCount]). */
+private const val FOOTNOTES_AT_ONCE = 200
+
 /**
  * Ссылки просмотра и истории. Сам Compose открывает любой `href` одним нажатием: из
  * импортированной заметки это чужой deep link с параметрами автора, а file:// и вовсе роняет
@@ -359,8 +363,10 @@ private fun PreviewContent(blocks: List<Block>, key: SecretKey?, marks: BlockMar
     val outline = MaterialTheme.colorScheme.outlineVariant
     val accent = LocalNoteInk.current(MaterialTheme.colorScheme.primary)
     val body = remember(blocks.toList()) { preparePreview(blocks) }
+    var pages by remember { mutableIntStateOf(1) }
+    val shown = visibleCount(body.blocks, pages) { it }
     Column(Modifier.fillMaxWidth()) {
-        body.blocks.forEachIndexed { index, block ->
+        body.blocks.take(shown).forEachIndexed { index, block ->
             val mark = marks?.get(block.id)
             // Текст размечается внутри строки, а картинку или таблицу — только полосой сбоку:
             // внутри них размечать нечего.
@@ -373,11 +379,16 @@ private fun PreviewContent(blocks: List<Block>, key: SecretKey?, marks: BlockMar
             }
         }
 
-        if (body.footnotes.isNotEmpty()) {
+        ShowMore(shown, body.blocks.size) { pages++ }
+
+        // Сноски — под всем текстом: пока он показан не весь, их черёд не пришёл.
+        if (shown == body.blocks.size && body.footnotes.isNotEmpty()) {
             HorizontalDivider(Modifier.padding(top = 18.dp, bottom = 8.dp), color = outline)
-            body.footnotes.forEach { footnote ->
+            var notes by remember { mutableIntStateOf(FOOTNOTES_AT_ONCE) }
+            body.footnotes.take(notes).forEach { footnote ->
                 FootnoteRow(footnote, body.numbers, accent, faded)
             }
+            ShowMore(notes, body.footnotes.size) { notes += FOOTNOTES_AT_ONCE }
         }
     }
 }
@@ -455,30 +466,7 @@ private fun PreviewBlock(
                 )
                 block.type == BlockType.FILE -> FileBlockView(block, key, onDelete = null)
                 block.type == BlockType.LOCATION -> LocationBlockView(block, null) {}
-                // Таблицей, а не россыпью ячеек: TalkBack называет строку и столбец каждой.
-                block.type == BlockType.TABLE -> Column(
-                    Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics {
-                        collectionInfo = CollectionInfo(block.rows.size, block.rows.maxOfOrNull { it.size } ?: 0)
-                    },
-                ) {
-                    block.rows.forEachIndexed { row, cells ->
-                        Row(Modifier.fillMaxWidth()) {
-                            cells.forEachIndexed { column, cell ->
-                                Text(
-                                    cell,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (row == 0) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .border(1.dp, outline)
-                                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                                        .semantics { collectionItemInfo = CollectionItemInfo(row, 1, column, 1) },
-                                )
-                            }
-                        }
-                    }
-                }
+                block.type == BlockType.TABLE -> TablePreview(block.rows, outline)
                 // Строка с галочкой читается одним узлом: «отмечено» вместе со своим текстом.
                 else -> Row(
                     Modifier.fillMaxWidth().padding(vertical = 1.dp).then(
@@ -532,6 +520,34 @@ private fun PreviewBlock(
                     )
                 }
             }
+    }
+}
+
+/** Таблицей, а не россыпью ячеек: TalkBack называет строку и столбец каждой. */
+@Composable
+private fun TablePreview(rows: List<List<String>>, outline: Color) {
+    val columns = rows.maxOfOrNull { it.size } ?: 0
+    var pages by remember { mutableIntStateOf(1) }
+    val (high, wide) = visibleCells(rows.size, columns, pages)
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics { collectionInfo = CollectionInfo(rows.size, columns) }) {
+        rows.take(high).forEachIndexed { row, cells ->
+            Row(Modifier.fillMaxWidth()) {
+                cells.take(wide).forEachIndexed { column, cell ->
+                    Text(
+                        cell,
+                        fontSize = 14.sp,
+                        fontWeight = if (row == 0) FontWeight.SemiBold else FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier
+                            .weight(1f)
+                            .border(1.dp, outline)
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .semantics { collectionItemInfo = CollectionItemInfo(row, 1, column, 1) },
+                    )
+                }
+            }
+        }
+        if (high < rows.size) ShowMore(high, rows.size) { pages++ } else ShowMore(wide, columns) { pages++ }
     }
 }
 

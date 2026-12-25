@@ -316,6 +316,7 @@ class StateRestorationTest {
     fun открытая_заметка_переживает_уход_в_фон_и_пересоздание_окна() {
         runBlocking { db.notes().put(Note(title = "Открытая", body = listOf(Block(html = "текст")).encode())) }
         launch()
+        await(card("Открытая"))
         compose.onNode(card("Открытая")).performClick()
         awaitBody()
 

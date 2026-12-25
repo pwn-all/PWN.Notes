@@ -174,9 +174,13 @@ fun columnSummary(rows: List<List<String>>, shown: List<Int>, meta: TableMeta?, 
     }
 }
 
-/** Значения столбца для выбора: что уже встречается, без пустых и повторов, по алфавиту. */
+/** Больше в окне выбора не показываем: пункты рисуются все разом, а тысячу значений и не пролистать. */
+internal const val CHOICES_MAX = 300
+
+/** Значения столбца для выбора: что уже встречается, без пустых и повторов, по алфавиту, первые [CHOICES_MAX]. */
 fun columnChoices(rows: List<List<String>>, column: Int, collator: Collator = Collator.getInstance()): List<String> =
     (1 until rows.size).map { rows[it].getOrElse(column) { "" }.trim() }
         .filter { it.isNotEmpty() }
         .distinctBy { it.lowercase() }
+        .take(CHOICES_MAX)
         .sortedWith(collator)

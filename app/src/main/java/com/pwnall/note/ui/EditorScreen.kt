@@ -280,6 +280,8 @@ fun EditorScreen(
     // работают одинаково во всех трёх режимах и знать о них не обязаны.
     // shortcut: разбор на каждую букву — заметка это единицы килобайт. Станет тяжело — debounce.
     var mode by remember { mutableStateOf(EditMode.VISUAL) }
+    // Сколько порций строк на экране ([visibleCount]).
+    var pages by remember(mode) { mutableIntStateOf(1) }
     val markdown = remember { MarkdownText(blocks) }
     var modeLosses by remember { mutableStateOf(emptyList<Int>()) }
     // Цвет выделенного, с которого начат выбор нового. Пусто — круг цветов закрыт.
@@ -660,8 +662,19 @@ fun EditorScreen(
         return at - range.first
     }
 
+    /** Сколько первых строк видно: остальные — под «Ещё». */
+    fun visibleEnd(): Int = textRuns(blocks).let { runs ->
+        runs.getOrNull(visibleCount(runs, pages) { blocks[it.first] } - 1)?.last?.plus(1) ?: 0
+    }
+
+    /** Новое ложится на вид: строку [at], ушедшую под «Ещё», показывает следующая порция. */
+    fun reveal(at: Int) {
+        if (at >= visibleEnd()) pages++
+    }
+
     LaunchedEffect(focusRequest) {
         val (id, caret) = focusRequest ?: return@LaunchedEffect
+        reveal(blocks.indexOfFirst { it.id == id })
         var view = views[id]
         var attempts = 0
         while (view == null && attempts < 10) { // the new block's view attaches a frame or two later
@@ -693,12 +706,13 @@ fun EditorScreen(
             return
         }
         if (mode != EditMode.VISUAL) return
-        val last = blocks.lastOrNull()
+        val end = visibleEnd()
+        val last = blocks.getOrNull(end - 1)
         if (last != null && last.isText) {
             focusRequest = last.id to CARET_END
         } else {
             val created = Block()
-            blocks.add(created)
+            blocks.add(end, created)
             focusRequest = created.id to 0
         }
     }
@@ -867,8 +881,9 @@ fun EditorScreen(
      */
     fun insertBlock(block: Block) {
         val at = focusedIndex()
-        val position = if (at < 0) blocks.size else at + 1
+        val position = if (at < 0) visibleEnd() else at + 1
         blocks.add(position.coerceAtMost(blocks.size), block)
+        reveal(position)
         // Следом — пустая строка, иначе после таблицы в конце заметки некуда поставить курсор.
         if (position >= blocks.size - 1) blocks.add(Block())
     }
@@ -950,7 +965,7 @@ fun EditorScreen(
         val index = focusedIndex()
         if (index < 0) {
             val block = Block(type = type)
-            blocks.add(block)
+            blocks.add(visibleEnd(), block)
             focusRequest = block.id to 0
             return
         }
@@ -1005,8 +1020,9 @@ fun EditorScreen(
             return
         }
         val focused = focusedIndex()
-        val at = if (focused < 0) blocks.size else focused + 1
+        val at = if (focused < 0) visibleEnd() else focused + 1
         blocks.add(at, block)
+        reveal(at)
         val next = blocks.getOrNull(at + 1)
         if (next == null || !next.isText || next.html.isNotBlank()) {
             val tail = Block()
@@ -1928,7 +1944,8 @@ fun EditorScreen(
                                 color = faint,
                                 modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).headingText(),
                             )
-                            attachments.forEach { block ->
+                            val shown = visibleCount(attachments, pages) { it }
+                            attachments.take(shown).forEach { block ->
                                 key(block.id) {
                                     when (block.type) {
                                         BlockType.IMAGE -> ImageBlockView(
@@ -1954,6 +1971,7 @@ fun EditorScreen(
                                     }
                                 }
                             }
+                            ShowMore(shown, attachments.size) { pages++ }
                         }
                     }
                     EditMode.PREVIEW -> MarkdownPreview(blocks, key, faded = faint)
@@ -1963,7 +1981,8 @@ fun EditorScreen(
                 // Подряд идущая проза рисуется одним полем: границы прогонов считает textRuns,
                 // и внутри прогона абзацы разделены переводом строки, а не отдельными вьюхами.
                 val runs = if (mode == EditMode.VISUAL) textRuns(blocks) else emptyList()
-                runs.forEach { range ->
+                val shownRuns = visibleCount(runs, pages) { blocks[it.first] }
+                runs.take(shownRuns).forEach { range ->
                     val index = range.first
                     val block = blocks[index]
                     // Строки, из которых собрано поле: с ними же его текст и вернётся обратно.
@@ -2097,6 +2116,8 @@ fun EditorScreen(
                         }
                     }
                 }
+
+                ShowMore(shownRuns, runs.size) { pages++ }
 
                 // Похожие заметки. Ни модели, ни сети: BM25 по тексту, как в обычном поиске.
                 if (mode == EditMode.VISUAL && similar.isNotEmpty()) {

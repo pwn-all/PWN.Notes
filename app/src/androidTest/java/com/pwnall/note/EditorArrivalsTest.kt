@@ -29,7 +29,9 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -199,6 +201,25 @@ class EditorArrivalsTest {
 
         assertEquals("заметка с рисунком ушла в корзину как пустая", 0L, stored().deletedAt)
         assertEquals(1, arrived(BlockType.IMAGE)?.sketch?.strokes?.size)
+    }
+
+    /** Чужая заметка на тысячи строк: рисуется порция, дописанное ложится на вид, а сохраняется всё. */
+    @Test fun длинный_список_открывается_порцией_и_не_теряет_строк() {
+        open(*Array(3_000) { Block(type = BlockType.BULLET, html = "п$it") })
+        fun shown(count: Int, total: Int) = compose.waitUntil(15_000) {
+            compose.onAllNodesWithText(context.getString(R.string.table_shown, count, total)).fetchSemanticsNodes().isNotEmpty()
+        }
+        shown(600, 3_000)
+        // Курсора в заметке нет: таблица встаёт под последней видимой строкой, и видно её сразу.
+        tap(hasContentDescription(text(R.string.block_table)))
+        shown(1_197, 3_001)
+        compose.onNodeWithText(text(R.string.table_delete_row)).assertExists()
+
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitUntil(30_000) { closed }
+        val saved = decodeBlocks(stored().body)
+        assertEquals(BlockType.TABLE, saved[600].type)
+        assertEquals((0 until 3_000).map { "п$it" }, saved.filter { it.type == BlockType.BULLET }.map { it.html })
     }
 
     @Test fun уход_ждёт_выбранный_файл() {

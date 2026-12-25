@@ -17,6 +17,7 @@ import com.pwnall.note.ui.highlightRgb
 import com.pwnall.note.ui.highlighted
 import com.pwnall.note.ui.inkRgb
 import com.pwnall.note.ui.inked
+import com.pwnall.note.ui.inside
 import com.pwnall.note.ui.moveBlock
 import com.pwnall.note.ui.newTableRows
 import com.pwnall.note.ui.offsets
@@ -255,6 +256,19 @@ class EditorInputLogicTest {
         // Разница меньше процента — не повод пересчитывать каждую точку.
         val big = Sketch(width = 1000f, height = 1000f, strokes = strokes)
         assertSame(big, big.fitTo(1005f, 2000f))
+    }
+
+    @Test
+    fun `повёрнутый холст ужимает вышедшее за край один раз`() {
+        val tall = listOf(Stroke(width = 4f, points = listOf(100f, 100f, 900f, 1_800f)), Stroke(points = listOf(10f, 20f)))
+        val turned = tall.inside(1_800f, 900f)
+        assertEquals(listOf(50f, 50f, 450f, 900f), turned.first().points)
+        assertEquals(2f, turned.first().width, 0.001f)
+        assertEquals(listOf(5f, 10f), turned.last().points)
+        // Обратно и снова боком — всё уже внутри: рисунок не мельчает с каждым поворотом.
+        assertSame(turned, turned.inside(900f, 1_800f).inside(1_800f, 900f))
+        assertSame("холст ещё не измерен", tall, tall.inside(0f, 0f))
+        assertEquals(emptyList<Stroke>(), emptyList<Stroke>().inside(100f, 100f))
     }
 
     @Test

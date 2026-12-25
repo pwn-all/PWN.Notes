@@ -3,6 +3,7 @@ package com.pwnall.note
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -179,6 +181,24 @@ class EditorBlocksTest {
         compose.onNodeWithText(text(R.string.table_delete_row)).performClick()
 
         assertEquals(listOf(listOf("Задача", "Готово"), listOf("б", "x"), listOf("а", "")), rows())
+    }
+
+    /** Таблица из чужого файла: все поля разом вешали приложение при каждом открытии заметки. */
+    @Test
+    fun большая_таблица_видна_порцией_а_сохраняется_вся() {
+        val rows = List(20_000) { r -> listOf("$r", "b$r") }
+        table(rows)
+        // Порция — двести строк по две ячейки, и заголовок.
+        cells.assertCountEquals(402)
+        compose.onNodeWithText(text(R.string.more)).assertExists()
+
+        compose.onNodeWithText(text(R.string.table_delete_row)).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("удалена нижняя из видимых", rows.filterIndexed { r, _ -> r != 200 }, rows())
+
+        compose.onNodeWithContentDescription(text(R.string.table_add_row)).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("новая — под видимыми", listOf("", ""), rows()[201])
+        assertEquals(20_000, rows().size)
+        cells.assertCountEquals(802)
     }
 
     @Test

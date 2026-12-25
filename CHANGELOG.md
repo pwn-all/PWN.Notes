@@ -139,7 +139,11 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Dictation started from outside the app needs one tap before the microphone turns on.
 
 ### Fixes
-- An imported note with a date in the future gets the date of the import. It stood on top of the list for good.
+- An imported note changed on a date in the future gets the date it was created, or the date of the import. It stood on
+  top of the list for good.
+- A note with thousands of list items, or with a table of thousands of rows, opens in parts with a "More" button below.
+  The app stopped responding each time such a note was opened.
+- A drawing stays inside its canvas when the phone is turned while you draw. Its lower part was out of reach.
 - A title of megabytes in an imported file, a backup or a sync no longer closes the app each time a note is opened. The
   import keeps its first 4096 characters as the title and the whole line in the text.
 - Neither does a folder name or a preview text of that size in a damaged or forged backup.

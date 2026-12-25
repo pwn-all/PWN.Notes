@@ -59,6 +59,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -90,6 +91,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pwnall.note.Block
+import com.pwnall.note.BlockType
 import com.pwnall.note.LANGS
 import com.pwnall.note.R
 import com.pwnall.note.Token
@@ -265,11 +267,53 @@ internal class CodeHighlight(private val lang: String, private val colors: CodeC
 }
 
 /**
+ * Сколько полей заметки, ячеек и столбцов одной таблицы рисуется сразу; дальше — по «Ещё» ([ShowMore]). Экран строится
+ * за один кадр, и чужая заметка со списком или таблицей на десятки тысяч строк вешала бы приложение при каждом открытии.
+ */
+private const val FIELDS_AT_ONCE = 600
+private const val CELLS_AT_ONCE = 400
+private const val COLUMNS_AT_ONCE = 50
+
+/** Сколько строк и столбцов таблицы [rows]×[columns] видно в [pages] порциях. */
+internal fun visibleCells(rows: Int, columns: Int, pages: Int): Pair<Int, Int> {
+    val wide = minOf(columns, COLUMNS_AT_ONCE * pages).coerceAtLeast(1)
+    return minOf(rows, CELLS_AT_ONCE * pages / wide) to wide
+}
+
+/** Сколько первых из [items] помещается в [pages] порций: таблица занимает столько полей, сколько в ней видно ячеек. */
+internal fun <T> visibleCount(items: List<T>, pages: Int, block: (T) -> Block): Int {
+    var left = FIELDS_AT_ONCE * pages
+    items.forEachIndexed { at, item ->
+        val rows = block(item).takeIf { it.type == BlockType.TABLE }?.rows.orEmpty()
+        val (high, wide) = visibleCells(rows.size, rows.maxOfOrNull { it.size } ?: 0, 1)
+        left -= (high * wide).coerceAtLeast(1)
+        if (left < 0) return at
+    }
+    return items.size
+}
+
+/** Под тем, что показано не целиком: сколько видно и кнопка следующей порции. */
+@Composable
+internal fun ShowMore(shown: Int, total: Int, onMore: () -> Unit) {
+    if (shown >= total) return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.table_shown, shown, total),
+            fontSize = 12.sp,
+            color = LocalNoteInk.current(MaterialTheme.colorScheme.onSurfaceVariant),
+            modifier = Modifier.padding(start = 4.dp),
+        )
+        TableTextAction(R.string.more, onMore)
+    }
+}
+
+/**
  * Таблица. Ячейки лежат в [Block.rows]; первая строка — заголовок и рисуется полужирным.
  *
  * Таблица — простая база ([TableMeta]): у столбца есть тип (текст, число, флажок, дата, выбор), по столбцу можно
  * отсортировать и отфильтровать, у чисел и флажков внизу итог. Меню столбца — кнопка в его заголовке. Сортировка
- * и фильтр — только вид: строки лежат как введены, и «Удалить строку» убирает нижнюю из показанных.
+ * и фильтр — только вид: строки лежат как введены, и «Удалить строку» убирает нижнюю из показанных. Большая таблица
+ * видна порциями ([visibleCells]), а считается и сохраняется вся.
  *
  * shortcut: ширина колонок одинаковая и фиксированная, таблица прокручивается вбок.
  * Автоподбор ширины под содержимое потребовал бы измерения текста и двух проходов вёрстки —
@@ -285,7 +329,10 @@ fun TableBlockView(
     val rows = block.rows.ifEmpty { listOf(listOf("", ""), listOf("", "")) }
     val columns = rows.maxOf { it.size }
     val meta = block.table
-    val shown = tableView(rows, meta)
+    val shown = remember(rows, meta) { tableView(rows, meta) }
+    var pages by remember { mutableIntStateOf(1) }
+    val (high, wide) = visibleCells(shown.size, columns, pages)
+    val visible = shown.take(high)
     val border = MaterialTheme.colorScheme.outlineVariant
     var menuFor by remember { mutableStateOf<Int?>(null) }
     var filtering by remember { mutableStateOf<Int?>(null) }
@@ -318,7 +365,10 @@ fun TableBlockView(
                 // Новая строка под фильтром сразу видна: в его столбце уже то, что он ищет.
                 val fresh = MutableList(columns) { "" }
                 if (meta != null && meta.filter in 0 until columns) fresh[meta.filter] = meta.filterValue
-                onChange(block.copy(rows = rows + listOf(fresh)))
+                // И под порцией: в самом конце большой таблицы новой строки никто бы не увидел.
+                val at = if (high < shown.size) visible.last() + 1 else rows.size
+                if (high < shown.size) pages++
+                onChange(block.copy(rows = rows.take(at) + listOf(fresh) + rows.drop(at)))
             }
             TableAction(R.drawable.ic_table, R.string.table_add_column) {
                 onChange(block.copy(rows = rows.map { it + "" }))
@@ -360,7 +410,7 @@ fun TableBlockView(
                     .semantics { collectionInfo = CollectionInfo(shown.size + 1, columns) },
             ) {
                 Row {
-                    repeat(columns) { c ->
+                    repeat(wide) { c ->
                         Row(
                             Modifier
                                 .width(TABLE_COLUMN_WIDTH)
@@ -427,11 +477,11 @@ fun TableBlockView(
                         }
                     }
                 }
-                shown.forEachIndexed { at, r ->
+                visible.forEachIndexed { at, r ->
                     // По ключу строки: сортировка переставляет строки, и поле с набранным текстом едет вместе со своей.
                     key(r) {
                         Row {
-                            repeat(columns) { c ->
+                            repeat(wide) { c ->
                                 Box(
                                     Modifier
                                         .width(TABLE_COLUMN_WIDTH)
@@ -453,9 +503,9 @@ fun TableBlockView(
                         }
                     }
                 }
-                if ((0 until columns).any { type(it) == ColumnType.NUMBER || type(it) == ColumnType.CHECK }) {
+                if ((0 until wide).any { type(it) == ColumnType.NUMBER || type(it) == ColumnType.CHECK }) {
                     Row {
-                        repeat(columns) { c ->
+                        repeat(wide) { c ->
                             Box(
                                 Modifier
                                     .width(TABLE_COLUMN_WIDTH)
@@ -464,7 +514,7 @@ fun TableBlockView(
                                     .padding(horizontal = 8.dp, vertical = 8.dp),
                             ) {
                                 Text(
-                                    when (val summary = columnSummary(rows, shown, meta, c)) {
+                                    when (val summary = remember(rows, shown, meta, c) { columnSummary(rows, shown, meta, c) }) {
                                         // Знаков после запятой — сколько набрали: 12 300,50 + 650 = 12 950,50, а не 12 950,5.
                                         is ColumnSummary.Sum -> "Σ " + NumberFormat.getNumberInstance().apply {
                                             minimumFractionDigits = summary.total.scale().coerceIn(0, SUM_FRACTION_DIGITS)
@@ -485,18 +535,24 @@ fun TableBlockView(
                 }
             }
         }
+        if (high < shown.size) ShowMore(high, shown.size) { pages++ } else ShowMore(wide, columns) { pages++ }
         // Удалять последнюю строку и последний столбец нечем — таблица из нуля ячеек не таблица.
         if (shown.isNotEmpty() || columns > 1) {
             Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (shown.isNotEmpty()) {
                     TableTextAction(R.string.table_delete_row) {
-                        val gone = shown.last()
+                        val gone = visible.last()
                         onChange(block.copy(rows = rows.filterIndexed { index, _ -> index != gone }))
                     }
                 }
                 if (columns > 1) {
                     TableTextAction(R.string.table_delete_column) {
-                        onChange(block.copy(rows = rows.map { it.take(columns - 1) }, table = meta?.withoutColumn(columns - 1)))
+                        onChange(
+                            block.copy(
+                                rows = rows.map { cells -> cells.filterIndexed { index, _ -> index != wide - 1 } },
+                                table = meta?.withoutColumn(wide - 1),
+                            )
+                        )
                     }
                 }
             }
