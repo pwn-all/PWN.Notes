@@ -499,7 +499,7 @@ internal fun sttComplete(roles: Set<String>): Boolean = "tokens" in roles && whe
 internal fun archiveInfo(context: Context, file: Uri): Pair<String, Long>? = runCatching {
     val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
     context.contentResolver.query(file, columns, null, null, null)
-        ?.use { if (it.moveToFirst()) it.getString(0) to it.getLong(1) else null }
+        ?.use { if (it.moveToFirst()) (it.getString(0) ?: fileName(context, file)) to it.getLong(1) else null }
         ?: file.lastPathSegment?.substringAfterLast('/')?.let { it to 0L }
 }.getOrNull()
 
