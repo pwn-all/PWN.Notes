@@ -530,7 +530,7 @@ class VaultDeviceTest {
             // Сработавшее снимает себя, а не то, на что его тем временем переставили.
             assertTrue(Alarms.remove(context, "t2", until = 6))
             assertNotNull(Alarms.get(context, "t2"))
-            assertEquals("Later", Alarms.title(context, "t2"))
+            assertEquals("Later", Alarms.title(context, "t2")?.title)
             assertTrue(Alarms.remove(context, "t2", until = 7))
             assertNull(Alarms.get(context, "t2"))
             assertNull(Alarms.title(context, "t2"))
@@ -841,7 +841,7 @@ class VaultDeviceTest {
             // подпись ему больше не нужна.
             Place.entered(context, place)
             assertTrue(watched(place))
-            Remind.fire(context, time)
+            Remind.fire(context, time, now = at)
             assertNull(Alarms.title(context, time))
             assumeTrue("уведомления здесь не показываются", eventually { shown(time) && shown(place) })
             assertTrue(eventually { titleOf(time) == neutral })
