@@ -157,9 +157,14 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         bestEffort { tidyMedia() }
         val edge = System.currentTimeMillis() - TRASH_DAYS * 24L * 60 * 60 * 1_000
         bestEffort { erase(dao.expired(edge)) { it.deletedAt in 1 until edge } }
-        // Разовая починка старых превью: тело заметки не трогаем, только сплющенный текст.
+        // Починка старых превью: тело заметки не трогаем, только сплющенный из него текст. Набранное человеком `&#169;`
+        // и после неё то же самое — такая заметка не переписывается.
         dao.withEntities().forEach { id ->
-            db.change(id) { it.copy(preview = it.preview.decodeEntities(), plain = it.plain.decodeEntities()) }
+            db.change(id) { note ->
+                // Тело не читается — сплющенный текст остаётся: другого у заметки нет.
+                val plain = plainOf(decodeBlocks(note.body).ifEmpty { return@change null })
+                note.copy(preview = plain.take(400), plain = plain).takeIf { it != note }
+            }
         }
     }
 

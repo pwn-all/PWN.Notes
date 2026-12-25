@@ -33,6 +33,22 @@ class NotesVmRulesTest {
     @After
     fun cleanup() = runBlocking { db.clearAllTables() }
 
+    /** До 2.4.1 текст для списка и поиска хранил сущности вместо букв; те, что набрал человек, запуск не трогает. */
+    @Test
+    fun запуск_чинит_старое_превью_но_не_набранное() = runBlocking {
+        fun note(id: String, html: String, plain: String) =
+            Note(id = id, body = listOf(Block(html = html)).encode(), preview = plain, plain = plain, updatedAt = 5)
+        val typed = note("typed", "знак &amp;#169;", "знак &#169;")
+        val unreadable = typed.copy(id = "unreadable", body = "?")
+        listOf(typed, unreadable, note("old", "&#1057;нег", "&#1057;нег")).forEach { db.notes().put(it) }
+
+        NotesVm(ApplicationProvider.getApplicationContext()).startup.join()
+
+        assertEquals(typed, db.note("typed"))
+        assertEquals(unreadable, db.note("unreadable"))
+        assertEquals("Снег" to "Снег", db.note("old")!!.let { it.preview to it.plain })
+    }
+
     @Test
     fun имя_папки_обрезается_по_краям_и_по_длине() = runBlocking {
         vm.createFolder("  " + "x".repeat(70), "p").join()
