@@ -529,6 +529,15 @@ class AccessibilityTest {
             // Дело в списке — над панелью, а не под ней; последний её ряд — следом.
             reach(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
             reach()
+            // Провести вниз по самой панели — вернуться к шапке, а не убрать ряд у всех заметок.
+            val head = compose.onNodeWithContentDescription(text(R.string.back))
+            compose.waitUntil("шапка вернулась", 60_000) {
+                val whole = head.fetchSemanticsNode().run { boundsInRoot.height > size.height - 1 }
+                if (!whole) compose.onNodeWithTag("window")
+                    .performTouchInput { swipe(percentOffset(0.5f, 0.6f), percentOffset(0.5f, 0.95f), 1_000) }
+                whole
+            }
+            assertEquals(4, vm.prefs.toolRows)
         } finally {
             vm.prefs.toolRows = rows
         }

@@ -1444,10 +1444,10 @@ fun EditorScreen(
         TallScreen(
             Modifier.imePadding(),
             least = LEAST_FORM,
-            head = {
+            head = { tall ->
                 Column(
                     // Меню заметки тянут вниз из-под заголовка — за ручку или за всю полосу.
-                    Modifier.pointerInput(Unit) {
+                    if (tall) Modifier else Modifier.pointerInput(Unit) {
                         var travelled = 0f
                         val threshold = SWIPE_TO_MENU.toPx()
                         detectVerticalDragGestures(
@@ -1574,27 +1574,28 @@ fun EditorScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             },
-            foot = {
+            foot = { tall ->
                 Column(
-                    Modifier
-                        .navigationBarsPadding()
-                        // Свайп по панели меняет число её рядов: вверх — больше кнопок на виду,
-                        // вниз — меньше. Выбор запоминается для всех заметок.
-                        .pointerInput(Unit) {
+                    // Свайп по панели меняет число её рядов: вверх — больше кнопок на виду,
+                    // вниз — меньше. Выбор запоминается для всех заметок.
+                    Modifier.navigationBarsPadding().then(
+                        if (tall) Modifier else Modifier.pointerInput(Unit) {
                             var travelled = 0f
                             val step = SWIPE_TO_ROW.toPx()
                             detectVerticalDragGestures(
                                 onDragStart = { travelled = 0f },
-                                onDragEnd = { vm.prefs.toolRows = toolRows },
                                 onDragCancel = { travelled = 0f },
                             ) { _, delta ->
                                 travelled += delta
                                 if (travelled < -step || travelled > step) {
                                     toolRows = (toolRows + if (travelled < 0) 1 else -1).coerceIn(1, TOOL_ROWS_MAX)
+                                    // Сразу: с новым рядом экран мог перестать помещаться, и конца этого жеста не будет.
+                                    vm.prefs.toolRows = toolRows
                                     travelled = 0f
                                 }
                             }
-                        }
+                        },
+                    ),
                 ) {
                     if (recording) {
                         // Запись бывает долгой — экран не гасим: погасший уводит приложение в фон и запирает заметку.

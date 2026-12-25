@@ -123,13 +123,15 @@ internal fun ScreenBar(
  * Экран из шапки [head], середины [body] и низа [foot]. Середине достаётся всё, что от окна осталось, но не меньше
  * [least]: в низком окне (телефон боком, клавиатура, крупный шрифт) не осталось бы ничего. Тогда экран выше окна и
  * листается — сначала он сам, потом то, что в середине. Где над списком одна [ScreenBar], хватает и столбца.
+ *
+ * Шапка и низ получают, листается ли экран: их собственные жесты по вертикали тогда отняли бы прокрутку у него.
  */
 @Composable
 internal fun TallScreen(
     modifier: Modifier = Modifier,
     least: Dp = 240.dp,
-    foot: @Composable () -> Unit = {},
-    head: @Composable () -> Unit,
+    foot: @Composable (tall: Boolean) -> Unit = {},
+    head: @Composable (tall: Boolean) -> Unit,
     body: @Composable () -> Unit,
 ) {
     val scroll = rememberScrollState()
@@ -143,7 +145,7 @@ internal fun TallScreen(
     // шёл бы после всех заметок.
     var tall by remember { mutableStateOf(false) }
     Layout(
-        listOf({ Column { head() } }, { Box { body() } }, { Box { foot() } }),
+        listOf({ Column { head(tall) } }, { Box { body() } }, { Box { foot(tall) } }),
         modifier.fillMaxSize().then(if (tall) Modifier.nestedScroll(screenFirst).verticalScroll(scroll) else Modifier),
     ) { (top, middle, bottom), constraints ->
         val window = constraints.minHeight
