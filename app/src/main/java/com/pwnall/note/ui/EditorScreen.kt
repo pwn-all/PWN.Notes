@@ -3122,7 +3122,7 @@ fun EditorScreen(
 
         val day = remindTime
         if (day != null) {
-            val clock = rememberTimePickerState(is24Hour = true)
+            val clock = rememberTimePickerState()
             val at = remindTimeOf(day, clock.hour, clock.minute)
             AppDialog(
                 onDismissRequest = { remindTime = null },
