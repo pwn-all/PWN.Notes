@@ -240,6 +240,26 @@ class NotesVmRulesTest {
         assertEquals(1, planApply(listOf(synced), received, MergeMode.NEWER) { it }.protection)
     }
 
+    /** От даты из будущего правка отходит на миллисекунду и там, и здесь: присланный текст ложится с датой, которую окно уже видело. */
+    @Test
+    fun присланный_текст_с_датой_здешней_правки_остаётся_версией() = runBlocking {
+        val synced = Note(id = "n", body = text("было"), updatedAt = System.currentTimeMillis() + 3_600_000)
+        db.notes().put(synced)
+        val seen = Seen().apply { read(synced) }
+        assertTrue(vm.put(synced.typed("здесь"), seen = seen))
+        val there = synced.copy(body = text("там, где текста больше"), updatedAt = synced.updatedAt + 1)
+        assertEquals(there.updatedAt, seen.at)
+        db.write("n", Seen(seen.at), foreign = true) { there }
+
+        assertTrue(vm.put(synced.typed("здесь дальше"), revision = false, seen = seen))
+        assertTrue(text("там, где текста больше") in history("n"))
+
+        // Дальше пишет одно окно: лишних версий нет.
+        val before = history("n")
+        assertTrue(vm.put(synced.typed("здесь дальше и дальше"), revision = false, seen = seen))
+        assertEquals(before, history("n"))
+    }
+
     @Test
     fun пустышку_в_которую_писало_другое_окно_не_трогают() = runBlocking {
         val (blank, seen) = twoWindows("", "длинный текст")

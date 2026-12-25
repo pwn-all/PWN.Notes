@@ -44,12 +44,29 @@ class NotesLogicTest {
     /** Правка другого окна при отставших часах — тоже ровно на миллисекунду позже виденной: по одной новой дате её не узнать. */
     @Test
     fun `виденная дата идёт только за сдвигом с неё самой`() {
-        val seen = Seen(100)
-        seen.moved(Redated("1", from = 101, to = 102))
-        seen.moved(Redated("1", from = 99, to = 101))
+        val mine = Note(id = "1", body = "здесь", updatedAt = 100)
+        val seen = Seen().apply { read(mine) }
+        fun step(from: Note, to: Long) = seen.moved(Redated(from, from.copy(body = "дочитано", updatedAt = to)))
+        step(mine.copy(updatedAt = 101), 102)
+        step(mine.copy(updatedAt = 99), 101)
+        step(mine.copy(body = "там"), 101)
         assertEquals(100L, seen.at)
-        seen.moved(Redated("1", from = 100, to = 5_000))
-        assertEquals(5_000L, seen.at)
+        step(mine, 5_000)
+        // Прочитанное с картинки приложение дописало само: лишней версии это не стоит.
+        assertTrue(seen.knows(mine.copy(body = "дочитано", updatedAt = 5_000)))
+    }
+
+    @Test
+    fun `виденной строку делают и дата, и текст`() {
+        val mine = Note(id = "1", title = "раз", body = "здесь", updatedAt = 100)
+        val seen = Seen().apply { read(mine) }
+        assertTrue(seen.knows(mine.copy(pinned = true)))
+        assertFalse(seen.knows(mine.copy(updatedAt = 101)))
+        assertFalse("та же дата с другого телефона", seen.knows(mine.copy(body = "там")))
+        assertFalse(seen.knows(mine.copy(title = "два")))
+        // Помнят только дату — ей и верят.
+        assertTrue(Seen(100).knows(mine))
+        assertFalse(Seen().knows(mine))
     }
 
     @Test

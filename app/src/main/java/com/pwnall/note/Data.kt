@@ -422,9 +422,11 @@ fun Note.sameAs(old: Note?): Boolean = old != null && old == copy(updatedAt = ol
  * никакой. После каждой записи её ведёт сама [Db.write]: дата, забытая или устаревшая, стоит лишней версии, а не текста.
  */
 class Seen(@Volatile var at: Long? = null) {
-    /** Строку с виденным текстом сдвинула мелочь мимо пишущего ([Vault.redated]): новая дата — тоже виденная. */
+    /** Виденную строку сдвинула мелочь мимо пишущего ([Vault.redated]): новая дата и дочитанный в неё текст — тоже виденные. */
     fun moved(step: Redated) {
-        if (at == step.from) at = step.to
+        if (!knows(step.before)) return
+        held = held?.copy(title = step.after.title, body = step.after.body)
+        at = step.after.updatedAt
     }
 
     /** Заметка в руках пишущего: по ней видно, что из мелочей поменял он сам, а что — другое окно ([Note.withOthers]). */
@@ -435,6 +437,13 @@ class Seen(@Volatile var at: Long? = null) {
         at = note.updatedAt
         held = note
     }
+
+    /**
+     * Видел ли пишущий лежащую [stored]. Одной даты мало: от даты из будущего правка на каждом телефоне отходит ровно на
+     * миллисекунду ([datedOver]), и присланный текст ложится с той же датой, что и свой.
+     */
+    fun knows(stored: Note): Boolean =
+        at == stored.updatedAt && held.let { it == null || it.title == stored.title && it.body == stored.body }
 }
 
 /**
@@ -455,8 +464,8 @@ internal fun Note.withOthers(stored: Note, held: Note?): Note {
     )
 }
 
-/** Мелочь мимо редактора сдвинула дату заметки [id] с [from] на [to]. */
-class Redated(val id: String, val from: Long, val to: Long)
+/** Мелочь мимо редактора сдвинула дату заметки: была [before], стала [after]. */
+class Redated(val before: Note, val after: Note)
 
 /** Уйдёт ли эта, лежащая, в версии, когда поверх ложится [next]: просят ([revision]) или её текста пишущий не видел. */
 internal fun Note.keptUnder(next: Note, seen: Long?, revision: Boolean): Boolean =
@@ -1032,10 +1041,11 @@ suspend fun Db.write(
 ): Written? = withTransaction {
     val stored = note(id)
     val made = edit(stored)
-    if (made == null || stored?.shieldedFrom(made, seen.at) == true) return@withTransaction null
+    val known = seen.at.takeIf { stored == null || seen.knows(stored) }
+    if (made == null || stored?.shieldedFrom(made, known) == true) return@withTransaction null
     val next = made.laidOver(stored, foreign)
     var trimmed = emptyList<String>()
-    if (stored != null && stored.keptUnder(next, seen.at, revision)) {
+    if (stored != null && stored.keptUnder(next, known, revision)) {
         keep(stored.revision())
         trimmed = trimHistory(id)
     }

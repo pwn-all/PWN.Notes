@@ -4157,7 +4157,7 @@ private class EditorFiles(key: SecretKey?, private val vm: NotesVm) {
     val seen = Seen()
 
     /** Заметку [id] закрепили или прочли поиском, пока она открыта. */
-    suspend fun follow(id: String, dates: Flow<Redated>) = dates.collect { if (it.id == id) seen.moved(it) }
+    suspend fun follow(id: String, dates: Flow<Redated>) = dates.collect { if (it.after.id == id) seen.moved(it) }
 
     /** Предупреждение о чужом движке речи: что сказать и что сделать после «Продолжить». */
     var speech by mutableStateOf<Pair<Int, () -> Unit>?>(null)

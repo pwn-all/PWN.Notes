@@ -435,8 +435,8 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
 
     /** Говорит открытым редакторам о новой дате заметки, если [written] её сдвинула ([Vault.redated]). */
     private fun redated(written: Written?) {
-        val from = written?.before?.updatedAt ?: return
-        if (from != written.after.updatedAt) session.redated.tryEmit(Redated(written.after.id, from, written.after.updatedAt))
+        val before = written?.before ?: return
+        if (before.updatedAt != written.after.updatedAt) session.redated.tryEmit(Redated(before, written.after))
     }
 
     /** Признак из списка ([Db.change]): доходит и под замком, как всякое сохранение. */
@@ -1103,12 +1103,12 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
      */
     fun discard(note: Note, seen: Seen) = viewModelScope.launch {
         val erased = erase(listOf(note.id)) { stored ->
-            stored.updatedAt == seen.at && db.history(note.id).isEmpty() && listOf(note, stored).all {
+            seen.knows(stored) && db.history(note.id).isEmpty() && listOf(note, stored).all {
                 it.media.isBlank() && it.tag.isBlank() && it.prevId.isBlank() && it.nextId.isBlank() &&
                     it.remindAt == 0L && it.placeRadius <= 0f
             }
         }
-        if (!erased && db.note(note.id)?.updatedAt == seen.at) delete(note, typed = note, seen = seen).join()
+        if (!erased && db.note(note.id)?.let(seen::knows) == true) delete(note, typed = note, seen = seen).join()
     }
 
     fun restore(note: Note) = viewModelScope.launch {

@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -168,7 +169,7 @@ class SyncApplyTest {
         TestVault.full {
             runBlocking {
                 db.notes().put(Note(id = "waiting", body = "п".repeat(150_000)))
-                assertTrue("синхронизация без места удалась", runCatching { vm.applySync(plan, received) }.isFailure)
+                assertFalse("синхронизация без места удалась", vm.applySync(plan, received))
                 db.notes().put(db.notes().byId("n")!!.copy(deletedAt = 1))
                 vm.purge(db.notes().byId("n")!!).join()
 
