@@ -284,7 +284,7 @@ class VaultDeviceTest {
         db.folders().put(Folder(id = "damaged-folder", name = "Работа"))
         assertTrue(Vault.current!!.persist.flush())
         val copy = java.io.ByteArrayOutputStream()
-        exportNotes(copy, backupOf(Vault.current!!), password = null) { Vault.current!!.openAttachment(it) }
+        backupOf(Vault.current!!).use { content -> exportNotes(copy, content, password = null) { Vault.current!!.openAttachment(it) } }
         val session = Vault.current!!
         session.space.entry(Records.folder("damaged-folder"))!!.blocks.forEach { session.container.randomizeBlock(it) }
         TestVault.reopen(context)
@@ -306,7 +306,7 @@ class VaultDeviceTest {
         db.notes().put(Note(id = "kept-note", title = "Still here"))
         assertTrue(Vault.current!!.persist.flush())
         val copy = java.io.ByteArrayOutputStream()
-        exportNotes(copy, backupOf(Vault.current!!), password = null) { Vault.current!!.openAttachment(it) }
+        backupOf(Vault.current!!).use { content -> exportNotes(copy, content, password = null) { Vault.current!!.openAttachment(it) } }
         val session = Vault.current!!
         session.space.entry(Records.note("damaged-note"))!!.blocks.forEach { session.container.randomizeBlock(it) }
         TestVault.reopen(context)
@@ -337,7 +337,7 @@ class VaultDeviceTest {
             save("a"); save("b")
             assertTrue(Vault.current!!.persist.flush())
             val copy = java.io.ByteArrayOutputStream()
-            exportNotes(copy, backupOf(Vault.current!!), password = null) { Vault.current!!.openAttachment(it) }
+            backupOf(Vault.current!!).use { content -> exportNotes(copy, content, password = null) { Vault.current!!.openAttachment(it) } }
             damage(own)
             TestVault.reopen(context)
             assertEquals(setOf(own), Vault.current!!.unreadableRecords)
@@ -439,6 +439,7 @@ class VaultDeviceTest {
 
     @Test fun ephemeral_file_gives_random_access_without_plaintext_on_disk() {
         val data = ByteArray(70_000) { (it * 7).toByte() }
+        val before = EphemeralFile.dir(context).list().orEmpty().toSet()
         val file = EphemeralFile(context)
         try {
             file.write(0, data, 0, data.size)
@@ -461,7 +462,7 @@ class VaultDeviceTest {
         } finally {
             file.close()
         }
-        assertTrue(EphemeralFile.dir(context).listFiles().orEmpty().isEmpty())
+        assertEquals(before, EphemeralFile.dir(context).list().orEmpty().toSet())
     }
 
     /** Очередь и подписи — пустыми: записей тест не оставляет ни следующему, ни открытию хранилища. */
@@ -1291,7 +1292,7 @@ class VaultDeviceTest {
         val vault = Vault.current!!
         assertTrue(vault.persist.flush())
         val copy = java.io.ByteArrayOutputStream()
-        exportNotes(copy, backupOf(vault), "backup-pass-42") { vault.openAttachment(it) }
+        backupOf(vault).use { content -> exportNotes(copy, content, "backup-pass-42") { vault.openAttachment(it) } }
 
         // Новый телефон: ни хранилища, ни настроек, ни ключей Keystore прежнего.
         Vault.lock()

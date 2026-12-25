@@ -474,7 +474,7 @@
     <string name="import_lost_relation">relación, importada como texto: %1$s</string>
     <string name="import_lost_comments">los comentarios</string>
     <string name="import_lost_properties">propiedades de archivos Markdown: %1$s</string>
-    <string name="archive_too_big">El archivo comprimido es demasiado grande para descomprimirlo: más de 2 GB o 200 000 archivos.</string>
+    <string name="archive_too_big">El archivo comprimido es demasiado grande para descomprimirlo.</string>
     <string name="model_archive_too_big">El archivo comprimido es demasiado grande para descomprimirlo: más de 8 GB o 200 000 archivos.</string>
     <string name="reminder_neutral">Recordatorio</string>
     <string name="reminder_at">[Hora: %1$s] %2$s</string>

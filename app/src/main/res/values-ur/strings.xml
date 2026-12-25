@@ -474,7 +474,7 @@
     <string name="import_lost_relation">تعلق، بطور متن درآمد ہوا: %1$s</string>
     <string name="import_lost_comments">تبصرے</string>
     <string name="import_lost_properties">Markdown فائلوں کی خصوصیات: %1$s</string>
-    <string name="archive_too_big">آرکائیو کھولنے کے لیے بہت بڑا ہے: 2 گیگابائٹ یا 200,000 فائلوں سے زیادہ۔</string>
+    <string name="archive_too_big">آرکائیو کھولنے کے لیے بہت بڑا ہے۔</string>
     <string name="model_archive_too_big">آرکائیو کھولنے کے لیے بہت بڑا ہے: 8 گیگابائٹ یا 200,000 فائلوں سے زیادہ۔</string>
     <string name="reminder_neutral">یاد دہانی</string>
     <string name="reminder_at">[وقت: %1$s] %2$s</string>

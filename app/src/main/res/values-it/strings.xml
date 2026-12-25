@@ -474,7 +474,7 @@
     <string name="import_lost_relation">relazione, importata come testo: %1$s</string>
     <string name="import_lost_comments">i commenti</string>
     <string name="import_lost_properties">proprietà di file Markdown: %1$s</string>
-    <string name="archive_too_big">L’archivio è troppo grande da estrarre: oltre 2 GB o 200.000 file.</string>
+    <string name="archive_too_big">L’archivio è troppo grande da estrarre.</string>
     <string name="model_archive_too_big">L’archivio è troppo grande da estrarre: oltre 8 GB o 200.000 file.</string>
     <string name="reminder_neutral">Promemoria</string>
     <string name="reminder_at">[Ora: %1$s] %2$s</string>

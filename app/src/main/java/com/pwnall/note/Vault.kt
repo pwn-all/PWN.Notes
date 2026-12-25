@@ -981,41 +981,73 @@ class Persist(
         }
     }
 
-    /** Один коммит. [erased] — только то, что осталось в хранилище от стёртых заметок и историй; false — и если их нет. */
+    /**
+     * Один коммит, а восстановленную копию, которая целиком в память не помещается, — несколькими, не больше [PORTION]
+     * сверх последней заметки. Не собралась одна (история больше памяти) — остальные ложатся, а она остаётся помеченной.
+     * [erased] — только то, что осталось в хранилище от стёртых заметок и историй; false — и если их нет.
+     */
     private suspend fun write(erased: Boolean = false): Boolean {
+        val heavy = HashMap<String, OutOfMemoryError>()
+        while (true) {
+            val more = portion(erased, heavy) ?: return false
+            if (more) continue
+            error.value = heavy.values.firstOrNull()
+            return heavy.isEmpty()
+        }
+    }
+
+    /** true — осталось ещё, null — не записалось. */
+    private suspend fun portion(erased: Boolean, heavy: MutableMap<String, OutOfMemoryError>): Boolean? {
         var marks = emptyList<Pair<String, String>>()
         var settings: Space.Change? = null
+        var more = false
         try {
             val changes = db.withTransaction {
                 val dirty = db.dirty()
                 val moved = dirty.filter { it.first == Db.MOVED }.map { it.second }.toSet()
                 val cleared = dirty.filter { it.first == Db.HISTORY_CLEARED && db.history(it.second).isEmpty() }.map { it.second }.toSet()
-                marks = if (erased) dirty.filter { (table, id) ->
+                val wanted = if (erased) dirty.filter { (table, id) ->
                     table != "folders" && id !in moved && (db.note(id) == null || table != "notes" && id in cleared)
                 } else dirty
-                val gone = marks.filter { it.first == Db.HISTORY_GONE }.mapTo(HashSet()) { it.second }
-                val histories = marks.filter { it.first == "revisions" }.mapTo(HashSet()) { it.second } + gone
-                val changes = marks.mapNotNull { (table, id) -> changeFor(table, id) } +
-                    histories.flatMap { historyOf(it, gone = it in gone) }
+                val changes = mutableListOf<Space.Change>()
+                val taken = mutableListOf<Pair<String, String>>()
+                var room = PORTION
+                // Заметка — вместе со своей историей. Унесённые ([Db.MOVED]) — после всех и разом: раньше отдельных нельзя.
+                for ((id, own) in wanted.groupBy { it.second }.toList().sortedBy { (id, _) -> id in moved }) {
+                    if (id in heavy || id in moved && heavy.isNotEmpty()) continue
+                    if (room <= 0 && id !in moved) {
+                        more = true
+                        break
+                    }
+                    val made = try {
+                        changesOf(id, own.map { it.first })
+                    } catch (e: OutOfMemoryError) {
+                        heavy[id] = e
+                        continue
+                    }
+                    changes += made
+                    taken += own
+                    room -= made.sumOf { (it as? Space.Change.Put)?.length ?: 0 }
+                }
+                marks = taken
                 if (marks.isNotEmpty()) {
                     db.clearDirty()
                     db.markDirty(dirty - marks.toSet())
                 }
                 changes
             }
-            if (erased && changes.isEmpty()) return false
-            settings = if (erased) null else prefs.take()
+            if (erased && changes.isEmpty()) return null
+            settings = if (erased || more) null else prefs.take()
             val all = changes + listOfNotNull(settings)
             if (all.isNotEmpty()) space.commit(all)
             all.forEach { unreadable -= if (it is Space.Change.Put) it.id else (it as Space.Change.Del).id }
-            error.value = null
-            return true
+            return more
         } catch (e: Throwable) {
             // Throwable: и после Error пометки должны вернуться, иначе правки молча не дойдут до диска никогда.
             if (settings != null) prefs.restore()
             runCatching { db.withTransaction { db.markDirty(marks) } }
             error.value = e
-            return false
+            return null
         }
     }
 
@@ -1035,6 +1067,12 @@ class Persist(
                     rest.filterNot { text.mentions(it) }
                 }
         }
+    }
+
+    /** Всё, что помечено у [id]: сама строка и история — её под той же пометкой [Db.HISTORY_GONE] стирают. */
+    private suspend fun changesOf(id: String, tables: List<String>): List<Space.Change> {
+        val gone = Db.HISTORY_GONE in tables
+        return tables.mapNotNull { changeFor(it, id) } + if (gone || "revisions" in tables) historyOf(id, gone) else emptyList()
     }
 
     private suspend fun changeFor(table: String, id: String): Space.Change? {
@@ -1076,6 +1114,9 @@ class Persist(
 
     companion object {
         const val DELAY_MS = 300L
+
+        /** Сколько байт записей собирается в памяти на один коммит. */
+        private val PORTION = Runtime.getRuntime().maxMemory() / 16
     }
 }
 

@@ -474,7 +474,7 @@
     <string name="import_lost_relation">సంబంధం, వచనంగా దిగుమతి అయింది: %1$s</string>
     <string name="import_lost_comments">వ్యాఖ్యలు</string>
     <string name="import_lost_properties">Markdown ఫైళ్ల లక్షణాలు: %1$s</string>
-    <string name="archive_too_big">ఆర్కైవ్ అన్‌ప్యాక్ చేయడానికి చాలా పెద్దది: 2 GB లేదా 200,000 ఫైల్‌ల కంటే ఎక్కువ.</string>
+    <string name="archive_too_big">ఆర్కైవ్ అన్‌ప్యాక్ చేయడానికి చాలా పెద్దది.</string>
     <string name="model_archive_too_big">ఆర్కైవ్ అన్‌ప్యాక్ చేయడానికి చాలా పెద్దది: 8 GB లేదా 200,000 ఫైల్‌ల కంటే ఎక్కువ.</string>
     <string name="reminder_neutral">రిమైండర్</string>
     <string name="reminder_at">[సమయం: %1$s] %2$s</string>

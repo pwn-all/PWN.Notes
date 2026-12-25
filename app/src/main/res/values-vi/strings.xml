@@ -474,7 +474,7 @@
     <string name="import_lost_relation">quan hệ, nhập dưới dạng văn bản: %1$s</string>
     <string name="import_lost_comments">bình luận</string>
     <string name="import_lost_properties">thuộc tính của tệp Markdown: %1$s</string>
-    <string name="archive_too_big">Tệp nén quá lớn để giải nén: hơn 2 GB hoặc 200.000 tệp.</string>
+    <string name="archive_too_big">Tệp nén quá lớn để giải nén.</string>
     <string name="model_archive_too_big">Tệp nén quá lớn để giải nén: hơn 8 GB hoặc 200.000 tệp.</string>
     <string name="reminder_neutral">Nhắc nhở</string>
     <string name="reminder_at">[Giờ: %1$s] %2$s</string>

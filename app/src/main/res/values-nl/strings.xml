@@ -474,7 +474,7 @@
     <string name="import_lost_relation">relatie, als tekst geïmporteerd: %1$s</string>
     <string name="import_lost_comments">opmerkingen</string>
     <string name="import_lost_properties">eigenschappen van Markdown-bestanden: %1$s</string>
-    <string name="archive_too_big">Het archief is te groot om uit te pakken: meer dan 2 GB of 200.000 bestanden.</string>
+    <string name="archive_too_big">Het archief is te groot om uit te pakken.</string>
     <string name="model_archive_too_big">Het archief is te groot om uit te pakken: meer dan 8 GB of 200.000 bestanden.</string>
     <string name="reminder_neutral">Herinnering</string>
     <string name="reminder_at">[Tijd: %1$s] %2$s</string>

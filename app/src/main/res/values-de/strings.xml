@@ -474,7 +474,7 @@
     <string name="import_lost_relation">Verknüpfung, als Text übernommen: %1$s</string>
     <string name="import_lost_comments">Kommentare</string>
     <string name="import_lost_properties">Eigenschaften von Markdown-Dateien: %1$s</string>
-    <string name="archive_too_big">Das Archiv ist zu groß zum Entpacken: über 2 GB oder 200.000 Dateien.</string>
+    <string name="archive_too_big">Das Archiv ist zu groß zum Entpacken.</string>
     <string name="model_archive_too_big">Das Archiv ist zu groß zum Entpacken: über 8 GB oder 200.000 Dateien.</string>
     <string name="reminder_neutral">Erinnerung</string>
     <string name="reminder_at">[Zeit: %1$s] %2$s</string>

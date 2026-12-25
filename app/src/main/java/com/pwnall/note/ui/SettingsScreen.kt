@@ -439,11 +439,13 @@ fun SettingsScreen(
         val password = vm.exportPassword
         scope.launch {
             val result = runCatching {
-                check(password != null || !encrypted) { "пароль копии не пережил окна" }
                 val session = Vault.current ?: throw com.pwnall.note.LockedException()
-                val content = backupOf(session)
-                // Вложения — из этого же сеанса: запертый посреди выгрузки отвечает ошибкой, а не «вложения нет».
-                val manifest = content.use { writeDocument(context, uri) { exportNotes(it, content, password, session::openAttachment) } }
+                // Копия собирается внутри: сорвалась — пустой файл, который завёл выбор места, стирается.
+                val (content, manifest) = writeDocument(context, uri) { out ->
+                    check(password != null || !encrypted) { "пароль копии не пережил окна" }
+                    // Вложения — из этого же сеанса: запертый посреди выгрузки отвечает ошибкой, а не «вложения нет».
+                    backupOf(session).use { it to exportNotes(out, it, password, session::openAttachment) }
+                }
                 // «Выгружено» — только если записанное читается заново и сходится с описью до байта.
                 val verified = withContext(Dispatchers.IO) {
                     // И не открылась заново — тоже не вышло: сказав «не сохранено», файл не оставляют.
@@ -470,7 +472,10 @@ fun SettingsScreen(
                         },
                     ).joinToString("\n\n")
                 },
-                onFailure = { resources.getString(R.string.export_failed) },
+                onFailure = {
+                    val full = it is com.pwnall.note.vault.Space.NoSpaceException
+                    resources.getString(if (full) R.string.vault_reserve_full else R.string.export_failed)
+                },
             )
         }
     }

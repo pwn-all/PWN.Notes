@@ -474,7 +474,7 @@
     <string name="import_lost_relation">relacja, zaimportowana jako tekst: %1$s</string>
     <string name="import_lost_comments">komentarze</string>
     <string name="import_lost_properties">właściwości plików Markdown: %1$s</string>
-    <string name="archive_too_big">Archiwum jest za duże do rozpakowania: ponad 2 GB lub 200 000 plików.</string>
+    <string name="archive_too_big">Archiwum jest za duże do rozpakowania.</string>
     <string name="model_archive_too_big">Archiwum jest za duże do rozpakowania: ponad 8 GB lub 200 000 plików.</string>
     <string name="reminder_neutral">Przypomnienie</string>
     <string name="reminder_at">[Godzina: %1$s] %2$s</string>

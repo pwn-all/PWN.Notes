@@ -474,7 +474,7 @@
     <string name="import_lost_relation">관계형, 텍스트로 가져옴: %1$s</string>
     <string name="import_lost_comments">댓글</string>
     <string name="import_lost_properties">Markdown 파일의 속성: %1$s</string>
-    <string name="archive_too_big">압축 파일이 너무 커서 풀 수 없습니다. 2 GB 또는 파일 200,000개를 넘습니다.</string>
+    <string name="archive_too_big">압축 파일이 너무 커서 풀 수 없습니다.</string>
     <string name="model_archive_too_big">압축 파일이 너무 커서 풀 수 없습니다. 8 GB 또는 파일 200,000개를 넘습니다.</string>
     <string name="reminder_neutral">알림</string>
     <string name="reminder_at">[시간: %1$s] %2$s</string>

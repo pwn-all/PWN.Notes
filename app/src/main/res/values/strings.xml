@@ -495,7 +495,7 @@
     <string name="import_lost_relation">relation, imported as plain text: %1$s</string>
     <string name="import_lost_comments">comments</string>
     <string name="import_lost_properties">properties of Markdown files: %1$s</string>
-    <string name="archive_too_big">The archive is too big to unpack: over 2 GB or 200,000 files.</string>
+    <string name="archive_too_big">The archive is too big to unpack.</string>
     <string name="model_archive_too_big">The archive is too big to unpack: over 8 GB or 200,000 files.</string>
     <string name="reminder_neutral">Reminder</string>
     <string name="reminder_at">[Time: %1$s] %2$s</string>

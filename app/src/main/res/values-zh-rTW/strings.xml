@@ -474,7 +474,7 @@
     <string name="import_lost_relation">關聯，已作為文字匯入：%1$s</string>
     <string name="import_lost_comments">留言</string>
     <string name="import_lost_properties">Markdown 檔案的屬性：%1$s</string>
-    <string name="archive_too_big">壓縮檔太大，無法解壓縮：超過 2 GB 或 200,000 個檔案。</string>
+    <string name="archive_too_big">壓縮檔太大，無法解壓縮。</string>
     <string name="model_archive_too_big">壓縮檔太大，無法解壓縮：超過 8 GB 或 200,000 個檔案。</string>
     <string name="reminder_neutral">提醒</string>
     <string name="reminder_at">[時間：%1$s] %2$s</string>

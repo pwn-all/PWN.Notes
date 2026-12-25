@@ -474,7 +474,7 @@
     <string name="import_lost_relation">সম্পর্ক, লেখা হিসেবে আমদানি হয়েছে: %1$s</string>
     <string name="import_lost_comments">মন্তব্য</string>
     <string name="import_lost_properties">Markdown ফাইলের বৈশিষ্ট্য: %1$s</string>
-    <string name="archive_too_big">আর্কাইভটি আনপ্যাক করার জন্য খুব বড়: ২ GB বা ২০০,০০০ ফাইলের বেশি।</string>
+    <string name="archive_too_big">আর্কাইভটি আনপ্যাক করার জন্য খুব বড়।</string>
     <string name="model_archive_too_big">আর্কাইভটি আনপ্যাক করার জন্য খুব বড়: ৮ GB বা ২০০,০০০ ফাইলের বেশি।</string>
     <string name="reminder_neutral">অনুস্মারক</string>
     <string name="reminder_at">[সময়: %1$s] %2$s</string>

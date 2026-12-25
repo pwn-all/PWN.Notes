@@ -474,7 +474,7 @@
     <string name="import_lost_relation">علاقة، استُوردت كنص: %1$s</string>
     <string name="import_lost_comments">التعليقات</string>
     <string name="import_lost_properties">خصائص ملفات Markdown: %1$s</string>
-    <string name="archive_too_big">الأرشيف أكبر من أن يُفك ضغطه: أكثر من 2 غيغابايت أو 200000 ملف.</string>
+    <string name="archive_too_big">الأرشيف أكبر من أن يُفك ضغطه.</string>
     <string name="model_archive_too_big">الأرشيف أكبر من أن يُفك ضغطه: أكثر من 8 غيغابايت أو 200000 ملف.</string>
     <string name="reminder_neutral">تذكير</string>
     <string name="reminder_at">[الوقت: %1$s] %2$s</string>

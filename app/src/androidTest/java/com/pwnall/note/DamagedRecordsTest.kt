@@ -111,7 +111,7 @@ class DamagedRecordsTest {
         assertEquals(setOf(Records.note("damaged"), Records.folder("f")), vault.unreadableRecords)
         // Ничьё, но положенное уже после открытия, — точно не её: в копию не идёт и уборки дожидается.
         val stray = photo(7)
-        assertEquals(listOf(hers), backupOf(vault).attachments)
+        assertEquals(listOf(hers), backupOf(vault).use { it.attachments })
         savedHere.clear()
         vm().tidyMedia()
         assertFalse(vault.hasAttachment(stray))
@@ -145,11 +145,11 @@ class DamagedRecordsTest {
         save("other")
         damage(Records.note("n"))
 
-        val content = backupOf(vault)
-
-        assertEquals(listOf("other"), content.notes.map { it.id })
-        assertTrue(content.revisions.none { it.noteId == "n" })
-        assertEquals(2, content.damaged)
+        backupOf(vault).use { content ->
+            assertEquals(listOf("other"), content.notes.map { it.id })
+            assertTrue(content.revisions.none { it.noteId == "n" })
+            assertEquals(2, content.damaged)
+        }
     }
 
     /** Заметка из шаблона делит с ним снимок: пока её имя видно в уцелевшей части, снимок не стирается. */
@@ -178,7 +178,7 @@ class DamagedRecordsTest {
         protect("n")
 
         assertTrue(left().toString(), left().all { it.endsWith(".enc") })
-        assertEquals(left(), backupOf(vault).attachments.toSet())
+        assertEquals(left(), backupOf(vault).use { it.attachments.toSet() })
         assertTrue(vault.unreadableRecords.isEmpty())
         TestVault.reopen(context)
         assertTrue(db.history("n").none { it.body.startsWith("[") })

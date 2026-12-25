@@ -474,7 +474,7 @@
     <string name="import_lost_relation">संबंध, टेक्स्ट के रूप में आयात हुआ: %1$s</string>
     <string name="import_lost_comments">टिप्पणियाँ</string>
     <string name="import_lost_properties">Markdown फ़ाइलों के गुण: %1$s</string>
-    <string name="archive_too_big">आर्काइव अनपैक करने के लिए बहुत बड़ा है: 2 GB या 200,000 फ़ाइलों से ज़्यादा।</string>
+    <string name="archive_too_big">आर्काइव अनपैक करने के लिए बहुत बड़ा है।</string>
     <string name="model_archive_too_big">आर्काइव अनपैक करने के लिए बहुत बड़ा है: 8 GB या 200,000 फ़ाइलों से ज़्यादा।</string>
     <string name="reminder_neutral">अनुस्मारक</string>
     <string name="reminder_at">[समय: %1$s] %2$s</string>

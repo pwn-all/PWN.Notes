@@ -46,8 +46,12 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   attachment used to leave the note, and the clean-up deleted it. Imported text that comes before a picture in its line
   also stays before it.
 - A picture or text put between a recording and its transcript in Markdown mode no longer doubles the transcript.
-- A backup also succeeds if the version history is larger than the memory of the phone allows at once. It ended with
-  "Could not save the file", and restoring such a backup failed as well.
+- A backup also succeeds, and can be restored, if the version history is larger than the memory of the phone allows at
+  once. It ended with "Could not save the file", and restoring such a backup failed as well.
+- One note whose history is too big to be stored no longer keeps the changes of all other notes from being stored.
+- A crafted backup with thousands of versions of a note no longer fills the memory. A restored note gets as many versions
+  as the app keeps anyway, and a history too big for this phone is refused before anything is stored.
+- A backup that fails, for example because the phone is full, says why and leaves no empty file behind.
 - The search and the previews in the list keep the text of table cells and transcripts that contains `<` and `>`. A cell
   with `<5` hid everything up to the next `>`.
 - Deleting a space warns that quick unlock goes with it, whichever space it opens. The dialog said that other spaces are

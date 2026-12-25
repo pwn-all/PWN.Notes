@@ -474,7 +474,7 @@
     <string name="import_lost_relation">リレーション（テキストとして取り込み）: %1$s</string>
     <string name="import_lost_comments">コメント</string>
     <string name="import_lost_properties">Markdown ファイルのプロパティ: %1$s</string>
-    <string name="archive_too_big">アーカイブが大きすぎて展開できません。2 GB または 200,000 ファイルを超えています。</string>
+    <string name="archive_too_big">アーカイブが大きすぎて展開できません。</string>
     <string name="model_archive_too_big">アーカイブが大きすぎて展開できません。8 GB または 200,000 ファイルを超えています。</string>
     <string name="reminder_neutral">リマインダー</string>
     <string name="reminder_at">[時刻：%1$s] %2$s</string>

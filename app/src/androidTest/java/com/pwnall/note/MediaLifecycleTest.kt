@@ -15,6 +15,9 @@ import com.pwnall.note.ui.saveMediaStream
 import com.pwnall.note.ui.savedHere
 import com.pwnall.note.ui.sealedLimit
 import com.pwnall.note.vault.Space
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import org.junit.After
@@ -784,7 +787,7 @@ class MediaLifecycleTest {
         save("n", null, *attached(files))
         save("n", null, *attached(files), text("правка"))
         val backup = ByteArrayOutputStream()
-        val manifest = exportNotes(backup, backupOf(vault), password = null) { vault.openAttachment(it) }
+        val manifest = backupOf(vault).use { content -> exportNotes(backup, content, password = null) { vault.openAttachment(it) } }
         assertEquals(emptyList<String>(), manifest.missing)
 
         val key = protect("n")
@@ -1280,6 +1283,80 @@ class MediaLifecycleTest {
         }
     }
 
+    /** Заметки поодиночке невелики, а все вместе в память не помещаются: проверка отвечает то же, что восстановление. */
+    @Test
+    fun проверка_не_пропускает_копию_которую_не_примет_восстановление() {
+        val file = File(context.cacheDir, "many.zip")
+        val count = (Runtime.getRuntime().maxMemory() / 2 shr 20).toInt() + 2
+        try {
+            ZipOutputStream(file.outputStream().buffered()).use { zip ->
+                val long = ByteArray(1 shl 20) { 'x'.code.toByte() }
+                zip.putNextEntry(ZipEntry("notes.json"))
+                repeat(count) {
+                    zip.write((if (it == 0) "[" else ",").toByteArray() + "{\"id\":\"many$it\",\"body\":\"".toByteArray())
+                    zip.write(long)
+                    zip.write("\"}".toByteArray())
+                }
+                zip.write("]".toByteArray())
+                zip.putNextEntry(ZipEntry("revisions.json"))
+                zip.write("[]".toByteArray())
+                zip.putNextEntry(ZipEntry("folders.json"))
+                zip.write("[]".toByteArray())
+                zip.putNextEntry(ZipEntry("manifest.json"))
+                zip.write(json.encodeToString(BackupManifest(notes = count)).toByteArray())
+            }
+            assertFalse(file.inputStream().use { verifyBackup(it, null, BackupManifest(notes = count)) })
+            assertThrows(ArchiveTooBig::class.java) { runBlocking { file.inputStream().use { importBackup(context, it, null) } } }
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** Чужая копия несёт сколько угодно версий: ложится столько, сколько их бывает, а не влезающее в память — отказ. */
+    @Test
+    fun лишние_версии_чужой_копии_не_приносятся() = runBlocking {
+        val versions = (1_000 downTo 1).map { Revision(noteId = "crowded", title = "$it", body = "x".repeat(1_000), at = it.toLong(), media = "") }
+        val copy = ByteArrayOutputStream()
+            .also { exportNotes(it, BackupContent(listOf(Note(id = "crowded")), versions), password = null) { null } }.toByteArray()
+
+        assertThrows(ArchiveTooBig::class.java) { runBlocking { importBackup(context, copy.inputStream(), null, room = 10_000) } }
+        assertNull(db.notes().byId("crowded"))
+
+        assertEquals(1, importBackup(context, copy.inputStream(), null, room = 2L * REVISIONS * 1_000))
+        assertEquals(versions.take(REVISIONS).map { it.title }, history("crowded").map { it.title })
+    }
+
+    /** История одной заметки больше всей памяти приложения не записывается, но правки остальных до хранилища доходят. */
+    @Test
+    fun непомерная_история_не_держит_остальных_правок() = runBlocking {
+        val body = "x".repeat((Runtime.getRuntime().maxMemory() / REVISIONS).toInt())
+        db.notes().put(Note(id = "a-giant"))
+        repeat(REVISIONS) { db.revisions().put(Revision(noteId = "a-giant", title = "$it", body = body, at = it + 1L, media = "")) }
+        db.notes().put(Note(id = "small", title = "Мелкая"))
+        try {
+            assertFalse(vault.persist.flush())
+            assertNotNull(vault.space.entry(Records.note("small")))
+            assertNull(vault.space.entry(Records.note("a-giant")))
+        } finally {
+            db.revisions().forget("a-giant")
+        }
+        assertTrue(vault.persist.flush())
+        assertNotNull(vault.space.entry(Records.note("a-giant")))
+    }
+
+    /** Копию бросили на полпути — ушли с экрана, заперли: файл с историей за собой не оставляет. */
+    @Test
+    fun брошенная_копия_не_оставляет_временного_файла() = runBlocking {
+        fun files() = EphemeralFile.dir(context).list().orEmpty().toSet()
+        db.notes().put(Note(id = "left"))
+        repeat(REVISIONS) { db.revisions().put(Revision(noteId = "left", title = "$it", body = "x".repeat(1 shl 20), at = it + 1L, media = "")) }
+        val before = files()
+        val work = launch(Dispatchers.IO) { backupOf(vault).close() }
+        while (work.isActive && files() == before) Thread.sleep(1)
+        work.cancelAndJoin()
+        assertEquals(before, files())
+    }
+
     /** История — до двадцати версий на заметку — целиком в память не помещается, а копия делается и восстанавливается. */
     @Test
     fun история_больше_предела_описи_едет_в_копию_и_обратно() = runBlocking {
@@ -1301,6 +1378,10 @@ class MediaLifecycleTest {
 
             assertEquals(count, file.inputStream().use { importBackup(context, it, null) })
             assertEquals(List(REVISIONS) { body }, db.history("long$count").map { it.body })
+            // До хранилища она дошла несколькими коммитами: после замка на месте всё, и первое, и последнее.
+            TestVault.reopen(context)
+            for (n in 1..count) assertEquals(REVISIONS, vault.db.revisions().byNoteFitting("long$n").size)
+            assertEquals(body, vault.db.history("long$count").last().body)
         } finally {
             file.delete()
         }
@@ -1314,7 +1395,7 @@ class MediaLifecycleTest {
         save("n", null, image(shown))
         try {
             LiveMedia.hold(this@MediaLifecycleTest, setOf(shown, held))
-            assertEquals(listOf(shown), backupOf(vault).attachments)
+            assertEquals(listOf(shown), backupOf(vault).use { it.attachments })
         } finally {
             LiveMedia.release(this@MediaLifecycleTest)
         }

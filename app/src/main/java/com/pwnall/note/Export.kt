@@ -105,15 +105,16 @@ private inline fun <reified T> OutputStream.writeList(each: ((T) -> Unit) -> Uni
 
 /**
  * Список из JSON по элементу. Предел памяти — четверть кучи — на каждый: в него, а не в конец памяти, упирается бомба.
- * [whole] — на весь список: его элементы остаются в памяти все.
+ * [whole] — половина кучи на весь список: его элементы остаются в памяти все.
  */
 @OptIn(ExperimentalSerializationApi::class)
 private inline fun <reified T> InputStream.readList(whole: Boolean = false): Sequence<T> {
-    val portion = Portion(this)
+    val portion = Portion(this, if (whole) 2 else 4)
     return json.decodeToSequence<T>(portion, DecodeSequenceMode.ARRAY_WRAPPED).onEach { if (!whole) portion.taken = 0 }
 }
 
-private class Portion(input: InputStream) : FilterInputStream(input) {
+/** [share] — какую часть кучи можно прочесть. */
+private class Portion(input: InputStream, private val share: Int = 4) : FilterInputStream(input) {
     var taken = 0L
 
     override fun read(): Int = super.read().also { if (it >= 0) take(1) }
@@ -122,7 +123,7 @@ private class Portion(input: InputStream) : FilterInputStream(input) {
 
     private fun take(count: Int) {
         taken += count
-        if (taken > Runtime.getRuntime().maxMemory() / 4) throw ArchiveTooBig()
+        if (taken > Runtime.getRuntime().maxMemory() / share) throw ArchiveTooBig()
     }
 }
 
@@ -162,24 +163,20 @@ class BackupFile(val name: String, val size: Long, val sha256: String) {
 }
 
 /** Всё открытое пространство — и только оно: границы пространства копия не пересекает. Закрывает её тот, кто позвал. */
-suspend fun backupOf(vault: Vault): BackupContent = withContext(Dispatchers.IO) {
+suspend fun backupOf(vault: Vault): BackupContent {
     val db = vault.db
-    // Заметки, история и имена вложений — на один миг: правка или уборка в другом окне между чтениями дала бы
-    // копию, где заметка ссылается на вложение, которого в ней нет, — а с описью такая копия сходится.
-    mediaLock.withLock {
-        db.withTransaction {
+    var history: History? = null
+    try {
+        // Заметки, история и имена вложений — на один миг: правка или уборка в другом окне между чтениями дала бы
+        // копию, где заметка ссылается на вложение, которого в ней нет, — а с описью такая копия сходится.
+        return withContext(Dispatchers.IO) { mediaLock.withLock { db.withTransaction {
             val ids = db.notes().allIds()
             val unread = vault.unreadableRecords
-            val history = History(EphemeralFile(vault.context))
-            try {
-                history.output().use { out -> out.writeList<Revision> { put -> ids.forEach { db.history(it).forEach(put) } } }
-            } catch (e: Throwable) {
-                history.close()
-                throw e
-            }
+            val versions = History(EphemeralFile(vault.context)).also { history = it }
+            versions.output().use { out -> out.writeList<Revision> { put -> ids.forEach { db.history(it).forEach(put) } } }
             BackupContent(
                 notes = ids.mapNotNull { db.note(it) },
-                revisions = history,
+                revisions = versions,
                 folders = db.folders().list(),
                 prefs = vault.prefs.flow.value,
                 // Кроме ничьих: среди них бывают снимки стёртых заметок и открытые копии закрытых паролем — и те, что ещё
@@ -189,7 +186,11 @@ suspend fun backupOf(vault: Vault): BackupContent = withContext(Dispatchers.IO) 
                     record.id !in unread && Records.historyOf(record.id)?.let { Records.note(it) in unread } == true
                 },
             )
-        }
+        } } }
+    } catch (e: Throwable) {
+        // Здесь, а не внутри: отменённая на самом возврате работа готовую копию уже никому не отдаёт.
+        history?.close()
+        throw e
     }
 }
 
@@ -308,7 +309,7 @@ fun verifyBackup(source: InputStream, password: String?, expected: BackupManifes
         while (true) {
             val entry = zip.nextEntry ?: break
             when {
-                entry.name == "notes.json" -> notes = zip.readList<Note>().count()
+                entry.name == "notes.json" -> notes = zip.readList<Note>(whole = true).count()
                 entry.name == "revisions.json" -> revisions = zip.readList<Revision>().count()
                 entry.name == "folders.json" -> folders = json.decodeFromString<List<Folder>>(zip.readListing()).size
                 entry.name == "manifest.json" -> manifest = json.decodeFromString<BackupManifest>(zip.readListing())
@@ -412,6 +413,10 @@ private fun openBackup(source: InputStream, password: String?): InputStream? {
  */
 internal fun vaultSpare(context: Context): Long = maxOf(64L shl 20, android.os.StatFs(context.filesDir.path).availableBytes / 32)
 
+/** Сколько ещё текста примет база в памяти, пока система не взялась закрывать приложения. */
+private fun memoryRoom(context: Context): Long = maxOf(64L shl 20, android.app.ActivityManager.MemoryInfo()
+    .also { context.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(it) }.run { availMem - threshold })
+
 /**
  * Восстановление из копии: тот же zip, только наоборот. Заметки с уже известным `id` не трогаем —
  * восстановление не должно затирать то, что человек успел написать после копии.
@@ -429,7 +434,7 @@ internal fun vaultSpare(context: Context): Long = maxOf(64L shl 20, android.os.S
  * у кого здесь не прочлась история: без него человек решил бы, что в копии их нет, и мог бы стереть последнюю целую.
  *
  * Возвращает, сколько заметок добавилось, или null, если архив не читается (обычно — пароль) или это не копия.
- * Архив больше предела распаковки — [ArchiveTooBig], кончилось место — [Space.NoSpaceException], прочиталось, но до
+ * Архив больше предела распаковки или история больше [room] — [ArchiveTooBig], кончилось место — [Space.NoSpaceException], прочиталось, но до
  * хранилища не дошло — [UnsavedException]: это не пароль, и человеку говорится иначе.
  */
 suspend fun importBackup(
@@ -437,6 +442,7 @@ suspend fun importBackup(
     source: InputStream,
     password: String?,
     spare: Long = vaultSpare(context),
+    room: Long = memoryRoom(context),
     onFolders: (List<String>) -> Unit = {},
     onNotes: (Int) -> Unit = {},
     onKept: (List<String>) -> Unit = {},
@@ -557,8 +563,15 @@ suspend fun importBackup(
             val ids = fresh.mapTo(HashSet()) { it.id }
             // История — только у добавленных заметок; номера версий здесь свои, чужие могли бы совпасть.
             // Прежние выпуски файлов у версии не писали, а с одной неизвестной ни один лишний файл не стирается.
+            // Копия бывает чужой: версий — сколько их бывает у заметки (в копии они от свежих к давним), а вся
+            // история — сколько примет память: база живёт в ней.
+            val versions = HashMap<Pair<String, Boolean>, Int>()
+            var left = room
             history.forEach {
-                if (it.noteId !in ids) return@forEach
+                alive()
+                if (it.noteId !in ids || versions.merge(it.noteId to it.draft, 1, Int::plus)!! > REVISIONS) return@forEach
+                left -= 2L * it.body.length
+                if (left < 0) throw ArchiveTooBig()
                 it.media?.let(versionFiles::add)
                 val media = if (it.body.startsWith("[")) it.files() else it.media
                 db.revisions().put(it.copy(id = 0, media = media?.let(::readableFiles)))
