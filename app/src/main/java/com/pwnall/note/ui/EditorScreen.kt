@@ -80,7 +80,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
@@ -1442,9 +1441,10 @@ fun EditorScreen(
     val faint = current.hintInk(MaterialTheme.colorScheme)
     // Свой фон заметки — под всем экраном, и тогда сам экран прозрачный.
     NoteBackdrop(current, key) {
-        Scaffold(
-            containerColor = if (current?.hasBackground == true) Color.Transparent else MaterialTheme.colorScheme.background,
-            topBar = {
+        TallScreen(
+            Modifier.imePadding(),
+            least = LEAST_FORM,
+            head = {
                 Column(
                     // Меню заметки тянут вниз из-под заголовка — за ручку или за всю полосу.
                     Modifier.pointerInput(Unit) {
@@ -1574,10 +1574,9 @@ fun EditorScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             },
-            bottomBar = {
+            foot = {
                 Column(
                     Modifier
-                        .imePadding()
                         .navigationBarsPadding()
                         // Свайп по панели меняет число её рядов: вверх — больше кнопок на виду,
                         // вниз — меньше. Выбор запоминается для всех заметок.
@@ -1852,11 +1851,10 @@ fun EditorScreen(
                     }
                 }
             },
-        ) { padding ->
+        ) {
             Column(
                 Modifier
                     .fillMaxSize()
-                    .padding(padding)
                     .onGloballyPositioned { editorBox = it }
                     // Тап ниже текста продолжает набор. Напротив строки — не трогаем ничего:
                     // там человек метил в саму строку, в её маркер или в поля страницы, и уносить

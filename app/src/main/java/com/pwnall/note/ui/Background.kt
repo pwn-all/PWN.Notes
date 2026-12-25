@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -124,7 +125,11 @@ fun NoteBackdrop(note: Note?, key: SecretKey?, content: @Composable () -> Unit) 
         val scheme = MaterialTheme.colorScheme
         val ink: (Color) -> Color = remember(note?.ground(scheme.background)) { { note.ink(it, scheme) } }
         MaterialTheme(colorScheme = scheme.copy(onBackground = note.textInk(scheme))) {
-            CompositionLocalProvider(LocalNoteInk provides ink, content = content)
+            CompositionLocalProvider(
+                LocalNoteInk provides ink,
+                LocalContentColor provides note.textInk(scheme),
+                content = content,
+            )
         }
     }
 }

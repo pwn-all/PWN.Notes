@@ -27,6 +27,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +40,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -82,6 +85,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -351,103 +356,107 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
     ) {
         ScreenBar(stringResource(R.string.sync), onBack, Modifier.statusBarsPadding())
 
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            when (val current = step) {
-                Step.Role -> RoleStep(onSend = { withCamera { step = Step.Read } }, onReceive = { offer() })
+        BoxWithConstraints {
+            // Код и видоискатель — не выше окна: видный по частям, код не прочитать. 40dp — поля самого кода.
+            val side = (maxHeight - 40.dp).coerceAtLeast(0.dp)
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                when (val current = step) {
+                    Step.Role -> RoleStep(onSend = { withCamera { step = Step.Read } }, onReceive = { offer() })
 
-                Step.Busy -> Spinner()
+                    Step.Busy -> Spinner()
 
-                is Step.Offer -> {
-                    Title(stringResource(R.string.sync_offer_title))
-                    Hint(stringResource(R.string.sync_offer_desc))
-                    QrFrames(activity, current.frames) { index ->
-                        stringResource(R.string.sync_showing, index + 1, current.frames.total)
-                    }
-                    Action(stringResource(R.string.sync_ready_to_read)) {
-                        withCamera { step = Step.Receive(current.key) }
-                    }
-                }
-
-                is Step.Receive -> {
-                    val collector = remember(current) { FrameCollector() }
-                    var received by remember(current) { mutableStateOf(0 to 0) }
-                    Title(stringResource(R.string.sync_read_payload))
-                    Scanner { raw ->
-                        val frame = parseFrame(raw) ?: return@Scanner
-                        collector.accept(frame)
-                        received = collector.received to collector.total
-                        // Камера продолжает слать кадры и после последнего: разбираем пакет один раз.
-                        if (step === current) collector.blob()?.let { blob ->
-                            step = Step.Busy
-                            onPayload(blob, current.key)
+                    is Step.Offer -> {
+                        Title(stringResource(R.string.sync_offer_title))
+                        Hint(stringResource(R.string.sync_offer_desc))
+                        QrFrames(activity, current.frames, side) { index ->
+                            stringResource(R.string.sync_showing, index + 1, current.frames.total)
+                        }
+                        Action(stringResource(R.string.sync_ready_to_read)) {
+                            withCamera { step = Step.Receive(current.key) }
                         }
                     }
-                    Progress(received.first, received.second)
-                }
 
-                Step.Read -> {
-                    val collector = remember { FrameCollector() }
-                    var received by remember { mutableStateOf(0 to 0) }
-                    Title(stringResource(R.string.sync_read_manifest))
-                    Scanner { raw ->
-                        val frame = parseFrame(raw) ?: return@Scanner
-                        collector.accept(frame)
-                        received = collector.received to collector.total
-                        if (step === current) collector.blob()?.let { blob ->
-                            step = Step.Busy
-                            onManifest(blob)
+                    is Step.Receive -> {
+                        val collector = remember(current) { FrameCollector() }
+                        var received by remember(current) { mutableStateOf(0 to 0) }
+                        Title(stringResource(R.string.sync_read_payload))
+                        Scanner(side) { raw ->
+                            val frame = parseFrame(raw) ?: return@Scanner
+                            collector.accept(frame)
+                            received = collector.received to collector.total
+                            // Камера продолжает слать кадры и после последнего: разбираем пакет один раз.
+                            if (step === current) collector.blob()?.let { blob ->
+                                step = Step.Busy
+                                onPayload(blob, current.key)
+                            }
                         }
+                        Progress(received.first, received.second)
                     }
-                    Progress(received.first, received.second)
-                }
 
-                is Step.Ready -> SendPlanStep(current) {
-                    current.frames?.let { step = Step.Show(it) }
-                }
-
-                is Step.Show -> {
-                    Title(stringResource(R.string.sync_showing_title))
-                    Hint(stringResource(R.string.sync_showing_hint))
-                    QrFrames(activity, current.frames) { index ->
-                        stringResource(R.string.sync_showing, index + 1, current.frames.total)
-                    }
-                    Action(stringResource(R.string.done), onClick = onBack)
-                }
-
-                is Step.Review -> ReviewStep(
-                    plan = remember(current, mode, notes) {
-                        planApply(mine(), current.received.payload, mode, copyTitle)
-                    },
-                    from = current.received.payload.device,
-                    attachments = current.received.files.size,
-                    restores = produceState(false, current) {
-                        // Присланное возвращает вложение, чьи блоки здесь потеряны, — и когда заметки совпали все.
-                        value = withContext(Dispatchers.IO) {
-                            // Хранилище заперли посреди чтения — ответ уже никому не нужен, а экран не роняем.
-                            runCatching { current.received.files.keys.any { Vault.current?.attachmentReads(it) == false } }.getOrDefault(false)
+                    Step.Read -> {
+                        val collector = remember { FrameCollector() }
+                        var received by remember { mutableStateOf(0 to 0) }
+                        Title(stringResource(R.string.sync_read_manifest))
+                        Scanner(side) { raw ->
+                            val frame = parseFrame(raw) ?: return@Scanner
+                            collector.accept(frame)
+                            received = collector.received to collector.total
+                            if (step === current) collector.blob()?.let { blob ->
+                                step = Step.Busy
+                                onManifest(blob)
+                            }
                         }
-                    }.value,
-                    mode = mode,
-                    onMode = { mode = it },
-                    onApply = { apply(current.received) },
-                )
+                        Progress(received.first, received.second)
+                    }
 
-                is Step.Done -> {
-                    Title(stringResource(if (current.ok) R.string.sync_done_title else R.string.sync_failed_title))
-                    Text(
-                        current.text,
-                        color = if (current.ok) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.error
+                    is Step.Ready -> SendPlanStep(current) {
+                        current.frames?.let { step = Step.Show(it) }
+                    }
+
+                    is Step.Show -> {
+                        Title(stringResource(R.string.sync_showing_title))
+                        Hint(stringResource(R.string.sync_showing_hint))
+                        QrFrames(activity, current.frames, side) { index ->
+                            stringResource(R.string.sync_showing, index + 1, current.frames.total)
+                        }
+                        Action(stringResource(R.string.done), onClick = onBack)
+                    }
+
+                    is Step.Review -> ReviewStep(
+                        plan = remember(current, mode, notes) {
+                            planApply(mine(), current.received.payload, mode, copyTitle)
                         },
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(top = 8.dp).liveStatus(),
+                        from = current.received.payload.device,
+                        attachments = current.received.files.size,
+                        restores = produceState(false, current) {
+                            // Присланное возвращает вложение, чьи блоки здесь потеряны, — и когда заметки совпали все.
+                            value = withContext(Dispatchers.IO) {
+                                // Хранилище заперли посреди чтения — ответ уже никому не нужен, а экран не роняем.
+                                runCatching { current.received.files.keys.any { Vault.current?.attachmentReads(it) == false } }.getOrDefault(false)
+                            }
+                        }.value,
+                        mode = mode,
+                        onMode = { mode = it },
+                        onApply = { apply(current.received) },
                     )
-                    Hint(stringResource(R.string.sync_reverse))
-                    Action(stringResource(R.string.done), onClick = onBack)
+
+                    is Step.Done -> {
+                        Title(stringResource(if (current.ok) R.string.sync_done_title else R.string.sync_failed_title))
+                        Text(
+                            current.text,
+                            color = if (current.ok) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(top = 8.dp).liveStatus(),
+                        )
+                        Hint(stringResource(R.string.sync_reverse))
+                        Action(stringResource(R.string.done), onClick = onBack)
+                    }
                 }
             }
         }
@@ -725,7 +734,7 @@ private fun Progress(received: Int, total: Int) {
  * а держать в памяти сотню готовых картинок незачем.
  */
 @Composable
-private fun QrFrames(activity: Activity, frames: FrameStream, label: @Composable (Int) -> String) {
+private fun QrFrames(activity: Activity, frames: FrameStream, side: Dp, label: @Composable (Int) -> String) {
     var shown by remember(frames) { mutableStateOf<Pair<Int, ImageBitmap>?>(null) }
     LaunchedEffect(frames) {
         var index = 0
@@ -759,12 +768,12 @@ private fun QrFrames(activity: Activity, frames: FrameStream, label: @Composable
     ) {
         val image = shown?.second
         if (image == null) {
-            Spacer(Modifier.fillMaxWidth().aspectRatio(1f))
+            Spacer(Modifier.widthIn(max = side).aspectRatio(1f))
         } else {
             Image(
                 bitmap = image,
                 contentDescription = stringResource(R.string.sync_qr_image),
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                modifier = Modifier.widthIn(max = side).aspectRatio(1f),
                 contentScale = ContentScale.FillWidth,
                 // Модуль кода не должен размываться при растягивании — только резкие квадраты.
                 filterQuality = FilterQuality.None,
@@ -782,7 +791,7 @@ private fun QrFrames(activity: Activity, frames: FrameStream, label: @Composable
 
 /** Видоискатель. Каждый распознанный кадр уходит в [onFrame] уже в главном потоке. */
 @Composable
-private fun Scanner(onFrame: (ByteArray) -> Unit) {
+private fun Scanner(side: Dp, onFrame: (ByteArray) -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
     // Отпускаем только своё: провайдер один на процесс, и в другом окне камера могла уже понадобиться.
@@ -796,8 +805,10 @@ private fun Scanner(onFrame: (ByteArray) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .wrapContentWidth()
+            .widthIn(max = side)
             .aspectRatio(1f)
+            .clip(RoundedCornerShape(16.dp))
             .semantics { contentDescription = viewfinder },
         factory = { context ->
             val view = PreviewView(context)

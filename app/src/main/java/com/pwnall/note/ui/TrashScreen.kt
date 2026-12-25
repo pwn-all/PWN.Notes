@@ -51,7 +51,7 @@ fun TrashScreen(vm: NotesVm, onBack: () -> Unit) {
     var purging by remember { mutableStateOf<Note?>(null) }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        TallScreen(Modifier.padding(padding), head = {
             ScreenBar(stringResource(R.string.trash), onBack) {
                 if (trash.isNotEmpty()) {
                     TextButton(onClick = { confirmEmpty = true }) {
@@ -66,7 +66,7 @@ fun TrashScreen(vm: NotesVm, onBack: () -> Unit) {
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-
+        }) {
             if (trash.isEmpty()) {
                 EmptyTrash()
             } else {
@@ -141,6 +141,8 @@ private fun TrashCard(note: Note, onRestore: () -> Unit, onPurge: () -> Unit) {
                 note.deletedAt.asListDate(),
                 modifier = Modifier.weight(1f),
                 fontSize = 12.sp,
+                // Крупным шрифтом кнопки занимают строку почти целиком: дата в несколько букв шириной тянулась бы вниз.
+                maxLines = 1,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             TextButton(onClick = onRestore) { Text(stringResource(R.string.restore), fontSize = 13.sp) }

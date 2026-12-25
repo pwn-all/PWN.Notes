@@ -83,6 +83,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -223,56 +232,67 @@ class MainActivity : FragmentActivity() {
                 // от чужих окон поверх иначе не встали бы на самом важном пароле.
                 WindowGuard(this@MainActivity, Prefs(this@MainActivity))
                 val open = session
-                when {
-                    // Без открытого пространства базы нет: при прежней базе — перенос в хранилище, потом
-                    // пароль, на первом запуске — его создание.
-                    open == null -> key(resets) {
-                        when {
-                            // Экран переноса держится, пока перенос идёт: после точки невозврата прежняя база
-                            // достирается уже при data_version = 2, когда Vault.exists истинно. Вызов один на оба
-                            // условия — введённое на экране переживает неудачную попытку. Перенос, сорвавшийся в
-                            // самом конце, перерисовывает этот уровень через migrating, и появляется вход.
-                            Vault.needsMigration(this) || migrating -> MigrationScreen()
-                            Vault.exists(this) -> VaultLockScreen(this, Prefs(this)) { resets++ }
-                            else -> VaultSetupScreen()
-                        }
-                    }
-                    // Новое пространство — новая вьюмодель и новая композиция: от прежнего не остаётся ничего.
-                    else -> key(open.id) {
-                        val saveFailure by open.persist.error.collectAsState()
-                        // Перенос данных новой версии идёт своей дорогой, не завися от жизни этого окна,
-                        // но только с открытой базой. Заметки показываются после него.
-                        LaunchedEffect(open.id) { Upgrade.start(this@MainActivity) }
-                        when (val step = upgrade) {
-                            // Полосы ошибок — под строкой состояния, а не под её значками. Отступ тогда забирает
-                            // столбец: экраны ниже его уже не повторят.
-                            Upgrade.State.Ready -> Column(
-                                Modifier.fillMaxSize().then(
-                                    if (open.damaged || saveFailure != null) Modifier.statusBarsPadding() else Modifier
-                                )
-                            ) {
-                                if (open.damaged) {
-                                    Text(stringResource(R.string.vault_records_damaged), color = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.fillMaxWidth().padding(12.dp).liveStatus())
-                                    // Первая же правка чинит запись настроек, а сказать о них надо до конца сеанса.
-                                    if (remember { Records.PREFS_ID in open.unreadableRecords }) {
-                                        Text(stringResource(R.string.vault_settings_damaged), color = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.fillMaxWidth().padding(12.dp).liveStatus())
-                                    }
-                                }
-                                if (saveFailure != null) {
-                                    // Сбой записи всплывает посреди работы — TalkBack скажет о нём, не дожидаясь, пока полосу найдут.
-                                    Text(stringResource(R.string.vault_save_failed), color = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.fillMaxWidth().padding(12.dp).liveStatus())
-                                }
-                                DisposableEffect(Unit) {
-                                    guarded = true
-                                    onDispose { guarded = false }
-                                }
-                                App(this@MainActivity, viewModel(key = open.id), open.slot, opened, fresh, shared, locationAsk)
+                // Боком вырез камеры и кнопки навигации — сбоку. Отступ от них один на все экраны: своего у многих нет.
+                Box(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                ) {
+                    when {
+                        // Без открытого пространства базы нет: при прежней базе — перенос в хранилище, потом
+                        // пароль, на первом запуске — его создание.
+                        open == null -> key(resets) {
+                            when {
+                                // Экран переноса держится, пока перенос идёт: после точки невозврата прежняя база
+                                // достирается уже при data_version = 2, когда Vault.exists истинно. Вызов один на оба
+                                // условия — введённое на экране переживает неудачную попытку. Перенос, сорвавшийся в
+                                // самом конце, перерисовывает этот уровень через migrating, и появляется вход.
+                                Vault.needsMigration(this@MainActivity) || migrating -> MigrationScreen()
+                                Vault.exists(this@MainActivity) ->
+                                    VaultLockScreen(this@MainActivity, Prefs(this@MainActivity)) { resets++ }
+                                else -> VaultSetupScreen()
                             }
-                            Upgrade.State.Broken -> UpgradeFailed { Upgrade.start(this) }
-                            is Upgrade.State.Running -> if (step.migrating) UpgradeProgress(step)
+                        }
+                        // Новое пространство — новая вьюмодель и новая композиция: от прежнего не остаётся ничего.
+                        else -> key(open.id) {
+                            val saveFailure by open.persist.error.collectAsState()
+                            // Перенос данных новой версии идёт своей дорогой, не завися от жизни этого окна,
+                            // но только с открытой базой. Заметки показываются после него.
+                            LaunchedEffect(open.id) { Upgrade.start(this@MainActivity) }
+                            when (val step = upgrade) {
+                                // Полосы ошибок — под строкой состояния, а не под её значками. Отступ тогда забирает
+                                // столбец: экраны ниже его уже не повторят.
+                                Upgrade.State.Ready -> Column(
+                                    Modifier.fillMaxSize().then(
+                                        if (open.damaged || saveFailure != null) Modifier.statusBarsPadding() else Modifier
+                                    )
+                                ) {
+                                    // Не выше трети окна: в низком полосы крупным шрифтом не оставили бы самому экрану ничего.
+                                    val third = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } / 3
+                                    if (open.damaged || saveFailure != null) Column(Modifier.heightIn(max = third).verticalScroll(rememberScrollState())) {
+                                        if (open.damaged) {
+                                            Text(stringResource(R.string.vault_records_damaged), color = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.fillMaxWidth().padding(12.dp).liveStatus())
+                                            // Первая же правка чинит запись настроек, а сказать о них надо до конца сеанса.
+                                            if (remember { Records.PREFS_ID in open.unreadableRecords }) {
+                                                Text(stringResource(R.string.vault_settings_damaged), color = MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.fillMaxWidth().padding(12.dp).liveStatus())
+                                            }
+                                        }
+                                        if (saveFailure != null) {
+                                            // Сбой записи всплывает посреди работы — TalkBack скажет о нём, не дожидаясь, пока полосу найдут.
+                                            Text(stringResource(R.string.vault_save_failed), color = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.fillMaxWidth().padding(12.dp).liveStatus())
+                                        }
+                                    }
+                                    DisposableEffect(Unit) {
+                                        guarded = true
+                                        onDispose { guarded = false }
+                                    }
+                                    App(this@MainActivity, viewModel(key = open.id), open.slot, opened, fresh, shared, locationAsk)
+                                }
+                                Upgrade.State.Broken -> UpgradeFailed { Upgrade.start(this@MainActivity) }
+                                is Upgrade.State.Running -> if (step.migrating) UpgradeProgress(step)
+                            }
                         }
                     }
                 }
@@ -867,7 +887,8 @@ private fun WindowGuard(activity: FragmentActivity, prefs: Prefs) {
 @Composable
 private fun UpgradeProgress(step: Upgrade.State.Running) {
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(32.dp),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
+            .verticalScroll(rememberScrollState()).padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -885,7 +906,8 @@ private fun UpgradeProgress(step: Upgrade.State.Running) {
 @Composable
 private fun UpgradeFailed(retry: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(32.dp),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
+            .verticalScroll(rememberScrollState()).padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

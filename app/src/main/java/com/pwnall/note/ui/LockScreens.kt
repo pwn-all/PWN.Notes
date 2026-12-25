@@ -418,17 +418,16 @@ fun UnlockNoteScreen(
         }
     }
 
-    Column(
+    TallScreen(
         Modifier
-            .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .imePadding()
             .navigationBarsPadding(),
+        least = LEAST_FORM,
+        head = { LockBar(stringResource(R.string.protected_note), onBack) },
     ) {
-        LockBar(stringResource(R.string.protected_note), onBack)
         Column(
             Modifier
-                .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -215,7 +215,7 @@ fun InAppCamera(target: EphemeralFile, onDone: (saved: Boolean) -> Unit) {
             )
             IconButton(
                 onClick = { finish(false) },
-                modifier = Modifier.align(Alignment.TopStart).systemBarsPadding().padding(8.dp),
+                modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp),
             ) {
                 Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), tint = Color.White)
             }
@@ -223,7 +223,7 @@ fun InAppCamera(target: EphemeralFile, onDone: (saved: Boolean) -> Unit) {
                 IconToggleButton(
                     checked = flash,
                     onCheckedChange = { flash = it },
-                    modifier = Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(8.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp),
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_flash),
@@ -237,7 +237,7 @@ fun InAppCamera(target: EphemeralFile, onDone: (saved: Boolean) -> Unit) {
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .systemBarsPadding()
+                    .safeDrawingPadding()
                     .padding(bottom = 24.dp)
                     .size(76.dp)
                     .clip(CircleShape)

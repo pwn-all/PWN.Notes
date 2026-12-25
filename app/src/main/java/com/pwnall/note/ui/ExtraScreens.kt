@@ -63,7 +63,15 @@ import androidx.compose.ui.platform.LocalContext
 import android.text.format.DateUtils
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pwnall.note.Folder
@@ -108,6 +116,49 @@ internal fun ScreenBar(
             overflow = TextOverflow.Ellipsis,
         )
         actions()
+    }
+}
+
+/**
+ * Экран из шапки [head], середины [body] и низа [foot]. Середине достаётся всё, что от окна осталось, но не меньше
+ * [least]: в низком окне (телефон боком, клавиатура, крупный шрифт) не осталось бы ничего. Тогда экран выше окна и
+ * листается — сначала он сам, потом то, что в середине. Где над списком одна [ScreenBar], хватает и столбца.
+ */
+@Composable
+internal fun TallScreen(
+    modifier: Modifier = Modifier,
+    least: Dp = 240.dp,
+    foot: @Composable () -> Unit = {},
+    head: @Composable () -> Unit,
+    body: @Composable () -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val screenFirst = remember(scroll) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+                if (available.y < 0f) Offset(0f, -scroll.dispatchRawDelta(-available.y)) else Offset.Zero
+        }
+    }
+    // Прокрутка — только у экрана, который не поместился: с ней он для TalkBack отдельная группа, и «+» поверх списка
+    // шёл бы после всех заметок.
+    var tall by remember { mutableStateOf(false) }
+    Layout(
+        listOf({ Column { head() } }, { Box { body() } }, { Box { foot() } }),
+        modifier.fillMaxSize().then(if (tall) Modifier.nestedScroll(screenFirst).verticalScroll(scroll) else Modifier),
+    ) { (top, middle, bottom), constraints ->
+        val window = constraints.minHeight
+        val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        val above = top.single().measure(loose)
+        val below = bottom.single().measure(loose)
+        val left = window - above.height - below.height
+        val rest = maxOf(left, minOf(window, least.roundToPx()))
+        tall = rest > left
+        val between = middle.single().measure(loose.copy(maxHeight = rest))
+        layout(constraints.maxWidth, above.height + rest + below.height) {
+            above.place(0, 0)
+            between.place(0, above.height)
+            below.place(0, above.height + rest)
+        }
     }
 }
 
@@ -466,99 +517,101 @@ fun GraphScreen(vm: NotesVm, onOpen: (String) -> Unit, onBack: () -> Unit) {
     var picked by remember(laid) { mutableStateOf<Int?>(null) }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            ScreenBar(stringResource(R.string.graph), onBack)
-            val graph = laid ?: return@Column
+        TallScreen(Modifier.padding(padding), head = { ScreenBar(stringResource(R.string.graph), onBack) }) {
+            val graph = laid ?: return@TallScreen
             if (graph.nodes.isEmpty()) {
                 EmptyText(stringResource(R.string.graph_empty))
-                return@Column
+                return@TallScreen
             }
             val openLabel = stringResource(R.string.open_note_action)
-            BoxWithConstraints(
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .padding(12.dp)
-                    .pointerInput(graph) {
-                        detectTapGestures { tap ->
-                            // Ближайший узел в пределах пальца — иначе промах по пустому месту
-                            // открывал бы случайную заметку.
-                            val hit = graph.nodes.withIndex().minByOrNull { (_, node) ->
-                                val dx = node.x * size.width - tap.x
-                                val dy = node.y * size.height - tap.y
-                                dx * dx + dy * dy
-                            }
-                            if (hit != null) {
-                                val dx = hit.value.x * size.width - tap.x
-                                val dy = hit.value.y * size.height - tap.y
-                                val reach = TAP_RADIUS.toPx()
-                                if (dx * dx + dy * dy < reach * reach) picked = hit.index
-                            }
-                        }
-                    },
-            ) {
-                Canvas(Modifier.fillMaxSize()) {
-                    graph.edges.forEach { (a, b) ->
-                        val from = graph.nodes[a]
-                        val to = graph.nodes[b]
-                        drawLine(
-                            color = edgeColor,
-                            start = Offset(from.x * size.width, from.y * size.height),
-                            end = Offset(to.x * size.width, to.y * size.height),
-                            strokeWidth = 1.dp.toPx(),
-                        )
-                    }
-                    graph.nodes.forEach { node ->
-                        // Радиус растёт от числа связей: узловые заметки видно сразу.
-                        val radius = (2f + minOf(node.degree, 6) * 0.85f).dp.toPx()
-                        drawCircle(
-                            color = nodeColor,
-                            radius = radius,
-                            center = Offset(node.x * size.width, node.y * size.height),
-                        )
-                    }
-                }
-                // Холст для TalkBack пуст: на месте каждого узла — невидимая кнопка с заголовком заметки,
-                // её находят касанием и листанием. Касания пальцем по-прежнему ловит pointerInput выше.
-                graph.nodes.forEach { node ->
-                    Box(
-                        Modifier
-                            .offset(maxWidth * node.x - TAP_RADIUS, maxHeight * node.y - TAP_RADIUS)
-                            .size(TOUCH_TARGET)
-                            .semantics {
-                                contentDescription = node.title
-                                role = Role.Button
-                                onClick(openLabel) { onOpen(node.id); true }
-                            },
-                    )
-                }
-            }
-            picked?.let { index ->
-                val node = graph.nodes[index]
-                Row(
+            // Квадрат — по меньшей стороне: под ним остаётся место карточке, из которой заметку и открывают.
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                BoxWithConstraints(
                     Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .clickable(role = Role.Button) { onOpen(node.id) }
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .weight(1f, fill = false)
+                        .aspectRatio(1f)
+                        .padding(12.dp)
+                        .pointerInput(graph) {
+                            detectTapGestures { tap ->
+                                // Ближайший узел в пределах пальца — иначе промах по пустому месту
+                                // открывал бы случайную заметку.
+                                val hit = graph.nodes.withIndex().minByOrNull { (_, node) ->
+                                    val dx = node.x * size.width - tap.x
+                                    val dy = node.y * size.height - tap.y
+                                    dx * dx + dy * dy
+                                }
+                                if (hit != null) {
+                                    val dx = hit.value.x * size.width - tap.x
+                                    val dy = hit.value.y * size.height - tap.y
+                                    val reach = TAP_RADIUS.toPx()
+                                    if (dx * dx + dy * dy < reach * reach) picked = hit.index
+                                }
+                            }
+                        },
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_link),
-                        contentDescription = null,
-                        tint = nodeColor,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        node.title,
-                        modifier = Modifier.weight(1f).padding(start = 10.dp),
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = labelColor,
-                    )
+                    Canvas(Modifier.fillMaxSize()) {
+                        graph.edges.forEach { (a, b) ->
+                            val from = graph.nodes[a]
+                            val to = graph.nodes[b]
+                            drawLine(
+                                color = edgeColor,
+                                start = Offset(from.x * size.width, from.y * size.height),
+                                end = Offset(to.x * size.width, to.y * size.height),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                        }
+                        graph.nodes.forEach { node ->
+                            // Радиус растёт от числа связей: узловые заметки видно сразу.
+                            val radius = (2f + minOf(node.degree, 6) * 0.85f).dp.toPx()
+                            drawCircle(
+                                color = nodeColor,
+                                radius = radius,
+                                center = Offset(node.x * size.width, node.y * size.height),
+                            )
+                        }
+                    }
+                    // Холст для TalkBack пуст: на месте каждого узла — невидимая кнопка с заголовком заметки,
+                    // её находят касанием и листанием. Касания пальцем по-прежнему ловит pointerInput выше.
+                    graph.nodes.forEach { node ->
+                        Box(
+                            Modifier
+                                .offset(maxWidth * node.x - TAP_RADIUS, maxHeight * node.y - TAP_RADIUS)
+                                .size(TOUCH_TARGET)
+                                .semantics {
+                                    contentDescription = node.title
+                                    role = Role.Button
+                                    onClick(openLabel) { onOpen(node.id); true }
+                                },
+                        )
+                    }
+                }
+                picked?.let { index ->
+                    val node = graph.nodes[index]
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .clickable(role = Role.Button) { onOpen(node.id) }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_link),
+                            contentDescription = null,
+                            tint = nodeColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            node.title,
+                            modifier = Modifier.weight(1f).padding(start = 10.dp),
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = labelColor,
+                        )
+                    }
                 }
             }
         }
@@ -599,7 +652,7 @@ fun CalendarScreen(vm: NotesVm, onOpen: (Note) -> Unit, onBack: () -> Unit) {
     val ofDay = byDay[selected].orEmpty()
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        TallScreen(Modifier.padding(padding), head = {
             ScreenBar(stringResource(R.string.calendar), onBack)
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -643,6 +696,7 @@ fun CalendarScreen(vm: NotesVm, onOpen: (Note) -> Unit, onBack: () -> Unit) {
                     }
                 }
             }
+        }) {
             if (ofDay.isEmpty()) {
                 EmptyText(stringResource(R.string.calendar_empty))
             } else {

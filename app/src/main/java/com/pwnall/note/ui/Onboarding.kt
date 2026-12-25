@@ -345,18 +345,37 @@ internal fun SetupPage(
     busy: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    Column(
+    TallScreen(
         Modifier
-            .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .imePadding()
             .navigationBarsPadding(),
+        least = LEAST_FORM,
+        head = {
+            // Без [onBack] — первая страница: вместо стрелки пустая полоса той же высоты.
+            if (onBack != null) LockBar("", onBack) else Spacer(Modifier.statusBarsPadding().height(64.dp))
+        },
+        foot = {
+            Button(
+                onClick = onAction,
+                enabled = actionEnabled && !busy,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp).heightIn(min = BUTTON_HEIGHT),
+            ) {
+                if (busy) {
+                    // Кнопка без текста осталась бы безымянной: имя ей даёт кружок.
+                    CircularProgressIndicator(
+                        Modifier.size(20.dp).semantics { contentDescription = action },
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Text(action)
+                }
+            }
+        },
     ) {
-        // Без [onBack] — первая страница: вместо стрелки пустая полоса той же высоты.
-        if (onBack != null) LockBar("", onBack) else Spacer(Modifier.statusBarsPadding().height(64.dp))
         Column(
             Modifier
-                .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
         ) {
@@ -370,22 +389,6 @@ internal fun SetupPage(
             )
             content()
             Spacer(Modifier.height(24.dp))
-        }
-        Button(
-            onClick = onAction,
-            enabled = actionEnabled && !busy,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp).heightIn(min = BUTTON_HEIGHT),
-        ) {
-            if (busy) {
-                // Кнопка без текста осталась бы безымянной: имя ей даёт кружок.
-                CircularProgressIndicator(
-                    Modifier.size(20.dp).semantics { contentDescription = action },
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    strokeWidth = 2.dp,
-                )
-            } else {
-                Text(action)
-            }
         }
     }
 }

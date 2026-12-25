@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
@@ -32,6 +34,7 @@ import androidx.compose.ui.test.LayoutDirection
 import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
@@ -48,6 +51,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.intl.LocaleList
@@ -58,20 +64,28 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.core.content.edit
 import androidx.core.view.WindowInsetsCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.pwnall.note.ui.CalendarScreen
 import com.pwnall.note.ui.ColourPicker
 import com.pwnall.note.ui.CreateSecureNoteScreen
+import com.pwnall.note.ui.EditorScreen
 import com.pwnall.note.ui.FoldersScreen
+import com.pwnall.note.ui.GraphScreen
 import com.pwnall.note.ui.ListScreen
 import com.pwnall.note.ui.NotesTheme
+import com.pwnall.note.ui.SettingsScreen
 import com.pwnall.note.ui.StartScreen
+import com.pwnall.note.ui.SyncScreen
 import com.pwnall.note.ui.TemplatesScreen
 import com.pwnall.note.ui.TopSheet
 import com.pwnall.note.ui.TrashScreen
 import com.pwnall.note.ui.UnlockNoteScreen
+import com.pwnall.note.ui.VaultLockScreen
+import com.pwnall.note.ui.VaultSetupScreen
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -365,7 +379,7 @@ class AccessibilityTest {
                 DeviceConfigurationOverride.ForcedSize(size) then
                 DeviceConfigurationOverride.WindowInsets(WindowInsetsCompat.CONSUMED)
         ) {
-            Box(Modifier.fillMaxSize()) { Box(Modifier.size(size)) { content() } }
+            Box(Modifier.fillMaxSize()) { Box(Modifier.size(size).testTag("window")) { content() } }
         }
 
     /** Стартовый экран — единственный вход к заметкам: кнопка обязана остаться целой и нажимаемой, пусть и с прокруткой. */
@@ -418,5 +432,105 @@ class AccessibilityTest {
         val calendar = hasText(text(R.string.calendar))
         compose.onNode(hasScrollAction() and hasAnyDescendant(calendar)).performScrollToNode(calendar)
         compose.onNodeWithText(text(R.string.calendar)).assertIsDisplayed()
+    }
+
+    // ------------------------------------------------------------------ низкое окно
+
+    /** Листает, как рукой, пока нижнее из [what] не окажется в окне целиком: за его краем не нажать. */
+    private fun reach(what: SemanticsMatcher = hasClickAction()): SemanticsNodeInteraction {
+        val window = compose.onNodeWithTag("window")
+        compose.waitUntil("${what.description} — целиком в окне", 60_000) {
+            val last = compose.onAllNodes(what).fetchSemanticsNodes().maxByOrNull { it.positionInRoot.y + it.size.height }
+            val whole = last != null && last.size.height > 0 && last.boundsInRoot.height > last.size.height - 1 &&
+                last.boundsInRoot.bottom < window.fetchSemanticsNode().boundsInRoot.bottom + 1
+            if (!whole) window.performTouchInput { swipe(percentOffset(0.5f, 0.3f), percentOffset(0.5f, 0.05f), 1_000) }
+            whole
+        }
+        return compose.onNode(what)
+    }
+
+    /** Телефон боком и шрифт 200 %: шапка, сетка дней, квадрат графа или панель занимали окно целиком. */
+    @Test
+    fun в_низком_окне_при_крупном_шрифте_до_последнего_действия_долистывают_на_каждом_экране() {
+        val vm = NotesVm(app)
+        val activity = InstrumentationRegistry.getInstrumentation().run {
+            lateinit var made: FragmentActivity
+            runOnMainSync { made = FragmentActivity() }
+            made
+        }
+        val rows = vm.prefs.toolRows
+        val now = System.currentTimeMillis()
+        runBlocking {
+            vm.startup.join()
+            (1..8).forEach {
+                db.notes().put(Note(id = "n$it", title = "Заметка $it", updatedAt = now - it))
+                db.notes().put(Note(title = "Шаблон $it", template = true, updatedAt = now - it))
+                db.folders().put(Folder(name = "Папка $it"))
+            }
+            db.notes().put(Note(title = "Стёртая", deletedAt = now))
+            db.links().put(listOf(NoteLink("n1", "n2")))
+            db.notes().put(Note(id = "check", body = listOf(Block(type = BlockType.CHECK, html = "дело")).encode(), archived = true))
+        }
+        var opened = ""
+        fun low(content: @Composable () -> Unit) = show { LargeFontWindow(DpSize(640.dp, 320.dp), content) }
+        fun press(id: Int) = compose.onNode(hasText(text(id)) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+
+        low { ListScreen(vm, { opened = it.id }, {}, {}) }
+        reach(card("Заметка 8")).performClick()
+        assertEquals("n8", opened)
+
+        low { GraphScreen(vm, { opened = it }) {} }
+        await(card("Заметка 1"))
+        compose.onNode(card("Заметка 1")).performClick()
+        reach(hasText("Заметка 1") and hasClickAction()).performClick()
+        assertEquals("n1", opened)
+
+        low { CalendarScreen(vm, { opened = it.id }) {} }
+        reach(hasText("Заметка 8") and hasClickAction()).performClick()
+        assertEquals("n8", opened)
+
+        low { TrashScreen(vm) {} }
+        reach(hasText(text(R.string.delete_forever)))
+        low { FoldersScreen(vm, onPick = {}) {} }
+        reach(hasText("Папка 8"))
+        low { TemplatesScreen(vm, onUse = { opened = it.title }) {} }
+        reach(hasText("Шаблон 8") and hasClickAction()).performClick()
+        assertEquals("Шаблон 8", opened)
+
+        low { SettingsScreen(vm, activity, {}, {}, {}) }
+        reach()
+        listOf(R.string.security, R.string.spaces, R.string.speech, R.string.grammar, R.string.import_export, R.string.about).forEach {
+            press(it)
+            reach()
+            back()
+        }
+
+        low { SyncScreen(vm, checkNotNull(LocalActivity.current)) {} }
+        reach()
+        press(R.string.sync_receive)
+        val code = hasContentDescription(text(R.string.sync_qr_image))
+        await(code)
+        // Код считывают только целиком.
+        compose.onNode(code).performScrollTo().fetchSemanticsNode().run { assertEquals(size.height.toFloat(), boundsInRoot.height, 1f) }
+        reach()
+
+        low { VaultSetupScreen() }
+        reach()
+        low { VaultLockScreen(activity, vm.prefs) }
+        reach()
+        low { CreateSecureNoteScreen(onBack = {}, onCreate = { _, _, _, _ -> }) }
+        reach()
+        low { UnlockNoteScreen(Note(title = "T", hint = "h", encrypted = true), false, {}, { false }, { false }) }
+        reach()
+
+        try {
+            vm.prefs.toolRows = 4
+            low { EditorScreen(vm, "check", null, onSettings = {}) {} }
+            // Дело в списке — над панелью, а не под ней; последний её ряд — следом.
+            reach(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            reach()
+        } finally {
+            vm.prefs.toolRows = rows
+        }
     }
 }

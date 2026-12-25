@@ -177,7 +177,7 @@ fun ListScreen(
     ) { padding ->
         // Свой фон списка — настройка пространства, как в 3.x ([Prefs.listBackground]); без него — ровный цвет темы.
         NoteBackdrop(listBackground.takeIf { it.hasBackground }, key = null) {
-            Column(Modifier.fillMaxSize().padding(padding)) {
+            TallScreen(Modifier.padding(padding), head = {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -279,7 +279,7 @@ fun ListScreen(
                         }
                     }
                 }
-
+            }) {
                 if (notes.isEmpty()) {
                     EmptyHint(
                         stringResource(
