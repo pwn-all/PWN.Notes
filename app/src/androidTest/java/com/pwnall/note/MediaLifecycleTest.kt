@@ -23,6 +23,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -1085,6 +1086,28 @@ class MediaLifecycleTest {
         assertNull(db.notes().byId("cut"))
         // Целая копия прежних выпусков описи не имеет — и восстанавливается.
         assertEquals(1, importBackup(context, backup.toByteArray().inputStream(), null))
+    }
+
+    /** Бомба в копии отвергается и ничего не оставляет, а честную копию предел не задевает, сколько бы она ни весила. */
+    @Test
+    fun копия_не_разворачивается_во_много_раз_больше_себя() = runBlocking {
+        fun copy(vararg files: ByteArray) = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(ZipEntry("notes.json"))
+                zip.write("[]".toByteArray())
+                files.forEachIndexed { i, bytes ->
+                    zip.putNextEntry(ZipEntry("media/$i.bin"))
+                    zip.write(bytes)
+                }
+            }
+        }.toByteArray().inputStream()
+        val before = names().toSet()
+
+        assertThrows(ArchiveTooBig::class.java) {
+            runBlocking { importBackup(context, copy(ByteArray(1 shl 20), ByteArray(1 shl 20)), null, spare = 1L shl 20) }
+        }
+        assertEquals(before, names().toSet())
+        assertEquals(0, importBackup(context, copy(kotlin.random.Random(1).nextBytes(1 shl 20)), null, spare = 0))
     }
 
     /** Размер и хэш вложения сверяются с описью: испорченное вложение — не восстановление. */

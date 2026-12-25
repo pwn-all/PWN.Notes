@@ -305,6 +305,9 @@ private fun openBackup(source: InputStream, password: String?): InputStream? {
     }
 }
 
+/** Столько вложений копия может принести, как бы они ни сжались; дальше предел растёт с её размером ([UnpackBudget]). */
+private const val BACKUP_SPARE_BYTES = 64L shl 20
+
 /**
  * Восстановление из копии: тот же zip, только наоборот. Заметки с уже известным `id` не трогаем —
  * восстановление не должно затирать то, что человек успел написать после копии.
@@ -329,6 +332,7 @@ suspend fun importBackup(
     context: Context,
     source: InputStream,
     password: String?,
+    spare: Long = BACKUP_SPARE_BYTES,
     onFolders: (List<String>) -> Unit = {},
     onNotes: (Int) -> Unit = {},
     onKept: (List<String>) -> Unit = {},
@@ -358,7 +362,7 @@ suspend fun importBackup(
         // Вложениям предел — по размеру самой копии: с постоянным копия большого пространства, сделанная самим
         // приложением, не вернулась бы, а без него бомба заняла бы весь телефон насовсем — контейнер не сжимается.
         val budget = UnpackBudget()
-        val files = UnpackBudget(packed = { plain.taken })
+        val files = UnpackBudget(spare) { plain.taken }
         val zip = ZipInputStream(plain)
         while (true) {
             val entry = zip.nextEntry ?: break
