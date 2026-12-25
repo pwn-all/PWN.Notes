@@ -43,6 +43,13 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   in one line, in brackets over several lines or as a list.
 - Code blocks marked `python3` or `js {1,2}` stay code in Markdown, and the text after them stays text.
 - Links to websites, mail and phone numbers survive an import from Evernote and Notion; the report names other links.
+- A link with brackets in its address, such as `https://en.wikipedia.org/wiki/Mercury_(planet)`, or with a title behind
+  it arrives whole from Markdown, Joplin and Bear. It was cut at the first bracket or stayed as text. A bare address
+  like `https://e.org/pkg/__init__.py` keeps its underscores.
+- Line breaks and indents in the source of a web page, an Evernote or a Keep note count as one space, as in a browser.
+  They split sentences into several lines. Comments in the source no longer arrive as text.
+- Pictures, links, styles and check boxes in a web page are found in any way of quoting, such as `src='cat.png'`. Such a
+  picture disappeared without a word in the report.
 - Headings, quotes, lists and to-dos survive an import from Evernote and Notion. They arrived as plain text. Lists
   inside lists end up on one level, and the report says so.
 - Underlined, struck out and highlighted text, bold and italic written as a style, check boxes in tables and the
@@ -70,6 +77,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Code in imported notes stays as it was. From Bear, `cp ~/a ~/b` lost its tildes and `#include` became a tag; from
   Obsidian and others, an example of a link inside code was replaced by the link itself. Lines of code that a web page
   or Evernote separates with tags instead of line breaks stay separate. Code between lines of `~~~` is code as well.
+- Tildes that mean "about", as in `~100 MB`, and those in web addresses stay in notes from Bear. The text between two of
+  them was underlined.
 - The service files a Mac adds to a zip (`__MACOSX`, `._name`) no longer arrive as notes.
 - `.csv` and `.json` files in an imported archive are attached to the note that links them, or named in the report.
 - The upgrade from 3.x also takes over attachments with a backslash in their name. It left them out without a word and
@@ -111,6 +120,11 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   plain lines as arrows and cut brackets off a text like `f(x)`.
 - Text the attachment search reads from a picture stays when you go on typing in the open note. The next letter removed
   it, and the search no longer found the picture.
+- Pinning a note, and text the attachment search reads from its pictures, reach the other phone with the next sync. The
+  two phones kept different versions for good.
+- A restore or an import does not start while an export is still being written.
+- Locking the app stops an import in the middle of a large Evernote or Standard Notes file. The file was read to its end
+  first. In a long note the import also no longer copies the whole text for every mark it finds.
 - The list of licenses in the settings names everything the app contains or offers, with the authors and texts the MIT
   and BSD licenses ask for. Bouncy Castle, the parts of the native libraries and several models were missing. Speech
   models with stricter terms, such as no commercial use, name them where you pick a model.
