@@ -2021,8 +2021,9 @@ fun EditorScreen(
                                     BlockType.BULLET -> Marker("•", textColor)
                                     BlockType.NUMBER -> Marker("${numberOf(blocks, index)}.", textColor)
                                     BlockType.QUOTE -> Marker("│", MaterialTheme.colorScheme.primary)
-                                    BlockType.CHECK -> CheckBox(block.done, block.html) {
-                                        blocks[index] = block.copy(done = it)
+                                    BlockType.CHECK -> CheckBox(block.done, block.html) { done ->
+                                        val at = blocks.indexOfFirst { it.id == block.id }
+                                        if (at >= 0) blocks[at] = blocks[at].copy(done = done)
                                     }
                                     else -> Unit
                                 }
@@ -3317,7 +3318,8 @@ fun EditorScreen(
                     note = current.withoutPlace()
                     offMain { Place.cancel(context, noteId) }
                 }
-                blocks.remove(target)
+                // По номеру, а не целиком: пока окно спрашивало, блок мог получить расшифровку или прочитанный текст.
+                blocks.removeAll { it.id == target.id }
             }
         }
 

@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -268,6 +269,21 @@ class EditorArrivalsTest {
         assertEquals("Покупки", stored().title)
         assertEquals("чек на молоко", arrived(BlockType.IMAGE)?.transcript)
         assertEquals("чек на молоко", stored().attached)
+    }
+
+    /** Вопрос об удалении открыт, а текст снимка приехал: подтверждённое удаление всё равно удаляет. */
+    @Test fun снимок_удаляется_и_когда_его_текст_приехал_посреди_вопроса() {
+        val vm = open(Block(html = "текст"), Block(type = BlockType.IMAGE, file = "a.jpg"))
+        awaitTitle()
+        tap(hasContentDescription(text(R.string.menu)) and hasAnySibling(hasContentDescription(text(R.string.ocr_label))))
+        tap(hasText(text(R.string.delete_photo)))
+        val reading = thread { runBlocking { vm.fillTranscripts("n", mapOf("a.jpg" to "чек на молоко")) } }
+        compose.waitUntil(15_000) { !reading.isAlive }
+        assertEquals("чек на молоко", arrived(BlockType.IMAGE)?.transcript)
+
+        tap(hasText(text(R.string.delete)))
+        compose.waitUntil(15_000) { arrived(BlockType.IMAGE) == null }
+        assertEquals("текст", decodeBlocks(stored().body).single().html)
     }
 
     @Test fun закрепление_из_списка_открытая_заметка_не_считает_чужой_правкой() {
