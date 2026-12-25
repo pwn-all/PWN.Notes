@@ -271,6 +271,27 @@ class NotesVmRulesTest {
         assertEquals(emptyList<String>(), history("n"))
     }
 
+    /** Запись откатилась целиком: метка, сменённая вместе с текстом, лежащей не считается и ложится со следующей. */
+    @Test
+    fun откатившееся_сохранение_не_теряет_метки() = runBlocking {
+        db.notes().put(Note(id = "there", title = "Дача"))
+        val opened = Note(id = "n", body = text("было"), tag = "дом", updatedAt = 1_000)
+        db.notes().put(opened)
+        val seen = Seen().apply { read(opened) }
+        val edited = opened.typed("[[Дача]]").copy(tag = "дача")
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("CREATE TEMP TRIGGER broken BEFORE INSERT ON links BEGIN SELECT RAISE(ABORT, 'связи не легли'); END")
+        try {
+            assertTrue(runCatching { vm.put(edited, seen = seen) }.isFailure)
+        } finally {
+            sql.execSQL("DROP TRIGGER broken")
+        }
+        assertEquals(opened, db.notes().byId("n"))
+
+        assertTrue(vm.put(edited, seen = seen))
+        assertEquals("дача", db.notes().byId("n")!!.tag)
+    }
+
     @Test
     fun пустышку_в_которую_писало_другое_окно_не_трогают() = runBlocking {
         val (blank, seen) = twoWindows("", "длинный текст")

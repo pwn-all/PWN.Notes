@@ -38,6 +38,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.typeText
@@ -463,6 +464,11 @@ class EditorArrivalsTest {
         runBlocking { db.revisions().put(Revision(noteId = "n", title = "Другое окно", body = there.encode(), at = 5, media = "there.jpg")) }
         tap(hasContentDescription(text(R.string.menu)))
         tap(hasText(text(R.string.history)))
+        tap(hasText("Другое окно"))
+        // «Назад» закрывает открытую версию, а не всю историю.
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText(text(R.string.restore))).fetchSemanticsNodes().isNotEmpty() }
+        Espresso.pressBack()
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText(text(R.string.restore))).fetchSemanticsNodes().isEmpty() }
         tap(hasText("Другое окно"))
         tap(hasText(text(R.string.restore)))
         fun now() = Crypto.decrypt(key, stored().body.unb64())!!.decodeToString()

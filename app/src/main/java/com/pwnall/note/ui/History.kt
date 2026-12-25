@@ -1,6 +1,5 @@
 package com.pwnall.note.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -222,10 +221,13 @@ fun HistoryDialog(
         }
     }
 
-    BackHandler(enabled = shown != null) { opened = null }
+    // «Назад» достаётся окну диалога, а не экрану под ним: BackHandler снаружи его не увидел бы.
+    fun back() {
+        if (shown == null) onDismiss() else opened = null
+    }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::back,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         // Во весь экран, а не карточкой посреди него: патч — это широкие строки с номерами,
@@ -250,7 +252,7 @@ fun HistoryDialog(
                         shown != null && shown.id != CURRENT_VERSION -> stringResource(R.string.history_delete_version)
                         else -> null
                     },
-                    onBack = { if (shown == null) onDismiss() else opened = null },
+                    onBack = ::back,
                     onSwitch = { visual = !visual },
                     onTrash = { if (shown == null) clearing = true else deleting = shown },
                     onRestore = { shown?.let { onRestore(it.id) } },
