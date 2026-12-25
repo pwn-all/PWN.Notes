@@ -168,8 +168,9 @@ class SyncApplyTest {
         db.notes().put(synced.copy(remindAt = 9_000, bioUnlock = true, bioWrapped = "обёртка", folderId = "папка"))
         assertTrue(vm.put(db.notes().byId("n")!!.copy(body = sealed("прежний", salt, "здесь"), media = file, updatedAt = 2_000), revision = true, seen = Seen(1_000)))
 
+        val mine = db.notes().byId("n")!!
         val received = readPackage(packageOf(listOf(there), "отправитель", emptyList()) { error(it) })!!
-        val plan = planApply(listOf(db.notes().byId("n")!!), received.payload, MergeMode.NEWER) { "$it (копия)" }
+        val plan = planApply(listOf(mine), received.payload, MergeMode.NEWER) { "$it (копия)" }
         assertEquals(1, plan.copies.size)
         assertTrue(vm.applySync(plan, received))
 
@@ -183,6 +184,16 @@ class SyncApplyTest {
         assertArrayEquals(photo, vault.openAttachment(file)!!.use { it.readBytes() })
         // Ещё раз — ничего нового.
         assertEquals(0, planApply(listOf(taken, own), received.payload, MergeMode.NEWER) { it }.changes)
+
+        // Её правили и выбросили, а прежний текст вернули из копии: он не остаётся в корзине один.
+        db.notes().put(own.copy(body = sealed("прежний", salt, "правка"), deletedAt = 5_000))
+        db.notes().put(mine)
+        val skipped = HashSet<String>()
+        assertTrue(vm.applySync(planApply(listOf(mine), received.payload, MergeMode.NEWER) { it }, received, skipped))
+        val back = db.notes().byId(own.id)!!
+        assertEquals("правка" to 0L, read(back, "прежний") to back.deletedAt)
+        assertEquals(listOf("здесь", "было"), db.revisions().byNote(own.id).map { read(back, "прежний", it.body) })
+        assertEquals(emptySet<String>(), skipped)
     }
 
     /** Строку заметки успели сменить, пока смотрели на план: не ложится ни присланная, ни наша отдельной. */

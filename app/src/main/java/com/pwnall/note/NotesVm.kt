@@ -1052,11 +1052,13 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         // Дальше — уже живая заметка: с отметкой корзины Remind.set и Place.set напоминание не ставят, а снимают.
         val restored = db.change(note.id) { it.copy(deletedAt = 0) }?.after ?: return@launch
         Widget.refresh(getApplication())
-        withContext(Dispatchers.IO) {
-            if (restored.remindAt > System.currentTimeMillis()) Remind.set(getApplication(), restored)
-            // Снятую при удалении геозону возвращаем вместе с заметкой.
-            if (restored.placeRadius > 0f) Place.set(getApplication(), restored)
-        }
+        withContext(Dispatchers.IO) { rearm(restored) }
+    }
+
+    /** Снятые при удалении напоминание и геозону возвращаем вместе с заметкой. */
+    private suspend fun rearm(restored: Note) {
+        if (restored.remindAt > System.currentTimeMillis()) Remind.set(getApplication(), restored)
+        if (restored.placeRadius > 0f) Place.set(getApplication(), restored)
     }
 
     /** Стирает ту заметку, что показана в корзине: другое окно могло её вернуть, а то и выбросить снова — уже с новым текстом. */
@@ -1143,6 +1145,8 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         val dropped = received.files.keys.toMutableList()
         // Файлы наших версий, которые присланная закрыла паролем или открыла: они уходят наверняка ([Vault.free]).
         val replaced = mutableListOf<String>()
+        // Отдельные заметки наших версий, которые ждали в корзине: текст снова нужен, и они возвращаются.
+        val revived = mutableListOf<Note>()
         // Геозоны, которые присланная версия сняла (сменилась защита): система иначе стерегла бы место до
         // конца установки.
         val unwatch = mutableListOf<String>()
@@ -1169,6 +1173,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
             }
             db.withTransaction {
                 plan.writes.forEach { note ->
+                    if (revived.any { it.id == note.id }) return@forEach
                     val old = db.note(note.id)
                     // Решение принималось по нашей версии, какой её видел план. Строки, которой он не видел (она в
                     // корзине), и строки, которую с тех пор правили в другом окне, не касаемся: присланная версия
@@ -1186,7 +1191,19 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                     when {
                         old == null -> Unit
                         // История — под тем же ключом: она уходит со своей версией, та — в [ApplyPlan.copies].
-                        own != null -> db.revisions().move(note.id, own)
+                        own != null -> {
+                            db.revisions().move(note.id, own)
+                            db.note(own)?.let { there ->
+                                // Отдельная уже есть, и её правили: здешний текст — версией.
+                                if (there.body != old.body) db.keep(old.revision().copy(noteId = own))
+                                dropped += db.trimHistory(own)
+                                // Она в корзине (плану её не видно): текст, живой до этой минуты, через месяц стёрся бы.
+                                if (there.deletedAt != 0L) db.change(own) { it.copy(deletedAt = 0) }?.let {
+                                    revived += it.after
+                                    left -= own
+                                }
+                            }
+                        }
                         old.salt == note.salt || old.encrypted && note.encrypted -> {
                             // Наша версия уходит в историю, как при любой правке: присланная могла её
                             // затереть, а откатиться к ней должно быть можно — вместе с её файлами. Тот же текст
@@ -1243,6 +1260,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                     Remind.retitle(getApplication(), it)
                 }
                 renamed.forEach { Remind.rename(getApplication(), session, it) }
+                revived.forEach { rearm(it) }
             }
         }
         // Прежний открытый текст заметки, которую защитили на другом телефоне, не должен дожидаться
