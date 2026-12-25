@@ -78,17 +78,19 @@ fun checkedValue(value: String): Boolean =
     value.trim().lowercase() in setOf(TableMeta.CHECKED, "✓", "✔", "☑", "true", "1", "+", "да", "yes")
 
 /**
- * Число из ячейки так, как его набирают: пробелы и апострофы между разрядами, запятая или точка. Есть и запятая, и
+ * Число из ячейки так, как его набирают: пробелы и апострофы между разрядами, запятая или точка; арабские `٬` и `٫` и
+ * типографский минус — тоже: ими пишет суммы и само приложение. Есть и запятая, и
  * точка — дробная та, что последняя; знак повторяется — это разряды (`1,000,000`). Один знак решает язык [locale]:
  * в английском `1,000` — тысяча, в русском — единица, а `0,125` — дробь в любом. Без экспоненты и не длиннее
  * [NUMBER_CHARS]: `1e999999999` сумма строила бы миллиард цифр. null — не число.
  */
 fun numberValue(value: String, locale: Locale = Locale.getDefault()): BigDecimal? {
-    val compact = value.filterNot { it.isWhitespace() || it == '\'' }
+    val compact = value.filterNot { it.isWhitespace() || it in "'’\u066C" }.replace('\u2212', '-')
     if (compact.isEmpty() || compact.length > NUMBER_CHARS) return null
     val commas = compact.count { it == ',' }
     val dots = compact.count { it == '.' }
     val decimal: Char? = when {
+        '\u066B' in compact -> '\u066B'
         commas > 0 && dots > 0 -> compact[compact.lastIndexOfAny(charArrayOf(',', '.'))]
         commas + dots == 0 || commas > 1 || dots > 1 -> null
         else -> {

@@ -778,11 +778,20 @@ fun EditorScreen(
         }
     }
 
-    /** Заметка для выгрузки в [uri]. Нетронутой новой в хранилище нет: пустой файл под неё ни к чему, а человек ждёт ответа. */
-    suspend fun forExport(uri: android.net.Uri): Note? = vm.byId(noteId).also {
-        if (it != null) return@also
-        dropEmpty(context, uri)
-        exportOutcome = ExportOutcome.Failed
+    /**
+     * Сохраняет правки и отдаёт заметку для выгрузки в [uri]. Нетронутой новой в хранилище нет, а заперли, пока был открыт
+     * выбор места, — его уже не прочесть: пустой файл ни к чему, а человек ждёт ответа.
+     */
+    suspend fun forExport(uri: android.net.Uri): Note? {
+        val stored = runCatching {
+            persist()
+            vm.byId(noteId)
+        }.getOrNull()
+        if (stored == null) {
+            dropEmpty(context, uri)
+            exportOutcome = ExportOutcome.Failed
+        }
+        return stored
     }
 
     val saveNoteMarkdown = rememberLauncherForActivityResult(
@@ -790,7 +799,6 @@ fun EditorScreen(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            persist()
             val target = forExport(uri) ?: return@launch
             val skipped = runCatching {
                 writeDocument(context, uri, files::shut) { exportNoteMarkdown(it, target.opened(blocks.toList())) }
@@ -808,7 +816,6 @@ fun EditorScreen(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            persist()
             val target = forExport(uri) ?: return@launch
             var missed = 0
             val ok = runCatching {
@@ -827,7 +834,6 @@ fun EditorScreen(
     fun saveNoteZip(uri: android.net.Uri?, pdf: Boolean) {
         if (uri == null) return
         scope.launch {
-            persist()
             val target = forExport(uri) ?: return@launch
             val missed = runCatching {
                 writeDocument(context, uri, files::shut) { exportNoteZip(context, it, target.opened(blocks.toList()), files.keyNow, pdf) }

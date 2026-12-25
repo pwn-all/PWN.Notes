@@ -55,6 +55,9 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   as the app keeps anyway, and a history too big for this phone is refused before anything is stored.
 - A backup that finds no room on the phone for its temporary file says so. An older backup chosen to be replaced stays
   untouched then. An export or backup that fails before it starts writing leaves no empty file behind.
+- Number columns of a table read the Arabic and Swiss separators and the typographic minus. The total left such cells out.
+- The message about an own speech model no longer claims that its files were checked: a model without a `model.json` has
+  nothing to check them against.
 - A recording that cannot start says that it was not saved. Its bar closed without a word.
 - The search and the previews in the list keep the text of table cells and transcripts that contains `<` and `>`. A cell
   with `<5` hid everything up to the next `>`.
