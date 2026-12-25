@@ -24,6 +24,12 @@ class LinksTest {
         assertEquals("tel:+7999" to "tel:+7999", typedLink("tel:+7999", ""))
     }
 
+    @Test
+    fun `адреса сайтов в тексте находятся вместе с местом и без знаков фразы`() {
+        assertEquals(listOf("https://a.b/c_(d)" to 4, "www.e.f" to 24), webLinks("см. https://a.b/c_(d)), www.e.f."))
+        assertEquals(emptyList<Pair<String, Int>>(), webLinks("a.b mailto:a@b.c"))
+    }
+
     private fun text(html: String) = Block(html = html)
 
     @Test

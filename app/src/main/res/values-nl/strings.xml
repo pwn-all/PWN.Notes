@@ -565,6 +565,7 @@
     <string name="space_delete">Deze ruimte verwijderen</string>
     <string name="space_delete_q">Deze ruimte verwijderen?</string>
     <string name="space_delete_msg">Alle notities, bijlagen en instellingen van deze ruimte worden voorgoed gewist. Andere ruimtes blijven onaangeroerd.</string>
+    <string name="space_delete_quick">Snel ontgrendelen wordt uitgeschakeld, welke ruimte het ook opent. Zorg dat je het wachtwoord van die ruimte weet.</string>
     <string name="space_delete_failed">De ruimte kon niet volledig worden verwijderd: het wachtwoord opent haar misschien nog. Zo ja, verwijder de ruimte dan opnieuw.</string>
     <string name="space_reserve_usage">%1$s van %2$s in gebruik. Tik om te vergroten</string>
     <string name="space_grow">Verdubbelen</string>

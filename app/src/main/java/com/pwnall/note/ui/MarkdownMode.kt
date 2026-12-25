@@ -71,6 +71,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -105,6 +107,7 @@ import com.pwnall.note.formulaParts
 import com.pwnall.note.htmlToPlainText
 import com.pwnall.note.inlineMarks
 import com.pwnall.note.markdownToNoteBlocks
+import com.pwnall.note.webLinks
 import com.pwnall.note.parseDiagram
 import com.pwnall.note.PreviewBody
 import com.pwnall.note.preparePreview
@@ -617,6 +620,17 @@ private fun FormulaBlock(tex: String) {
     )
 }
 
+/** Сайт, набранный просто адресом, нажимается, как и ссылка с текстом: разметка пишет его без скобок. */
+private fun AnnotatedString.withWebLinks(): AnnotatedString {
+    val sites = webLinks(text).filterNot { (address, at) -> hasLinkAnnotations(at, at + address.length) }
+    if (sites.isEmpty()) return this
+    val style = TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))
+    return buildAnnotatedString {
+        append(this@withWebLinks)
+        sites.forEach { (address, at) -> addLink(LinkAnnotation.Url(address, style), at, at + address.length) }
+    }
+}
+
 /** Текст блока: формулы `$…$` собраны, ссылки на сноски стали номерами. */
 private fun inlineAnnotated(
     html: String,
@@ -624,7 +638,7 @@ private fun inlineAnnotated(
     accent: Color,
     size: TextUnit,
 ): AnnotatedString {
-    val base = AnnotatedString.fromHtml(html)
+    val base = AnnotatedString.fromHtml(html).withWebLinks()
     val marks = inlineMarks(base.text)
     if (marks.isEmpty()) return base
     return buildAnnotatedString {

@@ -55,6 +55,7 @@ class MarkedBlocksTest {
 
         assertEquals(1, rows.size)
         assertEquals("купить [хлеб]{масло}", shown(rows[0]))
+        assertEquals("рад [😀]{😁}", shown(marked(old = listOf(text("рад 😀")), new = listOf(text("рад 😁"))).single()))
     }
 
     @Test

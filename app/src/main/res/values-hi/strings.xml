@@ -565,6 +565,7 @@
     <string name="space_delete">यह स्पेस हटाएँ</string>
     <string name="space_delete_q">यह स्पेस हटाएँ?</string>
     <string name="space_delete_msg">इस स्पेस के सभी नोट्स, अटैचमेंट और सेटिंग हमेशा के लिए मिट जाएँगे। दूसरे स्पेस प्रभावित नहीं होते।</string>
+    <string name="space_delete_quick">त्वरित अनलॉक बंद हो जाएगा, चाहे वह कोई भी स्पेस खोलता हो। पक्का करें कि आपको उस स्पेस का पासवर्ड पता है।</string>
     <string name="space_delete_failed">स्पेस पूरी तरह हटाया नहीं जा सका: हो सकता है उसका पासवर्ड अब भी उसे खोल दे। खुल जाए, तो स्पेस को फिर से हटाएँ।</string>
     <string name="space_reserve_usage">%2$s में से %1$s उपयोग में। बढ़ाने के लिए टैप करें</string>
     <string name="space_grow">दोगुना करें</string>

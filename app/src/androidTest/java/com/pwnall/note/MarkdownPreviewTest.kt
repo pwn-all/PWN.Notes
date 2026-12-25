@@ -31,6 +31,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -126,6 +127,14 @@ class MarkdownPreviewTest {
         assertTrue(shown("1."))
         assertTrue(shown("пояснение"))
         assertFalse(shown("[^1]", substring = true))
+    }
+
+    @Test
+    fun адрес_без_скобок_нажимается_как_ссылка() {
+        // Без схемы просмотр сперва спрашивает — и чужого приложения в тесте не открывает.
+        preview(Block(html = "см. www.example.com."))
+        compose.onNodeWithText("см. www.example.com.").performFirstLinkClick()
+        compose.waitUntil(15_000) { shown(context.getString(R.string.open_link_ask, "www.example.com")) }
     }
 
     @Test

@@ -565,6 +565,7 @@
     <string name="space_delete">یہ اسپیس حذف کریں</string>
     <string name="space_delete_q">یہ اسپیس حذف کریں؟</string>
     <string name="space_delete_msg">اس اسپیس کے تمام نوٹس، منسلکات اور ترتیبات ہمیشہ کے لیے مٹ جائیں گی۔ دوسرے اسپیسز متاثر نہیں ہوتے۔</string>
+    <string name="space_delete_quick">فوری ان لاک بند ہو جائے گا، چاہے وہ کوئی بھی اسپیس کھولتا ہو۔ یقینی بنائیں کہ آپ کو اس اسپیس کا پاس ورڈ معلوم ہے۔</string>
     <string name="space_delete_failed">اسپیس پوری طرح حذف نہیں ہو سکا: ہو سکتا ہے اس کا پاس ورڈ اب بھی اسے کھول دے۔ اگر کھولے تو اسپیس دوبارہ حذف کریں۔</string>
     <string name="space_reserve_usage">%2$s میں سے %1$s استعمال میں۔ بڑھانے کے لیے ٹیپ کریں</string>
     <string name="space_grow">دگنا کریں</string>

@@ -565,6 +565,7 @@
     <string name="space_delete">Bu alanı sil</string>
     <string name="space_delete_q">Bu alan silinsin mi?</string>
     <string name="space_delete_msg">Bu alandaki tüm notlar, ekler ve ayarlar kalıcı olarak silinecek. Diğer alanlar etkilenmez.</string>
+    <string name="space_delete_quick">Hızlı kilit açma, hangi alanı açıyor olursa olsun kapatılacak. O alanın parolasını bildiğinizden emin olun.</string>
     <string name="space_delete_failed">Alan tamamen silinemedi: parolası onu hâlâ açabilir. Açarsa alanı yeniden silin.</string>
     <string name="space_reserve_usage">%2$s alanın %1$s kadarı dolu. Büyütmek için dokunun</string>
     <string name="space_grow">İkiye katla</string>

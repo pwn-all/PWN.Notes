@@ -565,6 +565,7 @@
     <string name="space_delete">Видалити цей простір</string>
     <string name="space_delete_q">Видалити цей простір?</string>
     <string name="space_delete_msg">Усі нотатки, вкладення та налаштування цього простору буде стерто назавжди. Інші простори не зачіпаються.</string>
+    <string name="space_delete_quick">Швидкий вхід вимкнеться, хоч би який простір він відкривав. Переконайтеся, що пам’ятаєте пароль того простору.</string>
     <string name="space_delete_failed">Не вдалося повністю видалити простір: його пароль, можливо, ще відкриває його. Якщо відкриває, видаліть простір знову.</string>
     <string name="space_reserve_usage">Зайнято %1$s із %2$s. Торкніться, щоб збільшити</string>
     <string name="space_grow">Подвоїти</string>

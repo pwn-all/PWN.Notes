@@ -744,7 +744,8 @@ fun SpacesSection(vm: NotesVm, activity: FragmentActivity) {
         ConfirmDialog(
             icon = R.drawable.ic_trash,
             title = stringResource(R.string.space_delete_q),
-            message = stringResource(R.string.space_delete_msg),
+            // Чей это быстрый вход, без отпечатка не узнать: снимется любой, и кто входит только им, остался бы без пароля.
+            message = stringResource(R.string.space_delete_msg) + if (quick) " " + stringResource(R.string.space_delete_quick) else "",
             confirmLabel = stringResource(R.string.delete_forever),
             onDismiss = { deleteAsk = false },
         ) {

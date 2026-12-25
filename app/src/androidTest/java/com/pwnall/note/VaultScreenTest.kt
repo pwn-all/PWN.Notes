@@ -95,6 +95,24 @@ class VaultScreenTest {
         ).map { text(it) }.filter { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** Чей быстрый вход, удаление не знает и снимает любой: кто входит только им, должен узнать об этом заранее. */
+    @Test fun deleting_a_space_warns_that_quick_unlock_goes_too() {
+        val prefs = Prefs(context)
+        prefs.quickAccess = true
+        try {
+            launch()
+            compose.onNodeWithContentDescription(text(R.string.settings)).performClick()
+            spacesSection()
+            compose.onNodeWithText(text(R.string.space_delete)).performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithText(text(R.string.space_delete_quick), substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText(text(R.string.cancel)).performClick()
+        } finally {
+            prefs.quickAccess = false
+        }
+    }
+
     @Test fun password_screen_rejects_wrong_secret_and_opens_a_fresh_session() {
         runBlocking { Vault.db().notes().put(Note(title = "Saved before lock")) }
         launch()

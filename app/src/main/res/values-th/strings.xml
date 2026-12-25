@@ -565,6 +565,7 @@
     <string name="space_delete">ลบพื้นที่นี้</string>
     <string name="space_delete_q">ลบพื้นที่นี้หรือไม่?</string>
     <string name="space_delete_msg">โน้ต ไฟล์แนบ และการตั้งค่าทั้งหมดของพื้นที่นี้จะถูกลบถาวร พื้นที่อื่นไม่ได้รับผลกระทบ</string>
+    <string name="space_delete_quick">การปลดล็อกด่วนจะถูกปิด ไม่ว่าจะใช้เปิดพื้นที่ใด โปรดแน่ใจว่าคุณรู้รหัสผ่านของพื้นที่นั้น</string>
     <string name="space_delete_failed">ลบพื้นที่ได้ไม่สมบูรณ์: รหัสผ่านของพื้นที่นี้อาจยังเปิดได้อยู่ หากเปิดได้ ให้ลบพื้นที่อีกครั้ง</string>
     <string name="space_reserve_usage">ใช้ไป %1$s จาก %2$s แตะเพื่อขยาย</string>
     <string name="space_grow">เพิ่มเป็นสองเท่า</string>

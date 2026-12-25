@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.heightIn
@@ -58,7 +59,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.ui.platform.LocalContext
 import android.text.format.DateUtils
 import androidx.compose.ui.text.font.FontWeight
@@ -565,6 +566,8 @@ fun GraphScreen(vm: NotesVm, onOpen: (String) -> Unit, onBack: () -> Unit) {
                                 }
                             }
                         },
+                    // Холст и касания считают слева и справа налево: кнопки TalkBack обязаны стоять там же.
+                    contentAlignment = AbsoluteAlignment.TopLeft,
                 ) {
                     Canvas(Modifier.fillMaxSize()) {
                         graph.edges.forEach { (a, b) ->
@@ -592,7 +595,7 @@ fun GraphScreen(vm: NotesVm, onOpen: (String) -> Unit, onBack: () -> Unit) {
                     graph.nodes.forEach { node ->
                         Box(
                             Modifier
-                                .offset(maxWidth * node.x - TAP_RADIUS, maxHeight * node.y - TAP_RADIUS)
+                                .absoluteOffset(maxWidth * node.x - TAP_RADIUS, maxHeight * node.y - TAP_RADIUS)
                                 .size(TOUCH_TARGET)
                                 .semantics {
                                     contentDescription = node.title

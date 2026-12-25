@@ -401,7 +401,7 @@ fun emphasise(rows: List<PatchLine>): List<PatchLine> {
     return out
 }
 
-/** Слова строки: буквы и цифры подряд, пробелы подряд, всё остальное поодиночке. */
+/** Слова строки: буквы и цифры подряд, пробелы подряд, всё остальное поодиночке — целым знаком, а не половиной эмодзи. */
 private fun words(text: String): List<Word> {
     val out = mutableListOf<Word>()
     var i = 0
@@ -410,7 +410,7 @@ private fun words(text: String): List<Word> {
         when {
             text[i].isLetterOrDigit() -> while (i < text.length && text[i].isLetterOrDigit()) i++
             text[i].isWhitespace() -> while (i < text.length && text[i].isWhitespace()) i++
-            else -> i++
+            else -> i += Character.charCount(text.codePointAt(i))
         }
         out += Word(text.substring(start, i), start)
     }

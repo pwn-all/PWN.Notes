@@ -566,6 +566,7 @@
     <string name="space_delete">Удалить это пространство</string>
     <string name="space_delete_q">Удалить это пространство?</string>
     <string name="space_delete_msg">Все заметки, вложения и настройки этого пространства будут стёрты навсегда. Другие пространства не затрагиваются.</string>
+    <string name="space_delete_quick">Быстрый вход отключится, какое бы пространство он ни открывал. Убедитесь, что помните пароль того пространства.</string>
     <string name="space_delete_failed">Удалить пространство до конца не удалось: его пароль, возможно, ещё открывает его. Если открывает, удалите пространство снова.</string>
     <string name="space_reserve_usage">Занято %1$s из %2$s. Нажмите, чтобы увеличить</string>
     <string name="space_grow">Удвоить</string>

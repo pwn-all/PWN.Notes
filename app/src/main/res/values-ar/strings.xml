@@ -565,6 +565,7 @@
     <string name="space_delete">حذف هذه المساحة</string>
     <string name="space_delete_q">حذف هذه المساحة؟</string>
     <string name="space_delete_msg">ستُمحى كل ملاحظات هذه المساحة ومرفقاتها وإعداداتها نهائيًا. المساحات الأخرى لا تتأثر.</string>
+    <string name="space_delete_quick">سيتوقف الفتح السريع أيًا كانت المساحة التي يفتحها. تأكد من أنك تعرف كلمة مرور تلك المساحة.</string>
     <string name="space_delete_failed">تعذّر حذف المساحة بالكامل: قد تظل كلمة مرورها تفتحها. إن فتحتها، فاحذف المساحة مرة أخرى.</string>
     <string name="space_reserve_usage">مستخدَم %1$s من %2$s. انقر للتكبير</string>
     <string name="space_grow">مضاعفة</string>

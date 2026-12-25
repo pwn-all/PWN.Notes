@@ -27,6 +27,12 @@ class WordDiffTest {
     }
 
     @Test
+    fun `эмодзи меняется целиком`() {
+        assertEquals(listOf("😀"), marks("• рад 😀", "• рад 😁", PatchKind.REMOVED))
+        assertEquals(listOf("😁"), marks("• рад 😀", "• рад 😁", PatchKind.ADDED))
+    }
+
+    @Test
     fun `непохожие строки не подсвечиваются по словам`() {
         assertEquals(
             emptyList<String>(),

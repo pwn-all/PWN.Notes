@@ -66,6 +66,11 @@ fun allLinks(notes: List<Note>, wiki: List<NoteLink>): List<NoteLink> {
 /** Внешний адрес прямо в тексте. Без схемы принимаем только `www.` — иначе им станет любая точка. */
 private val WEB_LINK = Regex("""(?:https?://|www\.)[^\s<>"]+""", RegexOption.IGNORE_CASE)
 
+/** Адреса сайтов в тексте и где они стоят — чтобы нажимались и в просмотре. */
+internal fun webLinks(text: String): List<Pair<String, Int>> = buildList {
+    text.eachMatch(WEB_LINK) { add(it.value.withoutTrailingMarks() to it.range.first) }
+}
+
 /** Начало адреса со схемой. Точка до двоеточия — не схема, а сайт с портом: `example.com:8080`. */
 private val SCHEME = Regex("""^[a-z][a-z0-9+-]*:""", RegexOption.IGNORE_CASE)
 

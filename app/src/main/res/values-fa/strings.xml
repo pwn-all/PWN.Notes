@@ -565,6 +565,7 @@
     <string name="space_delete">حذف این فضا</string>
     <string name="space_delete_q">این فضا حذف شود؟</string>
     <string name="space_delete_msg">همهٔ یادداشت‌ها، پیوست‌ها و تنظیمات این فضا برای همیشه پاک می‌شوند. فضاهای دیگر دست نمی‌خورند.</string>
+    <string name="space_delete_quick">بازکردن سریع خاموش می‌شود، هر فضایی را که باز کند. مطمئن شوید گذرواژهٔ آن فضا را می‌دانید.</string>
     <string name="space_delete_failed">فضا کامل حذف نشد: شاید گذرواژه‌اش هنوز آن را باز کند. اگر باز کرد، فضا را دوباره حذف کنید.</string>
     <string name="space_reserve_usage">%1$s از %2$s پر شده. برای بزرگ کردن بزنید</string>
     <string name="space_grow">دوبرابر</string>

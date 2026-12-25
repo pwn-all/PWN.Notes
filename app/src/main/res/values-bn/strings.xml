@@ -565,6 +565,7 @@
     <string name="space_delete">এই স্পেস মুছুন</string>
     <string name="space_delete_q">এই স্পেস মুছবেন?</string>
     <string name="space_delete_msg">এই স্পেসের সব নোট, সংযুক্তি ও সেটিংস চিরতরে মুছে যাবে। অন্য স্পেসগুলো অক্ষত থাকে।</string>
+    <string name="space_delete_quick">দ্রুত আনলক বন্ধ হয়ে যাবে, তা যে স্পেসই খুলুক না কেন। সেই স্পেসের পাসওয়ার্ড আপনার জানা আছে কি না নিশ্চিত হোন।</string>
     <string name="space_delete_failed">স্পেসটি পুরোপুরি মোছা যায়নি: এর পাসওয়ার্ড এখনও এটি খুলতে পারে। খুললে স্পেসটি আবার মুছুন।</string>
     <string name="space_reserve_usage">%2$s-এর মধ্যে %1$s ব্যবহৃত। বাড়াতে ট্যাপ করুন</string>
     <string name="space_grow">দ্বিগুণ করুন</string>

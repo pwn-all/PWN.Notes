@@ -565,6 +565,7 @@
     <string name="space_delete">Eliminar este espaço</string>
     <string name="space_delete_q">Eliminar este espaço?</string>
     <string name="space_delete_msg">Todas as notas, anexos e definições deste espaço serão apagados para sempre. Os outros espaços não são afetados.</string>
+    <string name="space_delete_quick">O desbloqueio rápido será desativado, seja qual for o espaço que abre. Certifique-se de que sabe a palavra-passe desse espaço.</string>
     <string name="space_delete_failed">Não foi possível eliminar o espaço por completo: a senha dele talvez ainda o abra. Se abrir, elimine o espaço outra vez.</string>
     <string name="space_reserve_usage">%1$s de %2$s em uso. Toque para aumentar</string>
     <string name="space_grow">Duplicar</string>

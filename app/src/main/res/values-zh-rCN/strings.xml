@@ -565,6 +565,7 @@
     <string name="space_delete">删除此空间</string>
     <string name="space_delete_q">删除此空间？</string>
     <string name="space_delete_msg">此空间的所有笔记、附件和设置将被永久清除。其他空间不受影响。</string>
+    <string name="space_delete_quick">无论快速解锁打开的是哪个空间，它都会被关闭。请确认您知道那个空间的密码。</string>
     <string name="space_delete_failed">未能完全删除空间：其密码可能仍能打开它。如果能打开，请再次删除该空间。</string>
     <string name="space_reserve_usage">已用 %1$s，共 %2$s。点按可扩容</string>
     <string name="space_grow">扩大一倍</string>

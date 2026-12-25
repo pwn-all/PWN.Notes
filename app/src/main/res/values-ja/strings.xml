@@ -565,6 +565,7 @@
     <string name="space_delete">このスペースを削除</string>
     <string name="space_delete_q">このスペースを削除しますか？</string>
     <string name="space_delete_msg">このスペースのすべてのメモ、添付ファイル、設定が完全に消去されます。他のスペースには影響しません。</string>
+    <string name="space_delete_quick">クイック解除は、どのスペースを開くものであってもオフになります。そのスペースのパスワードがわかることを確認してください。</string>
     <string name="space_delete_failed">スペースを完全には削除できませんでした。パスワードでまだ開ける可能性があります。開けた場合は、もう一度削除してください。</string>
     <string name="space_reserve_usage">%2$s 中 %1$s 使用中。タップして拡張</string>
     <string name="space_grow">倍にする</string>

@@ -449,6 +449,25 @@ class AccessibilityTest {
         return compose.onNode(what)
     }
 
+    /** Узлы графа рисуются и нажимаются от левого края при любом письме — и кнопки TalkBack стоят там же. */
+    @Test
+    fun узлы_графа_стоят_на_своих_местах_и_справа_налево() {
+        val vm = NotesVm(app)
+        runBlocking {
+            vm.startup.join()
+            (1..5).forEach { db.notes().put(Note(id = "n$it", title = "Узел $it")) }
+            db.links().put((2..5).map { NoteLink("n1", "n$it") })
+        }
+        fun places(direction: LayoutDirection): List<Float> {
+            show {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.LayoutDirection(direction)) { GraphScreen(vm, {}) {} }
+            }
+            await(hasContentDescription("Узел 1"))
+            return (1..5).map { compose.onNode(hasContentDescription("Узел $it")).fetchSemanticsNode().positionInRoot.x }
+        }
+        assertEquals(places(LayoutDirection.Ltr), places(LayoutDirection.Rtl))
+    }
+
     /** Телефон боком и шрифт 200 %: шапка, сетка дней, квадрат графа или панель занимали окно целиком. */
     @Test
     fun в_низком_окне_при_крупном_шрифте_до_последнего_действия_долистывают_на_каждом_экране() {

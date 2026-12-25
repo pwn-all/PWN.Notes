@@ -588,6 +588,7 @@
     <string name="space_delete">Delete this space</string>
     <string name="space_delete_q">Delete this space?</string>
     <string name="space_delete_msg">All notes, attachments and settings of this space will be erased for good. Other spaces are not affected.</string>
+    <string name="space_delete_quick">Quick unlock will be turned off, whichever space it opens. Make sure you know the password of that space.</string>
     <string name="space_delete_failed">The space could not be fully deleted: its password may still open it. If it does, delete the space again.</string>
     <string name="space_reserve_usage">%1$s of %2$s in use. Tap to grow</string>
     <string name="space_grow">Double</string>

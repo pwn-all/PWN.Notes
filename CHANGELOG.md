@@ -46,11 +46,16 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   attachment used to leave the note, and the clean-up deleted it. Imported text that comes before a picture in its line
   also stays before it.
 - A picture or text put between a recording and its transcript in Markdown mode no longer doubles the transcript.
+- Deleting a space warns that quick unlock goes with it, whichever space it opens. The dialog said that other spaces are
+  not affected, but someone who opens one by fingerprint only and forgot its password would have lost it.
 - A new space can no longer be lost later, together with another space whose password you did not enter when you made
   it. If both got the same place in the storage, a password change in one of them removed the other.
 - A link added with a text and an address without `https://`, such as `example.com`, opens. Nothing happened before.
 - The import offers every file to choose. Archives from some cloud storages were greyed out. A picture or PDF chosen by
   mistake is named as unreadable; some became a note of random signs.
+- A web address without a link text opens with a tap in the preview and in the version history.
+- An emoji replaced by a similar one is shown whole in the version history. In Arabic, Persian and Urdu, TalkBack finds
+  the notes of the graph where they are drawn.
 - A link whose text or address has brackets or spaces works in Markdown mode too.
 - A keyboard, mouse or second screen connected to the phone, and the bold text setting, no longer lock the notes.
 - A picture, file or table added in Markdown mode while the cursor is inside a code block stands below the block. It
