@@ -541,11 +541,12 @@ object Remind {
 
     /**
      * Хранилище стирают («Забыли пароль»): что ведёт система — из системы, карточки — из шторки (других
-     * уведомлений у приложения нет), очередь и подписи — с диска. Телефон в этот момент разблокирован: очередь
-     * читается, и ни геозона, ни будильник стёртого хранилища не переживут его.
+     * уведомлений у приложения нет), очередь и подписи — с диска. Телефон в этот момент разблокирован, но Keystore
+     * мог промахнуться на миг: без очереди снять будильники и геозоны уже нечем, поэтому читается она с повтором.
      */
     fun wipe(context: Context) {
-        Alarms.load(context)?.forEach { if (it.radius > 0f) Place.unregister(context, it.token) else unschedule(context, it.token) }
+        val queue = (1..3).firstNotNullOfOrNull { Alarms.load(context) ?: null.also { SystemClock.sleep(100) } }
+        queue?.forEach { if (it.radius > 0f) Place.unregister(context, it.token) else unschedule(context, it.token) }
         context.getSystemService<NotificationManager>()?.cancelAll()
         Alarms.wipe(context)
     }

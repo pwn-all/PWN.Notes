@@ -863,7 +863,15 @@ class VaultDeviceTest {
             val carded = eventually { shown(time) }
             assertFalse(alarmed(time))
             assertFalse(watched(place))
-            Remind.wipe(context)
+            // Keystore не ответил на первое чтение очереди.
+            val real = Alarms.lookup
+            var calls = 0
+            Alarms.lookup = { if (calls++ < 4) null else real() }
+            try {
+                Remind.wipe(context)
+            } finally {
+                Alarms.lookup = real
+            }
             assertFalse(queue.exists())
             assertFalse(titles.exists())
             // Геозону без разрешения на местоположение не завести, но снимают её по токену из очереди, как и будильник.
