@@ -89,8 +89,10 @@ class SyncTest {
             assertEquals(listOf(here), planApply(listOf(mine), received(listOf(here)).payload, MergeMode.NEWER) { it }.updated)
             assertEquals(1, planApply(listOf(here), received(listOf(mine)).payload, MergeMode.NEWER) { it }.kept)
         }
-        // Чего синхронизация не сверяет, то дату не двигает.
+        // Чего синхронизация не сверяет, то дату не двигает — и правка в редакторе (фон, напоминание) тоже: на другом
+        // телефоне лежит та же версия, и под новой датой эта вытеснила бы сделанную там правку.
         assertEquals(mine.updatedAt, mine.copy(favorite = true, archived = true, bioUnlock = true).datedOver(mine).updatedAt)
+        assertEquals(mine.updatedAt, mine.copy(remindAt = 1, placeRadius = 100f, bgColour = 7, updatedAt = 9_000).datedOver(mine).updatedAt)
     }
 
     /** Часы на том телефоне спешили — на час или на годы: правка здесь всё равно новее того, поверх чего легла. */
@@ -116,6 +118,56 @@ class SyncTest {
         // Часы идут верно — дата по ним; мелочь, которой синхронизация не сверяет, назад дату тоже не ведёт.
         assertEquals(9_000, mine.copy(title = "Правка", updatedAt = 9_000).datedOver(mine).updatedAt)
         assertEquals(mine.updatedAt, mine.copy(favorite = true, updatedAt = 500).datedOver(mine).updatedAt)
+    }
+
+    /** Осталось от 4.0.4 и часов, которые спешили: текст один, а даты разные. Пока они не сошлись, решать им нельзя. */
+    @Test
+    fun `правка поверх одинаковой заметки доезжает, какими бы ни были даты у обеих`() {
+        val now = 1_800_000_000_000
+        val ahead = now + 5 * 365L * 24 * 60 * 60 * 1000
+        for ((here, there) in listOf(mine.copy(updatedAt = now) to mine.copy(updatedAt = ahead), mine.copy(updatedAt = ahead) to mine.copy(updatedAt = now))) {
+            listOf(
+                here.copy(title = "Правка", updatedAt = now + 1_000),
+                here.copy(encrypted = true, salt = "c29sdA==", body = "шифр", preview = "", updatedAt = now + 1_000),
+            ).forEach { edited ->
+                val newer = edited.laidOver(here, foreign = false)
+                assertEquals(listOf(newer), planApply(listOf(there), received(listOf(newer)).payload, MergeMode.NEWER) { it }.updated)
+                assertEquals(1, planApply(listOf(newer), received(listOf(there)).payload, MergeMode.NEWER) { it }.kept)
+            }
+        }
+        // Сверка дату выравнивает по поздней; дата за последней из возможных — не дата.
+        fun entry(note: Note) = manifest(note).entries.single()
+        assertEquals(listOf(5_000L, 1_000L), listOf(mine.publishedTo(entry(mine.copy(updatedAt = 5_000))), mine.publishedTo(entry(theirs))).map { it.updatedAt })
+        assertEquals(9_000L, mine.copy(updatedAt = 9_000).publishedTo(entry(mine)).updatedAt)
+        assertEquals(mine, mine.publishedTo(entry(mine.copy(updatedAt = Long.MAX_VALUE))))
+        assertEquals(mine, mine.publishedTo(null))
+    }
+
+    /** Пароль поставили на одном телефоне, правили на другом: защиту человек не снимал, а правку приёмка отложит версией. */
+    @Test
+    fun `защита не уступает правке открытой, о которой там не знали`() {
+        val sealed = mine.copy(encrypted = true, salt = "c29sdA==", body = "шифр", preview = "", updatedAt = 1_500).laidOver(mine, foreign = false)
+        val edited = theirs.laidOver(mine, foreign = false)
+        val plan = planApply(listOf(edited), received(listOf(sealed)).payload, MergeMode.NEWER) { it }
+        assertEquals(listOf(sealed), plan.updated)
+        assertEquals(setOf(mine.id), plan.unseen)
+        assertEquals(1, planApply(listOf(sealed), received(listOf(edited)).payload, MergeMode.NEWER) { it }.kept)
+        // Знали и сняли сами — открытая ложится; а версию, из которой защищённая сделана, откладывать незачем.
+        val opened = mine.copy(title = "Снята", updatedAt = 1_600).laidOver(sealed, foreign = false).copy(past = pastOf(listOf(mine.version(), sealed.version())))
+        assertEquals(listOf(opened), planApply(listOf(sealed), received(listOf(opened)).payload, MergeMode.NEWER) { it }.updated)
+        assertEquals(emptySet<String>(), planApply(listOf(mine), received(listOf(sealed)).payload, MergeMode.NEWER) { it }.unseen)
+    }
+
+    @Test
+    fun `предки заметки в хэш не входят, а чужой мусор в них отсеивается`() {
+        assertEquals(mine.contentHash(), mine.copy(past = "что угодно").contentHash())
+        val lines = List(40) { mine.copy(updatedAt = it.toLong()).version() }
+        val crafted = mine.copy(past = "мусор " + "a".repeat(5_000) + " " + lines.joinToString(" "))
+        assertEquals(lines, crafted.versions())
+        val stored = planApply(emptyList(), received(listOf(crafted)).payload, MergeMode.NEWER) { it }.added.single().laidOver(null, foreign = true)
+        assertEquals(lines.takeLast(15) + mine.version(), stored.versions())
+        // Копия — другая заметка: предков у неё нет.
+        assertEquals("", planApply(listOf(theirs), received(listOf(crafted)).payload, MergeMode.BOTH) { it }.copies.single().past)
     }
 
     @Test

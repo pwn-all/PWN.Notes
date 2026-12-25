@@ -50,7 +50,7 @@ import javax.crypto.spec.SecretKeySpec
 const val SYNC_VERSION = 3
 
 /** Конец 9999 года: дата дальше — уже не дата, и позже последней из `Long` правке было бы не лечь. */
-private const val LAST_DATE = 253_402_300_799_999L
+internal const val LAST_DATE = 253_402_300_799_999L
 
 /** Хэш заметки в hex. 64 бита: шанс случайного совпадения ничтожен даже для тысяч заметок. */
 private const val HASH_CHARS = 16
@@ -71,6 +71,50 @@ private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
  * другом устройстве не значит ничего.
  */
 fun Note.contentHash(): String = sha256(hashed().joinToString(FIELD_SEPARATOR).toByteArray()).hex().take(HASH_CHARS)
+
+/**
+ * Содержание заметки для [version] — её хэш, но без остатка соли у открытой: у каждого телефона он свой ([accepted]), и
+ * одна и та же версия выглядела бы разными. Прежний открытый текст защищённой заметки по нему не подобрать: в теле
+ * случайные id блоков.
+ */
+private fun Note.content(): String = (if (encrypted) this else copy(salt = "", hint = "")).contentHash()
+
+/** Версия заметки для [Note.past]: содержание и дата. Вернулось прежнее содержание — версия уже другая. */
+internal fun Note.version(): String = "${content()}@$updatedAt"
+
+/**
+ * Сколько версий помнит [Note.past].
+ * shortcut: телефон, отставший на столько же сверенных версий, разбирают даты, как до 4.0.5; больше — если столько
+ * синхронизаций мимо одного из телефонов станет обычным делом.
+ */
+private const val PAST = 16
+
+private val VERSION = Regex("[0-9a-f]{$HASH_CHARS}@-?[0-9]{1,19}")
+
+/** [Note.past] списком. Поле приезжает и из чужого пакета: лишнее в нём отсеивается. */
+internal fun Note.versions(): List<String> = past.split(' ').filter { VERSION.matches(it) }
+
+/** [versions] — в [Note.past]: повторы — на последнем месте, старые выпадают. */
+internal fun pastOf(versions: List<String>): String =
+    versions.asReversed().distinct().take(PAST).asReversed().joinToString(" ")
+
+/**
+ * Сделана ли эта из [other]: 2 — из неё самой, 1 — из такой же, но с другой датой, 0 — нет. Дата у одинаковых бывает
+ * разной: осталась от 4.0.4 или одно и то же сделали на обоих телефонах (закрепили). А такая же среди предков самой
+ * [other] не в счёт: там к прежнему вернулись новой правкой, и о ней здесь не знают.
+ */
+private fun Note.knows(other: Note): Int {
+    val content = other.content()
+    val line = other.versions()
+    // Та же версия под другими датами ([publishedTo]).
+    val same = line.takeLastWhile { it.startsWith(content) } + other.version()
+    val known = versions()
+    return when {
+        known.any { it in same } -> 2
+        known.any { it.startsWith(content) && it !in line } -> 1
+        else -> 0
+    }
+}
 
 /** Поля, которые сверяет синхронизация. Сменилось одно из них — сдвигается и дата ([Db.change]). */
 internal fun Note.hashed(): List<String> = listOf(
@@ -246,7 +290,7 @@ fun planSend(mine: List<Note>, theirs: SyncManifest, stored: Map<String, Long>):
         when {
             their == null -> { fresh++; sending += note }
             their.hash == note.contentHash() -> same++
-            note.updatedAt > their.updatedAt -> { newer++; sending += note }
+            note.updatedAt > their.updatedAt || "${their.hash}@${their.updatedAt}" in note.versions() -> { newer++; sending += note }
             else -> { older++; sending += note }
         }
     }
@@ -375,6 +419,8 @@ data class ApplyPlan(
     val same: Int = 0,
     /** Из [updated]: защиту поставят, снимут или сменят соль либо подсказку. */
     val protection: Int = 0,
+    /** Из [updated]: наша открытая правка, о которой присланная защищённая не знает. Уходит в историю. */
+    val unseen: Set<String> = emptySet(),
     /** Наши версии, против которых решалось [updated]: сменилась такая до записи — решение уже не о ней. */
     val replaced: List<Note> = emptyList(),
 ) {
@@ -400,6 +446,7 @@ fun planApply(
     val updated = mutableListOf<Note>()
     val copies = mutableListOf<Note>()
     val replaced = mutableListOf<Note>()
+    val unseen = mutableSetOf<String>()
     var kept = 0
     var same = 0
     var protection = 0
@@ -416,6 +463,7 @@ fun planApply(
             current.contentHash() == incoming.contentHash() -> same++
             mode == MergeMode.BOTH -> copies += note.accepted(null, now).copy(
                 id = UUID.randomUUID().toString(),
+                past = "",
                 title = copyTitle(note.title),
                 pinned = false,
             )
@@ -425,9 +473,15 @@ fun planApply(
             // отпечатком, сюда не лягут («Останется как есть»), пока там не войдут паролем.
             current.encrypted && incoming.encrypted &&
                 iterationsOf(incoming.salt) < iterationsOf(current.salt) -> kept++
-            mode == MergeMode.INCOMING || BY_FRESHNESS.compare(incoming, current) > 0 -> {
+            mode == MergeMode.INCOMING || incoming.replaces(current) -> {
                 updated += incoming
                 replaced += current
+                // Предков нет — прислал 4.0.4: там прежний текст от правки отличает только дата.
+                if (incoming.encrypted && !current.encrypted && incoming.knows(current) == 0 &&
+                    (incoming.past.isNotEmpty() || current.updatedAt > incoming.updatedAt)
+                ) {
+                    unseen += current.id
+                }
                 if (incoming.encrypted != current.encrypted || incoming.salt != current.salt ||
                     incoming.hint != current.hint
                 ) {
@@ -437,11 +491,30 @@ fun planApply(
             else -> kept++
         }
     }
-    return ApplyPlan(added, updated, copies, kept, same, protection, replaced)
+    return ApplyPlan(added, updated, copies, kept, same, protection, unseen, replaced)
 }
 
 /**
- * Какая из двух версий заметки ложится: свежая, а при одной дате — по содержимому, одинаково на обоих телефонах, иначе
+ * Ляжет ли эта версия поверх [mine] — здесь и на том телефоне ответ один, иначе они не сошлись бы никогда.
+ *
+ * Одна сделана из другой ([knows]) — ложится поздняя, что бы ни показывали часы. Не знает другую ни одна — это две правки,
+ * и ложится свежая ([BY_FRESHNESS]), но защищённая — всегда: открытую можно отложить версией, а защищённую без её соли
+ * уже не открыть, и защиты человек не снимал.
+ *
+ * shortcut: 4.0.4 предков не пишет, и снятая там защита сюда сама не доедет — «Останется как есть», пока не выберут
+ * «Взять присланную».
+ */
+private fun Note.replaces(mine: Note): Boolean {
+    val line = knows(mine) - mine.knows(this)
+    return when {
+        line != 0 -> line > 0
+        knows(mine) == 0 && encrypted != mine.encrypted -> encrypted
+        else -> BY_FRESHNESS.compare(this, mine) > 0
+    }
+}
+
+/**
+ * Какая из двух версий заметки свежее: по дате, а при одной дате — по содержимому, одинаково на обоих телефонах, иначе
  * они не сошлись бы никогда. Дата одна у закреплённой в 4.0.4 и раньше и у прочитанной поиском на обоих телефонах:
  * остаётся защищённая, закреплённая, та, где текста больше.
  */

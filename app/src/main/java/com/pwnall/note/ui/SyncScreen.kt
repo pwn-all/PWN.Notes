@@ -208,6 +208,7 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
         val shown = mine()
         step = try {
             val frames = withContext(Dispatchers.IO) {
+                vm.publish(shown)
                 // Только файлы заметок, которые мы и показываем: брошенный файл уборка может стереть,
                 // а отправитель, увидев его в описи, его не пришлёт. По той же причине без потерянного: целое приедет.
                 // shortcut: потери — только найденные при открытии; читать ради описи все вложения долго. Среди них —
@@ -268,7 +269,9 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
             return
         }
         val vault = Vault.current
-        val sending = withContext(Dispatchers.IO) { planSend(mine(), manifest, vault?.attachmentSizes().orEmpty()) }
+        val sending = withContext(Dispatchers.IO) {
+            planSend(vm.publish(mine(), manifest.entries), manifest, vault?.attachmentSizes().orEmpty())
+        }
         val tooBig = Step.Done(resources.getString(R.string.sync_too_big), ok = false)
         // Прикидка до сборки: пакет, сжатие и шифр держат в памяти по копии, и то, что в кадры не влезет (или
         // получатель не развернёт, [PACKAGE_LIMIT]), уронило бы приложение нехваткой памяти, так и не дойдя

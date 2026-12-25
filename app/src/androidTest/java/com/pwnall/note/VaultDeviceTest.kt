@@ -49,7 +49,7 @@ class VaultDeviceTest {
     }
 
     @Test fun notes_history_folders_and_links_survive_reopening() = runBlocking {
-        val note = Note(id = "roundtrip", title = "private title", body = "private body", bioWrapped = "iv:wrapped-key", folderId = "folder")
+        val note = Note(id = "roundtrip", title = "private title", body = "private body", bioWrapped = "iv:wrapped-key", folderId = "folder", past = "0123456789abcdef@1")
         val folder = Folder(id = "folder", name = "private folder")
         db.withTransaction {
             db.notes().put(note)

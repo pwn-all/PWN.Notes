@@ -214,6 +214,11 @@ data class Note(
      */
     @kotlinx.serialization.Transient
     val bioWrapped: String = "",
+    /**
+     * Версии этой заметки, которые могли уйти на другой телефон: их [version] через пробел, старые раньше. По ним
+     * синхронизация отличает прежний текст от правки, не веря часам ([planApply]). Ведёт поле [Db.write].
+     */
+    val past: String = "",
 )
 
 /** Блоки, чьи файлы переехали под новые имена, — после перешифровки вложений. */
@@ -439,6 +444,7 @@ internal fun Note.withMarksOf(stored: Note): Note = copy(
     template = stored.template,
     folderId = stored.folderId,
     deletedAt = stored.deletedAt,
+    past = stored.past,
 )
 
 /**
@@ -823,7 +829,8 @@ private const val FITS = "length(CAST(id AS BLOB)) + length(CAST(title AS BLOB))
     "length(CAST(preview AS BLOB)) + length(CAST(tag AS BLOB)) + length(CAST(hint AS BLOB)) + " +
     "length(CAST(salt AS BLOB)) + length(CAST(media AS BLOB)) + length(CAST(folderId AS BLOB)) + " +
     "length(CAST(plain AS BLOB)) + length(CAST(prevId AS BLOB)) + length(CAST(nextId AS BLOB)) + " +
-    "length(CAST(bgPhoto AS BLOB)) + length(CAST(bioWrapped AS BLOB)) + length(CAST(attached AS BLOB)) <= 1048576"
+    "length(CAST(bgPhoto AS BLOB)) + length(CAST(bioWrapped AS BLOB)) + length(CAST(attached AS BLOB)) + " +
+    "length(CAST(past AS BLOB)) <= 1048576"
 
 private const val REVISION_FITS = "length(CAST(body AS BLOB)) + length(CAST(title AS BLOB)) + " +
     "ifnull(length(CAST(media AS BLOB)), 0) <= 1048576"
@@ -840,7 +847,7 @@ private const val SHORT = "id, '' AS title, '' AS body, '' AS preview, substr(ta
     "deletedAt, remindAt, substr(folderId, 1, 4096) AS folderId, archived, favorite, template, '' AS plain, " +
     "placeLat, placeLon, placeRadius, substr(prevId, 1, 4096) AS prevId, substr(nextId, 1, 4096) AS nextId, " +
     "bgColour, substr(bgPhoto, 1, 4096) AS bgPhoto, bgOpacity, bgBlur, substr(bioWrapped, 1, 4096) AS bioWrapped, " +
-    "'' AS attached"
+    "'' AS attached, substr(past, 1, 4096) AS past"
 
 /** Сколько байт длинного поля читает один запрос: мегабайт — с запасом в окне курсора. */
 private const val PART_BYTES = 1 shl 20
@@ -909,8 +916,7 @@ class Written(val before: Note?, val after: Note, val trimmed: List<String>)
  * [seen] — что пишущий о ней знает. Лежит не та, что он видел, — её тем временем сохранил кто-то ещё (второе окно), и
  * молча она не пропадает: её текст откладывается версией при любом [revision], а смена защиты не пишется вовсе.
  *
- * Дату поверх лежащей ставит [datedOver]. [foreign] — версия с другого телефона: дата у неё своя, и сдвинутая она
- * разошлась бы с той, что лежит там.
+ * Дату и предков поверх лежащей ставит [laidOver]. [foreign] — версия с другого телефона.
  */
 suspend fun Db.write(
     id: String,
@@ -922,7 +928,7 @@ suspend fun Db.write(
     val stored = note(id)
     val made = edit(stored)
     if (made == null || stored?.shieldedFrom(made, seen.at) == true) return@withTransaction null
-    val next = if (stored == null || foreign) made else made.datedOver(stored)
+    val next = made.laidOver(stored, foreign)
     var trimmed = emptyList<String>()
     if (stored != null && stored.keptUnder(next, seen.at, revision)) {
         keep(stored.revision())
@@ -940,13 +946,45 @@ suspend fun Db.change(id: String, edit: suspend (Note) -> Note?): Written? = wit
 }
 
 /**
+ * Перед синхронизацией: версии [shown] дальше могут лежать и на другом телефоне ([Note.past]). Возвращает их же, какими
+ * они стали. [theirs] — опись того телефона, если она уже есть ([publishedTo]).
+ */
+suspend fun Db.publish(shown: List<Note>, theirs: List<SyncEntry> = emptyList()): List<Written> = withTransaction {
+    val known = theirs.associateBy { it.id }
+    shown.mapNotNull { note ->
+        write(note.id, Seen(), foreign = true) { it?.publishedTo(known[it.id]) }
+    }
+}
+
+/** Эта заметка, когда на другом телефоне в описи [entry]: такая же там — версия одна, хоть даты и разные; дата — поздняя. */
+internal fun Note.publishedTo(entry: SyncEntry?): Note =
+    if (entry?.hash != contentHash() || entry.updatedAt > LAST_DATE) this
+    else copy(updatedAt = maxOf(updatedAt, entry.updatedAt), past = pastOf(versions() + copy(updatedAt = entry.updatedAt).version()))
+
+/**
+ * Эта запись поверх [stored] (null — новая). Своя — с датой [datedOver]. Присланная ([foreign]) — со своей: сдвинутая,
+ * она разошлась бы с той, что лежит там. Предки у неё и её собственные, и здешние: выбирали уже между ними.
+ */
+internal fun Note.laidOver(stored: Note?, foreign: Boolean): Note = when {
+    foreign -> copy(past = pastOf(stored?.run { versions() + version() }.orEmpty() + versions() + version()))
+    stored == null -> this
+    else -> datedOver(stored)
+}
+
+/**
  * Правка поверх [stored] не бывает старше неё, что бы ни показывали часы: спешили они там, где писали прежнюю, или
  * отстали здесь. Иначе синхронизация вернула бы прежний текст, а с ним и прежнюю защиту. Сменилось то, что она сверяет
  * ([hashed]), — дата новее хотя бы на миллисекунду: при одной дате разное содержимое не сошлось бы никогда. Ровно на неё
- * и сдвигает дату правка мимо редактора ([Db.change]): прыгать вверх списка заметке незачем.
+ * и сдвигает дату правка мимо редактора ([Db.change]): прыгать вверх списка заметке незачем. А не сменилось (фон,
+ * напоминание) — дата прежняя: это та же версия, что и на другом телефоне ([version]).
+ *
+ * Заметка без предков могла уйти на другой телефон ещё из 4.0.4: её первая правка помнит, что было до неё.
  */
-internal fun Note.datedOver(stored: Note): Note =
-    copy(updatedAt = maxOf(updatedAt, stored.updatedAt + if (hashed() == stored.hashed()) 0 else 1))
+internal fun Note.datedOver(stored: Note): Note = if (hashed() == stored.hashed()) {
+    copy(updatedAt = stored.updatedAt)
+} else {
+    copy(updatedAt = maxOf(updatedAt, stored.updatedAt + 1), past = past.ifEmpty { stored.version() })
+}
 
 /**
  * Напоминание по времени сработало: отметка на заметке и флажок наверху списка ([Alert]) — одной транзакцией, и

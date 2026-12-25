@@ -37,6 +37,13 @@ class NoteWritesTest {
         val found = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
             .flatMap { file -> file.readLines().filter { "foreign = true" in it }.map { file.name to it.trim().substringBefore(" {") } }
             .toList()
-        assertEquals(listOf("NotesVm.kt" to "db.write(note.id, Seen(old?.updatedAt), foreign = true)"), found)
+        assertEquals(
+            listOf(
+                // Дату такой же заметки из описи другого телефона ([publish]).
+                "Data.kt" to "write(note.id, Seen(), foreign = true)",
+                "NotesVm.kt" to "db.write(note.id, Seen(old?.updatedAt), foreign = true)",
+            ),
+            found.sortedBy { it.first },
+        )
     }
 }

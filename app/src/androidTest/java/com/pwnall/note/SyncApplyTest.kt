@@ -95,13 +95,58 @@ class SyncApplyTest {
         val plan = planApply(listOf(note), received.payload, MergeMode.NEWER) { it }
         assertTrue(vm.applySync(plan, received))
 
-        assertEquals(pinned, db.notes().byId(note.id))
+        val stored = db.notes().byId(note.id)!!
+        assertEquals(pinned, stored.copy(past = pinned.past))
+        assertEquals(listOf(note.version(), pinned.version()), stored.versions())
         assertEquals(emptyList<Revision>(), db.revisions().byNote(note.id))
 
         // Присланное ложится со своей датой, пусть она и старше нашей: на том телефоне лежит такая же.
         val older = readPackage(packageOf(listOf(note), "отправитель", emptyList()) { error(it) })!!
-        assertTrue(vm.applySync(planApply(listOf(pinned), older.payload, MergeMode.INCOMING) { it }, older))
-        assertEquals(note, db.notes().byId(note.id))
+        assertTrue(vm.applySync(planApply(listOf(stored), older.payload, MergeMode.INCOMING) { it }, older))
+        assertEquals(note, db.notes().byId(note.id)!!.copy(past = ""))
+    }
+
+    /** Одинаковые заметки с разными датами — одна версия: после описи обе даты в предках, а своя — поздняя. */
+    @Test
+    fun опись_другого_телефона_сводит_даты_одинаковых_заметок() = runBlocking {
+        val db = Db.get(context)
+        val note = Note(title = "Планы", body = listOf(Block(html = "текст")).encode(), updatedAt = 1_000)
+        val other = Note(title = "Здесь иначе", updatedAt = 1_000)
+        listOf(note, other).forEach { db.notes().put(it) }
+
+        assertEquals(listOf(listOf(note.version()), listOf(other.version())), db.publish(listOf(note, other)).map { it.after.versions() })
+        val there = listOf(note.copy(updatedAt = 5_000), other.copy(title = "Там", updatedAt = 5_000))
+        val shown = db.publish(listOf(note, other), there.map { SyncEntry(it.id, it.contentHash(), it.updatedAt) }).map { it.after }
+
+        assertEquals(listOf(5_000L, 1_000L), shown.map { it.updatedAt })
+        assertEquals(listOf(listOf(note.version(), there[0].version()), listOf(other.version())), shown.map { it.versions() })
+        assertEquals(shown, listOf(note, other).map { db.notes().byId(it.id) })
+        assertEquals(emptyList<Revision>(), db.revisions().byNote(note.id))
+    }
+
+    /** На том телефоне поставили пароль, а здесь тем временем правили открытую: защита ложится, но правка — в истории. */
+    @Test
+    fun защита_с_другого_телефона_не_стирает_здешнюю_правку() = runBlocking {
+        val db = Db.get(context)
+        val vm = NotesVm(ApplicationProvider.getApplicationContext<Application>())
+        vm.startup.join()
+        fun text(value: String) = listOf(Block(id = "b", html = value)).encode()
+        val synced = Note(id = "n", title = "Планы", body = text("было"), updatedAt = 1_000)
+        val salt = Crypto.newNoteSalt()
+        val key = Crypto.noteKey("пароль", salt)
+        val there = synced.copy(encrypted = true, salt = salt, body = Crypto.encrypt(key, text("было").toByteArray()).b64(), updatedAt = 1_500)
+            .laidOver(synced, foreign = false)
+
+        for ((mine, history) in listOf("правка здесь" to listOf(text("правка здесь")), "было" to emptyList())) {
+            db.clearAllTables()
+            db.notes().put(synced)
+            if (mine != "было") assertTrue(vm.put(synced.copy(body = text(mine), updatedAt = 2_000), revision = true, seen = Seen(1_000)))
+            val received = readPackage(packageOf(listOf(there), "отправитель", emptyList()) { error(it) })!!
+            val plan = planApply(listOf(db.notes().byId("n")!!), received.payload, MergeMode.NEWER) { it }
+            assertTrue(vm.applySync(plan, received))
+            assertEquals(there.body, db.notes().byId("n")!!.body)
+            assertEquals(history, db.revisions().byNote("n").map { it.body })
+        }
     }
 
     @Test

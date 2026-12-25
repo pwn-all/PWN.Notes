@@ -1105,6 +1105,10 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         true
     }
 
+    /** Перед синхронизацией: [shown] увидит другой телефон, чья опись — [theirs] ([Db.publish]). */
+    suspend fun publish(shown: List<Note>, theirs: List<SyncEntry> = emptyList()): List<Note> =
+        inVm { db.publish(shown, theirs).onEach(::redated).map { it.after } }
+
     /**
      * Записывает план синхронизации и перечитывает записанное: сверка хэшей — последнее слово,
      * после неё видно, что в хранилище лежит ровно то, что приехало. В [skipped] — id присланных заметок,
@@ -1192,13 +1196,16 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                         note.encrypted -> {
                             // Защиту поставили на другом телефоне. Открытые версии без ключа не закрыть, а
                             // оставить — значит держать текст и файлы открытыми рядом с защищённой заметкой,
-                            // пока её здесь не откроют (а могут не открыть никогда): их убираем.
-                            replaced += listOf(old.media, old.bgPhoto)
+                            // пока её здесь не откроют (а могут не открыть никогда): их убираем. Кроме правки,
+                            // которой там не видели: больше её нет нигде, и до первого открытия ([seal]) она ждёт в истории.
+                            val unseen = note.id in plan.unseen
+                            if (!unseen) replaced += listOf(old.media, old.bgPhoto)
                             db.history(note.id).filter { it.body.startsWith("[") }.forEach {
                                 replaced += it.media.orEmpty()
                                 db.revisions().drop(it.id)
                             }
                             forgetDamaged(listOf(note.id))
+                            if (unseen) db.keep(old.revision())
                         }
                         else -> {
                             // Защиту сняли на другом телефоне: версии под прежним ключом здесь не откроет уже

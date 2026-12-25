@@ -79,7 +79,7 @@ class NotesVmRulesTest {
 
         // Закрепление сверяет синхронизация: без сдвига даты на другой телефон оно не доехало бы.
         assertEquals(
-            note.copy(favorite = true, pinned = true, archived = true, updatedAt = 1_001),
+            note.copy(favorite = true, pinned = true, archived = true, updatedAt = 1_001, past = note.version()),
             stored(),
         )
         assertTrue(db.revisions().byNote(note.id).isEmpty())
@@ -94,7 +94,7 @@ class NotesVmRulesTest {
         vm.toggleArchived(opened).join()
         vm.moveToFolder(opened, "f").join()
         assertTrue(vm.put(typed))
-        assertEquals(typed.copy(archived = true, folderId = "f"), db.notes().byId(opened.id))
+        assertEquals(typed.copy(archived = true, folderId = "f", past = opened.version()), db.notes().byId(opened.id))
 
         vm.delete(opened).join()
         assertTrue(vm.put(typed.copy(title = "Ещё", updatedAt = 3_000)))
@@ -106,14 +106,15 @@ class NotesVmRulesTest {
     @Test
     fun признак_по_старой_копии_не_возвращает_старый_текст() = runBlocking {
         val seen = Note(title = "Было", body = listOf(Block(html = "текст")).encode(), updatedAt = 1_000)
-        db.notes().put(seen.copy(title = "Стало", updatedAt = 2_000))
+        val newer = seen.copy(title = "Стало", updatedAt = 2_000)
+        db.notes().put(newer)
 
         vm.togglePin(seen).join()
         assertEquals("Стало", db.notes().byId(seen.id)!!.title)
         vm.delete(seen).join()
         assertEquals("Стало", db.notes().byId(seen.id)!!.title)
         vm.restore(seen).join()
-        assertEquals(seen.copy(title = "Стало", updatedAt = 2_001, pinned = true), db.notes().byId(seen.id))
+        assertEquals(newer.copy(updatedAt = 2_001, pinned = true, past = newer.version()), db.notes().byId(seen.id))
     }
 
     @Test
