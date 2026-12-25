@@ -6,6 +6,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -67,6 +68,25 @@ class SpeechModelInstallTest {
             },
         )
         assertPreviousStays()
+    }
+
+    /** Файлы у пространств общие, а настройка своя: по ней одной движок получил бы веса чужого семейства. */
+    @Test fun model_replaced_in_another_space_goes_by_its_own_name() {
+        val prefs = Prefs(context)
+        val before = prefs.sttModel to prefs.recognizer
+        try {
+            install("новая") { it.byteInputStream() }
+            prefs.sttModel = "прежняя"
+            assertEquals("новая", sttName(context, prefs))
+            // Модель прежнего выпуска имени при себе не держит.
+            assertTrue(File(modelDir(context), "name").delete())
+            assertEquals("прежняя", sttName(context, prefs))
+            prefs.sttModel = null
+            assertNull(sttName(context, prefs))
+        } finally {
+            prefs.sttModel = before.first
+            prefs.recognizer = before.second
+        }
     }
 
     @Test fun finished_copy_replaces_the_previous_model() {

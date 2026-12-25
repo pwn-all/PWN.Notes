@@ -370,8 +370,9 @@ suspend fun importBackup(
     val wanted = vault.db.notes().allMedia() + vault.db.revisions().allMedia().filterNotNull() + listOfNotNull(vault.prefs[LIST_BG_PHOTO])
     // Уборка — только по записанному здесь: вложения, появившиеся тем временем (другое окно, ввоз), не её.
     val written = HashSet<String>()
-    // Из них — дочитанные и записанные целиком.
-    val placed = HashSet<String>()
+    // Замена повреждённым вложениям ждёт сверки копии в стороне: сорвись восстановление позже, не осталось бы ни остатка,
+    // ни её самой.
+    val repairs = HashMap<String, EphemeralFile>()
     // А до записи заметок держим сами всё, что им понадобится, — и записанное, и уже лежавшее: смена защиты или
     // уборка в другом окне иначе сочла бы эти файлы брошенными.
     val owner = Any()
@@ -427,7 +428,13 @@ suspend fun importBackup(
                             written += name
                             // Меньше блока вложение в хранилище не занимает, даже пустое.
                             files.take(Container.BLOCK.toLong())
-                            putAttachmentStreamed(context, vault, name, hashing, alive).also { placed += name }
+                            if (vault.hasAttachment(name)) {
+                                val buffer = EphemeralFile(context)
+                                repairs.put(name, buffer)?.close()
+                                buffer.outputStream().use { hashing.whileAlive(alive).copyTo(it) }
+                            } else {
+                                putAttachmentStreamed(context, vault, name, hashing, alive)
+                            }
                         }
                         received[name] = BackupFile(name, size, hashing.hex())
                     }
@@ -449,6 +456,7 @@ suspend fun importBackup(
         }
         if (!complete) throw java.io.IOException("копия неполная")
         sameSpace()
+        repairs.forEach { (name, buffer) -> putAttachment(vault, name, buffer, alive) }
         val db = vault.db
         // Не прочитавшиеся при открытии заметки и папки тоже «известны»: копия не встанет поверх того, что ещё можно спасти.
         val damaged = vault.unreadableRecords
@@ -486,13 +494,13 @@ suspend fun importBackup(
     // них бывает и открытая копия вложения, которое с тех пор закрыли защитой, — стираем сразу. Только в своём
     // пространстве: [dropFiles] стирает в открытом сейчас, а оно могло смениться.
     withContext(NonCancellable) {
+        repairs.values.forEach { it.close() }
         mediaLock.withLock {
             LiveMedia.release(owner)
             if (Vault.current === vault) {
                 // Копия не подошла, а её файл лёг туда, где здешней заметке его недоставало: не сверенный ни с чем, он
-                // остался бы за настоящий, и целая копия его уже не заменила бы. Не дочитанный — не лёг: на его месте прежний,
-                // пусть и повреждённый.
-                if (restored.getOrNull() == null) vault.deleteAttachments(namedIn(wanted, placed))
+                // остался бы за настоящий, и целая копия его уже не заменила бы.
+                if (restored.getOrNull() == null) vault.deleteAttachments(namedIn(wanted, written - repairs.keys))
                 dropFiles(context, written)
             }
         }

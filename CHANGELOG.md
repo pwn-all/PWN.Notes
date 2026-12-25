@@ -223,6 +223,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Importing the same archive again no longer brings back folders you removed.
 - Locking the app while it prepares the codes for a sync no longer crashes it.
 - The result of a restore or an import is no longer shown under the title "Export".
+- A speech model that you replaced in another space works in this one too. Dictation used it with the settings of the
+  old one and failed.
 - Cancelling the installation of a speech model keeps the one you had. Near the end it was replaced all the same.
 - A recording that waits for its transcription is still transcribed if you change the protection of the note meanwhile.
 - A place next to the equator or the zero meridian goes to the map app in plain digits. It went out as `1.0E-5`.

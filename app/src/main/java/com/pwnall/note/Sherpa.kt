@@ -75,11 +75,22 @@ private const val WINDOW_SECONDS = 12
 /** Куда кладём выбранную модель. Она одна: вторую держать негде и незачем. */
 fun modelDir(context: Context): File = File(context.filesDir, "stt-model")
 
+/**
+ * Имя установленной модели; null — здесь её не выбирали. Файлы у всех пространств одни, а настройка у каждого своя: модель,
+ * сменённую в другом пространстве, называет её папка. У поставленной прежним выпуском имени в папке нет — тогда настройка.
+ */
+fun sttName(context: Context, prefs: Prefs): String? = prefs.sttModel?.let { chosen ->
+    runCatching { File(modelDir(context), NAME).readText() }.getOrNull()?.ifEmpty { null } ?: chosen
+}
+
 /** Стоит ли модель на месте: выбор в настройках мог пережить и очистку данных. */
 fun modelInstalled(context: Context, prefs: Prefs): Boolean =
     !prefs.sttModel.isNullOrEmpty() && File(modelDir(context), TOKENS).isFile
 
 private const val TOKENS = "tokens.txt"
+
+/** Имя модели рядом с её файлами. */
+private const val NAME = "name"
 
 /**
  * Роль файла модели по имени. У моделей k2-fsa имена одинаковые во всех репозиториях, на этом
@@ -485,7 +496,8 @@ internal fun installSttFiles(
  */
 private fun swapIn(context: Context, staging: File, name: String): Boolean {
     val roles = staging.list().orEmpty().mapNotNull { modelRole(it) }.toSet()
-    val placed = sttComplete(roles) && replaceModel(modelDir(context), staging)
+    val placed = sttComplete(roles) && runCatching { File(staging, NAME).writeText(name) }.isSuccess &&
+        replaceModel(modelDir(context), staging)
     if (placed) Prefs(context).run {
         sttModel = name
         recognizer = MODEL
@@ -568,7 +580,7 @@ class SttModel private constructor(
     companion object {
         /** null — модели нет, файлы не те или движок её не принял. */
         fun open(context: Context, prefs: Prefs): SttModel? {
-            val folder = prefs.sttModel ?: return null
+            val folder = sttName(context, prefs) ?: return null
             val dir = modelDir(context)
             if (!File(dir, TOKENS).isFile) return null
             val kind = modelKind(folder) ?: return null

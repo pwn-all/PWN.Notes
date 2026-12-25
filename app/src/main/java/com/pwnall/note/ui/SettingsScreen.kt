@@ -105,6 +105,7 @@ import com.pwnall.note.fileName
 import com.pwnall.note.isLockedBackup
 import com.pwnall.note.verifyBackup
 import com.pwnall.note.importFiles
+import com.pwnall.note.sttName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -136,7 +137,7 @@ fun SettingsScreen(
     var langDialog by remember { mutableStateOf(false) }
     var engine by remember { mutableStateOf(prefs.recognizer) }
     var dictationLang by remember { mutableStateOf(prefs.dictationLanguage) }
-    var model by remember { mutableStateOf(prefs.sttModel) }
+    var model by remember { mutableStateOf(sttName(context, prefs)) }
     var modelDialog by remember { mutableStateOf(false) }
     var modelHelp by remember { mutableStateOf(false) }
     var licenses by remember { mutableStateOf(false) }
@@ -234,7 +235,7 @@ fun SettingsScreen(
                 null
             } finally {
                 installing = false
-                model = prefs.sttModel
+                model = sttName(context, prefs)
                 engine = prefs.recognizer
             }
             if (name == null) modelBad = true
@@ -255,7 +256,7 @@ fun SettingsScreen(
                 return@launch
             } finally {
                 progress(null)
-                model = prefs.sttModel
+                model = sttName(context, prefs)
                 engine = prefs.recognizer
                 grammar = prefs.grammarModel
                 ocr = prefs.ocrModel

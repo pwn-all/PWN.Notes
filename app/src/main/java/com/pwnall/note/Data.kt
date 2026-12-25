@@ -394,13 +394,17 @@ suspend fun dropFiles(context: Context, names: Collection<String>, own: Boolean 
  * [whileAlive].
  */
 fun putAttachmentStreamed(context: Context, vault: Vault, name: String, source: java.io.InputStream, alive: () -> Unit): Long {
-    val size = EphemeralFile(context).use { buffer ->
+    return EphemeralFile(context).use { buffer ->
         buffer.outputStream().use { source.whileAlive(alive).copyTo(it) }
-        vault.putAttachment(name, buffer.size, buffer.inputStream().whileAlive(alive))
+        putAttachment(vault, name, buffer, alive)
         buffer.size
     }
+}
+
+/** Вложение из готового временного файла: в хранилище — целиком или никак. */
+internal fun putAttachment(vault: Vault, name: String, buffer: EphemeralFile, alive: () -> Unit) {
+    vault.putAttachment(name, buffer.size, buffer.inputStream().whileAlive(alive))
     com.pwnall.note.ui.savedHere[name] = System.currentTimeMillis()
-    return size
 }
 
 /**

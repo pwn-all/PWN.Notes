@@ -1141,22 +1141,23 @@ class MediaLifecycleTest {
         assertFalse(exists("a.jpg"))
     }
 
-    /** Копия оборвалась на вложении, которое здесь повреждено: заменить его нечем, и уцелевшее остаётся. */
+    /** Копия оборвалась на вложении, которое здесь повреждено, или уже после него: уцелевшее остаётся, а с ним и замена из целой. */
     @Test
     fun оборванная_копия_не_стирает_повреждённого_вложения() = runBlocking {
         val bytes = ByteArray(100_000) { (it * 31).toByte() }
         val name = file(bytes)
-        save("n", null, image(name))
+        save("n", null, image(name), image(file(bytes)))
         val backup = ByteArrayOutputStream()
         exportNotes(backup, listOf(note("n")), password = null) { vault.openAttachment(it) }
         val entry = vault.space.entry(Records.attachment(name))!!
         repeat(entry.replicas) { vault.container.randomizeBlock(entry.block(entry.chunks - 1, it)) }
         assertFalse(vault.attachmentReads(name))
 
-        assertNull(importBackup(context, backup.toByteArray().copyOf(backup.size() - 50_000).inputStream(), null))
-
-        assertTrue(exists(name))
-        assertArrayEquals(bytes.copyOf(4_000), ByteArray(4_000).also { head -> vault.openAttachment(name)!!.use { java.io.DataInputStream(it).readFully(head) } })
+        for (cut in listOf(150_000, 50_000)) {
+            assertNull(importBackup(context, backup.toByteArray().copyOf(backup.size() - cut).inputStream(), null))
+            assertTrue(exists(name))
+            assertArrayEquals(bytes.copyOf(4_000), ByteArray(4_000).also { head -> vault.openAttachment(name)!!.use { java.io.DataInputStream(it).readFully(head) } })
+        }
         // Целая копия его возвращает.
         assertEquals(0, importBackup(context, backup.toByteArray().inputStream(), null))
         assertArrayEquals(bytes, raw(name))
