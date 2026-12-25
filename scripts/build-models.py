@@ -25,7 +25,7 @@ CC-BY-SA-4.0). Некоммерческие (NC), без переделок (ND)
     python3 -I scripts/build-models.py --check    # пересчитать хэши лежащих zip и сверить
     hf upload pwn-all/notes-models models . --repo-type model
 
-Скачанное кэшируется в $MODELS_CACHE (по умолчанию /tmp/notes-models-src).
+Скачанное кэшируется в $MODELS_CACHE (по умолчанию ~/.cache/notes-models-src).
 """
 
 import hashlib
@@ -43,7 +43,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app/src/main/java/com/pwnall/note"
 OUT = ROOT / "models"
-CACHE = Path(os.environ.get("MODELS_CACHE", "/tmp/notes-models-src"))
+# Не общий /tmp: чужой файл под именем скачанного, чей хэш неизвестен, ушёл бы в архив модели.
+CACHE = Path(os.environ.get("MODELS_CACHE", Path.home() / ".cache/notes-models-src"))
 HF = "https://huggingface.co"
 RELEASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models"
 MIB = 1024 * 1024
