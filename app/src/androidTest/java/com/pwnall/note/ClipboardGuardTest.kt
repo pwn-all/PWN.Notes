@@ -28,6 +28,7 @@ import com.pwnall.note.ui.MarkedCopyKey
 import com.pwnall.note.ui.MarkedCutKey
 import org.junit.Assert.assertSame
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
@@ -93,8 +94,9 @@ class ClipboardGuardTest {
         val state = TextFieldState("секрет")
         field(state)
 
-        // Слово одно: долгое нажатие выделяет его целиком и открывает меню.
-        compose.onNodeWithTag("field").performTouchInput { longClick() }
+        // Слово одно: долгое нажатие выделяет его целиком и открывает меню. Нажимаем у левого края: поле шире слова,
+        // и посередине поля слова уже нет.
+        compose.onNodeWithTag("field").performTouchInput { longClick(Offset(10f, centerY)) }
         compose.waitForIdle()
 
         val items = items()

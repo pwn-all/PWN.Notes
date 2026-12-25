@@ -146,7 +146,8 @@ class NotesVmRulesTest {
         assertTrue(db.notes().byId(emptied.id)!!.deletedAt > 0)
     }
 
-    private fun text(value: String) = listOf(Block(html = value)).encode()
+    /** Номер блока один и тот же: с новым на каждый вызов одинаковые тексты не были бы равны. */
+    private fun text(value: String) = listOf(Block(id = "b", html = value)).encode()
 
     private suspend fun history(id: String) = db.revisions().byNote(id).map { it.body }
 
@@ -258,7 +259,7 @@ class NotesVmRulesTest {
         vm.deleteFolder(parent).join()
         vm.renameFolder(child, "Иначе").join()
         vm.renameFolder(parent, "Снова").join()
-        assertEquals(listOf(Folder(id = "c", name = "Иначе")), db.folders().list())
+        assertEquals(listOf(child.copy(name = "Иначе", parentId = "")), db.folders().list())
     }
 
     @Test

@@ -373,14 +373,14 @@ class MigrationTest {
     }
 
     @Test fun small_reserve_grows_during_migration() = runBlocking {
-        // 64 блока — четверть мегабайта, а одна заметка весит три: перенос растит хранилище сам, как сеанс
+        // 256 блоков — мегабайт, меньше хранилище не растёт; а одна заметка весит три: перенос растит его сам, как сеанс
         // ([Vault.diskRoom]); «мало места» — только когда его нет у телефона.
-        Migration.start(context, "main-space-pw".toCharArray(), null, encryptedToSecond = false, blocks = 64)
+        Migration.start(context, "main-space-pw".toCharArray(), null, encryptedToSecond = false, blocks = 256)
         withTimeout(120_000) {
             while (Migration.state.value is Migration.State.Running || (Migration.state.value is Migration.State.Idle && Vault.current == null)) delay(100)
         }
         (Migration.state.value as? Migration.State.Failed)?.let { throw AssertionError("перенос не удался", it.cause) }
-        assertTrue("хранилище выросло", Vault.file(context).length() > Container.HEADER_BYTES + 64L * Container.BLOCK)
+        assertTrue("хранилище выросло", Vault.file(context).length() > Container.HEADER_BYTES + 256L * Container.BLOCK)
         assertTrue(Vault.current!!.db.note("p")!!.body.length > 3_000_000)
     }
 

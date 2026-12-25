@@ -157,7 +157,8 @@ class LockScreensTest {
         compose.waitUntil(15_000) { calls.get() == 1 }
         // Пока ключ выводится, на кнопке крутится индикатор, а сама она выключена.
         compose.onNode(hasAnyChild(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)))
-            .assertIsNotEnabled().performSemanticsAction(SemanticsActions.OnClick)
+            // Касанием: действие семантики выполняется и у выключенной кнопки.
+            .assertIsNotEnabled().performClick()
         compose.onNodeWithText(text(R.string.create_secure_note)).assertDoesNotExist()
 
         gate.complete(Unit)

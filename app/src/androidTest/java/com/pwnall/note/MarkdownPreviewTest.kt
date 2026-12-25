@@ -17,10 +17,12 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -103,12 +105,15 @@ class MarkdownPreviewTest {
         compose.onAllNodesWithText("2.").assertCountEquals(1)
     }
 
+    /** Сам знак «☑» из семантики убран: строку TalkBack читает по её состоянию. */
+    private fun ticked(state: ToggleableState) = SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, state)
+
     @Test
-    fun галочки_показаны_знаками_сделанного_и_несделанного() {
+    fun галочки_показаны_сделанными_и_несделанными() {
         preview(Block(type = BlockType.CHECK, html = "дело", done = true), Block(type = BlockType.CHECK, html = "ещё"))
 
-        compose.onAllNodesWithText("☑").assertCountEquals(1)
-        compose.onAllNodesWithText("☐").assertCountEquals(1)
+        compose.onAllNodes(ticked(ToggleableState.On) and hasText("дело")).assertCountEquals(1)
+        compose.onAllNodes(ticked(ToggleableState.Off) and hasText("ещё")).assertCountEquals(1)
     }
 
     @Test
@@ -219,7 +224,7 @@ class MarkdownPreviewTest {
             val checks = try {
                 compose.runOnIdle { blocks = markdownToBlocks(markdown) }
                 compose.waitForIdle()
-                listOf("☐", "☑").sumOf { compose.onAllNodesWithText(it).fetchSemanticsNodes().size }
+                compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)).fetchSemanticsNodes().size
             } catch (e: Throwable) {
                 throw AssertionError("зерно $seed: $markdown", e)
             }
@@ -245,6 +250,8 @@ class MarkdownPreviewTest {
         File(context.filesDir, "media").deleteRecursively()
         ActivityScenario.launch(MainActivity::class.java)
         if (note == null) {
+            // Первый кадр ждёт настроек и переноса данных — простоя Compose для этого мало.
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription(text(R.string.new_note)).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription(text(R.string.new_note)).performClick()
             compose.onNodeWithText(text(R.string.plain_note)).performClick()
         } else {
@@ -267,7 +274,8 @@ class MarkdownPreviewTest {
         field.performTextInput(typed)
 
         compose.onNodeWithContentDescription(text(R.string.mode_preview)).performClick()
-        listOf("☐", "дело", "a", "b", "1", "2").forEach { assertTrue(it, shown(it)) }
+        compose.onAllNodes(ticked(ToggleableState.Off)).assertCountEquals(1)
+        listOf("дело", "a", "b", "1", "2").forEach { assertTrue(it, shown(it)) }
 
         compose.onNodeWithContentDescription(text(R.string.mode_preview)).performClick()
         compose.switchMode(R.string.mode_markdown)
@@ -326,10 +334,7 @@ class MarkdownPreviewTest {
 /** Кнопка режима в панели заметки; на ней написан режим, в котором редактор сейчас. */
 internal fun ComposeTestRule.switchMode(current: Int) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
-    // «Меню» зовётся и ручка под заголовком, но она во всю ширину, а уголок панели — кнопка.
-    val corner = onAllNodesWithContentDescription(context.getString(R.string.menu)).fetchSemanticsNodes()
-        .minBy { it.boundsInRoot.width }
-    onNode(SemanticsMatcher("уголок панели") { it.id == corner.id }).performClick()
+    onNodeWithContentDescription(context.getString(R.string.more)).performClick()
     // Кнопка режима — в конце шторки и может не влезть в экран: жмём действием, а не пальцем.
     onNodeWithText(context.getString(current)).performSemanticsAction(SemanticsActions.OnClick)
     waitForIdle()

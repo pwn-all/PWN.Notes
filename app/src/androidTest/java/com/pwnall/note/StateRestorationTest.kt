@@ -171,6 +171,7 @@ class StateRestorationTest {
     }
 
     private fun unlock(title: String) {
+        await(card(title))
         compose.onNode(card(title)).performClick()
         await(hasText(text(R.string.password)))
         compose.onNodeWithText(text(R.string.password)).performTextInput("1234")
