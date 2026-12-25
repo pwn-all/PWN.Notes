@@ -414,7 +414,8 @@ fun UnlockNoteScreen(
         scope.launch {
             val ok = counted(prefs, "note") { onPassword(typed) }
             error = ok == false
-            if (ok != true) tries++
+            // Верный пароль сделал своё: не открыл заметку — значит, уходили, и вернуться мог другой.
+            if (ok == true) password = "" else tries++
             busy = false
         }
     }

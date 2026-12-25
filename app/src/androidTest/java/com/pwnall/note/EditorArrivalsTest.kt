@@ -388,6 +388,17 @@ class EditorArrivalsTest {
         assertTrue(stored().encrypted)
     }
 
+    /** То же, когда защита ещё ждёт файла: ушли раньше, чем она началась. */
+    @Test fun заметка_закрывается_если_ушли_пока_защита_ждала_файла() {
+        val vm = open(Block(html = "тайна"))
+        awaitTitle()
+        pickSlowFile()
+        protect { vm.closings++ }
+        deliver()
+        compose.waitUntil(30_000) { closed }
+        assertTrue(stored().encrypted)
+    }
+
     /** Дата другого окна — ровно на миллисекунду позже виденной: так ложится правка, когда часы отстают от даты заметки. */
     @Test fun избранное_из_списка_не_выдаёт_текст_другого_окна_за_виденный() {
         val vm = open(Block(html = "текст"))

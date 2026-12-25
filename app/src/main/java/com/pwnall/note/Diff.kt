@@ -481,6 +481,8 @@ data class MarkedBlock(
     val changed: Boolean get() = gone.isNotEmpty() || came.isNotEmpty()
 }
 
+private val NUMBER_MARK = Regex("""^\d+\. """)
+
 /**
  * Версия, разобранная так, чтобы её можно было показать самой заметкой, а не патчем, и всё
  * равно видеть правки: изменившаяся строка показывается одной, а не парой «было — стало», —
@@ -529,14 +531,20 @@ fun markBlocks(blocks: List<Block>, diff: List<DiffLine>): List<MarkedBlock> {
     /** Изменившийся блок. Нашлась пара — сливаем её с ним в одну размеченную строку. */
     fun emit(current: Block, span: Int) {
         flushLost()
+        // Метку строки просмотр рисует сам; другая у прежней (сняли галочку) — тоже правка, она остаётся.
+        val marker = when (current.type) {
+            BlockType.HEAD, BlockType.BULLET, BlockType.CHECK, BlockType.QUOTE -> blockLines(listOf(current.copy(html = ""))).single()
+            else -> ""
+        }
+        fun bare(line: String) = if (current.type == BlockType.NUMBER) line.replaceFirst(NUMBER_MARK, "") else line.removePrefix(marker)
         val before = if (span == 1) was[start] else null
-        val now = if (span == 1) blockLines(listOf(current)).firstOrNull() else null
-        if (before != null && now != null) {
-            val (gone, came, text) = mergeLine(before, now)
-            out += MarkedBlock(current, text, gone, came)
+        val lines = blockLines(listOf(current)).map(::bare)
+        if (before != null) {
+            val (gone, came, text) = mergeLine(bare(before), lines.single())
+            // Сдвинулся только номер — блок показывается как есть, своей разметкой.
+            out += if (gone.isEmpty() && came.isEmpty()) MarkedBlock(current) else MarkedBlock(current, text, gone, came)
             return
         }
-        val lines = blockLines(listOf(current))
         val text = lines.joinToString("\n")
         out += if (arrived || lostInside) {
             MarkedBlock(current, text, came = listOf(text.indices))

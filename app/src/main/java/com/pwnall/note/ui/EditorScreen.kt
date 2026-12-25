@@ -1092,7 +1092,6 @@ fun EditorScreen(
         // Координаты напоминания по месту при смене защиты перекладывает сам vm.rekey.
         val target = note ?: return
         converting = true
-        files.closings = vm.closings
         // Сразу, а не с ближайшим кадром: перекладка без пароля начинается мгновенно.
         LiveMedia.hold(files.holder, held())
         // Перекрытие ловит касания, но не клавиатуру: набранное в поле посреди перекладки пропало бы.
@@ -2836,6 +2835,7 @@ fun EditorScreen(
                         }
                         if (problem == null) {
                             protectDialog = false
+                            files.closings = vm.closings
                             afterFinishing { rekey(password, hint.trim()) }
                         }
                     }) { Text(stringResource(R.string.protect_action)) }
@@ -4036,7 +4036,7 @@ private fun OutsideRequests(
  * метод [EditorScreen], и ART на его размере уже отказывает классу в проверке (VerifyError).
  */
 private class EditorFiles(key: SecretKey?, private val vm: NotesVm) {
-    /** [NotesVm.closings], когда заметку открыли или начали ставить на неё защиту. */
+    /** [NotesVm.closings], когда заметку открыли или попросили поставить защиту: сама она ждёт [finishing]. */
     var closings = vm.closings
 
     /** Защищённую заметку уже закрыли, хотя экран ещё не ушёл: выгружать её нельзя. */

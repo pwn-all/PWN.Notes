@@ -143,6 +143,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - An attachment whose line is pasted twice in Markdown mode is two attachments. Deleting one removed both.
 - The question before a backup counts the notes in the trash, which the backup contains, and names their number.
 - An attachment is deleted also if its transcription or recognised text arrives while the app asks. It stayed.
+- The history shows a changed line of a list, a heading or a quote with its mark once. A changed third item read
+  "3. 3. 1. text".
 - A long note no longer holds up the screen while an older version is compared with it.
 - A link of a note to itself no longer opens the note on top of itself. "Back" had to be pressed twice, and could stop
   working if the protection was changed in a second window.

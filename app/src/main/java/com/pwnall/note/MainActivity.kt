@@ -720,8 +720,11 @@ private fun App(
                                 push(if (target.encrypted) Screen.Unlock(target.id) else Screen.Editor(target.id, null))
                             }
                         },
-                        // Защиту сняли или поставили: экран тот же, ключ на нём другой.
-                        onRekey = { fresh -> replace(Screen.Editor(screen.noteId, fresh)) },
+                        // Защиту сняли или поставили: экран тот же, ключ на нём другой. Ушли посреди этого из защищённой
+                        // заметки — её в стопке уже нет, и на её месте лежит список.
+                        onRekey = { fresh ->
+                            if ((stack.lastOrNull() as? Screen.Editor)?.noteId == screen.noteId) replace(Screen.Editor(screen.noteId, fresh))
+                        },
                     ) {
                         pop()
                         switchTo?.let { stack = listOf(Screen.Notes, it.target) }

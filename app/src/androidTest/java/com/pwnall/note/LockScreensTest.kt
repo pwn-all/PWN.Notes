@@ -204,6 +204,17 @@ class LockScreensTest {
         compose.onNodeWithText(text(R.string.wrong_password)).assertDoesNotExist()
     }
 
+    /** Верный пароль заметку не открыл: из приложения уходили, пока он проверялся. Вернувшемуся его не показываем. */
+    @Test
+    fun верный_пароль_в_поле_не_остаётся() {
+        showUnlock { tried += it; true }
+
+        passwordField.performTextInput("secret")
+        open()
+        compose.waitUntil(15_000) { tried.size == 1 && !exists("secret") && exists(text(R.string.open_note_action)) }
+        compose.onNode(hasText("secret") and hasSetTextAction()).assertDoesNotExist()
+    }
+
     @Test
     fun пока_пароль_проверяется_кнопка_занята() {
         val answer = CompletableDeferred<Boolean>()

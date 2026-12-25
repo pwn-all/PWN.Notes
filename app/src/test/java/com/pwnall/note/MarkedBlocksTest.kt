@@ -125,6 +125,25 @@ class MarkedBlocksTest {
         assertTrue(rows[0].gone.isEmpty())
     }
 
+    /** Метку строки рисует просмотр: в самом тексте она стояла бы второй раз, а у нумерованного — ещё и с чужим номером. */
+    @Test
+    fun `метка строки не входит в правку`() {
+        for (type in listOf(BlockType.HEAD, BlockType.BULLET, BlockType.NUMBER, BlockType.CHECK, BlockType.QUOTE)) {
+            fun row(value: String) = Block(type = type, html = value)
+            val changed = marked(listOf(row("раз"), row("два"), row("три")), listOf(row("раз"), row("два"), row("три четыре")))
+            assertEquals("$type", listOf("", "", "три четыре"), changed.map { it.text })
+            assertEquals("$type", 1, changed.last().came.size)
+            assertEquals("$type", listOf("", "новое"), marked(listOf(row("раз")), listOf(row("раз"), row("новое"))).map { it.text })
+        }
+        // Номера сдвинулись, а текст прежний — строка не помечена.
+        fun item(value: String) = Block(type = BlockType.NUMBER, html = value)
+        val shifted = marked(listOf(item("а"), item("б")), listOf(Block(type = BlockType.BULLET, html = "а"), item("б")))
+        assertEquals(listOf("[1. ]а", "б"), shifted.map(::shown))
+        // Снятая галочка — правка: прежняя видна вычеркнутой.
+        val check = Block(type = BlockType.CHECK, html = "дело")
+        assertTrue(marked(listOf(check.copy(done = true)), listOf(check)).single().run { gone.isNotEmpty() && text.startsWith("☑") })
+    }
+
     @Test
     fun `пустая таблица не останавливает разбор`() {
         // Такой блок не даёт ни одной строки, и ждать её очереди бесполезно.
