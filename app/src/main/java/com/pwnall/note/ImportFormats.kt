@@ -230,6 +230,9 @@ internal class Marks {
     }
 }
 
+/** Пробелы вёрстки HTML. */
+private val SPACING = Regex("[ \t\r\n]+")
+
 /** Ссылка чужого HTML и её конец. */
 private val ANCHOR_OPEN = tagRegex("<a\\s[^>]*>")
 private val ANCHOR_CLOSE = tagRegex("</a>")
@@ -261,9 +264,14 @@ internal fun keepInline(html: String, marks: Marks = Marks(), lost: (String) -> 
             written += it
         }
     }
+    // Переводы строк и отступы в исходнике — вёрстка: сколько бы их ни было подряд, в том числе по обе стороны тега,
+    // это один пробел. `&nbsp;` к ним не относится.
+    var spaced = true
     fun add(part: String) {
-        val text = escapeHtmlText(stripTags(part).decodeEntities())
-        if (text.isEmpty()) return
+        val source = stripTags(part).replace(SPACING, " ").let { if (spaced) it.removePrefix(" ") else it }
+        if (source.isEmpty()) return
+        spaced = source.endsWith(' ')
+        val text = escapeHtmlText(source.decodeEntities())
         // Пробел между словами новых пометок не открывает.
         write(if (text.isBlank()) written.filter { it in marks.now } else marks.now)
         out.append(text)
@@ -918,7 +926,8 @@ private fun sameText(html: String) = html.htmlToPlainText().replace(Regex("\\s+"
 
 /**
  * Текст заметки Keep. Он лежит дважды: чистым — [plain], с пустыми строками, — и в HTML, с оформлением. Строки берутся
- * из первого, а разметка — из той же строки второго; разошлись — верим второму: в нём то же и ещё оформление.
+ * из первого, а разметка — из той же строки второго; разошлись — верим второму: в нём то же и ещё оформление. У строки
+ * без оформления верим первому: пробелы подряд в HTML не различить.
  */
 private fun keepLines(plain: String, html: String): List<Block> {
     val lines = plain.split('\n').map { Block(html = escapeHtmlText(it)) }
@@ -926,7 +935,8 @@ private fun keepLines(plain: String, html: String): List<Block> {
     val marked = htmlToBlocks(html).first
     val rest = ArrayDeque(marked)
     val both = lines.map { line ->
-        if (line.html.isNotBlank() && rest.isNotEmpty() && sameText(rest.first().html) == sameText(line.html)) rest.removeFirst() else line
+        if (line.html.isBlank() || rest.isEmpty() || sameText(rest.first().html) != sameText(line.html)) return@map line
+        rest.removeFirst().let { if (it.type == BlockType.TEXT && '<' !in it.html) line else it }
     }
     return if (rest.isEmpty()) both else marked
 }

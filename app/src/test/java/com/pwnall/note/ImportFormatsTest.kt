@@ -507,7 +507,7 @@ class ImportFormatsTest {
         val note = note("План\\nХлеб & соль\\n\\nдо пятницы\\nhttps://a.b")
         val site = "TEXT <a href=\"https://e.org/?a=1&amp;b=2\">Сайт &lt;1&gt;</a> — Описание"
         assertEquals(
-            listOf("HEAD1 План", "TEXT <b>Хлеб &amp; соль</b>", "TEXT ", "TEXT <i><u>до  пятницы</u></i>", "TEXT https://a.b", site),
+            listOf("HEAD1 План", "TEXT <b>Хлеб &amp; соль</b>", "TEXT ", "TEXT <i><u>до пятницы</u></i>", "TEXT https://a.b", site),
             lines(note.blocks),
         )
         assertEquals(
@@ -515,13 +515,16 @@ class ImportFormatsTest {
         )
         // Записи разошлись: оформление не теряется.
         assertEquals(
-            listOf("HEAD1 План", "TEXT <b>Хлеб &amp; соль</b>", "TEXT <i><u>до  пятницы</u></i>"),
+            listOf("HEAD1 План", "TEXT <b>Хлеб &amp; соль</b>", "TEXT <i><u>до пятницы</u></i>"),
             lines(note("https://a.b другое").blocks).dropLast(1),
         )
         val list = parseKeep(
             """{"listContent":[{"text":"раз","textHtml":"${p("font-weight:700;", "раз")}","isChecked":true},{"text":"два","isChecked":false}]}"""
         ) { null }!!
         assertEquals(listOf("CHECK+ <b>раз</b>", "CHECK два"), lines(list.blocks))
+        // Пробелы подряд в строке без оформления — набранные: их хранит чистый текст.
+        val spaces = parseKeep("""{"title":"","textContent":"a   b","textContentHtml":"${p("", "a   b")}"}""") { null }!!
+        assertEquals(listOf("TEXT a   b"), lines(spaces.blocks))
     }
 
     @Test
@@ -928,6 +931,28 @@ type_: 1"""
         val note = parseNotionPage("<html><body><div class=\"page-body\"><p>тело</p></div></body></html>",
             "Запасное имя 1590080aa5a3802488c2e857dea7aa7e.html") { null }
         assertEquals("Запасное имя", note.title)
+    }
+
+    /** Вёрстка в 80 колонок: перевод строки в исходнике — пробел, а не строка заметки. */
+    @Test
+    fun `переводы строк и отступы исходника - один пробел`() {
+        val html = """<p>Позвонить
+            сантехнику  <b>про
+            раковину </b> и&nbsp;&nbsp;кран
+            </p><ul><li>раз
+            два</li></ul><table><tr><td>
+              Имя
+              и адрес<br>дом
+            </td></tr></table><p>a <font>  </font> b</p><pre>x
+  y</pre>"""
+        val blocks = htmlToBlocks(html).first
+        assertEquals(
+            listOf("Позвонить сантехнику <b>про раковину </b>и  кран", "раз два", "", "a b", "x\n  y"), blocks.map { it.html },
+        )
+        assertEquals(listOf(listOf("Имя и адрес\nдом")), blocks[2].rows)
+        assertEquals("Сайт о ремонте", parseNotionPage("<title>\n  Сайт\n  о ремонте\n</title><p>x</p>", "x.html") { null }.title)
+        // Жирное через перевод строки записывается разметкой и возвращается.
+        assertEquals("Позвонить сантехнику **про раковину** и  кран", inlineToMarkdown(blocks[0].html))
     }
 
     @Test
