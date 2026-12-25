@@ -190,7 +190,7 @@ class PlainModeSecurityTest {
         scenario!!.onActivity { window = it.lifecycle }
         scenario!!.moveToState(Lifecycle.State.CREATED)
         assertNotNull("обычный режим при уходе не запирается", Vault.current)
-        runBlocking { Vault.changePassword(context, old, NEW_SECRET.toCharArray(), window) }
+        TestVault.act(compose) { Vault.changePassword(context, old, NEW_SECRET.toCharArray(), window) }
         assertNull("хранилище под паролем осталось открытым в фоне", Vault.current)
     }
 

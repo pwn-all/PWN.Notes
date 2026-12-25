@@ -5,7 +5,7 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.test.runner.AndroidJUnitRunner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -42,13 +42,17 @@ object TestVault {
         }
     }
 
+    /** Замок после теста экрана: упавший тест бросает действие экрана на полпути ([act]). */
+    fun lock(compose: ComposeTestRule) = act(compose) { Vault.lock() }
+
     /**
-     * Замок после теста экрана. Упавший тест бросает действие экрана на полпути, а очередь за [Vault] оно отпускает
-     * только на часах Compose, которых без теста никто не крутит: `runBlocking { Vault.lock() }` ждал бы вечно.
+     * Действие над [Vault], пока открыт экран. Очередь за [Vault] действие экрана отпускает только на часах Compose, а в
+     * `runBlocking` их никто не крутит: он ждал бы вечно.
      */
-    fun lock(compose: ComposeTestRule) {
-        val locking = CoroutineScope(Dispatchers.IO).launch { Vault.lock() }
-        compose.waitUntil(60_000) { locking.isCompleted }
+    fun act(compose: ComposeTestRule, action: suspend () -> Unit) {
+        val acting = CoroutineScope(Dispatchers.IO).async { action() }
+        compose.waitUntil(60_000) { acting.isCompleted }
+        runBlocking { acting.await() }
     }
 
     /** [block] с хранилищем, занятым до последних блоков, — и телефон места под рост больше не даёт. */

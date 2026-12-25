@@ -75,6 +75,9 @@ class OnboardingTest {
     @Test fun обычный_режим_открывается_без_пароля_и_после_перезапуска() {
         passWelcome()
         pick(R.string.setup_mode_plain)
+        // Код восстановления показывают раньше, чем хранилище создано: без Keystore его откроет только он.
+        compose.waitUntil(15_000) { has(hasText(text(R.string.setup_recovery_title))) }
+        compose.onNodeWithText(text(R.string.create)).performClick()
         // Резерв в гигабайт заполняется случайными байтами — это время.
         compose.waitUntil(120_000) { has(list) }
         assertNotNull(Prefs(context).plainSecret)
