@@ -64,6 +64,9 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - "Add location" no longer waits without end when location is switched off on the phone, and leads to its settings.
 - The time of a reminder is picked in the format of the phone, with AM and PM where it shows them. In
   landscape it is typed: the dial covered the minutes there and was cut off.
+- A shared picture the phone cannot read, such as an SVG, is reported. The app made an empty note without a word.
+- In Markdown, a paragraph below a list or a quote stands apart from it. Other programs showed it as a part of the last
+  item, and an empty line between the two was lost when a note was edited in Markdown mode.
 - One note with an emoji at the 80th character of its title no longer stops the export of all notes to Markdown.
 - "Recommended models" of the grammar check waits while a model is being installed. A second installation took over the
   Cancel button of the first.

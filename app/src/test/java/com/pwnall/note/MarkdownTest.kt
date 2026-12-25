@@ -32,6 +32,18 @@ class MarkdownTest {
         )
     }
 
+    /** Без пустой строки абзац под цитатой или пунктом — их продолжение, и чужая программа показала бы его внутри них. */
+    @Test
+    fun `абзац под списком и цитатой отделён от них`() {
+        val quote = Block(type = BlockType.QUOTE, html = "цитата")
+        val item = Block(type = BlockType.BULLET, html = "пункт")
+        assertEquals("> цитата\n- пункт\n- пункт\n\nсвоё\n", blocksToMarkdown(listOf(quote, item, item, Block(html = "своё"))))
+        // Пустая строка между ними остаётся в заметке и после правки разметкой.
+        for (blocks in listOf(listOf(item, Block(), Block(html = "своё")), listOf(quote, Block(html = "своё")))) {
+            assertEquals(blocks.map { it.type to it.html }, markdownToBlocks(blocksToMarkdown(blocks)).map { it.type to it.html })
+        }
+    }
+
     @Test
     fun `нумерация начинается заново после другого блока`() {
         val blocks = listOf(

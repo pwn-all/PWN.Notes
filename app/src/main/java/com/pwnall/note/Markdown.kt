@@ -232,6 +232,9 @@ private fun fileLink(block: Block): String {
     return "[" + inlineToMarkdown(escapeHtmlText(name)) + "](" + mediaPath(block.file) + ")"
 }
 
+/** Блоки, что стоят в Markdown строка к строке. */
+private val LINE_TYPES = setOf(BlockType.BULLET, BlockType.NUMBER, BlockType.CHECK, BlockType.QUOTE)
+
 /**
  * Тело заметки в Markdown. Заголовок сюда не входит — его добавляет вызывающий,
  * потому что в файле он идёт первой строкой, а в тексте для «Поделиться» — нет.
@@ -239,8 +242,12 @@ private fun fileLink(block: Block): String {
 fun blocksToMarkdown(blocks: List<Block>): String {
     val out = StringBuilder()
     var number = 0
+    var last: BlockType? = null
     blocks.forEach { block ->
         if (block.type != BlockType.NUMBER) number = 0
+        // Строка сразу под пунктом или цитатой — их продолжение: абзац ушёл бы в них.
+        if (last in LINE_TYPES && block.type !in LINE_TYPES) out.append('\n')
+        last = block.type
         when (block.type) {
             // Уровень заголовка едет вместе с блоком; 0 — набранный кнопкой, у него всегда `##`.
             BlockType.HEAD -> out.append("#".repeat(if (block.level in 1..6) block.level else 2))

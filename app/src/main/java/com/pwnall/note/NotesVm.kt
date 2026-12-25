@@ -50,6 +50,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import javax.crypto.SecretKey
@@ -544,7 +545,8 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                 // Замок ждёт отменённую запись ([Vault.attach]): копии, которые всё равно пропадут, его не держат.
                 ensureActive()
                 val alive = { ensureActive() }
-                val input = runCatching { openShared(app, uri) }.onFailure { lost = it }.getOrNull() ?: return@forEach
+                val input = runCatching { openShared(app, uri) ?: throw IOException("nothing to read") }
+                    .onFailure { lost = it }.getOrNull() ?: return@forEach
                 val mime = runCatching { app.contentResolver.getType(uri) }.getOrNull().orEmpty()
                 val image = mime.startsWith("image/")
                 val extension = mediaExtension(mime.substringAfterLast('/', "bin"))
@@ -562,9 +564,10 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                             when {
                                 !stripLocation -> saveMedia(app, bytes, extension, null) to bytes.size.toLong()
                                 jpeg -> stripExifLocation(bytes).let { saveMedia(app, it, extension, null) to it.size.toLong() }
-                                // Не JPEG — GPS в нём не вырезать: пережимаем. Не вышло — не кладём вовсе, раз просили убрать.
+                                // Не JPEG — GPS в нём не вырезать: пережимаем. Не вышло (SVG, TIFF) — не кладём вовсе, раз
+                                // просили убрать, но и не молчим.
                                 else -> reencoded(bytes)?.let { (type, data) -> saveMedia(app, data, type, null) to data.size.toLong() }
-                                    ?: return@runCatching null
+                                    ?: throw IOException("not an image")
                             }
                         } else {
                             EphemeralFile(app).use { buffer ->

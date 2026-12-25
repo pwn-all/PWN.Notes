@@ -3,6 +3,7 @@ package com.pwnall.note
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.view.accessibility.AccessibilityEvent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -249,6 +250,26 @@ class NavigationTest {
         val note = vm.noteFromShared("", "", listOf(VaultProvider.share(context, stored, null, "Договор.pdf")))
 
         assertEquals("Договор.pdf", decodeBlocks(note.body).single { it.type == BlockType.FILE }.html)
+    }
+
+    /** Картинку, которую телефон не понимает, не кладём, но и не молчим: человек стёр бы исходник. */
+    @Test
+    fun о_непонятой_картинке_говорится() {
+        val vm = NotesVm(ApplicationProvider.getApplicationContext<Application>()).also { runBlocking { it.startup.join() } }
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val shared = VaultProvider.share(context, com.pwnall.note.ui.saveMedia(context, "<svg/>".toByteArray(), "svg", null), null, "рисунок.svg")
+        var note: Note? = null
+
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeAndWaitForEvent(
+            { note = runBlocking { vm.noteFromShared("", "", listOf(shared)) } },
+            {
+                it.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED &&
+                    context.getString(R.string.export_failed) in it.text.joinToString()
+            },
+            60_000,
+        )
+
+        assertEquals(emptyList<String>(), decodeBlocks(note!!.body).map { it.file }.filter { it.isNotEmpty() })
     }
 
     // ------------------------------------------------------------------ уведомление и виджет
