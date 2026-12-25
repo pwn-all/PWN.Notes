@@ -137,17 +137,20 @@ fun String.toSpanned(): Spanned {
     if (isEmpty()) return SpannableString("")
     // Разбор html выбрасывает табуляцию и пробел в начале строки, а поставил их человек: табуляция едет через
     // разбор другим знаком, пробел возвращается на место.
-    val parsed = HtmlCompat.fromHtml(replace("&#9;", TAB_STAND_IN), HtmlCompat.FROM_HTML_MODE_COMPACT)
+    val tab = if ("&#9;" in this) tabStandIn() else null
+    val parsed = HtmlCompat.fromHtml(if (tab == null) this else replace("&#9;", "$tab"), HtmlCompat.FROM_HTML_MODE_COMPACT)
     var end = parsed.length
     while (end > 0 && parsed[end - 1] == '\n') end--
     val out = SpannableStringBuilder(parsed, 0, end)
-    for (i in out.indices) if (out[i] == TAB_STAND_IN[0]) out.replace(i, i + 1, "\t")
+    if (tab != null) for (i in out.indices) if (out[i] == tab) out.replace(i, i + 1, "\t")
     if (LEADING_SPACE.containsMatchIn(this) && !out.startsWith(" ")) out.insert(0, " ")
     return out
 }
 
-/** Знак из области частного использования: в тексте заметки его не бывает. */
-private const val TAB_STAND_IN = "\uE009"
+/** Знак из области частного использования, которого в этой строке нет ни самого, ни кодом: значок иконочного шрифта — тоже текст. */
+private fun String.tabStandIn(): Char = ('\uE000'..'\uE0FF').firstOrNull {
+    it !in this && "&#${it.code};" !in this && !contains("&#x${it.code.toString(16)};", ignoreCase = true)
+} ?: '\uE009'
 
 /** Пробел раньше первой буквы, в том числе внутри пометки. После переноса строки это уже не начало. */
 private val LEADING_SPACE = Regex("^(?:<(?!br)[^>]+>){0,64} ")

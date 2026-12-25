@@ -445,6 +445,9 @@ class RichEditTextFormatTest {
 
         assertEquals("a&#9;b", stored)
         assertEquals("a\tb", stored.toSpanned().toString())
+        // Знаки, которыми табуляция могла бы ехать через разбор, — тоже текст.
+        val icons = "\uE009\t\uE000\uE001"
+        assertEquals(icons, icons.toStoredHtml().toSpanned().toString())
     }
 
     // ------------------------------------------------------------------ ссылки
