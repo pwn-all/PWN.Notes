@@ -339,19 +339,53 @@ class EditorArrivalsTest {
         val body = Crypto.encrypt(key, listOf(Block(html = "тайна")).encode().toByteArray()).b64()
         val vm = open(note = Note(id = "n", encrypted = true, salt = salt, body = body), key = key)
         awaitTitle()
-        fun export(outcome: Int): String {
-            slow.writeText("")
-            tap(hasContentDescription(text(R.string.menu)))
-            tap(hasText(text(R.string.export_note)))
-            tap(hasText(text(R.string.export_markdown)))
-            compose.runOnUiThread { answer(Uri.fromFile(slow)) }
-            compose.waitUntil(15_000) { compose.onAllNodes(hasText(text(outcome))).fetchSemanticsNodes().isNotEmpty() }
-            tap(hasText(text(R.string.got_it)))
-            return slow.readText()
-        }
         assertTrue("тайна" in export(R.string.done))
         compose.runOnUiThread { vm.closings++ }
         assertEquals("", export(R.string.export_failed))
+    }
+
+    /** Выгружает заметку в [slow], ждёт окна с итогом [outcome] и отдаёт записанное. */
+    private fun export(outcome: Int): String {
+        slow.writeText("")
+        tap(hasContentDescription(text(R.string.menu)))
+        tap(hasText(text(R.string.export_note)))
+        tap(hasText(text(R.string.export_markdown)))
+        compose.runOnUiThread { answer(Uri.fromFile(slow)) }
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText(text(outcome))).fetchSemanticsNodes().isNotEmpty() }
+        tap(hasText(text(R.string.got_it)))
+        return slow.readText()
+    }
+
+    /** Ставит пароль; [meanwhile] — сразу за нажатием, в том же кадре: ключ выводится сотни миллисекунд. */
+    private fun protect(meanwhile: () -> Unit = {}) {
+        tap(hasContentDescription(text(R.string.menu)))
+        tap(hasText(text(R.string.protect_note)))
+        listOf(R.string.password, R.string.confirm_password).forEach { compose.onNode(hasText(text(it))).performTextInput("12345678") }
+        val press = compose.onNode(hasText(text(R.string.protect_action)) and hasClickAction()).fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        compose.runOnUiThread {
+            press()
+            meanwhile()
+        }
+    }
+
+    /** Уходы, пока заметка была открытой, её не закрывали: выгружать её можно и под защитой, поставленной после них. */
+    @Test fun защищённая_после_возвращения_заметка_выгружается() {
+        val vm = open(Block(html = "тайна"))
+        awaitTitle()
+        compose.runOnUiThread { vm.closings++ }
+        protect()
+        compose.waitUntil(30_000) { stored().encrypted }
+        assertTrue("тайна" in export(R.string.done))
+        assertFalse(closed)
+    }
+
+    /** Ушли посреди постановки защиты: уход видел открытую заметку и её не закрыл, а вернуться можно к расшифрованной. */
+    @Test fun заметка_закрывается_если_ушли_пока_ставилась_защита() {
+        val vm = open(Block(html = "тайна"))
+        awaitTitle()
+        protect { vm.closings++ }
+        compose.waitUntil(30_000) { closed }
+        assertTrue(stored().encrypted)
     }
 
     /** Дата другого окна — ровно на миллисекунду позже виденной: так ложится правка, когда часы отстают от даты заметки. */

@@ -811,14 +811,14 @@ class Vault private constructor(
                     when (entry.type) {
                         Records.NOTE -> {
                             val record = json.decodeFromString<NoteRecord>(text)
-                            db.notes().put(record.note.copy(bioWrapped = record.bioWrapped))
+                            db.notes().put(record.note.copy(bioWrapped = record.bioWrapped).readable())
                             if (record.links.isNotEmpty()) db.links().put(record.links.map { NoteLink(record.note.id, it) })
                             if (record.alertAt > 0) db.alerts().put(Alert(record.note.id, record.alertAt, record.alertPlace))
                         }
                         // Номер версии из непрочитанной когда-то записи мог достаться другой: повтор не вправе запереть хранилище.
                         Records.REVISIONS -> json.decodeFromString<List<Revision>>(text)
                             .forEach { versions += db.revisions().put(if (it.id in versions) it.copy(id = 0) else it) }
-                        Records.FOLDER -> db.folders().put(json.decodeFromString<Folder>(text))
+                        Records.FOLDER -> db.folders().put(json.decodeFromString<Folder>(text).readable())
                         Records.PREFS -> prefs = json.decodeFromString<Map<String, String>>(text)
                     }
                 } catch (_: SerializationException) {

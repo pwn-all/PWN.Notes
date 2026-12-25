@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.isSensitiveData
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import com.pwnall.note.Strength
+import com.pwnall.note.TITLE_MAX
 import android.text.format.DateUtils
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -444,9 +445,12 @@ fun UnlockNoteScreen(
                 LockBadge()
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    note.title.ifBlank { stringResource(R.string.untitled) },
+                    note.title.take(TITLE_MAX).ifBlank { stringResource(R.string.untitled) },
                     fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold,
+                    // Поле пароля под заголовком остаётся на экране и у самого длинного.
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.headingText(),
                 )

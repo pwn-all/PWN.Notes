@@ -79,6 +79,7 @@ import com.pwnall.note.Graph
 import com.pwnall.note.Note
 import com.pwnall.note.NoteTitle
 import com.pwnall.note.NotesVm
+import com.pwnall.note.TITLE_MAX
 import com.pwnall.note.R
 import com.pwnall.note.allLinks
 import com.pwnall.note.asListDate
@@ -523,7 +524,7 @@ fun GraphScreen(vm: NotesVm, onOpen: (String) -> Unit, onBack: () -> Unit) {
             // и выбранная в панели заметка в графе не появлялась вовсе.
             val all = allLinks(open, links.filter { it.fromId in ids && it.toId in ids })
             val connected = all.flatMap { listOf(it.fromId, it.toId) }.toSet()
-            val titles = open.filter { it.id in connected }.map { NoteTitle(it.id, it.title.ifBlank { "…" }) }
+            val titles = open.filter { it.id in connected }.map { NoteTitle(it.id, it.title.take(TITLE_MAX).ifBlank { "…" }) }
             layoutGraph(titles, all) { ensureActive() }
         }
     }

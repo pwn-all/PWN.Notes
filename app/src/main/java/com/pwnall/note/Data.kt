@@ -854,10 +854,17 @@ private const val SHORT = "id, '' AS title, '' AS body, '' AS preview, substr(ta
     "'' AS attached, substr(past, 1, 4096) AS past"
 
 /**
- * Заметка и папка из чужой копии или пакета — такими, чтобы строку прочёл любой запрос. Списки файлов и папок читаются
- * целиком, и строка больше окна курсора роняла бы приложение при каждом запуске. Настоящие далеко не так длинны.
+ * Заметка и папка из копии, пакета и самого хранилища — такими, чтобы их прочёл любой запрос и показал список: строка
+ * больше окна курсора и мегабайты в карточке роняли бы приложение при каждом запуске. Настоящие далеко не так длинны,
+ * а длинный заголовок бывает и настоящим: его режут там, где показывают ([TITLE_MAX]).
  */
-internal fun Note.readable() = copy(media = readableFiles(media), bgPhoto = bgPhoto.take(NAME_MAX))
+internal fun Note.readable() = copy(
+    preview = preview.take(TITLE_MAX),
+    tag = tag.take(4 * TITLE_MAX),
+    hint = hint.take(TITLE_MAX),
+    media = readableFiles(media),
+    bgPhoto = bgPhoto.take(NAME_MAX),
+)
 
 /** Мегабайт имён файлов — это десятки тысяч вложений: больше бывает только в подделке. Знак — до трёх байт. */
 internal fun readableFiles(media: String): String =

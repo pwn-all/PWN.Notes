@@ -1191,9 +1191,10 @@ class MediaLifecycleTest {
         exportNotes(
             backup,
             BackupContent(
-                notes = listOf(Note(id = "long", title = long, media = long, bgPhoto = long, salt = long, hint = long, folderId = long)),
+                notes = listOf(Note(id = "long", title = long, preview = long, tag = long, media = long, bgPhoto = long, salt = long, hint = long, folderId = long)),
                 revisions = listOf(Revision(noteId = "long", title = long, body = "[]", at = 1, media = long)),
                 folders = listOf(Folder(id = "f", name = long, parentId = long)),
+                prefs = mapOf("list_bg_opacity" to "NaN", "list_bg_blur" to "Infinity"),
                 attachments = emptyList(),
             ),
             password = null,
@@ -1204,7 +1205,11 @@ class MediaLifecycleTest {
         assertEquals("long", db.notes().titles().single { it.title.startsWith("аа") }.id)
         assertEquals(1, db.notes().allMedia().count { it.startsWith("аа") })
         assertEquals(1, db.revisions().allMedia().count { it.orEmpty().startsWith("аа") })
-        assertNotNull(db.note("long"))
+        assertEquals(TITLE_MAX, db.note("long")!!.preview.length)
+        // «NaN» — тоже число, но ползунок на нём падает.
+        vault.prefs["list_bg_opacity"] = "NaN"
+        assertEquals(1f to 0f, Prefs(context).listBackground.run { bgOpacity to bgBlur })
+        listOf("list_bg_opacity", "list_bg_blur").forEach { vault.prefs[it] = null }
     }
 
     /** Выгрузка поверх прежнего файла длиннее новой: хвоста от него не остаётся. */

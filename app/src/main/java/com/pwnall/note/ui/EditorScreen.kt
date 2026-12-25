@@ -1092,6 +1092,7 @@ fun EditorScreen(
         // Координаты напоминания по месту при смене защиты перекладывает сам vm.rekey.
         val target = note ?: return
         converting = true
+        files.closings = vm.closings
         // Сразу, а не с ближайшим кадром: перекладка без пароля начинается мгновенно.
         LiveMedia.hold(files.holder, held())
         // Перекрытие ловит касания, но не клавиатуру: набранное в поле посреди перекладки пропало бы.
@@ -1132,14 +1133,17 @@ fun EditorScreen(
             blocks.addAll(moved)
             savedSnapshot = snapshot()
             converting = false
-            onRekey(fresh)
+            // Ушли из приложения, пока шла перекладка: на экране она была ещё открытой, и уход её не закрыл.
+            if (files.shut) onBack() else onRekey(fresh)
             // Их файлы легли под прежним ключом — переводим под новый и вставляем как обычно.
-            if (files.late.isNotEmpty()) {
+            // Без отмены и с записью: закрытый здесь же экран иначе унёс бы их.
+            if (files.late.isNotEmpty()) withContext(NonCancellable) {
                 val arrived = files.late.toList()
                 files.late.clear()
                 // Прежние имена отпускаем сразу: иначе [NotesVm.adopt] не стёр бы старые копии.
                 LiveMedia.hold(files.holder, held())
                 arrived.forEach { (block, savedWith) -> settle(block, savedWith)?.let { insertMedia(it) } }
+                flush()
             }
         }
     }
@@ -4032,9 +4036,10 @@ private fun OutsideRequests(
  * метод [EditorScreen], и ART на его размере уже отказывает классу в проверке (VerifyError).
  */
 private class EditorFiles(key: SecretKey?, private val vm: NotesVm) {
-    private val closings = vm.closings
+    /** [NotesVm.closings], когда заметку открыли или начали ставить на неё защиту. */
+    var closings = vm.closings
 
-    /** Защищённую заметку уже закрыли ([NotesVm.closings]), хотя экран ещё не ушёл: выгружать её нельзя. */
+    /** Защищённую заметку уже закрыли, хотя экран ещё не ушёл: выгружать её нельзя. */
     val shut get() = keyNow != null && vm.closings != closings
 
     /** Вложения, доехавшие посреди смены защиты, — с ключом, под которым их сохранили. */

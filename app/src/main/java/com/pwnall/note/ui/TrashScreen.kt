@@ -29,11 +29,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pwnall.note.Note
 import com.pwnall.note.NotesVm
+import com.pwnall.note.TITLE_MAX
 import com.pwnall.note.R
 import com.pwnall.note.asListDate
 
@@ -126,8 +128,10 @@ private fun TrashCard(note: Note, onRestore: () -> Unit, onPurge: () -> Unit) {
             .padding(16.dp),
     ) {
         Text(
-            note.title.ifBlank { stringResource(R.string.untitled) },
+            note.title.take(TITLE_MAX).ifBlank { stringResource(R.string.untitled) },
             fontWeight = FontWeight.Medium,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(

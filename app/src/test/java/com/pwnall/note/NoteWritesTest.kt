@@ -25,7 +25,7 @@ class NoteWritesTest {
                 // Насовсем — после сверки лежащей строки с той, что решили стереть (erase).
                 "NotesVm.kt" to "dao.drop(id)",
                 // Чтение хранилища в пустую базу.
-                "Vault.kt" to "db.notes().put(record.note.copy(bioWrapped = record.bioWrapped))",
+                "Vault.kt" to "db.notes().put(record.note.copy(bioWrapped = record.bioWrapped).readable())",
             ),
             found.sortedBy { it.first },
         )

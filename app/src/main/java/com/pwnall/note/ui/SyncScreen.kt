@@ -104,6 +104,7 @@ import com.pwnall.note.FrameStream
 import com.pwnall.note.MANIFEST_LIMIT
 import com.pwnall.note.MergeMode
 import com.pwnall.note.Note
+import com.pwnall.note.NAME_MAX
 import com.pwnall.note.NotesVm
 import com.pwnall.note.PACKAGE_LIMIT
 import com.pwnall.note.QR_FRAME_MS
@@ -425,10 +426,12 @@ fun SyncScreen(vm: NotesVm, activity: Activity, onBack: () -> Unit) {
                     }
 
                     is Step.Review -> ReviewStep(
-                        plan = remember(current, mode, notes) {
-                            planApply(mine(), current.received.payload, mode, copyTitle)
-                        },
-                        from = current.received.payload.device,
+                        // Хэши всех присланных и своих заметок — не на главном потоке. До ответа — прежний счёт, но без «Применить».
+                        planned = produceState<Pair<MergeMode, ApplyPlan>?>(null, current, mode, notes) {
+                            val mine = mine()
+                            value = mode to withContext(Dispatchers.Default) { planApply(mine, current.received.payload, mode, copyTitle) }
+                        }.value,
+                        from = current.received.payload.device.take(NAME_MAX),
                         attachments = current.received.files.size,
                         restores = produceState(false, current) {
                             // Присланное возвращает вложение, чьи блоки здесь потеряны, — и когда заметки совпали все.
@@ -578,7 +581,7 @@ private fun SendPlanStep(ready: Step.Ready, onShow: () -> Unit) {
 /** Что изменится в базе этого телефона. Ровно этот же план потом и пишется. */
 @Composable
 private fun ReviewStep(
-    plan: ApplyPlan,
+    planned: Pair<MergeMode, ApplyPlan>?,
     from: String,
     attachments: Int,
     restores: Boolean,
@@ -588,6 +591,7 @@ private fun ReviewStep(
 ) {
     Title(stringResource(R.string.sync_plan_title))
     if (from.isNotBlank()) Hint(stringResource(R.string.sync_from, from))
+    val (counted, plan) = planned ?: return Spinner()
     Column(
         Modifier
             .fillMaxWidth()
@@ -625,7 +629,7 @@ private fun ReviewStep(
         ModeRow(stringResource(R.string.sync_mode_both), mode == MergeMode.BOTH) { onMode(MergeMode.BOTH) }
         ModeRow(stringResource(R.string.sync_mode_incoming), mode == MergeMode.INCOMING) { onMode(MergeMode.INCOMING) }
     }
-    Action(stringResource(R.string.sync_apply), enabled = plan.changes > 0 || restores, onClick = onApply)
+    Action(stringResource(R.string.sync_apply), enabled = counted == mode && (plan.changes > 0 || restores), onClick = onApply)
 }
 
 @Composable

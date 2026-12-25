@@ -14,10 +14,7 @@ import android.text.format.DateUtils
 import androidx.room.withTransaction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
+import com.pwnall.note.vault.Space
 import java.io.File
 import java.io.FileInputStream
 import java.security.KeyStore
@@ -25,6 +22,11 @@ import java.security.ProviderException
 import java.util.Calendar
 import java.util.UUID
 import javax.crypto.KeyGenerator
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -63,6 +65,20 @@ class VaultDeviceTest {
         assertEquals(listOf("target"), db.links().from(note.id))
         assertEquals("previous body", db.history(note.id).single().body)
         assertTrue(db.dirty().isEmpty())
+    }
+
+    /** Запись с полем в мегабайты уже лежит в хранилище: список папок и карточка заметки читают её короткой. */
+    @Test fun stored_megabyte_fields_are_loaded_short() = runBlocking {
+        val long = "а".repeat(1_500_000)
+        db.notes().put(Note(id = "long", title = "kept", preview = long, tag = long))
+        val folder = Json.encodeToString(Folder(id = "long", name = long)).toByteArray()
+        assertTrue(Vault.current!!.persist.flush())
+        Vault.current!!.space.commit(listOf(Space.Change.Put(Records.folder("long"), Records.FOLDER, folder)))
+        TestVault.reopen(context)
+        assertEquals(NAME_MAX, db.folders().list().single { it.id == "long" }.name.length)
+        val note = db.notes().fitting("long")!!
+        assertEquals("kept", note.title)
+        assertEquals(TITLE_MAX, note.preview.length)
     }
 
     @Test fun observer_saves_without_explicit_flush() = runBlocking {

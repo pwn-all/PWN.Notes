@@ -667,6 +667,7 @@ private fun App(
             Screen.NewSecure -> CreateSecureNoteScreen(
                 onBack = { pop() },
                 onCreate = { title, password, hint, bio ->
+                    val before = vm.closings
                     val salt = Crypto.newNoteSalt()
                     val key = withContext(Dispatchers.Default) { Crypto.noteKey(password, salt) }
                     val note = Note(
@@ -688,7 +689,8 @@ private fun App(
                     // Обёртка ключа лежит в самой заметке — под ключами пространства, а не в настройках.
                     val saved = note.copy(bioUnlock = wrapped != null, bioWrapped = wrapped.orEmpty())
                     vm.put(saved)
-                    replace(Screen.Editor(saved.id, key))
+                    // Ушли, пока выводился ключ: открытой защищённая заметка фон не переживает и новой.
+                    if (vm.closings == before) replace(Screen.Editor(saved.id, key)) else pop()
                 },
             )
 
@@ -737,6 +739,7 @@ private fun App(
                         canUseBio = target.bioUnlock && target.bioWrapped.isNotEmpty() && strongBiometricsAvailable(activity),
                         onBack = { pop() },
                         onPassword = { password ->
+                            val before = vm.closings
                             // Соль и тело приезжают и в чужой копии: битые — это «не тот пароль», а не падение.
                             val key = withContext(Dispatchers.Default) {
                                 runCatching { Crypto.noteKey(password, target.salt) }.getOrNull()
@@ -747,8 +750,8 @@ private fun App(
                                 runCatching { withContext(NonCancellable) { vm.upgradeSalt(target, password, key) } }
                                 // Проверка идёт без отмены ([com.pwnall.note.ui.counted]): ушли с экрана, пока
                                 // выводился ключ, — заметку поверх того, что сверху теперь, не открываем.
-                                // Ушли из приложения — тоже: расшифрованное закрылось с уходом, и открывать его в фоне некому.
-                                if (stack.lastOrNull() == screen && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                // Уходили из приложения — тоже, даже если уже вернулись: вернуться мог и другой.
+                                if (stack.lastOrNull() == screen && vm.closings == before) {
                                     replace(Screen.Editor(target.id, key))
                                 }
                             }

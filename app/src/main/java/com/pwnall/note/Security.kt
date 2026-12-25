@@ -344,6 +344,9 @@ class Prefs(context: Context) {
 
     private fun text(key: String): String? = Vault.current?.prefs?.get(key)
 
+    /** Настройки вида приносит и чужая копия: «NaN» — тоже число, но ползунок на нём падает. */
+    private fun number(key: String): Float? = text(key)?.toFloatOrNull()?.takeIf { it.isFinite() }
+
     private fun put(key: String, value: String?) {
         Vault.current?.prefs?.set(key, value?.ifEmpty { null })
     }
@@ -451,8 +454,8 @@ class Prefs(context: Context) {
         get() = Note(
             bgColour = text("list_bg_colour")?.toIntOrNull() ?: 0,
             bgPhoto = text(LIST_BG_PHOTO).orEmpty(),
-            bgOpacity = text("list_bg_opacity")?.toFloatOrNull() ?: 1f,
-            bgBlur = text("list_bg_blur")?.toFloatOrNull() ?: 0f,
+            bgOpacity = number("list_bg_opacity") ?: 1f,
+            bgBlur = number("list_bg_blur") ?: 0f,
         )
         set(v) {
             put("list_bg_colour", v.bgColour.takeIf { it != 0 }?.toString())
