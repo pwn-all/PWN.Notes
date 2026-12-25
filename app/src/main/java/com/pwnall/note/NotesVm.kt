@@ -391,12 +391,13 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                     }.let { if (it.sameAs(stored)) stored else it }
                 }
             }?.also {
-                // В одной транзакции с датой ([Db.write]): следующее сохранение того же окна иначе сочло бы это чужим.
-                seen.held = incoming
                 // Связи — по тексту этой заметки. Если заметку с таким заголовком только что создали, ссылки на неё из
                 // других начнут находиться лишь после их сохранения: полный пересчёт при каждом переименовании обошёлся
                 // бы дороже, чем стоит эта точность.
                 if (it.before?.body != it.after.body || it.before.title != it.after.title) db.relink(listOf(it.after))
+                // В одной транзакции с датой ([Db.write]): следующее сохранение того же окна иначе сочло бы это чужим. Но
+                // последним: отменённая транзакция откатится, и правка, которую сочли бы уже лежащей, пропала бы.
+                seen.held = incoming
             }
         } ?: return false
         val before = written.before
