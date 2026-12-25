@@ -102,22 +102,26 @@ class Container internal constructor(
         writeFully(bytes, rootAt(area, generation))
     }
 
-    /** Дописывает [count] случайных блоков в конец. Усечения нет и не будет. */
+    /**
+     * Дописывает [count] случайных блоков в конец. Усечения нет и не будет. На диск — через каждые [TAIL_CHECK] блоков:
+     * дальше от конца [healTail] нулей не ищет, а в резерве секретных пространств они остались бы навсегда.
+     */
     fun grow(count: Int) {
         require(count > 0)
         val filler = VaultCrypto.Filler()
         val chunk = ByteArray(1 shl 20)
         var left = count.toLong() * BLOCK
         // Не с конца файла: рост, оборванный посреди блока, сдвинул бы все следующие.
-        var at = HEADER_BYTES + blocks.toLong() * BLOCK
+        val from = HEADER_BYTES + blocks.toLong() * BLOCK
+        var at = from
         while (left > 0) {
             val take = minOf(left, chunk.size.toLong()).toInt()
             filler.fill(chunk, 0, take)
             writeFully(chunk, at, take)
             at += take
             left -= take
+            if (left == 0L || (at - from) % (TAIL_CHECK.toLong() * BLOCK) == 0L) force(true)
         }
-        force(true)
         blocks = sizeInBlocks()
     }
 

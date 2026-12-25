@@ -586,9 +586,9 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
             } }
             // Из присланного дошло не всё: молчать нельзя — человек стёр бы исходник.
             lost?.let { saveFailed(app, it) }
-            val body = blocks.ifEmpty { listOf(Block()) }
+            val (title, body) = shortTitle(subject, blocks.ifEmpty { listOf(Block()) })
             val note = Note(
-                title = subject.take(120),
+                title = title,
                 body = body.encode(),
                 preview = plainOf(body).take(400),
                 plain = plainOf(body),

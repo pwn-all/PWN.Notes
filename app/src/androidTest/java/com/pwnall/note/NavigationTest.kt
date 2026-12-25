@@ -230,7 +230,7 @@ class NavigationTest {
 
         val note = vm.noteFromShared("т".repeat(200), "<b>x</b> & y\nстрока2", emptyList())
 
-        assertEquals("т".repeat(120), note.title)
+        assertEquals("т".repeat(200), note.title)
         assertEquals("f", note.folderId)
         val blocks = decodeBlocks(note.body)
         assertEquals(listOf(BlockType.TEXT, BlockType.TEXT), blocks.map { it.type })

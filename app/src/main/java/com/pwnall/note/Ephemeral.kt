@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
 import android.os.ProxyFileDescriptorCallback
+import android.os.StatFs
 import android.os.storage.StorageManager
 import android.system.ErrnoException
 import android.system.OsConstants
@@ -118,11 +119,11 @@ object ProxyFd {
     }
 }
 
-/** Запись [count] байт в [file]: не вышла, потому что телефон полон, — [Space.NoSpaceException], а не «файл не читается». */
-internal inline fun <T> orNoSpace(file: File, count: Int, write: () -> T): T = try {
+/** Запись [count] байт: не вышла, потому что свободно меньше ([free]), — [Space.NoSpaceException], а не «файл не читается». */
+internal inline fun <T> orNoSpace(free: () -> Long, count: Int, write: () -> T): T = try {
     write()
 } catch (e: IOException) {
-    throw if (file.usableSpace < count) Space.NoSpaceException() else e
+    throw if (free() < count) Space.NoSpaceException() else e
 }
 
 /**
@@ -176,7 +177,7 @@ class EphemeralFile(context: Context) : RandomSource {
         crypt(position, from, offset, count, sealed, 0)
         val buffer = ByteBuffer.wrap(sealed)
         var at = position
-        while (buffer.hasRemaining()) at += orNoSpace(file, buffer.remaining()) { channel.write(buffer, at) }
+        while (buffer.hasRemaining()) at += orNoSpace({ StatFs(file.path).availableBytes }, buffer.remaining()) { channel.write(buffer, at) }
         if (position + count > size) size = position + count
     }
 

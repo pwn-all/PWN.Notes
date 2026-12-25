@@ -56,6 +56,18 @@ class FaultInjectionTest {
         check(box.blocks > 512) { "контейнер не вырос" }
     }
 
+    /** RFC 7.5: нули после обрыва ищут в последних 16 МиБ — больше несброшенного на диск рост не держит. */
+    @Test fun `рост сбрасывает на диск не реже, чем проверяется хвост`() {
+        val file = copy(base())
+        val salt = Container.open(file, fast)!!.use { it.salt.copyOf() }
+        val channel = FaultChannel(FileChannel.open(file.toPath(), StandardOpenOption.READ, StandardOpenOption.WRITE))
+        Container(channel, salt, fast, partitioned = true).use {
+            it.grow(9_000)
+            assertEquals(9_512, it.blocks)
+        }
+        assertEquals(16L shl 20, channel.mostUnforced)
+    }
+
     @Test fun `сворачивание журнала`() = inject { box -> open(box, B).use { it.compact() } }
 
     /** RFC 6.6: между записью нового поколения и стиранием прежнего открывают оба пароля — данные одни. */

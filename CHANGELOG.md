@@ -56,6 +56,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - The import report names the properties of Obsidian notes that have no place here, and files without text. Both used
   to disappear without a word.
 - If the phone runs out of space during an import or a restore, the app says so. It blamed the file.
+- A subject longer than 120 characters that another app shares is no longer cut.
 - An imported text file that starts with a line of dashes keeps everything up to the next one. It was taken for the
   properties of an Obsidian note.
 - Several values of a Notion property arrive as separate tags, not as one word.

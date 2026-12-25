@@ -10,7 +10,6 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.zip.CRC32
@@ -32,11 +31,10 @@ class UnpackLimitsTest {
     /** Временный файл пишется раньше хранилища: полный телефон — это про место, а не про битую копию. */
     @Test
     fun `сбой записи на полном телефоне называет место`() {
-        fun disk(free: Long) = object : File("e") { override fun getUsableSpace() = free }
-        assertThrows(Space.NoSpaceException::class.java) { orNoSpace(disk(4_095), 4_096) { throw IOException() } }
+        assertThrows(Space.NoSpaceException::class.java) { orNoSpace({ 4_095 }, 4_096) { throw IOException() } }
         val other = IOException()
-        assertSame(other, assertThrows(IOException::class.java) { orNoSpace(disk(4_096), 4_096) { throw other } })
-        assertEquals(7, orNoSpace(disk(0), 1) { 7 })
+        assertSame(other, assertThrows(IOException::class.java) { orNoSpace({ 4_096 }, 4_096) { throw other } })
+        assertEquals(7, orNoSpace({ 0 }, 1) { 7 })
     }
 
     @Test

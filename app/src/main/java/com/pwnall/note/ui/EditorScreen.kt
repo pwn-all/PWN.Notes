@@ -3194,8 +3194,12 @@ fun EditorScreen(
                         // последние секунды тоже: в базе его ещё нет, а в истории оно стояло как «Сейчас».
                         if (!persist()) return@launch
                         // У версии, отложенной другим окном, и файлы открытые: в защищённую заметку — под её ключом.
-                        val restored = version.map { if (it.file.endsWith(".enc")) it else settle(it, null) ?: it }
-                        hold(version + restored)
+                        val restored = mutableListOf<Block>()
+                        version.forEach {
+                            restored += if (it.file.endsWith(".enc")) it else settle(it, null) ?: it
+                            // Сразу за каждым: на новый файл ещё ничто не ссылается, и уборка другого окна его стёрла бы.
+                            hold(version + restored)
+                        }
                         checkpoint = true
                         historyDialog = false
                         val (shownTitle, shown) = shortTitle(revision.title, restored)

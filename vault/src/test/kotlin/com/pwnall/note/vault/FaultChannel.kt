@@ -14,7 +14,7 @@ import java.nio.channels.WritableByteChannel
  * процесс больше не пишет. [transient] — сбой разовый (EIO), дальше канал исправен. [powerLoss] — сбой как
  * отключение питания: всё записанное после последнего удачного force пропадает, а с [keepLast] уцелевает только
  * последняя запись — диск переставил её раньше прочих. [failReadAt] — позиция, чтение с которой один раз откажет.
- * Заодно считает чтения корней и запросы размера файла.
+ * Заодно считает чтения корней, запросы размера файла и наибольший объём, записанный без force.
  */
 internal class FaultChannel(private val delegate: FileChannel, private val transient: Boolean = false) : FileChannel() {
     var failAt = Int.MAX_VALUE
@@ -27,6 +27,10 @@ internal class FaultChannel(private val delegate: FileChannel, private val trans
         private set
     var sizeCalls = 0
         private set
+
+    var mostUnforced = 0L
+        private set
+    private var written = 0L
 
     /** Сбой уже был: дальше канал только читает. */
     var crashed = false
@@ -47,6 +51,8 @@ internal class FaultChannel(private val delegate: FileChannel, private val trans
             fail()
             throw IOException("torn write")
         }
+        written += src.remaining()
+        mostUnforced = maxOf(mostUnforced, written)
         return delegate.write(src, position)
     }
 
@@ -57,6 +63,7 @@ internal class FaultChannel(private val delegate: FileChannel, private val trans
             throw IOException("force failed")
         }
         delegate.force(metaData)
+        written = 0
         unforced.clear()
         forcedSize = -1
     }
