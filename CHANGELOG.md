@@ -6,10 +6,16 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 
 ### Notes are not lost
 - Two windows on one note no longer overwrite each other's text without a trace: text a window has not seen goes to
-  the version history. This also holds for leaving a blank note, deleting, restoring and changing the protection.
-- An edit on a phone whose clock is behind that of the other phone survives the next sync. The older text came back, and
-  with it the older password or no password at all. A note dated years ahead by a wrong clock can be edited on either
-  phone again, once both have this version.
+  the version history. This also holds for leaving a blank note, deleting, restoring, changing the protection and after
+  marking the note as a favourite in the list.
+- An edit survives the next sync also if the clock of one phone is wrong, even by years. The older text came back, and
+  with it the older password or no password at all. Each note now knows which versions it was made from. With 4.0.4 on
+  the other phone the dates still decide.
+- If a note got a password on one phone and was edited on the other, a sync keeps the password, and the edit goes to the
+  version history. The later of the two used to win, and the other was gone. A password removed on a phone with 4.0.4 is
+  removed here only if you choose "Take the received one".
+- The text a sync replaces stays in the version history, also if the history is full and has later dates only.
+- A reminder, a place or a background no longer changes the date of a note or moves it to the top of the list.
 - The app asks before you leave a note whose last changes could not be stored, for example on a full disk.
 - Protecting or deleting a note while a recording or dictation runs finishes and stores it first. The recording used to
   be lost. If the storage is full, the recording stays on the screen until it can be saved.
@@ -142,7 +148,9 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Pictures stay sharp. A screenshot is stored in full size instead of half of it, a long one stays readable, and a note
   shows pictures as wide as the screen. Pictures added earlier keep the size they were stored in. In a note with more
   than eight pictures they share the memory of the phone and are shown less sharp.
-- A picture with a transparent background stays transparent. It used to turn black.
+- A picture with a transparent background stays transparent, also in a PDF. It used to turn black.
+- Every dialog and every sheet scrolls if it does not fit. In landscape, with a large font or with many tags the lower
+  part was cut off, such as the date filter, the last speech engines or the button to close.
 - A mirrored photo, as some front cameras store it, is attached the right way round.
 - A reminder that came due while the phone was off, or while the app was force-stopped, is shown at the next start.
 - Crafted or very long text, a crafted picture or a crafted backup no longer freezes the preview, an import or a
