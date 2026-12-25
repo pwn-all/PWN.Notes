@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -293,11 +294,8 @@ fun DrawSheet(initial: Sketch, onDone: (Sketch) -> Unit, onCancel: () -> Unit) {
                             tint = MaterialTheme.colorScheme.error,
                         )
                     }
-                    Row(
-                        Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    // На узком экране шесть кнопок в один ряд не входят: крайним не досталось бы места.
+                    FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
                         ColourDot(
                             colour = pen,
                             label = stringResource(R.string.pen_colour),

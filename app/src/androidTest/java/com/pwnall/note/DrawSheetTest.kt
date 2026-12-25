@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -37,6 +38,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.pwnall.note.ui.ColourPicker
 import com.pwnall.note.ui.DrawSheet
 import com.pwnall.note.ui.NotesTheme
+import com.pwnall.note.ui.TOUCH_TARGET
 import com.pwnall.note.ui.rasterizeSketch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,6 +91,14 @@ class DrawSheetTest {
     }
 
     private fun tool(id: Int) = compose.onNodeWithContentDescription(text(id))
+
+    @Test
+    fun на_узком_экране_всем_инструментам_хватает_места() {
+        draw()
+
+        listOf(R.string.pen_colour, R.string.background_colour, R.string.line_width, R.string.eraser, R.string.undo_stroke, R.string.redo)
+            .forEach { tool(it).assertWidthIsAtLeast(TOUCH_TARGET) }
+    }
 
     /** Касание посередине экрана — это середина холста: над ним только заголовок, под ним панель. */
     private fun tap() = compose.onNode(isDialog()).performTouchInput { click(center) }
