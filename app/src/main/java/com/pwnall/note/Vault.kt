@@ -988,9 +988,10 @@ class Persist(
         try {
             val changes = db.withTransaction {
                 val dirty = db.dirty()
+                val moved = dirty.filter { it.first == Db.MOVED }.map { it.second }.toSet()
                 val cleared = dirty.filter { it.first == Db.HISTORY_CLEARED && db.history(it.second).isEmpty() }.map { it.second }.toSet()
                 marks = if (erased) dirty.filter { (table, id) ->
-                    table != "folders" && (db.note(id) == null || table != "notes" && id in cleared)
+                    table != "folders" && id !in moved && (db.note(id) == null || table != "notes" && id in cleared)
                 } else dirty
                 val gone = marks.filter { it.first == Db.HISTORY_GONE }.mapTo(HashSet()) { it.second }
                 val histories = marks.filter { it.first == "revisions" }.mapTo(HashSet()) { it.second } + gone

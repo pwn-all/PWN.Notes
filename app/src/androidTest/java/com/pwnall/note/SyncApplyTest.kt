@@ -8,6 +8,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -147,6 +149,37 @@ class SyncApplyTest {
             assertEquals(there.body, db.notes().byId("n")!!.body)
             assertEquals(history, db.revisions().byNote("n").map { it.body })
         }
+    }
+
+    /** Места нет и отдельной заметке: пока она не легла, прежняя запись — единственная, и «удалить навсегда» её не уносит. */
+    @Test
+    fun прежний_текст_лежит_пока_не_записана_его_отдельная_заметка() = runBlocking {
+        val db = Db.get(context)
+        val vm = NotesVm(ApplicationProvider.getApplicationContext<Application>())
+        vm.startup.join()
+        val synced = Note(id = "n", encrypted = true, salt = Crypto.newNoteSalt(), body = "было", updatedAt = 1_000)
+        val there = synced.copy(salt = Crypto.newNoteSalt(), body = "там", updatedAt = 3_000).laidOver(synced, foreign = false)
+        val mine = synced.copy(body = "з".repeat(50_000), updatedAt = 2_000)
+        db.notes().put(mine)
+        checkpoint(context)
+        val received = readPackage(packageOf(listOf(there), "отправитель", emptyList()) { error(it) })!!
+        val plan = planApply(listOf(mine), received.payload, MergeMode.NEWER) { it }
+        val own = plan.copies.single().id
+        TestVault.full {
+            runBlocking {
+                db.notes().put(Note(id = "waiting", body = "п".repeat(150_000)))
+                assertTrue("синхронизация без места удалась", runCatching { vm.applySync(plan, received) }.isFailure)
+                db.notes().put(db.notes().byId("n")!!.copy(deletedAt = 1))
+                vm.purge(db.notes().byId("n")!!).join()
+
+                assertNull(db.notes().byId("n"))
+                assertNull(vault.space.entry(Records.note(own)))
+                assertNotNull("текст не лежит нигде", vault.space.entry(Records.note("n")))
+            }
+        }
+        checkpoint(context)
+        assertNotNull(vault.space.entry(Records.note(own)))
+        assertNull(vault.space.entry(Records.note("n")))
     }
 
     /** Пароль сменили на том телефоне, а здесь правили под прежним: каждый текст открывается своим паролем, второй — один раз. */

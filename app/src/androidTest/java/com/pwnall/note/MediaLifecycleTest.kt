@@ -407,7 +407,7 @@ class MediaLifecycleTest {
         }
         TestVault.full {
             runBlocking {
-                save("edited", null, text("п".repeat(150_000)), revision = false)
+                db.notes().put(note("edited").copy(body = listOf(text("п".repeat(150_000))).encode(), media = ""))
                 assertFalse(vault.persist.flush())
                 assertTrue("${vault.persist.error.value}", vault.persist.error.value is Space.NoSpaceException)
                 // На диске — прежняя заметка, и её картинка ещё нужна.

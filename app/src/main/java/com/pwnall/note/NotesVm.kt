@@ -1263,6 +1263,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                             val soon = plan.updated.firstOrNull { it.id == own } ?: there
                             val apart = if (soon?.stale(old) == true) old.asOwnNote { it }.copy(id = UUID.randomUUID().toString()) else null
                             db.revisions().move(note.id, apart?.id ?: own)
+                            db.markDirty(listOf(Db.MOVED to note.id))
                             if (apart != null) {
                                 db.write(apart.id, Seen()) { apart }
                                 writes += apart
