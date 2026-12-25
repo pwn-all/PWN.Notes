@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">تمام نوٹس ایک دستاویز میں</string>
     <string name="export_with_files">فائلوں کے ساتھ</string>
     <string name="export_markdown_done">برآمد شدہ نوٹس: %1$d</string>
+    <string name="export_protected_left">شامل نہ کیے گئے محفوظ نوٹس: %1$d۔ ہر ایک کو کھول کر اس کے اپنے مینو سے برآمد کریں، یا بیک اپ بنائیں: اس میں محفوظ نوٹس بھی انکرپٹڈ حالت میں شامل ہوتے ہیں۔</string>
     <string name="share_note">شیئر کریں</string>
     <string name="archive_empty">آرکائیو خالی ہے</string>
     <string name="filter_date">ترمیم</string>

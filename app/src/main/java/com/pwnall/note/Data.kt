@@ -378,11 +378,13 @@ suspend fun dropFiles(context: Context, names: Collection<String>, own: Boolean 
     // Ссылки считаются по всей базе — на тысячах заметок это уже не для главного потока.
     return withContext(Dispatchers.IO) {
         // Стёртая вместе с заметкой непрочитанная история ещё лежит и держала бы её файлы: сначала уходит она.
-        if (own && vault.unreadableRecords.isNotEmpty() && !vault.persist.flush()) return@withContext emptyList()
-        val dead = strays(vault, names, own)
+        // Не ушла — держит и дальше ([Vault.free]).
+        if (own && vault.unreadableRecords.isNotEmpty()) vault.persist.flush()
+        var dead = strays(vault, names, own)
         // Заметка, которая перестала ссылаться на файл (сменила защиту, потеряла версию), сначала на диск: иначе
-        // смерть процесса или сбой записи оставили бы на диске ссылку на уже стёртое вложение.
-        if (dead.isNotEmpty() && !vault.persist.flush()) return@withContext emptyList()
+        // смерть процесса или сбой записи оставили бы на диске ссылку на уже стёртое вложение. Не записалось —
+        // уходят только те, на которые ссылок на диске нет: без этого полное хранилище не освободить.
+        if (dead.isNotEmpty() && !vault.persist.flush()) dead = vault.persist.unstored(dead)
         vault.deleteAttachments(dead)
         dead
     }

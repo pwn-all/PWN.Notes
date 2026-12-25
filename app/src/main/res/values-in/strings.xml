@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">Semua catatan dalam satu dokumen</string>
     <string name="export_with_files">Dengan file</string>
     <string name="export_markdown_done">Catatan diekspor: %1$d</string>
+    <string name="export_protected_left">Catatan terlindungi yang tidak disertakan: %1$d. Buka satu per satu dan ekspor dari menunya sendiri, atau buat cadangan: catatan terlindungi ikut di dalamnya dan tetap terenkripsi.</string>
     <string name="share_note">Bagikan</string>
     <string name="archive_empty">Arsip kosong</string>
     <string name="filter_date">Diubah</string>

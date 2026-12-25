@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">Tutte le note in un documento</string>
     <string name="export_with_files">Con i file</string>
     <string name="export_markdown_done">Note esportate: %1$d</string>
+    <string name="export_protected_left">Note protette escluse: %1$d. Apri ciascuna ed esportala dal suo menu, oppure fai un backup: include anche le note protette, sempre cifrate.</string>
     <string name="share_note">Condividi</string>
     <string name="archive_empty">L’archivio è vuoto</string>
     <string name="filter_date">Modificate</string>

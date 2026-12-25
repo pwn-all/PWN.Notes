@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">Tüm notlar tek belgede</string>
     <string name="export_with_files">Dosyalarla</string>
     <string name="export_markdown_done">Dışa aktarılan not: %1$d</string>
+    <string name="export_protected_left">Dışarıda bırakılan korumalı not: %1$d. Her birini açıp kendi menüsünden dışa aktarın ya da yedek alın: yedek, korumalı notları da şifreli olarak içerir.</string>
     <string name="share_note">Paylaş</string>
     <string name="archive_empty">Arşiv boş</string>
     <string name="filter_date">Düzenlenme</string>

@@ -28,6 +28,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -371,11 +372,28 @@ fun SettingsScreen(
     // Имена файлов считаются один раз: пересчитывать дату на каждую перерисовку незачем.
     val markdownFileName = remember { "notes-${LocalDate.now()}-markdown.zip" }
     val pdfFileName = remember { "notes-${LocalDate.now()}.pdf" }
-    /** Итог выгрузки в чужой формат: сколько заметок ушло и каких вложений в файле нет; [count] null — не вышло. */
+    /**
+     * Итог выгрузки в чужой формат: сколько заметок ушло, сколько защищённых не вошло и каких вложений в файле нет;
+     * [count] null — не вышло.
+     */
     fun exported(count: Int?, missing: List<String>, notes: List<Note>): String =
         if (count == null) resources.getString(R.string.export_failed)
-        else listOfNotNull(resources.getString(R.string.export_markdown_done, count), leftOut(resources, missing, notes))
-            .joinToString("\n\n")
+        else listOfNotNull(
+            resources.getString(R.string.export_markdown_done, count),
+            notes.count { it.encrypted }.takeIf { it > 0 }?.let { resources.getString(R.string.export_protected_left, it) },
+            leftOut(resources, missing, notes),
+        ).joinToString("\n\n")
+
+    /** Выгружать нечего — файла не заводим: пустой сошёл бы за выгрузку. */
+    fun exportTo(file: String, picker: ActivityResultLauncher<String>) {
+        formatDialog = false
+        if (exportable().all { it.encrypted }) {
+            message = R.string.export to exported(0, emptyList(), exportable())
+            return
+        }
+        vm.awaitingResult = true
+        picker.launch(file)
+    }
 
     val saveMarkdown = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
@@ -1193,16 +1211,8 @@ fun SettingsScreen(
             // Резервная копия предлагается только для всех заметок: она нужна, чтобы вернуть
             // всё обратно, а копия из одной заметки такой цели не служит.
             onBackup = { formatDialog = false; exportDialog = true },
-            onMarkdown = {
-                formatDialog = false
-                vm.awaitingResult = true
-                saveMarkdown.launch(markdownFileName)
-            },
-            onPdf = {
-                formatDialog = false
-                vm.awaitingResult = true
-                savePdf.launch(pdfFileName)
-            },
+            onMarkdown = { exportTo(markdownFileName, saveMarkdown) },
+            onPdf = { exportTo(pdfFileName, savePdf) },
             onDismiss = { formatDialog = false },
         )
     }

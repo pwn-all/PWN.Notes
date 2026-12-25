@@ -573,7 +573,7 @@ class SpaceTest {
                 } catch (_: Space.NoSpaceException) { false }
                 var n = 0
                 while (fits { s.put("n$n", 1, bytes(100)) }) n++
-                // Дельты без записей добивают занятость до предела 75 %: дальше не встанет и карта.
+                // Дельты без записей добивают занятость до предела удалений, 7/8: дальше не встанет и карта.
                 var d = 0
                 while (fits { s.del("missing-$d") }) d++
                 assertTrue(index(c, p).reserve.isEmpty())
@@ -591,6 +591,28 @@ class SpaceTest {
                 assertEquals(1, s.openingScrub.repairedBlocks)
                 assertArrayEquals(bytes(100), s.get("n0"))
                 assertArrayEquals(bytes(10), s.get("after"))
+            }
+        }
+    }
+
+    /** Место освобождает только удаление: под его карту полное пространство держит запас. */
+    @Test fun `из полного пространства удаляется и большая запись`() {
+        container(8192).use { c ->
+            val p = payload()
+            Space.create(c, p).use { s ->
+                val big = 1_900L * RecordBlocks.DATA
+                s.put("bulk", 4, big, stream(big, 11))
+                var n = 0
+                while (runCatching { s.put("n$n", 1, bytes(10)) }.onFailure { assertTrue("$it", it is Space.NoSpaceException) }.isSuccess) n++
+
+                s.del("bulk")
+
+                s.put("after", 1, bytes(100_000))
+            }
+            Space.open(c, p)!!.use { s ->
+                assertNull(s.entry("bulk"))
+                assertArrayEquals(bytes(10), s.get("n0"))
+                assertArrayEquals(bytes(100_000), s.get("after"))
             }
         }
     }

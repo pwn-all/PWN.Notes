@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">كل الملاحظات في مستند واحد</string>
     <string name="export_with_files">مع الملفات</string>
     <string name="export_markdown_done">الملاحظات المصدَّرة: %1$d</string>
+    <string name="export_protected_left">ملاحظات محمية لم تُدرَج: %1$d. افتح كل واحدة منها وصدّرها من قائمتها، أو أنشئ نسخة احتياطية: فهي تشمل الملاحظات المحمية وتبقى مشفّرة.</string>
     <string name="share_note">مشاركة</string>
     <string name="archive_empty">الأرشيف فارغ</string>
     <string name="filter_date">التعديل</string>

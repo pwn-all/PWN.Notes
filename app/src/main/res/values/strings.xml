@@ -400,6 +400,7 @@
     <string name="export_pdf_desc">All notes in one document</string>
     <string name="export_with_files">With files</string>
     <string name="export_markdown_done">Notes exported: %1$d</string>
+    <string name="export_protected_left">Protected notes left out: %1$d. Open each one and export it from its own menu, or make a backup: it includes protected notes, still encrypted.</string>
     <string name="share_note">Share</string>
     <string name="archive_empty">Archive is empty</string>
     <string name="filter_date">Edited</string>

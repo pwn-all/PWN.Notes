@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">โน้ตทั้งหมดในเอกสารเดียว</string>
     <string name="export_with_files">พร้อมไฟล์</string>
     <string name="export_markdown_done">โน้ตที่ส่งออก: %1$d</string>
+    <string name="export_protected_left">โน้ตที่ป้องกันไว้ซึ่งไม่ได้รวมไว้: %1$d เปิดทีละโน้ตแล้วส่งออกจากเมนูของโน้ตนั้น หรือสำรองข้อมูล ซึ่งจะรวมโน้ตที่ป้องกันไว้ด้วยโดยยังคงเข้ารหัส</string>
     <string name="share_note">แชร์</string>
     <string name="archive_empty">คลังว่างเปล่า</string>
     <string name="filter_date">แก้ไขเมื่อ</string>

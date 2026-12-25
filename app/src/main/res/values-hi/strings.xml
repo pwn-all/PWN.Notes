@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">सभी नोट एक दस्तावेज़ में</string>
     <string name="export_with_files">फ़ाइलों के साथ</string>
     <string name="export_markdown_done">निर्यात किए गए नोट: %1$d</string>
+    <string name="export_protected_left">छोड़े गए सुरक्षित नोट: %1$d। हर एक को खोलकर उसके अपने मेनू से निर्यात करें, या बैकअप बनाएँ: उसमें सुरक्षित नोट भी एन्क्रिप्टेड रूप में होते हैं।</string>
     <string name="share_note">साझा करें</string>
     <string name="archive_empty">संग्रह खाली है</string>
     <string name="filter_date">संपादित</string>

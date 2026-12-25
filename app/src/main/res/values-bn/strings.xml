@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">সব নোট এক নথিতে</string>
     <string name="export_with_files">ফাইলসহ</string>
     <string name="export_markdown_done">রপ্তানি হওয়া নোট: %1$d</string>
+    <string name="export_protected_left">বাদ পড়া সুরক্ষিত নোট: %1$d। প্রতিটি খুলে তার নিজের মেনু থেকে রপ্তানি করুন, অথবা একটি ব্যাকআপ নিন: তাতে সুরক্ষিত নোটও এনক্রিপ্টেড অবস্থায় থাকে।</string>
     <string name="share_note">শেয়ার</string>
     <string name="archive_empty">সংরক্ষণাগার খালি</string>
     <string name="filter_date">সম্পাদিত</string>

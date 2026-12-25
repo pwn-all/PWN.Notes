@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">همهٔ یادداشت‌ها در یک سند</string>
     <string name="export_with_files">همراه با فایل‌ها</string>
     <string name="export_markdown_done">یادداشت‌های برون‌ریزی‌شده: %1$d</string>
+    <string name="export_protected_left">یادداشت‌های محافظت‌شده‌ای که کنار گذاشته شدند: %1$d. هر کدام را باز کنید و از منوی خودش برون‌ریزی کنید، یا نسخهٔ پشتیبان بگیرید: یادداشت‌های محافظت‌شده را هم رمزگذاری‌شده در بر دارد.</string>
     <string name="share_note">هم‌رسانی</string>
     <string name="archive_empty">بایگانی خالی است</string>
     <string name="filter_date">ویرایش</string>

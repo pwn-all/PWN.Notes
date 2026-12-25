@@ -272,7 +272,7 @@ class ImportDeviceTest {
         assertEquals(1, importFile("long.md", bytes).skipped)
         assertEquals(1, importFile("next.md", "# Вторая".toByteArray()).added)
         val kept = runBlocking { db.note(db.notes().titles().first { it.title != "Вторая" }.id)!! }
-        assertEquals(listOf(long, "текст"), decodeBlocks(kept.body).map { it.html })
+        assertTrue("заголовок целиком стоит перед текстом", long.chunked(TITLE_MAX) + "текст" == decodeBlocks(kept.body).map { it.html })
 
         // Длинный заголовок приходит и мимо ввоза — из копии и с другого телефона.
         runBlocking { db.write("s", Seen()) { Note(id = "s", title = long, remindAt = 1, placeRadius = 1f) } }

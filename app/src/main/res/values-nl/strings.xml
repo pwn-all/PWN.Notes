@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">Alle notities in één document</string>
     <string name="export_with_files">Met bestanden</string>
     <string name="export_markdown_done">Geëxporteerde notities: %1$d</string>
+    <string name="export_protected_left">Weggelaten beveiligde notities: %1$d. Open ze één voor één en exporteer ze via hun eigen menu, of maak een reservekopie: daar staan ook beveiligde notities in, nog steeds versleuteld.</string>
     <string name="share_note">Delen</string>
     <string name="archive_empty">Archief is leeg</string>
     <string name="filter_date">Bewerkt</string>

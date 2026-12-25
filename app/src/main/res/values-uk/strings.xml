@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">Усі нотатки одним документом</string>
     <string name="export_with_files">З файлами</string>
     <string name="export_markdown_done">Вивантажено нотаток: %1$d</string>
+    <string name="export_protected_left">Захищених нотаток не потрапило: %1$d. Відкрийте кожну й вивантажте з її меню або зробіть резервну копію: до неї входять і захищені, залишаючись зашифрованими.</string>
     <string name="share_note">Поділитися</string>
     <string name="archive_empty">Архів порожній</string>
     <string name="filter_date">Змінювалися</string>

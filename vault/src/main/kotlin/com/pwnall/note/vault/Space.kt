@@ -100,7 +100,7 @@ class Space private constructor(
             require(it.type in 0..127 && it.length in 0..MAX_RECORD_BYTES)
             require(it.id.toByteArray(Charsets.UTF_8).size <= 20_000) { "слишком длинный id" }
         }
-        transaction { tx ->
+        transaction(freeing = changes.all { it is Change.Del }) { tx ->
             changes.forEach { change ->
                 when (change) {
                     is Change.Del -> tx.next.apply(Op.Del(change.id)).also { tx.ops += Op.Del(change.id) }
@@ -365,9 +365,9 @@ class Space private constructor(
         }
     }
 
-    private fun transaction(compact: Boolean = false, body: (Transaction) -> Unit) {
+    private fun transaction(compact: Boolean = false, freeing: Boolean = false, body: (Transaction) -> Unit) {
         current()
-        guarded { tx ->
+        guarded(freeing) { tx ->
             body(tx)
             tx.publish(compact)
         }
@@ -380,11 +380,11 @@ class Space private constructor(
      * или очистки неизвестен: сеанс сломан до повторного открытия, а open повторит очистку.
      * Вторая транзакция внутри первой ([Container.busy]) — отказ обеим, а не пропавшая запись.
      */
-    private fun guarded(body: (Transaction) -> Unit) {
+    private fun guarded(freeing: Boolean = false, body: (Transaction) -> Unit) {
         check(!container.busy) { NESTED }
         container.busy = true
         try {
-            val tx = Transaction()
+            val tx = Transaction(freeing)
             try {
                 body(tx)
             } catch (e: Throwable) {
@@ -476,7 +476,11 @@ class Space private constructor(
         return if (count <= directLimit) count else RecordBlocks.chunksFor(count * 4L) * replicas
     }
 
-    private inner class Transaction {
+    /**
+     * [freeing] — одни удаления: место нужно им лишь под карту, и потолок для них 7/8, а не 3/4. Иначе из полного
+     * хранилища нельзя было бы стереть ничего, а место освобождает как раз стирание (7.5).
+     */
+    private inner class Transaction(private val freeing: Boolean) {
         private val protected = foreign()
         val next = SpaceIndex().also { copy ->
             copy.entries.putAll(index.entries)
@@ -488,7 +492,7 @@ class Space private constructor(
             bits.or(protected)
         }
 
-        /** Занято в своей области — потолок 3/4 считается по ней, а не по всему файлу. */
+        /** Занято в своей области — потолок считается по ней, а не по всему файлу. */
         private var occupiedMine = countMine(occupied)
         // Только старый пул: освобождаемые этой транзакцией блоки ещё нужны старому корню.
         private val available = index.reserve.filter { !protected[it] }.iterator()
@@ -513,7 +517,7 @@ class Space private constructor(
                 available.next()
             } else {
                 // Рост сам (7.5), пока диск позволяет; иначе явный отказ, без цикла на полном файле.
-                while (occupiedMine.toLong() + 1 > regionSize() * 3L / 4) {
+                while (occupiedMine.toLong() + 1 > regionSize() * (if (freeing) 7L else 6L) / 8) {
                     if (!grow(MIN_GROW)) throw NoSpaceException()
                 }
                 var candidate: Int

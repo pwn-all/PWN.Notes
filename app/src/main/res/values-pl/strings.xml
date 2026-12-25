@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">Wszystkie notatki w jednym dokumencie</string>
     <string name="export_with_files">Z plikami</string>
     <string name="export_markdown_done">Wyeksportowane notatki: %1$d</string>
+    <string name="export_protected_left">Pominięte chronione notatki: %1$d. Otwórz każdą z nich i wyeksportuj z jej własnego menu albo zrób kopię zapasową: zawiera też chronione notatki, nadal zaszyfrowane.</string>
     <string name="share_note">Udostępnij</string>
     <string name="archive_empty">Archiwum jest puste</string>
     <string name="filter_date">Edytowane</string>

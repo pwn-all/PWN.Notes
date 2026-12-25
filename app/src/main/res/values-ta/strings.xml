@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">அனைத்து குறிப்புகளும் ஒரே ஆவணத்தில்</string>
     <string name="export_with_files">கோப்புகளுடன்</string>
     <string name="export_markdown_done">ஏற்றுமதி செய்யப்பட்டவை: %1$d</string>
+    <string name="export_protected_left">விடுபட்ட பாதுகாக்கப்பட்ட குறிப்புகள்: %1$d. ஒவ்வொன்றையும் திறந்து அதன் மெனுவிலிருந்து ஏற்றுமதி செய்யவும், அல்லது காப்புப்பிரதி எடுக்கவும்: அதில் பாதுகாக்கப்பட்ட குறிப்புகளும் குறியாக்கப்பட்டபடியே இருக்கும்.</string>
     <string name="share_note">பகிர்</string>
     <string name="archive_empty">காப்பகம் காலியாக உள்ளது</string>
     <string name="filter_date">திருத்தப்பட்டவை</string>

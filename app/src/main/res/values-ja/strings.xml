@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">すべてのメモを一つの文書に</string>
     <string name="export_with_files">ファイル付き</string>
     <string name="export_markdown_done">書き出したメモ: %1$d</string>
+    <string name="export_protected_left">含まれなかった保護されたメモ: %1$d。それぞれを開いてそのメニューから書き出すか、バックアップを作成してください。バックアップには保護されたメモも暗号化されたまま含まれます。</string>
     <string name="share_note">共有</string>
     <string name="archive_empty">アーカイブは空です</string>
     <string name="filter_date">更新日</string>

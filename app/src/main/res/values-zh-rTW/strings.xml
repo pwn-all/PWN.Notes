@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">全部筆記合成一份文件</string>
     <string name="export_with_files">包含檔案</string>
     <string name="export_markdown_done">已匯出筆記：%1$d</string>
+    <string name="export_protected_left">未包含的受保護筆記：%1$d。請逐則開啟並從其選單匯出，或建立備份：備份也包含受保護的筆記，且仍保持加密。</string>
     <string name="share_note">分享</string>
     <string name="archive_empty">封存是空的</string>
     <string name="filter_date">修改於</string>

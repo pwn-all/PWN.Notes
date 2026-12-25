@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">Все заметки одним документом</string>
     <string name="export_with_files">С файлами</string>
     <string name="export_markdown_done">Выгружено заметок: %1$d</string>
+    <string name="export_protected_left">Защищённых заметок не вошло: %1$d. Откройте каждую и выгрузите из её меню или сделайте резервную копию: в неё входят и защищённые, оставаясь зашифрованными.</string>
     <string name="share_note">Поделиться</string>
     <string name="archive_empty">Архив пуст</string>
     <string name="filter_date">Правились</string>

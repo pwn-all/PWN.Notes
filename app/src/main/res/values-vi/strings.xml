@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">Tất cả ghi chú trong một tài liệu</string>
     <string name="export_with_files">Kèm tệp</string>
     <string name="export_markdown_done">Ghi chú đã xuất: %1$d</string>
+    <string name="export_protected_left">Ghi chú được bảo vệ không có trong tệp: %1$d. Hãy mở từng ghi chú và xuất từ menu của nó, hoặc tạo bản sao lưu: bản sao lưu có cả ghi chú được bảo vệ, vẫn được mã hóa.</string>
     <string name="share_note">Chia sẻ</string>
     <string name="archive_empty">Lưu trữ trống</string>
     <string name="filter_date">Đã sửa</string>

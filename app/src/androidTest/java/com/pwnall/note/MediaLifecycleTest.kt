@@ -389,6 +389,35 @@ class MediaLifecycleTest {
         assertEquals(emptyList<Revision>(), history("n"))
     }
 
+    /** Правка, которой в полном хранилище не хватило места, стёртых заметок не держит: место освобождают они. */
+    @Test
+    fun стирание_освобождает_полное_хранилище_и_при_несохранённой_правке() {
+        val big = file(ByteArray(3_000_000) { it.toByte() })
+        val kept = file(photo)
+        runBlocking {
+            save("gone", null, image(big))
+            save("edited", null, image(kept))
+            checkpoint(context)
+        }
+        TestVault.full {
+            runBlocking {
+                save("edited", null, text("п".repeat(150_000)), revision = false)
+                assertFalse(vault.persist.flush())
+                assertTrue("${vault.persist.error.value}", vault.persist.error.value is Space.NoSpaceException)
+                // На диске — прежняя заметка, и её картинка ещё нужна.
+                assertEquals(emptyList<String>(), dropFiles(context, listOf(kept)))
+                assertTrue(exists(kept))
+
+                purge("gone")
+
+                assertNull("стёртая вернулась бы после замка", vault.space.entry(Records.note("gone")))
+                assertFalse(exists(big))
+                assertTrue(vault.persist.flush())
+                assertEquals(listOf(kept), dropFiles(context, listOf(kept)))
+            }
+        }
+    }
+
     @Test
     fun стирание_защищённой_заметки_уносит_её_файлы_целиком() = runBlocking {
         val a = file(photo)

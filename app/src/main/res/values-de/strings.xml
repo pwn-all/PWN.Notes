@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">Alle Notizen in einem Dokument</string>
     <string name="export_with_files">Mit Dateien</string>
     <string name="export_markdown_done">Exportierte Notizen: %1$d</string>
+    <string name="export_protected_left">Ausgelassene geschützte Notizen: %1$d. Öffnen Sie jede einzeln und exportieren Sie sie über ihr eigenes Menü, oder erstellen Sie eine Sicherung: Sie enthält auch geschützte Notizen, weiterhin verschlüsselt.</string>
     <string name="share_note">Teilen</string>
     <string name="archive_empty">Archiv ist leer</string>
     <string name="filter_date">Bearbeitet</string>

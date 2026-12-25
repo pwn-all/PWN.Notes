@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">모든 메모를 한 문서로</string>
     <string name="export_with_files">파일 포함</string>
     <string name="export_markdown_done">내보낸 메모: %1$d</string>
+    <string name="export_protected_left">제외된 보호된 메모: %1$d. 각 메모를 열어 해당 메뉴에서 내보내거나 백업을 만드세요. 백업에는 보호된 메모도 암호화된 채로 포함됩니다.</string>
     <string name="share_note">공유</string>
     <string name="archive_empty">보관함이 비어 있습니다</string>
     <string name="filter_date">수정일</string>

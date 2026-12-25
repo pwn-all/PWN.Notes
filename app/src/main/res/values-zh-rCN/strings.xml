@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">全部笔记合成一个文档</string>
     <string name="export_with_files">包含文件</string>
     <string name="export_markdown_done">已导出笔记：%1$d</string>
+    <string name="export_protected_left">未包含的受保护笔记：%1$d。请逐条打开并从其菜单中导出，或创建备份：备份也包含受保护的笔记，且仍保持加密。</string>
     <string name="share_note">分享</string>
     <string name="archive_empty">归档为空</string>
     <string name="filter_date">修改于</string>

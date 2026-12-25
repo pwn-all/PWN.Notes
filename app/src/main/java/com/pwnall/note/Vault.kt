@@ -970,35 +970,66 @@ class Persist(
         worker?.cancelAndJoin()
     }
 
-    /** Пишет всё помеченное. false — не записалось; пометки возвращены, ошибка в [error]. */
+    /**
+     * Пишет всё помеченное. false — не записалось; пометки возвращены, ошибка в [error]. Правка, которой не хватило
+     * места, стёртых заметок не держит: они уходят отдельно и сами его освобождают.
+     */
     suspend fun flush(): Boolean = mutex.withLock {
         // Отмена экрана/наблюдателя между очисткой _dirty и коммитом не должна терять изменения.
         withContext(NonCancellable + Dispatchers.IO) {
-            var marks = emptyList<Pair<String, String>>()
-            var settings: Space.Change? = null
-            try {
-                val changes = db.withTransaction {
-                    marks = db.dirty()
-                    val gone = marks.filter { it.first == Db.HISTORY_GONE }.mapTo(HashSet()) { it.second }
-                    val histories = marks.filter { it.first == "revisions" }.mapTo(HashSet()) { it.second } + gone
-                    val changes = marks.mapNotNull { (table, id) -> changeFor(table, id) } +
-                        histories.flatMap { historyOf(it, gone = it in gone) }
-                    if (marks.isNotEmpty()) db.clearDirty()
-                    changes
+            write() || (error.value is Space.NoSpaceException && write(erased = true) && write())
+        }
+    }
+
+    /** Один коммит. [erased] — только то, что осталось в хранилище от стёртых заметок; false — и если стёртых нет. */
+    private suspend fun write(erased: Boolean = false): Boolean {
+        var marks = emptyList<Pair<String, String>>()
+        var settings: Space.Change? = null
+        try {
+            val changes = db.withTransaction {
+                val dirty = db.dirty()
+                marks = if (erased) dirty.filter { it.first != "folders" && db.note(it.second) == null } else dirty
+                val gone = marks.filter { it.first == Db.HISTORY_GONE }.mapTo(HashSet()) { it.second }
+                val histories = marks.filter { it.first == "revisions" }.mapTo(HashSet()) { it.second } + gone
+                val changes = marks.mapNotNull { (table, id) -> changeFor(table, id) } +
+                    histories.flatMap { historyOf(it, gone = it in gone) }
+                if (marks.isNotEmpty()) {
+                    db.clearDirty()
+                    db.markDirty(dirty - marks.toSet())
                 }
-                settings = prefs.take()
-                val all = changes + listOfNotNull(settings)
-                if (all.isNotEmpty()) space.commit(all)
-                all.forEach { unreadable -= if (it is Space.Change.Put) it.id else (it as Space.Change.Del).id }
-                error.value = null
-                true
-            } catch (e: Throwable) {
-                // Throwable: и после Error пометки должны вернуться, иначе правки молча не дойдут до диска никогда.
-                if (settings != null) prefs.restore()
-                runCatching { db.withTransaction { db.markDirty(marks) } }
-                error.value = e
-                false
+                changes
             }
+            if (erased && changes.isEmpty()) return false
+            settings = if (erased) null else prefs.take()
+            val all = changes + listOfNotNull(settings)
+            if (all.isNotEmpty()) space.commit(all)
+            all.forEach { unreadable -= if (it is Space.Change.Put) it.id else (it as Space.Change.Del).id }
+            error.value = null
+            return true
+        } catch (e: Throwable) {
+            // Throwable: и после Error пометки должны вернуться, иначе правки молча не дойдут до диска никогда.
+            if (settings != null) prefs.restore()
+            runCatching { db.withTransaction { db.markDirty(marks) } }
+            error.value = e
+            return false
+        }
+    }
+
+    /**
+     * Какие из вложений [names], уже не нужных базе, не нужны и тому, что лежит на диске вместо несохранённых правок:
+     * без такого файла прежняя заметка, вернувшаяся после замка, осталась бы с дырой. Сбой был не из-за места —
+     * хранилище, может быть, и не прочесть: тогда ни одного.
+     */
+    suspend fun unstored(names: List<String>): List<String> = mutex.withLock {
+        if (error.value.let { it != null && it !is Space.NoSpaceException }) return@withLock emptyList()
+        withContext(Dispatchers.IO) {
+            db.dirty().filter { it.first != "folders" }.map { it.second }.distinct().asSequence()
+                .flatMap { id -> sequenceOf(Records.note(id)) + Records.histories(id).takeWhile { space.entry(it) != null } }
+                .plus(Records.PREFS_ID)
+                .fold(names) { rest, record ->
+                    val text = if (rest.isEmpty()) "" else space.remains(record)?.decodeToString().orEmpty()
+                    rest.filterNot { text.mentions(it) }
+                }
         }
     }
 

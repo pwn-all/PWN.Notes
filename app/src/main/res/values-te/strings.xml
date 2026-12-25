@@ -377,6 +377,7 @@
     <string name="export_pdf_desc">అన్ని నోట్‌లు ఒకే పత్రంలో</string>
     <string name="export_with_files">ఫైళ్లతో</string>
     <string name="export_markdown_done">ఎగుమతి చేసిన నోట్‌లు: %1$d</string>
+    <string name="export_protected_left">చేర్చని రక్షిత నోట్‌లు: %1$d. ఒక్కొక్కటి తెరిచి దాని సొంత మెనూ నుండి ఎగుమతి చేయండి, లేదా బ్యాకప్ తీసుకోండి: అందులో రక్షిత నోట్‌లు కూడా ఎన్‌క్రిప్ట్ అయి ఉంటాయి.</string>
     <string name="share_note">పంచు</string>
     <string name="archive_empty">ఆర్కైవ్ ఖాళీగా ఉంది</string>
     <string name="filter_date">సవరించినవి</string>

@@ -325,6 +325,11 @@ class DialogsTest {
         Os.mkfifo(slow.path, 0b110_000_000)
         val results = Results()
         val window = compose.runOnUiThread { FragmentActivity() }
+        runBlocking {
+            vm.startup.join()
+            Vault.db().clearAllTables()
+            Vault.db().notes().put(Note(id = "live", title = "живая"))
+        }
         compose.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides results) {
                 NotesTheme { SettingsScreen(vm, window, {}, {}, {}) }
@@ -334,6 +339,7 @@ class DialogsTest {
             compose.onNodeWithText(text(id)).performSemanticsAction(SemanticsActions.OnClick)
             compose.waitForIdle()
         }
+        compose.waitUntil(15_000) { vm.notes.value.isNotEmpty() }
         try {
             press(R.string.import_export)
             press(R.string.export_notes)
@@ -354,6 +360,59 @@ class DialogsTest {
             assertEquals(asked + 1, results.asked)
         } finally {
             slow.delete()
+            Vault.db().clearAllTables()
+        }
+    }
+
+    /** Защищённые заметки в Markdown и PDF не идут: итог их называет, а из одних защищённых пустого файла не выходит. */
+    @Test
+    fun выгрузка_называет_защищённые_заметки_которых_в_ней_нет() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        TestVault.ensure(context)
+        val vm = NotesVm(context.applicationContext as Application)
+        val target = File.createTempFile("notes", ".zip", context.cacheDir)
+        val results = Results()
+        val window = compose.runOnUiThread { FragmentActivity() }
+        runBlocking {
+            vm.startup.join()
+            Vault.db().clearAllTables()
+            Vault.db().notes().put(Note(id = "live", title = "живая"))
+            repeat(2) { Vault.db().notes().put(Note(id = "locked-$it", encrypted = true)) }
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides results) {
+                NotesTheme { SettingsScreen(vm, window, {}, {}, {}) }
+            }
+        }
+        fun press(id: Int) {
+            compose.onNodeWithText(text(id)).performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+        }
+        fun told(count: Int) {
+            val message = context.getString(R.string.export_markdown_done, count) + "\n\n" + context.getString(R.string.export_protected_left, 2)
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty() }
+            press(R.string.done)
+        }
+        try {
+            compose.waitUntil(15_000) { vm.notes.value.size == 3 }
+            press(R.string.import_export)
+            press(R.string.export_notes)
+            press(R.string.export_markdown)
+            compose.runOnUiThread { results.answer(target) }
+            told(1)
+
+            runBlocking { Vault.db().notes().put(Note(id = "live", title = "живая", encrypted = true, deletedAt = 1)) }
+            compose.waitUntil(15_000) { vm.notes.value.size == 2 }
+            val asked = results.asked
+            for (format in listOf(R.string.export_markdown, R.string.export_pdf)) {
+                press(R.string.export_notes)
+                press(format)
+                told(0)
+            }
+            assertEquals("под пустую выгрузку выбирали файл", asked, results.asked)
+        } finally {
+            target.delete()
+            Vault.db().clearAllTables()
         }
     }
 
