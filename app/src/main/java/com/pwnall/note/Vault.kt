@@ -168,11 +168,11 @@ class Vault private constructor(
     val readTexts = MutableSharedFlow<Map<String, String>>()
 
     /**
-     * id заметки → дата, на которую её сдвинуло закрепление или чтение вложений ([Db.change]). Редакторам всех окон: дату,
-     * которой они не видели, следующее сохранение сочло бы чужой правкой — лишней версией, а смену пароля — отказом.
+     * Дату заметки сдвинуло закрепление или чтение вложений ([Db.change]). Редакторам всех окон: дату, которой они не
+     * видели, следующее сохранение сочло бы чужой правкой — лишней версией, а смену пароля — отказом.
      * С запасом: закрепление экрана не ждёт — замок ждёт его самого.
      */
-    val redated = MutableSharedFlow<Pair<String, Long>>(extraBufferCapacity = 64)
+    val redated = MutableSharedFlow<Redated>(extraBufferCapacity = 64)
 
     /** Напоминания, пока сеанс открыт ([Remind.watch]): [stop] останавливает их до последнего flush. */
     private var watcher: Job? = null

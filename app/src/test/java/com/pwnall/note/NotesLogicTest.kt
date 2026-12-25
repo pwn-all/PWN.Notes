@@ -41,6 +41,17 @@ class NotesLogicTest {
         assertFalse(stored.sameAs(null))
     }
 
+    /** Правка другого окна при отставших часах — тоже ровно на миллисекунду позже виденной: по одной новой дате её не узнать. */
+    @Test
+    fun `виденная дата идёт только за сдвигом с неё самой`() {
+        val seen = Seen(100)
+        seen.moved(Redated("1", from = 101, to = 102))
+        seen.moved(Redated("1", from = 99, to = 101))
+        assertEquals(100L, seen.at)
+        seen.moved(Redated("1", from = 100, to = 5_000))
+        assertEquals(5_000L, seen.at)
+    }
+
     @Test
     fun `сохранение редактора не возвращает заметку из корзины и архива`() {
         // Заметку открыли, а потом список выбросил её, убрал в архив и переложил — в редакторе она прежняя.

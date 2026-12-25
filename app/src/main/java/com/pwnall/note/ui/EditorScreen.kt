@@ -138,6 +138,7 @@ import com.pwnall.note.Block
 import com.pwnall.note.BlockType
 import com.pwnall.note.Crypto
 import com.pwnall.note.LinkTarget
+import com.pwnall.note.Redated
 import com.pwnall.note.Seen
 import com.pwnall.note.Sketch
 import com.pwnall.note.Note
@@ -4089,8 +4090,7 @@ private class EditorFiles(key: SecretKey?) {
     val seen = Seen()
 
     /** Заметку [id] закрепили или прочли поиском, пока она открыта. */
-    suspend fun follow(id: String, dates: Flow<Pair<String, Long>>) =
-        dates.collect { (note, at) -> if (note == id) seen.moved(at) }
+    suspend fun follow(id: String, dates: Flow<Redated>) = dates.collect { if (it.id == id) seen.moved(it) }
 
     /** Предупреждение о чужом движке речи: что сказать и что сделать после «Продолжить». */
     var speech by mutableStateOf<Pair<Int, () -> Unit>?>(null)

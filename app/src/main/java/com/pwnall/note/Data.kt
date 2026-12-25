@@ -410,10 +410,13 @@ fun Note.sameAs(old: Note?): Boolean = old != null && old == copy(updatedAt = ol
  */
 class Seen(@Volatile var at: Long? = null) {
     /** Строку с виденным текстом сдвинула мелочь мимо пишущего ([Vault.redated]): новая дата — тоже виденная. */
-    fun moved(to: Long) {
-        if (at == to - 1) at = to
+    fun moved(step: Redated) {
+        if (at == step.from) at = step.to
     }
 }
+
+/** Мелочь мимо редактора сдвинула дату заметки [id] с [from] на [to]. */
+class Redated(val id: String, val from: Long, val to: Long)
 
 /** Уйдёт ли эта, лежащая, в версии, когда поверх ложится [next]: просят ([revision]) или её текста пишущий не видел. */
 internal fun Note.keptUnder(next: Note, seen: Long?, revision: Boolean): Boolean =
@@ -918,9 +921,9 @@ suspend fun Db.write(
 }
 
 /** Правка поверх лежащей строки: [edit] собирает новую из неё же, поэтому терять нечего. null — строки нет или не писали. */
-suspend fun Db.change(id: String, edit: suspend (Note) -> Note?): Note? = withTransaction {
+suspend fun Db.change(id: String, edit: suspend (Note) -> Note?): Written? = withTransaction {
     val stored = note(id) ?: return@withTransaction null
-    write(id, Seen(stored.updatedAt)) { edit(stored) }?.after
+    write(id, Seen(stored.updatedAt)) { edit(stored) }
 }
 
 /**

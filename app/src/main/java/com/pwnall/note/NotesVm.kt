@@ -281,7 +281,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
             if (updated == blocks && attached == fresh.attached) null else fresh.copy(body = updated.encode(), attached = attached)
         }
         session.readTexts.emit(read)
-        if (filled != null) session.redated.tryEmit(id to filled.updatedAt)
+        redated(filled)
     }
 
     /** Токен заметки для уведомления и виджета ([Remind.TOKEN]). */
@@ -398,9 +398,15 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         db.change(noteId) { it.copy(bioUnlock = blob != null, bioWrapped = blob.orEmpty()) }
     }
 
+    /** Говорит открытым редакторам о новой дате заметки, если [written] её сдвинула ([Vault.redated]). */
+    private fun redated(written: Written?) {
+        val from = written?.before?.updatedAt ?: return
+        if (from != written.after.updatedAt) session.redated.tryEmit(Redated(written.after.id, from, written.after.updatedAt))
+    }
+
     /** Признак из списка ([Db.change]): доходит и под замком, как всякое сохранение. */
     private fun mark(note: Note, edit: (Note) -> Note): Job = hold {
-        db.change(note.id, edit)?.let { session.redated.tryEmit(it.id to it.updatedAt) }
+        redated(db.change(note.id, edit))
         Widget.refresh(getApplication())
         session.persist.flush()
     } ?: Job().apply { complete() }
@@ -1046,7 +1052,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
 
     fun restore(note: Note) = viewModelScope.launch {
         // Дальше — уже живая заметка: с отметкой корзины Remind.set и Place.set напоминание не ставят, а снимают.
-        val restored = db.change(note.id) { it.copy(deletedAt = 0) } ?: return@launch
+        val restored = db.change(note.id) { it.copy(deletedAt = 0) }?.after ?: return@launch
         Widget.refresh(getApplication())
         withContext(Dispatchers.IO) {
             if (restored.remindAt > System.currentTimeMillis()) Remind.set(getApplication(), restored)

@@ -308,6 +308,25 @@ class EditorArrivalsTest {
         assertEquals(versions, runBlocking { db.revisions().byNote("n") })
     }
 
+    /** Дата другого окна — ровно на миллисекунду позже виденной: так ложится правка, когда часы отстают от даты заметки. */
+    @Test fun избранное_из_списка_не_выдаёт_текст_другого_окна_за_виденный() {
+        val vm = open(Block(html = "текст"))
+        awaitTitle()
+        compose.onNode(title).performTextInput("Набрано")
+        compose.waitUntil(15_000) { stored().title == "Набрано" }
+        val before = stored()
+        val foreign = listOf(Block(html = "из другого окна")).encode()
+        runBlocking { db.write("n", Seen(before.updatedAt)) { before.copy(body = foreign, updatedAt = before.updatedAt + 1) } }
+
+        compose.runOnUiThread { vm.toggleFavorite(stored()) }
+        compose.waitUntil(15_000) { stored().favorite }
+        compose.waitForIdle()
+        compose.onNode(title).performTextInput(" ещё")
+        compose.waitUntil(15_000) { stored().title != before.title }
+
+        assertTrue(foreign in runBlocking { db.revisions().byNote("n") }.map { it.body })
+    }
+
     @Test fun файл_пришедший_в_просмотре_переживает_правку_разметки() {
         open(Block(html = "текст"))
         compose.waitUntil(15_000) { compose.onAllNodes(hasContentDescription(text(R.string.add_photo))).fetchSemanticsNodes().isNotEmpty() }
