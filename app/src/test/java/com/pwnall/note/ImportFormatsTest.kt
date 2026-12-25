@@ -972,6 +972,29 @@ type_: 1"""
         assertEquals(listOf("да"), parseEnex(enex.toByteArray()).single().blocks.map { it.html })
     }
 
+    /** Кавычки у атрибута бывают любые, а сборщики страниц их и вовсе снимают. */
+    @Test
+    fun `атрибуты читаются в любых кавычках и без них`() {
+        for (quote in listOf("\"", "'", "")) {
+            val html = """<p>a <a href=${quote}https://e.org/$quote>b</a> <span style=${quote}font-weight:700$quote>c</span></p><img alt=x src=${quote}chart.png$quote>
+                <img src = ${quote}missing.png$quote><p><input type=${quote}checkbox$quote checked>дело</p><p><input type=${quote}checkbox$quote checked=${quote}false$quote>нет</p>
+                <pre class=${quote}language-json$quote>{}</pre>"""
+            val (blocks, lost) = htmlToBlocks(html) { "imp-1.png".takeIf { _ -> it == "chart.png" } }
+            assertEquals("a <a href=\"https://e.org/\">b</a> <b>c</b>", blocks[0].html)
+            assertEquals("imp-1.png", blocks[1].file)
+            assertEquals(listOf(Loss(R.string.import_lost_attachment, "missing.png")), lost)
+            assertEquals(listOf("дело" to true, "нет" to false), blocks.filter { it.type == BlockType.CHECK }.map { it.html to it.done })
+            assertEquals("json", blocks.single { it.type == BlockType.CODE }.lang)
+            // Такое же слово внутри самого адреса — не атрибут.
+            val proxied = htmlToBlocks("<img src=${quote}https://e.org/i?src=a.png$quote><img data-src=${quote}b.png$quote>").second
+            assertEquals(listOf("i?src=a.png", "b.png"), proxied.map { it.name })
+            val formula = "<p>x <span class=${quote}katex$quote><math><annotation encoding=${quote}application/x-tex$quote>a^2</annotation></math><i>a2</i></span></p>"
+            assertEquals("x \$a^2\$", parseNotionPage(formula, "x.html") { null }.blocks.single().html)
+            val enex = "<en-export><note><title>x</title><content><![CDATA[<en-note><en-media type=${quote}image/png$quote hash=${quote}d41d8cd98f00b204e9800998ecf8427e$quote/></en-note>]]></content></note></en-export>"
+            assertEquals(1, parseEnex(enex.toByteArray()).single().lost.size)
+        }
+    }
+
     @Test
     fun `чужая страница о потере примечаний не говорит`() {
         val comments = "<div class=\"comments\"><p>Отличная статья</p></div>"

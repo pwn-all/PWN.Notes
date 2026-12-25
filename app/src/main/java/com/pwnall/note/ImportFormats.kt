@@ -190,8 +190,13 @@ private fun ownBlock(marked: String) = "<div>$marked</div>"
 /** Наш inline-набор в чужом HTML; `span` — тоже: Keep, Google Docs и Evernote пишут оформление одним стилем. */
 private val KEPT_TAG = tagRegex("<(/?)(a|b|strong|i|em|u|ins|s|strike|del|sub|sup|mark|code|tt|span)\\b[^>]*>")
 
-/** Стиль тега. */
-private val STYLE = tagRegex("""\sstyle\s*=\s*"([^"]*)"""")
+/** Значение атрибута [name] в его теге: в кавычках любого вида или без них — в одной из трёх групп. */
+private fun attribute(name: String) = tagRegex("""\s$name\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))""")
+
+/** Что прочла [attribute]: из трёх групп заполнена одна. */
+private val MatchResult.attributeValue get() = groupValues.drop(1).joinToString("")
+
+private val STYLE = attribute("style")
 
 /**
  * Пометки, которые даёт тег, — по имени и по стилю. Стиль сильнее: вставленное из Google Docs лежит целиком внутри
@@ -209,7 +214,7 @@ private fun marksOf(name: String, tag: String): Set<String> {
         // Цвет букв Notion пишет тем же тегом: `highlight-red` — буквы, `highlight-red_background` — фон.
         "mark" -> if ("highlight-" !in tag || "_background" in tag) marks += "mark"
     }
-    STYLE.find(tag)?.groupValues?.get(1).orEmpty().lowercase().split(';').forEach { rule ->
+    STYLE.find(tag)?.attributeValue.orEmpty().lowercase().split(';').forEach { rule ->
         val key = rule.substringBefore(':').trim()
         val value = rule.substringAfter(':', "").trim()
         when {
@@ -265,12 +270,11 @@ private val SPACING = Regex("[ \t\r\n]+")
 private val ANCHOR_OPEN = tagRegex("<a\\s[^>]*>")
 private val ANCHOR_CLOSE = tagRegex("</a>")
 
-/** Адрес в теге ссылки: в кавычках любого вида или без них. */
-private val HREF = tagRegex("""\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))""")
+private val HREF = attribute("href")
 
 /** Адрес ссылки из её тега, раскрытый; null — его нет (якорь `<a name>`). */
 private fun hrefOf(tag: String): String? =
-    HREF.find(tag)?.let { it.groupValues.drop(1).joinToString("").decodeEntities().trim() }?.ifEmpty { null }
+    HREF.find(tag)?.attributeValue?.decodeEntities()?.trim()?.ifEmpty { null }
 
 /** Адрес, который переносится: сеть, почта и телефон. */
 private fun carried(address: String) = LINK_SCHEMES.any { address.startsWith(it, ignoreCase = true) }
@@ -713,23 +717,25 @@ internal fun htmlToBlocks(
 private val TOGGLE_SIZES = listOf("font-size:1.875em", "font-size:1.5em", "font-size:1.25em")
 
 /** Отметка прямо в тексте: задача Evernote, флажок HTML и флажок в таблице Notion. */
-private val TICK_BOX = tagRegex("""<(?:en-todo|input\b(?=[^<>]*type="?checkbox)|div class="checkbox)\b[^<>]*>""")
+private val TICK_BOX = tagRegex("""<(?:en-todo|input\b(?=[^<>]*type\s*=\s*["']?checkbox)|div class="checkbox)\b[^<>]*>""")
 
 private fun ticked(box: String): Boolean = "checkbox-on" in box || CHECKED.containsMatchIn(box)
 
-private val CHECKED = tagRegex("""\schecked\b(?!\s*=\s*"?false)""")
+private val CHECKED = tagRegex("""\schecked\b(?!\s*=\s*["']?false)""")
 
 /** Язык блока кода в его теге или в `<code>` внутри. */
-private val CODE_LANG = tagRegex("""<[^<>]*?[\s"]language-([^"\s<>]+)""")
+private val CODE_LANG = tagRegex("""<[^<>]*?(?:[\s"']|class=)language-([^"'\s<>]+)""")
 
 /**
  * Картинка (`src`) или вложение Evernote (`hash`). Атрибут ищется только внутри своего тега — до следующей «<»: иначе от
- * каждого `<img` поиск шёл бы до конца.
+ * каждого `<img` поиск шёл бы до конца. `?src=` внутри адреса — не атрибут, а `data-src` ленивой картинки — он.
  */
-private val MEDIA_TAG = Regex("""<en-media[^<>]*hash="([0-9a-f]+)"|<img[^<>]*src="([^"]+)"""", RegexOption.IGNORE_CASE)
+private val MEDIA_TAG = tagRegex(
+    """<en-media[^<>]*hash\s*=\s*["']?([0-9a-f]+)|<img[^<>]*[\s"'-]src\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'<>]+))""",
+)
 
 private fun mediaRefs(html: String): List<String> = buildList {
-    html.eachMatch(MEDIA_TAG) { tag -> add(tag.groupValues[1].ifEmpty { tag.groupValues[2].decodeEntities() }) }
+    html.eachMatch(MEDIA_TAG) { tag -> add(tag.groupValues[1].ifEmpty { tag.attributeValue.decodeEntities() }) }
 }
 
 // ---------------------------------------------------------------- Evernote ENEX
@@ -744,7 +750,7 @@ private val CRYPT_OPEN = tagRegex("<en-crypt\\b[^>]*>")
 private val CRYPT_CLOSE = tagRegex("</en-crypt>")
 
 /** Язык в стиле блока кода Evernote. */
-private val EN_CODE_LANG = tagRegex("--en-(?:codeblock|syntax)Language:([^;\"]+)")
+private val EN_CODE_LANG = tagRegex("--en-(?:codeblock|syntax)Language:([^;\"']+)")
 
 /** Блок кода Evernote — `div` с пометкой в стиле, со строками-`div` внутри — тем же `pre`, что и у всех. */
 private fun codeBlocksToPre(enml: String): String =
@@ -1342,7 +1348,8 @@ internal fun notionId(path: String): String =
     NOTION_ID.find(path.replace("-", ""))?.groupValues?.get(1).orEmpty()
 
 /** Формула страницы Notion и её исходник. */
-private val TEX_OPEN = tagRegex("""<annotation encoding="application/x-tex"[^>]*>""")
+private val KATEX = tagRegex("""\sclass\s*=\s*["']?katex""")
+private val TEX_OPEN = tagRegex("""<annotation encoding=["']?application/x-tex[^>]*>""")
 private val TEX_CLOSE = tagRegex("</annotation>")
 
 /** Значок страницы, выноски или закладки: украшение, а не картинка заметки. */
@@ -1353,7 +1360,7 @@ private val NOTION_ICON = tagRegex("""<img\s(?=[^<>]*class="icon)[^<>]*>""")
  * блоком формулы, строчная — в знаках `$`, как их пишут у нас.
  */
 private fun texOnly(html: String): String =
-    html.replaceElements("span", { "class=\"katex" in it }) { tag, inner ->
+    html.replaceElements("span", KATEX::containsMatchIn) { tag, inner ->
         // Черта в конце — пробел `\ `, от которого обрезка оставила половину: закрывающий `$` она бы экранировала.
         val tex = inner.tagPairs(TEX_OPEN, TEX_CLOSE).firstOrNull()?.inner?.trim()?.trimEnd('\\', ' ')
         when {
