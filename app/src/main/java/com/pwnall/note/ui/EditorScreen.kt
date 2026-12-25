@@ -170,6 +170,7 @@ import com.pwnall.note.markdownTable
 import com.pwnall.note.mdIndent
 import com.pwnall.note.mdLinePrefix
 import com.pwnall.note.mdWrap
+import com.pwnall.note.cut
 import com.pwnall.note.decodeBlocks
 import com.pwnall.note.dropEmpty
 import com.pwnall.note.plainOf
@@ -1536,7 +1537,7 @@ fun EditorScreen(
                             @Suppress("DEPRECATION")
                             BasicTextField(
                                 value = title,
-                                onValueChange = { title = it.replace("\n", "").take(TITLE_MAX) },
+                                onValueChange = { title = it.replace("\n", "").cut(TITLE_MAX) },
                                 singleLine = true,
                                 textStyle = TextStyle(
                                     color = MaterialTheme.colorScheme.onBackground,
@@ -2657,7 +2658,7 @@ fun EditorScreen(
                                 value = typed.dropLast(1)
                                 addTyped()
                             } else {
-                                value = typed.take(20)
+                                value = typed.cut(20)
                             }
                         },
                         singleLine = true,

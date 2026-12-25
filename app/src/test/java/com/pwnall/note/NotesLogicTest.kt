@@ -153,6 +153,15 @@ class NotesLogicTest {
         assertEquals(long, blocks.dropLast(1).joinToString("") { it.html.htmlToPlainText() })
     }
 
+    @Test
+    fun `предел ввода не режет эмодзи пополам`() {
+        assertEquals("аб", "аб".cut(2))
+        assertEquals("аб", "абв".cut(2))
+        assertEquals("а", "а😀".cut(2))
+        assertEquals("а😀", "а😀б".cut(3))
+        assertEquals("", "😀".cut(1))
+    }
+
     /** Окно редактора держит заметку такой, какой открыло: чего само не меняло, берёт из лежащей. */
     @Test
     fun `сохранение текста не возвращает прежнее напоминание, метку и место`() {

@@ -925,6 +925,9 @@ internal fun Folder.readable() = copy(name = name.take(NAME_MAX), parentId = par
  */
 internal const val TITLE_MAX = 4096
 
+/** Первые [max] знаков, но без половины эмодзи на конце: оборванная, она стала бы нечитаемым знаком. */
+internal fun String.cut(max: Int): String = if (length > max && this[max - 1].isHighSurrogate()) take(max - 1) else take(max)
+
 /**
  * Заголовок и текст заметки, чей [title] длиннее [TITLE_MAX]: названием остаётся его начало, а целиком он встаёт перед
  * текстом абзацами той же длины — мегабайты одной строкой не покажет ни одно поле. Ничего не пропадает.

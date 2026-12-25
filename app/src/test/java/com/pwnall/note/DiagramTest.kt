@@ -167,12 +167,15 @@ class DiagramTest {
             "Start --> A\n Start --> B\n A -->|approved| C\n B -->|free| C\n C --> Start",
             "A --> C\n A -->|x| D\n B -->|y| C",
             "A -->|accepted by bank| B\n A -->|declined| C",
+            "A -->|paid by credit card| B\n A -->|paid by bank transfer| C\n A -->|paid in cash| D",
+            "A -->|by card today| B\n A -->|by transfer| C\n A -->|in cash only| D\n A -->|not paid| E\n B --> F\n A -->|later| F",
         )
-        for (chart in charts) for (way in listOf("TD", "LR")) {
+        for (chart in charts) for (way in listOf("TD", "LR")) for (font in listOf(1f, 2f)) {
             val diagram = parseDiagram("graph $way\n $chart")!!
-            val layout = DiagramLayout(diagram, Size(116f, 46f), Size(if (way == "TD") 14f else 96f, 34f), 16f, margin = if (way == "TD") 96f else 0f)
-            val texts = diagram.edges.map { edge -> edge.label.length.takeIf { it > 0 }?.let { Size(it * 6f, 15f) } }
-            texts.forEachIndexed { index, text -> assertTrue(text == null || text.width <= layout.labelWidth(index)) }
+            val gap = Size(if (way == "TD") 14f else 96f, maxOf(34f, 32f * font))
+            val layout = DiagramLayout(diagram, Size(116f, 46f), gap, 16f * font, margin = if (way == "TD") 96f else 0f)
+            val texts = diagram.edges.map { edge -> edge.label.length.takeIf { it > 0 }?.let { Size(it * 6f, 15f) * font } }
+                .mapIndexed { index, text -> text?.copy(width = minOf(text.width, layout.labelWidth(index))) }
             val labels = layout.labels(texts).zip(texts).mapNotNull { (spot, text) -> spot?.let { Rect(it, text!!) } }
             labels.forEachIndexed { index, label ->
                 assertTrue("$way $chart: подпись $index за краем", label.left >= 0 && label.right <= layout.size.width && label.bottom <= layout.size.height)

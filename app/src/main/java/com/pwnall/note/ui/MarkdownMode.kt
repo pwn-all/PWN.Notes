@@ -96,6 +96,7 @@ import androidx.core.net.toUri
 import com.pwnall.note.Block
 import com.pwnall.note.BlockType
 import com.pwnall.note.Diagram
+import com.pwnall.note.DiagramEdge
 import com.pwnall.note.Footnote
 import com.pwnall.note.InlineKind
 import com.pwnall.note.MATH_LANG
@@ -115,6 +116,7 @@ import com.pwnall.note.PreviewBody
 import com.pwnall.note.preparePreview
 import com.pwnall.note.MarkedBlock
 import javax.crypto.SecretKey
+import kotlin.math.abs
 
 /**
  * Три способа смотреть на одну заметку: собранной, разметкой и снова собранной, но без правки.
@@ -693,6 +695,8 @@ private val LABEL_GAP = 96.dp
 private val TRACK_STEP = 6.dp
 private val LABEL_LINE = 16.sp
 private const val DETOURS_MAX = 8
+/** Больше строк подписям промежутка не нужно: дальние стрелки веера и так расходятся вбок. */
+private const val LINES_MAX = 8
 
 /**
  * Где на холсте рамки и какой дорогой идёт стрелка, чтобы ни под одной чужой не пройти: скрытая рамкой, она пропала бы или
@@ -704,13 +708,19 @@ internal class DiagramLayout(private val diagram: Diagram, val box: Size, gap: S
         diagram.edges.forEachIndexed { index, edge -> if (level(edge.to) - level(edge.from) != 1) put(index, size) }
     }
     val detours = track.size
-    val gap = Size(gap.width + detours * step, gap.height + detours * step)
+
+    // Сверху вниз подписи прямых в одном промежутке встают друг под другом: строка — каждой, и ещё одну заденут обходы.
+    private val lines = if (!diagram.vertical) 0 else diagram.edges.indices
+        .filter { it !in track && diagram.edges[it].label.isNotBlank() }
+        .groupingBy { level(diagram.edges[it].from) }.eachCount().values.maxOrNull()?.coerceAtMost(LINES_MAX) ?: 0
+    private val base = Size(gap.width, maxOf(gap.height, (if (detours > 0) lines + 1 else lines) * step))
+    val gap = Size(base.width + detours * step, base.height + detours * step)
 
     // Дальше — вдоль рядов и поперёк: у схемы слева направо это x и y, у схемы сверху вниз — наоборот.
     private val boxAlong = if (diagram.vertical) box.height else box.width
     private val boxAcross = if (diagram.vertical) box.width else box.height
-    private val halfAlong = (if (diagram.vertical) gap.height else gap.width) / 2
-    private val halfAcross = (if (diagram.vertical) gap.width else gap.height) / 2
+    private val halfAlong = (if (diagram.vertical) base.height else base.width) / 2
+    private val halfAcross = (if (diagram.vertical) base.width else base.height) / 2
     private val cellAlong = boxAlong + (if (diagram.vertical) this.gap.height else this.gap.width)
     private val cellAcross = boxAcross + (if (diagram.vertical) this.gap.width else this.gap.height)
 
@@ -719,6 +729,7 @@ internal class DiagramLayout(private val diagram: Diagram, val box: Size, gap: S
 
     private fun level(node: Int) = diagram.nodes[node].level
     private fun spot(along: Float, across: Float) = if (diagram.vertical) Offset(across, along) else Offset(along, across)
+    private fun slant(edge: DiagramEdge) = abs(diagram.nodes[edge.to].slot - diagram.nodes[edge.from].slot)
     private fun along(node: Int) = (level(node) + 0.5f) * cellAlong
     private fun across(node: Int) = (diagram.nodes[node].slot + 0.5f) * cellAcross
 
@@ -745,11 +756,12 @@ internal class DiagramLayout(private val diagram: Diagram, val box: Size, gap: S
 
     /**
      * Где подписи стрелок размером [texts] (null — подписи нет): каждая у своей линии и не на другой. Обходы — первыми: у
-     * них место одно. Все строки у прямой заняты — первая из них.
+     * них место одно, за ними — прямые от менее наклонных: наклонная находит место и дальше. Все строки у прямой заняты —
+     * первая из них.
      */
     fun labels(texts: List<Size?>): List<Offset?> {
         val placed = mutableMapOf<Int, Rect>()
-        for (index in texts.indices.sortedBy { it !in track }) {
+        for (index in texts.indices.sortedWith(compareBy({ it !in track }, { slant(diagram.edges[it]) }))) {
             val spots = spots(index, texts[index] ?: continue)
             placed[index] = spots.firstOrNull { spot -> placed.values.none(spot::overlaps) } ?: spots.first()
         }

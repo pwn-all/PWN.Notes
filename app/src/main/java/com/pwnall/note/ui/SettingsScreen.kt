@@ -632,7 +632,7 @@ fun SettingsScreen(
                         SettingRow(
                             title = stringResource(R.string.stt_models_recommended),
                             help = stringResource(R.string.grammar_models_desc),
-                            onClick = { grammarModels = true },
+                            onClick = { if (!grammarInstalling) grammarModels = true },
                         )
                     }
                     Spacer(Modifier.height(12.dp))

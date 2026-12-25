@@ -84,6 +84,7 @@ import com.pwnall.note.TITLE_MAX
 import com.pwnall.note.R
 import com.pwnall.note.allLinks
 import com.pwnall.note.asListDate
+import com.pwnall.note.cut
 import com.pwnall.note.layoutGraph
 import java.util.Calendar
 
@@ -419,7 +420,7 @@ private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, on
         text = {
             OutlinedTextField(
                 value = value,
-                onValueChange = { value = it.take(60) },
+                onValueChange = { value = it.cut(60) },
                 singleLine = true,
                 placeholder = { Text(stringResource(R.string.folder_name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )

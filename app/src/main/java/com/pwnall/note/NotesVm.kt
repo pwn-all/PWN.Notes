@@ -451,12 +451,12 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ папки
 
     fun createFolder(name: String, parentId: String = "") = viewModelScope.launch {
-        db.folders().put(Folder(name = name.trim().take(60), parentId = parentId))
+        db.folders().put(Folder(name = name.trim().cut(60), parentId = parentId))
     }
 
     fun renameFolder(folder: Folder, name: String) = viewModelScope.launch {
         // Поверх лежащей: в другом окне папку могли удалить или, вместе с её родителем, переставить.
-        db.withTransaction { db.folders().byId(folder.id)?.let { db.folders().put(it.copy(name = name.trim().take(60))) } }
+        db.withTransaction { db.folders().byId(folder.id)?.let { db.folders().put(it.copy(name = name.trim().cut(60))) } }
     }
 
     /**

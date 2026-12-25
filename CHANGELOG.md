@@ -59,6 +59,10 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   the last row.
 - Arrows of a Mermaid chart go round the boxes. One that skips a row or leads back was hidden under them, and in charts
   from left to right so were the texts of the arrows. A chart with more than eight such arrows is shown as code.
+- The texts of three or more arrows out of one box of a Mermaid chart no longer cover each other.
+- A title, tag or folder name that reaches its length limit no longer ends in half an emoji.
+- "Recommended models" of the grammar check waits while a model is being installed. A second installation took over the
+  Cancel button of the first.
 - "Remove protection" no longer says that the note will be stored unencrypted. It only loses its own password; all notes
   are stored encrypted.
 - Leaving the app while the lock screen prepares the fingerprint prompt no longer leaves its buttons dead until the app is
