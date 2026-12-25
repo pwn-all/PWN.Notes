@@ -100,12 +100,12 @@ class LinearParsingTest {
         error("не закрыта скобка: ${code.substring(at).take(80)}")
     }
 
-    /** `indexOf` быстр, и на тексте в [LONG] знаков его квадрата не видно; на формуле в мегабайт это уже десятки секунд. */
+    /** `indexOf` быстр: на [LONG] знаках его квадрата не видно, и на миллионе ещё нет. Кириллица — чтобы знак занимал два байта. */
     @Test(timeout = 60_000)
     fun `незакрытая степень корня не ищет скобку до конца формулы`() {
         val cpu = ManagementFactory.getThreadMXBean()
         val started = cpu.currentThreadCpuTime
-        formulaText("\\sqrt[".repeat(1_000_000 / 6))
+        formulaText("ж" + "\\sqrt[".repeat(4_000_000 / 6))
         val ms = (cpu.currentThreadCpuTime - started) / 1_000_000
         assertTrue("$ms мс", ms < 3_000)
     }
