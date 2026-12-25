@@ -38,6 +38,7 @@ import com.pwnall.note.NotesVm
 import com.pwnall.note.TITLE_MAX
 import com.pwnall.note.R
 import com.pwnall.note.asListDate
+import com.pwnall.note.cut
 
 /**
  * Корзина. Заметка попадает сюда вместо небытия и лежит месяц: удалить не то, что хотел,
@@ -135,7 +136,7 @@ private fun TrashCard(note: Note, onRestore: () -> Unit, onPurge: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            if (note.encrypted) stringResource(R.string.protected_note) else note.preview.take(120),
+            if (note.encrypted) stringResource(R.string.protected_note) else note.preview.cut(120),
             modifier = Modifier.padding(top = 4.dp),
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

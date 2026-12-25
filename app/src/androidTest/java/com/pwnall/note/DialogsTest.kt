@@ -1,8 +1,10 @@
 package com.pwnall.note
 
+import android.Manifest
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.location.LocationManager
 import android.net.Uri
 import android.system.Os
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
@@ -36,6 +39,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.location.LocationManagerCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -45,6 +49,7 @@ import com.pwnall.note.ui.ChoiceDialog
 import com.pwnall.note.ui.ChoiceRow
 import com.pwnall.note.ui.ConfirmDialog
 import com.pwnall.note.ui.DeleteConfirm
+import com.pwnall.note.ui.LocationPickerSheet
 import com.pwnall.note.ui.NoticeDialog
 import com.pwnall.note.ui.NotesTheme
 import com.pwnall.note.ui.SettingsScreen
@@ -85,6 +90,33 @@ class DialogsTest {
 
         compose.onNodeWithText(text(R.string.delete)).performClick()
         compose.runOnIdle { assertEquals(1 to 1, dismissed to confirmed) }
+    }
+
+    /** На телефоне оно выключено: панель говорит это и ведёт в настройки, а не ждёт без конца. Включили — ищет. */
+    @Test
+    fun выключенное_местоположение_не_ждут_без_конца() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = instrumentation.targetContext
+        val manager = app.getSystemService(LocationManager::class.java)
+        instrumentation.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
+        instrumentation.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
+        fun turn(on: Boolean) {
+            instrumentation.uiAutomation.executeShellCommand("settings put secure location_mode ${if (on) 3 else 0}").close()
+            compose.waitUntil(15_000) { LocationManagerCompat.isLocationEnabled(manager) == on }
+        }
+        val was = LocationManagerCompat.isLocationEnabled(manager)
+        turn(false)
+        try {
+            compose.setContent { NotesTheme { LocationPickerSheet(onPin = {}, onCancel = {}) } }
+            compose.onNodeWithText(text(R.string.location_failed)).assertIsDisplayed()
+            compose.onNode(hasText(text(R.string.settings)) and hasClickAction()).assertIsEnabled()
+
+            turn(true)
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.location_failed)).fetchSemanticsNodes().isEmpty() }
+            compose.onAllNodesWithText(text(R.string.settings)).assertCountEquals(0)
+        } finally {
+            turn(was)
+        }
     }
 
     @Test

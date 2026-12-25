@@ -363,7 +363,6 @@ fun EditorScreen(
     var locationDenied by remember { mutableStateOf(false) }
     var noMapApp by remember { mutableStateOf(false) }
     var locating by remember { mutableStateOf(false) }
-    var locationFailed by remember { mutableStateOf(false) }
     var disclosure by remember { mutableStateOf<Disclosure?>(null) }
     val transcriptionQueue = remember { mutableStateListOf<String>() }
     val failedTranscriptions = remember { mutableStateListOf<String>() }
@@ -2819,16 +2818,6 @@ fun EditorScreen(
                     )
                 )
             }
-        }
-
-        if (locationFailed) {
-            NoticeDialog(
-                title = stringResource(R.string.location_failed),
-                message = stringResource(R.string.location_needed_msg),
-                icon = R.drawable.ic_location,
-                tint = MaterialTheme.colorScheme.error,
-                onDismiss = { locationFailed = false },
-            )
         }
 
         if (protectDialog) {

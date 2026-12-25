@@ -3,9 +3,11 @@ package com.pwnall.note.ui
 import android.os.SystemClock
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -111,6 +114,8 @@ private fun better(current: Location?, candidate: Location): Boolean {
 fun LocationPickerSheet(onPin: (Location) -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
     var state by remember { mutableStateOf(FixState()) }
+    // Выключено на самом телефоне: ждать нечего, пока человек не включит.
+    var off by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         val manager = context.getSystemService(LocationManager::class.java)
@@ -125,9 +130,14 @@ fun LocationPickerSheet(onPin: (Location) -> Unit, onCancel: () -> Unit) {
         val executor = ContextCompat.getMainExecutor(context)
 
         // Компат-версия слушателя: её же ждёт LocationManagerCompat.requestLocationUpdates
-        val listener = LocationListenerCompat { location ->
-            if (better(state.location, location)) state = state.copy(location = location)
+        val listener = object : LocationListenerCompat {
+            override fun onLocationChanged(location: Location) {
+                if (better(state.location, location)) state = state.copy(location = location)
+            }
+            override fun onProviderEnabled(provider: String) { off = !LocationManagerCompat.isLocationEnabled(manager) }
+            override fun onProviderDisabled(provider: String) { off = !LocationManagerCompat.isLocationEnabled(manager) }
         }
+        off = !LocationManagerCompat.isLocationEnabled(manager)
         val gnss = object : GnssStatusCompat.Callback() {
             override fun onSatelliteStatusChanged(status: GnssStatusCompat) {
                 val used = (0 until status.satelliteCount).filter { status.usedInFix(it) }
@@ -141,13 +151,12 @@ fun LocationPickerSheet(onPin: (Location) -> Unit, onCancel: () -> Unit) {
             }
         }
 
-        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-            .filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
         val request = LocationRequestCompat.Builder(1_000L)
             .setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY)
             .build()
 
-        providers.forEach { provider ->
+        // Выключенный тоже спрашиваем: включат, пока панель открыта, — ответит.
+        listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).forEach { provider ->
             // Последняя известная точка показывается сразу, чтобы панель не была пустой. Давняя — нет: это место,
             // откуда человек уже уехал, а закрепить его можно было бы одним касанием.
             runCatching { manager.getLastKnownLocation(provider) }.getOrNull()?.takeIf {
@@ -194,8 +203,12 @@ fun LocationPickerSheet(onPin: (Location) -> Unit, onCancel: () -> Unit) {
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                if (fix == null) stringResource(R.string.getting_location)
-                else formatCoordinates(fix.latitude, fix.longitude),
+                when {
+                    fix != null -> formatCoordinates(fix.latitude, fix.longitude)
+                    off -> stringResource(R.string.location_failed)
+                    else -> stringResource(R.string.getting_location)
+                },
+                textAlign = TextAlign.Center,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -233,19 +246,24 @@ fun LocationPickerSheet(onPin: (Location) -> Unit, onCancel: () -> Unit) {
                 // Координаты меняются с каждым замером — вслух объявляется только то, что место нашлось.
                 val waiting = stringResource(R.string.getting_location)
                 Button(
-                    onClick = { fix?.let(onPin) },
-                    enabled = fix != null,
+                    onClick = {
+                        if (fix != null) onPin(fix)
+                        else runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+                    },
+                    enabled = fix != null || off,
                     // Высота — не меньше, а не ровно: при крупном шрифте подпись не обрезается.
                     modifier = Modifier.weight(1.4f).heightIn(min = BUTTON_HEIGHT).liveStatus(),
                 ) {
-                    if (fix == null) {
+                    if (fix != null) {
+                        Text(stringResource(R.string.pin_place))
+                    } else if (off) {
+                        Text(stringResource(R.string.settings))
+                    } else {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp).semantics { contentDescription = waiting },
                             color = MaterialTheme.colorScheme.onPrimary,
                             strokeWidth = 2.dp,
                         )
-                    } else {
-                        Text(stringResource(R.string.pin_place))
                     }
                 }
             }
