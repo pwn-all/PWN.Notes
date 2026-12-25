@@ -105,17 +105,17 @@ private inline fun <reified T> OutputStream.writeList(each: ((T) -> Unit) -> Uni
 
 /**
  * Список из JSON по элементу. Предел памяти — четверть кучи — на каждый: в него, а не в конец памяти, упирается бомба.
- * [whole] — половина кучи на весь список: его элементы остаются в памяти все.
+ * [whole] — и половина кучи на весь список: его элементы остаются в памяти все.
  */
 @OptIn(ExperimentalSerializationApi::class)
 private inline fun <reified T> InputStream.readList(whole: Boolean = false): Sequence<T> {
-    val portion = Portion(this, if (whole) 2 else 4)
-    return json.decodeToSequence<T>(portion, DecodeSequenceMode.ARRAY_WRAPPED).onEach { if (!whole) portion.taken = 0 }
+    val portion = Portion(this, whole)
+    return json.decodeToSequence<T>(portion, DecodeSequenceMode.ARRAY_WRAPPED).onEach { portion.taken = 0 }
 }
 
-/** [share] — какую часть кучи можно прочесть. */
-private class Portion(input: InputStream, private val share: Int = 4) : FilterInputStream(input) {
+private class Portion(input: InputStream, private val whole: Boolean = false) : FilterInputStream(input) {
     var taken = 0L
+    private var total = 0L
 
     override fun read(): Int = super.read().also { if (it >= 0) take(1) }
 
@@ -123,7 +123,9 @@ private class Portion(input: InputStream, private val share: Int = 4) : FilterIn
 
     private fun take(count: Int) {
         taken += count
-        if (taken > Runtime.getRuntime().maxMemory() / share) throw ArchiveTooBig()
+        total += count
+        val heap = Runtime.getRuntime().maxMemory()
+        if (taken > heap / 4 || whole && total > heap / 2) throw ArchiveTooBig()
     }
 }
 

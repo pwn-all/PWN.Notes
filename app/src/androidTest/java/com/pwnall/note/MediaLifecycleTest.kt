@@ -11,6 +11,7 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -1353,6 +1354,14 @@ class MediaLifecycleTest {
             assertNotNull(vault.space.entry(Records.note("small")))
             assertNotNull(vault.space.entry(Records.note("a-giant")))
             assertNull(vault.space.entry(Records.revisions("a-giant")))
+
+            // Защиту сменили: заметка под новым ключом с историей под прежним осталась бы без неё навсегда.
+            db.withTransaction {
+                db.notes().put(note("a-giant").copy(title = "Под другим ключом"))
+                db.markDirty(listOf(Db.REKEYED to "a-giant"))
+            }
+            assertFalse(vault.persist.flush())
+            assertEquals("Большая", json.decodeFromString<NoteRecord>(vault.space.get(Records.note("a-giant"))!!.decodeToString()).note.title)
         } finally {
             db.revisions().forget("a-giant")
         }

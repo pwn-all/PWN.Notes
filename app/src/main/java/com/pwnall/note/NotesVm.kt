@@ -842,6 +842,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                         else if (rewritten != null) db.revisions().update(rewritten)
                     }
                     trimmed = db.trimHistory(target.id)
+                    db.markDirty(listOf(Db.REKEYED to target.id))
                     // Непрочитанную под новый ключ не переложить: остался бы прежний текст или шифр под сменённым ключом.
                     if (to != null) forgetDamaged(listOf(target.id))
                 }

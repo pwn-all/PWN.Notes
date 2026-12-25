@@ -442,10 +442,8 @@ fun SettingsScreen(
             val result = runCatching {
                 val session = Vault.current ?: throw com.pwnall.note.LockedException()
                 // Собирается до записи: сорвалось — прежняя копия под тем же именем цела.
-                val content = runCatching {
-                    check(password != null || !encrypted) { "пароль копии не пережил окна" }
-                    backupOf(session)
-                }.onFailure { dropEmpty(context, uri) }.getOrThrow()
+                check(password != null || !encrypted) { "пароль копии не пережил окна" }
+                val content = backupOf(session)
                 // Вложения — из этого же сеанса: запертый посреди выгрузки отвечает ошибкой, а не «вложения нет».
                 val manifest = content.use { writeDocument(context, uri) { exportNotes(it, content, password, session::openAttachment) } }
                 // «Выгружено» — только если записанное читается заново и сходится с описью до байта.
@@ -457,7 +455,7 @@ fun SettingsScreen(
                 }
                 check(verified) { "копия не сошлась" }
                 content to manifest
-            }
+            }.onFailure { dropEmpty(context, uri) }
             exporting = false
             message = R.string.export to result.fold(
                 onSuccess = { (content, manifest) ->

@@ -1024,8 +1024,8 @@ class Persist(
                         changesOf(id, own.map { it.first }).also { taken += own }
                     } catch (e: OutOfMemoryError) {
                         heavy[id] = e
-                        // Новый текст ложится и без истории — кроме стёртой и унесённой: с теми он неразделим.
-                        val row = own.filter { it.first == "notes" && id !in moved && Db.HISTORY_GONE to id !in own }
+                        // Новый текст ложится и без истории — кроме стёртой, унесённой и переложенной под другой ключ.
+                        val row = own.filter { it.first == "notes" && id !in moved && own.none { (mark) -> mark in WHOLE } }
                         runCatching { changesOf(id, row.map { it.first }) }.onSuccess { taken += row }.getOrDefault(emptyList())
                     }
                     changes += made
@@ -1116,6 +1116,9 @@ class Persist(
 
     companion object {
         const val DELAY_MS = 300L
+
+        /** С этими пометками заметка без своей истории не ложится. */
+        private val WHOLE = setOf(Db.HISTORY_GONE, Db.REKEYED)
 
         /** Сколько байт записей собирается в памяти на один коммит. */
         private val PORTION = Runtime.getRuntime().maxMemory() / 16
