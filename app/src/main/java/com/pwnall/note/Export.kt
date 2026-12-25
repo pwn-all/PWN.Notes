@@ -1271,8 +1271,10 @@ fun noteFileName(context: Context, note: Note, extension: String): String =
 /**
  * Выгрузка в файл, выбранный человеком. Не дописали — ушли с экрана, заперли, кончилось место, — обрезок стираем: под
  * именем готовой копии он обманул бы того, кто на неё рассчитывает. Не открылся — не трогаем: писать не начинали.
+ * Файл, выбранный уже за замком ([Vault.leaving]), не пишется вовсе: телефон мог быть в чужих руках.
  */
 internal suspend fun <T> writeDocument(context: Context, uri: Uri, write: suspend (OutputStream) -> T): T {
+    if (Vault.current?.leaving != false) throw LockedException()
     var torn = false
     try {
         return withContext(Dispatchers.IO) {

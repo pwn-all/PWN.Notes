@@ -1190,7 +1190,12 @@ class MediaLifecycleTest {
         try {
             writeDocument(context, android.net.Uri.fromFile(file)) { it.write("новая".toByteArray()) }
             assertEquals("новая", file.readText())
+            // Файл выбрали, когда замок уже решён: не пишется ничего, прежнее цело.
+            vault.leaving = true
+            assertTrue(runCatching { writeDocument(context, android.net.Uri.fromFile(file)) { it.write(1) } }.exceptionOrNull() is LockedException)
+            assertEquals("новая", file.readText())
         } finally {
+            vault.leaving = false
             file.delete()
         }
     }

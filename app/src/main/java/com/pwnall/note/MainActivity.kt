@@ -507,6 +507,7 @@ private fun App(
             if (vm.prefs.appLock) {
                 stack = listOf(Screen.Notes)
                 val session = Vault.current
+                session?.leaving = true
                 activity.lifecycleScope.launch {
                     withContext(NonCancellable) {
                         vm.flushSaves()
@@ -546,12 +547,14 @@ private fun App(
         lifecycleOwner.lifecycle.addObserver(observer)
         // Экран погас, пока заметка ждёт ответа (снимок, файл): возвращение — как после долгой отлучки. Иначе
         // пять минут взявший телефон (без блокировки экрана — любой) кнопкой «Назад» видел бы защищённую заметку.
+        // SCREEN_ON — о том же: опоздавшие вести Android 14 сводит в последнюю, а загорается только погасший.
         val screenOff = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                vm.trip.screenOff()
+                if (vm.trip.screenOff(SystemClock.elapsedRealtime())) closeSecrets()
             }
         }
-        ContextCompat.registerReceiver(activity, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+        val dark = IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) }
+        ContextCompat.registerReceiver(activity, screenOff, dark, ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             activity.unregisterReceiver(screenOff)

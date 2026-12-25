@@ -25,24 +25,31 @@ class ResultTrip {
     /** Часы без сна ([android.os.SystemClock.uptimeMillis]) в момент ухода: отстали от [backgroundedAt] — телефон спал. */
     private var awakeAt = 0L
 
+    /** Когда засчитали возвращение вовремя. */
+    private var acceptedAt = Long.MIN_VALUE / 2
+
     fun paused(now: Long, awake: Long = now) {
         backgroundedAt = now
         awakeAt = awake
         if (awaiting) left = true
     }
 
-    /** Экран погас, пока ждали ответа: возвращение — как после долгой отлучки. */
-    fun screenOff() {
+    /**
+     * Экран гас, пока ждали ответа: возвращение — как после долгой отлучки. true — весть опоздала, и возвращение уже
+     * засчитано вовремя: пора запереть. Так с Android 14: закэшированному процессу её доставляют только по возвращении.
+     */
+    fun screenOff(now: Long): Boolean {
         backgroundedAt = Long.MIN_VALUE / 2
+        return (now - acceptedAt <= LATE_MS).also { acceptedAt = Long.MIN_VALUE / 2 }
     }
 
     /** Окно снова на экране. true — отлучка за ответом затянулась дольше [grace]: пора запереть. */
     fun resumed(now: Long, grace: Long, awake: Long = now): Boolean {
         if (awaiting && !left) return false
-        // Телефон засыпал — значит, экран гас. [screenOff] ловит то же, но с Android 14 закэшированному процессу
-        // SCREEN_OFF доставляют только по возвращении — уже после этой проверки.
+        // Телефон засыпал — значит, экран гас, и ждать опоздавшей вести ([screenOff]) незачем.
         val slept = (now - backgroundedAt) - (awake - awakeAt) > SLEEP_MS
         val tooLong = awaiting && (now - backgroundedAt > grace || slept)
+        if (awaiting && !tooLong) acceptedAt = now
         awaiting = false
         return tooLong
     }
@@ -50,3 +57,6 @@ class ResultTrip {
 
 /** Сколько сна за отлучку значит «экран гас»: с включённым экраном телефон не засыпает вовсе. */
 private const val SLEEP_MS = 1_000L
+
+/** Насколько весть о погасшем экране опаздывает к возвращению. */
+private const val LATE_MS = 5_000L

@@ -151,6 +151,9 @@ class Vault private constructor(
     private val clients = mutableSetOf<Job>()
     private var closing = false
 
+    /** Окно уже решило запереть: ответы, пришедшие вместе с возвращением, — файл для выгрузки — опоздали ([writeDocument]). */
+    @Volatile var leaving = false
+
     /** Записи мимо клиентов, вошедшие в ворота ([enter]) и ещё не вышедшие; после закрытия ворот новых нет. */
     private val writers = MutableStateFlow(0)
     private var writable = true
