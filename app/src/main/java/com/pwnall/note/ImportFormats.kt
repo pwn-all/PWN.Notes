@@ -19,6 +19,8 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
 import java.util.Locale
+import java.util.concurrent.CancellationException
+import java.util.regex.Matcher
 import javax.xml.parsers.SAXParserFactory
 import org.xml.sax.Attributes
 import org.xml.sax.helpers.DefaultHandler
@@ -278,7 +280,7 @@ internal fun keepInline(html: String, marks: Marks = Marks(), lost: (String) -> 
         if (stripTags(out.substring(label)).isBlank()) return lost(target)
         out.insert(label, "<a href=\"${escapeHtmlAttribute(target)}\">").append("</a>")
     }
-    KEPT_TAG.findAll(html.tagHead()).forEach { tag ->
+    html.tagHead().eachMatch(KEPT_TAG) { tag ->
         add(html.substring(at, tag.range.first))
         at = tag.range.last + 1
         val name = tag.groupValues[2].lowercase()
@@ -304,7 +306,7 @@ internal fun keepInline(html: String, marks: Marks = Marks(), lost: (String) -> 
  * адрес без текста. Вокруг картинки или таблицы текста нет, и адрес встаёт следом сам.
  */
 private fun spreadLinks(html: String): String = html.replaceTagPairs(ANCHOR_OPEN, ANCHOR_CLOSE) { link ->
-    val open = link.open.value
+    val open = link.tag
     val out = StringBuilder()
     var labelled = false
     fun add(part: String) {
@@ -317,13 +319,10 @@ private fun spreadLinks(html: String): String = html.replaceTagPairs(ANCHOR_OPEN
             labelled = true
         }
     }
-    var at = 0
-    BLOCK_SPLIT.findAll(link.inner.tagHead()).forEach { tag ->
-        add(link.inner.substring(at, tag.range.first))
-        out.append(tag.value)
-        at = tag.range.last + 1
+    link.inner.blockChunks().forEach { part ->
+        out.append(part.tag)
+        add(part.html)
     }
-    add(link.inner.substring(at))
     if (!labelled) {
         val address = hrefOf(open)?.takeIf(::carried).orEmpty()
         out.append(open).append(escapeHtmlText(address)).append("</a>")
@@ -336,18 +335,16 @@ private class Chunk(val tag: String, val name: String, val html: String)
 
 /**
  * Нарезка по блочным тегам. Режется [tagHead]: хвост без «>» блочных тегов не содержит и едет в последний кусок.
- * Matcher — один на всю нарезку: `findAll` заводит новый на каждый тег, а в Android он всякий раз копирует весь текст.
  */
 private fun String.blockChunks(): List<Chunk> = buildList {
-    val tags = BLOCK_SPLIT.toPattern().matcher(tagHead())
     var tag = ""
     var name = ""
     var at = 0
-    while (tags.find()) {
-        add(Chunk(tag, name, substring(at, tags.start())))
-        tag = tags.group()
-        name = tags.group(1).orEmpty().lowercase()
-        at = tags.end()
+    tagHead().eachMatch(BLOCK_SPLIT) { next ->
+        add(Chunk(tag, name, substring(at, next.range.first)))
+        tag = next.value
+        name = next.groupValues[1].lowercase()
+        at = next.range.last + 1
     }
     add(Chunk(tag, name, substring(at)))
 }
@@ -392,7 +389,7 @@ private fun codeText(html: String): String {
  * отметка — знаком.
  */
 private fun plainLines(html: String, lost: (String) -> Unit = {}): String =
-    spreadLinks(html.replace(TICK_BOX) { if (ticked(it.value)) "☑ " else "☐ " })
+    spreadLinks(html.replaceEach(TICK_BOX) { if (ticked(it.value)) "☑ " else "☐ " })
         .blockChunks().map { linksToPlain(keepInline(it.html, lost = lost)) }.filter { it.isNotBlank() }.joinToString("\n")
 
 /** Несколько имён для отчёта: сколько их и первые [shown]. */
@@ -412,23 +409,26 @@ internal const val LINK_NAMED = 80
 private fun String.replaceElements(name: String, wanted: (String) -> Boolean, write: (tag: String, inner: String) -> String): String {
     val out = StringBuilder()
     var at = 0
-    var open: MatchResult? = null
+    var open: String? = null
+    var start = 0
     var depth = 0
-    tagRegex("</?$name\\b[^>]*>").findAll(tagHead()).forEach { tag ->
-        val start = open
-        val closing = tag.value[1] == '/'
-        if (tag.value.endsWith("/>")) return@forEach
-        if (start == null) {
-            if (!closing && wanted(tag.value)) {
+    tagHead().eachMatch(tagRegex("</?$name\\b[^>]*>")) { match ->
+        val tag = match.value
+        val closing = tag[1] == '/'
+        val wrapped = open
+        if (tag.endsWith("/>")) return@eachMatch
+        if (wrapped == null) {
+            if (!closing && wanted(tag)) {
                 open = tag
+                start = match.range.first
                 depth = 1
             }
-            return@forEach
+            return@eachMatch
         }
         depth += if (closing) -1 else 1
-        if (depth > 0) return@forEach
-        out.append(this, at, start.range.first).append(write(start.value, substring(start.range.last + 1, tag.range.first)))
-        at = tag.range.last + 1
+        if (depth > 0) return@eachMatch
+        out.append(this, at, start).append(write(wrapped, substring(start + wrapped.length, match.range.first)))
+        at = match.range.last + 1
         open = null
     }
     return out.append(this, at, length).toString()
@@ -437,23 +437,60 @@ private fun String.replaceElements(name: String, wanted: (String) -> Boolean, wr
 /** Регулярка тега без учёта регистра: `<TABLE>` и `<table>` в чужом HTML — одно и то же. */
 internal fun tagRegex(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 
-/** Открывающий тег [open], текст до первого закрывающего после него — [inner], и где весь кусок — [range]. */
-internal class TagPair(val open: MatchResult, val inner: String, val range: IntRange)
+/** Нынешнее совпадение [found] — годится, пока поиск не пошёл дальше. */
+private class Found(private val found: Matcher) : MatchResult {
+    override val value: String get() = found.group()
+    override val range: IntRange get() = found.start() until found.end()
+    override val groupValues: List<String> get() = List(found.groupCount() + 1) { found.group(it).orEmpty() }
+    override val groups: MatchGroupCollection get() = throw UnsupportedOperationException()
+    override fun next(): MatchResult? = if (found.find()) this else null
+}
+
+/**
+ * Каждое совпадение [pattern] в строке — одним Matcher. `findAll` и `replace` с вычислением заводят новый на каждое, а в
+ * Android он всякий раз копирует весь текст: на мегабайтах с тысячами тегов или сущностей это не секунды, а часы.
+ */
+internal fun String.eachMatch(pattern: Regex, see: (MatchResult) -> Unit) {
+    val found = pattern.toPattern().matcher(this)
+    val match = Found(found)
+    while (found.find()) see(match)
+}
+
+/** [String.replace] с вычислением замены — одним Matcher, см. [eachMatch]. */
+internal fun String.replaceEach(pattern: Regex, write: (MatchResult) -> String): String {
+    val out = StringBuilder()
+    var at = 0
+    eachMatch(pattern) { match ->
+        out.append(this, at, match.range.first).append(write(match))
+        at = match.range.last + 1
+    }
+    return if (at == 0) this else out.append(this, at, length).toString()
+}
+
+/** Открывающий тег [tag] и его первая группа [name], текст до первого закрывающего после него — [inner], и где весь кусок — [range]. */
+internal class TagPair(val tag: String, val name: String, val inner: String, val range: IntRange)
 
 /**
  * Пары тегов по порядку — замена регулярке `<x[^>]*>(.*?)</x>`. Та на тысячах незакрытых `<x>`
  * искала бы закрывающий заново от каждого — квадрат. Здесь поиск идёт только вперёд: после
- * одного тега закрывающего нет — после следующих его нет тоже.
+ * одного тега закрывающего нет — после следующих его нет тоже. Matcher — по одному, см. [eachMatch].
  */
 internal fun String.tagPairs(open: Regex, close: Regex): Sequence<TagPair> {
     val head = tagHead()
     return sequence {
+        val opens = open.toPattern().matcher(head)
+        val closes = close.toPattern().matcher(head)
         var from = 0
         while (true) {
-            val start = open.find(head, from) ?: break
-            val end = close.find(head, start.range.last + 1) ?: break
-            yield(TagPair(start, head.substring(start.range.last + 1, end.range.first), start.range.first..end.range.last))
-            from = end.range.last + 1
+            do {
+                if (!opens.find()) return@sequence
+            } while (opens.start() < from)
+            do {
+                if (!closes.find()) return@sequence
+            } while (closes.start() < opens.end())
+            from = closes.end()
+            val name = if (opens.groupCount() > 0) opens.group(1).orEmpty() else ""
+            yield(TagPair(opens.group(), name, head.substring(opens.end(), closes.start()), opens.start() until from))
         }
     }
 }
@@ -489,7 +526,7 @@ private val ENTITIES = (
 private val ENTITY = Regex("&(?:#[xX]([0-9a-fA-F]+)|#(\\d+)|([a-zA-Z]+\\d{0,2}));")
 
 /** Сущности HTML — знаками. За один проход: `&amp;lt;` — это написанное человеком `&lt;`, а не `<`. Незнакомая остаётся как была. */
-internal fun String.decodeEntities(): String = ENTITY.replace(this) { entity ->
+internal fun String.decodeEntities(): String = replaceEach(ENTITY) { entity ->
     val (hex, decimal, name) = entity.destructured
     when {
         name.isNotEmpty() -> ENTITIES[name]
@@ -538,7 +575,7 @@ internal fun htmlToBlocks(
     }
     // Картинке и файлу в ячейке таблицы места нет: они встают в конец заметки.
     val inCells = mutableListOf<() -> Unit>()
-    var rest = html.replace(Regex("[$MARK_TABLE-$MARK_NEWLINE]")) { "&#${it.value[0].code};" }
+    var rest = html.replaceEach(Regex("[$MARK_TABLE-$MARK_NEWLINE]")) { "&#${it.value[0].code};" }
 
     // Таблицы вынимаем целиком: внутри них блочная разметка означает совсем другое.
     rest = rest.replaceTagPairs(tagRegex("<table[^>]*>"), tagRegex("</table>")) { m ->
@@ -557,7 +594,7 @@ internal fun htmlToBlocks(
     // Блоки кода — тоже до общей нарезки: переводы строк внутри них значимы. Сущности раскрываются
     // уже после нарезки: `&lt;div&gt;` в коде — текст, а не блочный тег. Первой строкой едет язык.
     rest = rest.replaceTagPairs(tagRegex("<pre[^>]*>"), tagRegex("</pre>")) { m ->
-        val lang = CODE_LANG.find(m.open.value + m.inner.tagHead())?.groupValues?.get(1).orEmpty()
+        val lang = CODE_LANG.find(m.tag + m.inner.tagHead())?.groupValues?.get(1).orEmpty()
         ownBlock("$MARK_CODE${"${normaliseLang(lang)}\n${codeText(m.inner)}".replace("\n", MARK_NEWLINE.toString())}$MARK_CODE")
     }
 
@@ -655,8 +692,9 @@ private val CODE_LANG = tagRegex("""<[^<>]*?[\s"]language-([^"\s<>]+)""")
  */
 private val MEDIA_TAG = Regex("""<en-media[^<>]*hash="([0-9a-f]+)"|<img[^<>]*src="([^"]+)"""", RegexOption.IGNORE_CASE)
 
-private fun mediaRefs(html: String): List<String> =
-    MEDIA_TAG.findAll(html).map { it.groupValues[1].ifEmpty { it.groupValues[2].decodeEntities() } }.toList()
+private fun mediaRefs(html: String): List<String> = buildList {
+    html.eachMatch(MEDIA_TAG) { tag -> add(tag.groupValues[1].ifEmpty { tag.groupValues[2].decodeEntities() }) }
+}
 
 // ---------------------------------------------------------------- Evernote ENEX
 
@@ -722,9 +760,10 @@ private fun declaresEntity(xml: ByteArray): Boolean {
  * Место съёмки, автор и программа, которой написана заметка, не переносятся намеренно.
  *
  * [broken] зовётся, если файл не разобрался до конца: заметки до обрыва возвращаются, но ввоз
- * такого файла чистым не считается.
+ * такого файла чистым не считается. [alive] зовётся по ходу разбора и бросает CancellationException, если ввоз остановили:
+ * его ждёт замок, а блокнот бывает в сотни мегабайт.
  */
-fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): List<ImportedNote> {
+fun parseEnex(xml: ByteArray, notebook: String = "", alive: () -> Unit = {}, broken: () -> Unit = {}): List<ImportedNote> {
     if (declaresEntity(xml)) {
         broken()
         return emptyList()
@@ -753,6 +792,7 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
         private var resourceFile = ""
 
         override fun startElement(uri: String?, local: String?, qName: String, attrs: Attributes?) {
+            alive()
             text.setLength(0)
             when (qName.lowercase()) {
                 "note" -> {
@@ -852,7 +892,8 @@ fun parseEnex(xml: ByteArray, notebook: String = "", broken: () -> Unit = {}): L
         runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
         runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
     }
-    runCatching { factory.newSAXParser().parse(ByteArrayInputStream(xml), handler) }.onFailure { broken() }
+    runCatching { factory.newSAXParser().parse(ByteArrayInputStream(xml), handler) }
+        .onFailure { if (it is CancellationException) throw it else broken() }
     return notes
 }
 
@@ -959,7 +1000,7 @@ fun parseKeep(text: String, attachmentName: (String) -> String?): ImportedNote? 
  */
 private class JoplinItem(val head: List<String>, private val meta: Map<String, String>) {
     /** Заголовок — в одну строку: перевод строки Joplin пишет в нём как `\n`, а сами эти два знака — с лишней чертой. */
-    val title get() = head.firstOrNull().orEmpty().replace(Regex("""\\(\\?[nr])""")) { it.groupValues[1].takeIf { sign -> sign.length > 1 } ?: " " }
+    val title get() = head.firstOrNull().orEmpty().replaceEach(Regex("""\\(\\?[nr])""")) { it.groupValues[1].takeIf { sign -> sign.length > 1 } ?: " " }
     operator fun get(key: String) = meta[key].orEmpty()
 
     /** Первая заполненная дата из [keys]. В базе Joplin это число, а в выгрузке — `2026-03-12T06:09:12.420Z`. */
@@ -1077,8 +1118,9 @@ private val JS_DATE = DateTimeFormatter.ofPattern("EEE MMM dd yyyy HH:mm:ss 'GMT
 /**
  * Резервная копия Standard Notes: JSON со списком `items`. Заметка в незашифрованной копии несёт `content` объектом, в
  * зашифрованной — строкой `004:…`: такая только называется. Настройки, темы и запрет правки не переносятся намеренно.
+ * [alive] — как у [parseEnex].
  */
-fun parseStandardNotes(text: String): List<ImportedNote> {
+fun parseStandardNotes(text: String, alive: () -> Unit = {}): List<ImportedNote> {
     val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return emptyList()
     val items = root.items("items")
     fun content(item: JsonObject) = item["content"] as? JsonObject ?: JsonObject(emptyMap())
@@ -1103,6 +1145,7 @@ fun parseStandardNotes(text: String): List<ImportedNote> {
     }
     val titles = items.filter { it.text("content_type") == "Note" }.associate { it.text("uuid") to content(it).text("title") }
     return items.mapNotNull { item ->
+        alive()
         if (item.text("content_type") != "Note") return@mapNotNull null
         val content = item["content"] as? JsonObject
             ?: return@mapNotNull ImportedNote("", emptyList(), encrypted = true).takeIf { item.text("content").isNotEmpty() }
@@ -1223,11 +1266,11 @@ fun bearToMarkdown(text: String): Pair<String, List<Loss>> {
     val out = text.split('\n').outsideCode { line, _ ->
         // Ячейка таблицы — текст без разметки: тег в ней так и остался бы тегом.
         val row = line.trim().let { it.startsWith('|') && it.endsWith('|') }
-        val marked = if (row) line else line.replace(BEAR_TILDE) { tilde ->
+        val marked = if (row) line else line.replaceEach(BEAR_TILDE) { tilde ->
             val underlined = tilde.groupValues[1]
             if (underlined.isNotEmpty()) "<u>$underlined</u>" else if (tilde.value == "~") "\\~" else tilde.value
         }
-        marked.replace(note) {
+        marked.replaceEach(note) {
             if ("width" in it.groupValues[2]) resized = true
             it.groupValues[1]
         }
@@ -1244,7 +1287,7 @@ private val BEAR_TAG = Regex("""(?:^|\s)#(?:([^\s#](?:[^#]*[^\s#])?)#(?![\p{L}\p
 /** Теги Bear из текста — все они станут метками заметки. `#include` в коде — не тег. */
 fun bearTags(text: String): String = buildList {
     text.split('\n').outsideCode { line, original ->
-        BEAR_TAG.findAll(line).forEach { add(original(it.groupValues.drop(1).joinToString("")).trim('/', '-')) }
+        line.eachMatch(BEAR_TAG) { add(original(it.groupValues.drop(1).joinToString("")).trim('/', '-')) }
         line
     }
 }.toTagField()
@@ -1317,7 +1360,7 @@ fun parseNotionPage(source: String, fallbackTitle: String, attachmentName: (Stri
     }
     var tag = ""
     properties.forEach { row ->
-        val kind = row.open.groupValues[1]
+        val kind = row.name
         val files = mutableListOf<Block>()
         // Файл, лежащий в свойстве, — ссылка на него в выгрузке.
         fun link(target: String) {

@@ -23,7 +23,7 @@ internal val WIKI_LINK = Regex("""\[\[([^\[\]]{1,200})]]""")
 /** Заголовки, на которые ссылается набор блоков. Порядок сохраняется, повторы схлопываются. */
 fun wikiTargets(blocks: List<Block>): List<String> = blocks
     .filter { it.isText }
-    .flatMap { block -> WIKI_LINK.findAll(block.html.htmlToPlainText()).map { it.groupValues[1].trim() } }
+    .flatMap { block -> buildList { block.html.htmlToPlainText().eachMatch(WIKI_LINK) { add(it.groupValues[1].trim()) } } }
     .filter { it.isNotBlank() }
     .distinct()
 

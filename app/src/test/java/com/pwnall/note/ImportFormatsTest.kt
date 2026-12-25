@@ -4,8 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CancellationException
 
 class ImportFormatsTest {
 
@@ -431,6 +433,21 @@ class ImportFormatsTest {
         assertFalse(
             reminder in note("<reminder-time>20260301T080000Z</reminder-time><reminder-done-time>20260302T080000Z</reminder-done-time>").lost
         )
+    }
+
+    /** Замок ждёт ввоза: остановленный бросает разбор на месте, а не дочитывает блокнот — и битым файл из-за этого не числится. */
+    @Test
+    fun `остановленный ввоз бросает разбор посреди файла`() {
+        fun parsed(stopAt: Int, parse: (() -> Unit) -> Unit): Int {
+            var asked = 0
+            assertThrows(CancellationException::class.java) { parse { if (++asked == stopAt) throw CancellationException() } }
+            return asked
+        }
+        val enex = "<en-export>" + "<note><title>раз</title><content>x</content></note>".repeat(100) + "</en-export>"
+        assertEquals(5, parsed(5) { alive -> parseEnex(enex.toByteArray(), alive = alive) { error("файл не битый") } })
+        val standard = """{"items":[${List(100) { """{"content_type":"Note","uuid":"$it","content":{"text":"x"}}""" }.joinToString(",")}]}"""
+        assertEquals(5, parsed(5) { alive -> parseStandardNotes(standard, alive) })
+        assertEquals(100, parseStandardNotes(standard).size)
     }
 
     @Test

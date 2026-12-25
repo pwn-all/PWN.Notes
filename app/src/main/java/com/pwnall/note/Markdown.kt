@@ -45,7 +45,7 @@ private val INNER_SPAN = Regex(
 private fun spansToTags(html: String): String {
     var out = html
     while (true) {
-        val next = INNER_SPAN.replace(out) { match ->
+        val next = out.replaceEach(INNER_SPAN) { match ->
             val style = match.groupValues[1].lowercase()
             val inner = match.groupValues[2]
             when {
@@ -110,7 +110,7 @@ internal fun inlineToMarkdown(html: String): String {
     val text = html.htmlToPlainText()
     if (inlineToHtml(plain).htmlToPlainText() == text) return plain
     fun escaped(tags: String) =
-        tagsToMarkdown(tags) { part -> escapeHtmlText(part.decodeEntities().replace(MARK_SIGN) { "\\" + it.value }) }
+        tagsToMarkdown(tags) { part -> escapeHtmlText(part.decodeEntities().replaceEach(MARK_SIGN) { "\\" + it.value }) }
     // Курсив посреди слова или вплотную к жирному разбор не узнаёт, и его звёздочки остались бы в тексте буквами;
     // у индексов то же с пометкой внутри. Текст дороже оформления — такая строка едет без них, а то и вовсе без пометок.
     val attempts = sequenceOf(tags, tags.replace(FRAGILE_TAG, ""), tags.replace(MARK_TAG, "")).map(::escaped)
@@ -123,10 +123,10 @@ internal fun inlineToMarkdown(html: String): String {
  */
 private fun tidyTags(html: String): String {
     val open = sortedMapOf<String, Int>()
-    var tags = HTML_PIECE.replace(spansToTags(html)) { piece ->
+    var tags = spansToTags(html).replaceEach(HTML_PIECE) { piece ->
         // Сущности в тексте — к одному виду: пробел и кириллицу Html тоже пишет сущностями.
-        if (piece.value[0] != '<') return@replace escapeHtmlText(piece.value.decodeEntities())
-        val (slash, tag) = MARK_TAG.matchEntire(piece.value)?.destructured ?: return@replace piece.value
+        if (piece.value[0] != '<') return@replaceEach escapeHtmlText(piece.value.decodeEntities())
+        val (slash, tag) = MARK_TAG.matchEntire(piece.value)?.destructured ?: return@replaceEach piece.value
         val name = TAG_ALIAS[tag.lowercase()] ?: tag.lowercase()
         val depth = (open[name] ?: 0) + if (slash.isEmpty()) 1 else -1
         open[name] = depth.coerceAtLeast(0)
@@ -138,7 +138,7 @@ private fun tidyTags(html: String): String {
         if (next == tags) break
         tags = next
     }
-    return SPACED_INDEX.replace(tags) { index ->
+    return tags.replaceEach(SPACED_INDEX) { index ->
         val (name, words) = index.destructured
         "<$name>" + words.replace(Regex("""\s+"""), "</$name>$0<$name>") + "</$name>"
     }
@@ -146,11 +146,11 @@ private fun tidyTags(html: String): String {
 
 /** Текст между тегами — через [write], сами теги — как есть. */
 private fun String.eachText(write: (String) -> String): String =
-    HTML_PIECE.replace(this) { if (it.value[0] == '<') it.value else write(it.value) }
+    replaceEach(HTML_PIECE) { if (it.value[0] == '<') it.value else write(it.value) }
 
 /** Ряд обратных кавычек длиннее любого в [code], но не короче [least]: такая ограда внутри кода не закроется. */
 private fun fenceFor(code: String, least: Int): String =
-    "`".repeat(maxOf(least, 1 + (Regex("`+").findAll(code).maxOfOrNull { it.value.length } ?: 0)))
+    "`".repeat(maxOf(least, 1 + (code.split(Regex("[^`]+")).maxOf { it.length })))
 
 /** Код в кавычках. От кавычки на краю кода ограду отделяет пробел, и свои крайние пробелы — тоже. */
 private fun codeSpan(code: String): String {
@@ -172,7 +172,7 @@ private fun tagsToMarkdown(tags: String, write: (String) -> String = { it }): St
     return out.append(tags.substring(at).eachText(write)).toString()
         // Ссылка с текстом: адрес живёт в теге, и в разметке его надо вернуть на глаза.
         .replaceTagPairs(LINK_OPEN, LINK_CLOSE) { link ->
-            val address = link.open.groupValues[1]
+            val address = link.name
             val label = link.inner
             when {
                 // Текст совпал с адресом — скобки только мешают: адрес и так кликается.
@@ -312,7 +312,7 @@ fun noteToMarkdown(note: Note, blocks: List<Block>): String {
 /** Текст без тегов. Адрес ссылки — рядом с её текстом: в чистом тексте он иначе пропал бы совсем. */
 internal fun linksToPlain(html: String): String = html
     .replaceTagPairs(LINK_OPEN, LINK_CLOSE) { link ->
-        val address = link.open.groupValues[1]
+        val address = link.name
         val label = link.inner
         when {
             label.isBlank() || label == address -> address

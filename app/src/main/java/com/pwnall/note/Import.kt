@@ -198,6 +198,9 @@ private suspend fun importOne(intake: Intake, uri: Uri, name: String): ImportRep
     return importBytes(intake, bytes, name)
 }
 
+/** Проверка для долгого разбора: ввоз, который остановил замок, бросает его посреди файла. */
+private suspend fun alive(): () -> Unit = currentCoroutineContext().let { context -> { context.ensureActive() } }
+
 /** Разбор одного файла по его имени и содержимому. Вынесено отдельно ради вложенных архивов. */
 private suspend fun importBytes(intake: Intake, bytes: ByteArray, name: String): ImportReport {
     val lower = name.lowercase()
@@ -205,7 +208,7 @@ private suspend fun importBytes(intake: Intake, bytes: ByteArray, name: String):
         lower.endsWith(".enex") -> {
             // Оборванный файл отдаёт целые заметки до обрыва, но чистым такой ввоз не считается.
             var broken = ImportReport()
-            writeAll(intake, parseEnex(bytes, name.substringBeforeLast('.')) { broken = unreadable(name) }) + broken
+            writeAll(intake, parseEnex(bytes, name.substringBeforeLast('.'), alive()) { broken = unreadable(name) }) + broken
         }
         lower.endsWith(".jex") -> importJex(intake, bytes, name)
         lower.endsWith(".zip") || lower.endsWith(".bear2bk") || lower.endsWith(".textpack") ->
@@ -222,7 +225,7 @@ private suspend fun importBytes(intake: Intake, bytes: ByteArray, name: String):
 private suspend fun importPlainText(intake: Intake, bytes: ByteArray, name: String): ImportReport {
     val text = bytes.decodeToString()
     // Расшифрованную копию Standard Notes отдаёт файлом `.txt`, хотя внутри JSON.
-    val standard = parseStandardNotes(text)
+    val standard = parseStandardNotes(text, alive())
     if (standard.isNotEmpty()) return writeAll(intake, standard)
     val note = parseMarkdownFile(text, name)
     return (if (note != null) writeAll(intake, listOf(note)) else textless(name)) + ImportReport(properties = droppedProperties(text))
@@ -244,7 +247,7 @@ internal fun parseMarkdownFile(text: String, name: String, attachment: ((String)
 /** `.json` — это либо расшифрованная копия Standard Notes, либо одна заметка Google Keep. */
 private suspend fun importJson(intake: Intake, bytes: ByteArray, name: String): ImportReport {
     val text = bytes.decodeToString()
-    val standard = parseStandardNotes(text)
+    val standard = parseStandardNotes(text, alive())
     if (standard.isNotEmpty()) return writeAll(intake, standard)
     val keep = parseKeep(text) { null }
     if (keep != null) return writeAll(intake, listOf(keep))
@@ -405,7 +408,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
                 ).inside(bundle.substringBeforeLast('/', "").split('/').filterNot { it.endsWith(".bear2bk") })
             }
             lower.endsWith(".enex") ->
-                notes += parseEnex(data, path.substringAfterLast('/').substringBeforeLast('.')) { report += unreadable(path) }
+                notes += parseEnex(data, path.substringAfterLast('/').substringBeforeLast('.'), alive()) { report += unreadable(path) }
             lower.endsWith(".json") && inKeep(path) -> {
                 parseKeep(data.decodeToString(), attachment)?.let { notes += it }
             }
@@ -417,7 +420,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
             lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".txt") -> {
                 val text = data.decodeToString()
                 // Расшифрованная копия Standard Notes лежит одним файлом `.txt` в корне архива.
-                val standard = if (lower.endsWith(".txt")) parseStandardNotes(text) else emptyList()
+                val standard = if (lower.endsWith(".txt")) parseStandardNotes(text, alive()) else emptyList()
                 if (standard.isNotEmpty()) {
                     notes += standard
                     return@forEach
@@ -432,7 +435,7 @@ private suspend fun importZip(intake: Intake, bytes: ByteArray, name: String, de
                 }
                 report += ImportReport(properties = droppedProperties(text))
             }
-        } }.onFailure { report += unreadable(path) }
+        } }.onFailure { if (it is CancellationException) throw it else report += unreadable(path) }
     }
     return writeAll(intake, notes) + report + unclaimed(name, stored, notes)
 }
@@ -826,28 +829,31 @@ private val ESCAPED_OR_TICKS = Regex("""\\([\\`*_{}\[\]()#+\-.!<>~^=|"'&])|`+"""
  * открывшего — квадрат.
  */
 private fun String.replaceEscapedOrCode(escaped: (Char) -> String, code: (String, String) -> String): String {
-    val runs = Regex("`+").findAll(this).groupBy({ it.value.length }, { it.range.first }).mapValues { ArrayDeque(it.value) }
+    val runs = HashMap<Int, ArrayDeque<Int>>()
+    eachMatch(Regex("`+")) { run -> runs.getOrPut(run.value.length) { ArrayDeque() } += run.range.first }
     val out = StringBuilder()
     var at = 0
     var lineEnd = -1
-    while (true) {
-        val found = ESCAPED_OR_TICKS.find(this, at) ?: break
+    eachMatch(ESCAPED_OR_TICKS) { found ->
+        // Внутри уже вынутого кода разметки нет.
+        if (found.range.first < at) return@eachMatch
         out.append(this, at, found.range.first)
         at = found.range.last + 1
         val sign = found.groupValues[1]
         if (sign.isNotEmpty()) {
             out.append(escaped(sign[0]))
-            continue
+            return@eachMatch
         }
-        val closing = runs[found.value.length]
+        val fence = found.value
+        val closing = runs[fence.length]
         while (closing != null && closing.isNotEmpty() && closing.first() < at) closing.removeFirst()
         val close = closing?.firstOrNull()
         if (lineEnd < at) lineEnd = indexOf('\n', at).let { if (it < 0) length else it }
         if (close == null || close > lineEnd) {
-            out.append(found.value)
+            out.append(fence)
         } else {
-            out.append(code(found.value, substring(at, close)))
-            at = close + found.value.length
+            out.append(code(fence, substring(at, close)))
+            at = close + fence.length
         }
     }
     return out.append(this, at, length).toString()
@@ -876,11 +882,11 @@ internal fun List<String>.outsideCode(change: (String, original: (String) -> Str
             kept += text
             return "$MARK_OPEN${kept.size - 1}$MARK_CLOSE"
         }
-        fun original(text: String) = MARKED.replace(text) { kept[it.groupValues[1].toInt()] }
-        val masked = OWN_MARKS.replace(line) { keep(it.value) }
+        fun original(text: String) = text.replaceEach(MARKED) { kept[it.groupValues[1].toInt()] }
+        val masked = line.replaceEach(OWN_MARKS) { keep(it.value) }
             .replaceEscapedOrCode(escaped = { "\\$it" }, code = { fence, inner -> keep(fence + original(inner) + fence) })
-            .replace(LINK_ADDRESS) { keep(original(it.value)) }
-            .replace(BARE_ADDRESS) { keep(original(it.value)) }
+            .replaceEach(LINK_ADDRESS) { keep(original(it.value)) }
+            .replaceEach(BARE_ADDRESS) { keep(original(it.value)) }
         original(change(masked, ::original))
     }
 }
@@ -914,12 +920,12 @@ internal fun inlineToHtml(line: String): String {
         return "$MARK_OPEN${kept.size - 1}$MARK_CLOSE"
     }
     // Отложенный кусок целиком: снятые чертой знаки — обратно в текст, знаки человека — на место.
-    fun restored(text: String) = MARKED.replace(restoreEscapes(text)) { kept[it.groupValues[1].toInt()] }
+    fun restored(text: String) = restoreEscapes(text).replaceEach(MARKED) { kept[it.groupValues[1].toInt()] }
     // Кавычка в адресе закрыла бы href, и остаток адреса стал бы атрибутами тега.
     fun href(address: String) = restored(address).replace("\"", "&quot;")
     // Знаки меток из текста уезжают первыми. Знаки, снятые обратной чертой, — следом, а возвращаются
     // последними — до экранирования, иначе черта осталась бы висеть перед `&lt;`.
-    val withoutCode = OWN_MARKS.replace(line) { keep(it.value) }.replaceEscapedOrCode(
+    val withoutCode = line.replaceEach(OWN_MARKS) { keep(it.value) }.replaceEscapedOrCode(
         escaped = { sign -> escapedSign(sign) },
         // Код вынимается до всего остального: внутри кавычек разметки нет, там текст как есть.
         // Возвращается он тегом `tt`: и Html, и просмотр разметки знают его как моноширинный.
@@ -930,7 +936,7 @@ internal fun inlineToHtml(line: String): String {
         },
     )
     // Ссылка идёт первой, и адрес уходит в сторону: звёздочки и чёрточки в нём разметкой не станут.
-    val withoutLinks = withoutCode.replace(FILE_LINK) { link ->
+    val withoutLinks = withoutCode.replaceEach(FILE_LINK) { link ->
         val (picture, label, spaced, plain) = link.destructured
         val address = escapeHtmlText(spaced.ifBlank { plain })
         // Вложение, точка на карте и чужая картинка ссылками не становятся: по этим же строкам
@@ -947,25 +953,25 @@ internal fun inlineToHtml(line: String): String {
     // внутри кириллического слова превращалось в курсив.
     return escapeHtmlText(withoutLinks)
         // Голый адрес в угловых скобках — тоже ссылка.
-        .replace(AUTO_LINK) { keep("<a href=\"${href(it.groupValues[1])}\">${restored(it.groupValues[1])}</a>") }
+        .replaceEach(AUTO_LINK) { keep("<a href=\"${href(it.groupValues[1])}\">${restored(it.groupValues[1])}</a>") }
         // А без скобок — текст, но `…/__init__.py` не жирный и `/~имя` не индекс. Остальные метки в адресе метками и
         // остаются: ими сам [inlineToMarkdown] пишет его оформленную часть, а этими — никогда.
-        .replace(BARE_ADDRESS) { address ->
-            address.value.replace(Regex("_|(?<=/)~(?!~)")) { escapedSign(it.value[0]) }
+        .replaceEach(BARE_ADDRESS) { address ->
+            address.value.replaceEach(Regex("_|(?<=/)~(?!~)")) { escapedSign(it.value[0]) }
         }
         // Тройная метка — жирный курсив; она идёт до двойной, иначе от неё осталась бы звёздочка.
         // У меток с проверкой по сторонам ветка `|.*` забирает остаток строки как есть, если
         // закрывающей не нашлось: дальше по строке её нет тоже, а движок искал бы её заново с
         // каждого знака — строка из тысяч « __x» разбиралась бы за квадрат.
         .replace(Regex("""\*\*\*(.+?)\*\*\*"""), "<b><i>$1</i></b>")
-        .replace(Regex("""(?<![\p{L}\p{N}])___(?:(.+?)___(?![\p{L}\p{N}])|.*)""")) { it.wrapped { s -> "<b><i>$s</i></b>" } }
+        .replaceEach(Regex("""(?<![\p{L}\p{N}])___(?:(.+?)___(?![\p{L}\p{N}])|.*)""")) { it.wrapped { s -> "<b><i>$s</i></b>" } }
         .replace(Regex("""\*\*(.+?)\*\*(?!\*)"""), "<b>$1</b>")
-        .replace(Regex("""(?<![\p{L}\p{N}])__(?:(.+?)__(?![\p{L}\p{N}])|.*)""")) { it.wrapped { s -> "<b>$s</b>" } }
+        .replaceEach(Regex("""(?<![\p{L}\p{N}])__(?:(.+?)__(?![\p{L}\p{N}])|.*)""")) { it.wrapped { s -> "<b>$s</b>" } }
         // Метка обязана прилегать к тексту: иначе `a * b * c` стало бы курсивом, а `a == b` в блоке кода — выделением.
         .replace(Regex("""(?<![*\p{L}\p{N}])\*(?=\S)([^*]+?)(?<=\S)\*(?![*\p{L}\p{N}])"""), "<i>$1</i>")
         .replace(Regex("""(?<![_\p{L}\p{N}])_(?=\S)([^_]+?)(?<=\S)_(?![_\p{L}\p{N}])"""), "<i>$1</i>")
-        .replace(Regex("""~~(?=\S)(?:(.+?)(?<=\S)~~|.*)""")) { it.wrapped { s -> "<s>$s</s>" } }
-        .replace(Regex("""==(?=\S)(?:(.+?)(?<=\S)==|.*)""")) { it.wrapped(::highlightHtml) }
+        .replaceEach(Regex("""~~(?=\S)(?:(.+?)(?<=\S)~~|.*)""")) { it.wrapped { s -> "<s>$s</s>" } }
+        .replaceEach(Regex("""==(?=\S)(?:(.+?)(?<=\S)==|.*)""")) { it.wrapped(::highlightHtml) }
         // Индексы идут после зачёркивания: `~~` уже разобрано, и одиночная тильда —
         // это нижний индекс, а не половина метки.
         .replace(Regex("""\^(?=\S)([^\s^]+)\^"""), "<sup>$1</sup>")
@@ -973,11 +979,11 @@ internal fun inlineToHtml(line: String): String {
         // Подчёркиванию в Markdown соответствия нет — там оно так и записано тегом.
         .replace(Regex("""&lt;(/?)u&gt;""", RegexOption.IGNORE_CASE), "<$1u>")
         .let(::restoreEscapes)
-        .replace(MARKED) { kept[it.groupValues[1].toInt()] }
+        .replaceEach(MARKED) { kept[it.groupValues[1].toInt()] }
 }
 
 /** Метка разобрана — середина в теги; закрывающей не нашлось (ветка `|.*`) — текст как был. */
-private fun MatchResult.wrapped(html: (String) -> String): String = groups[1]?.let { html(it.value) } ?: value
+private fun MatchResult.wrapped(html: (String) -> String): String = groupValues[1].let { if (it.isEmpty()) value else html(it) }
 
 /**
  * Строки текста в блоки заметки. Одна строка — один блок: у нас так устроен редактор.
@@ -1099,10 +1105,10 @@ private val OWN_LINK = Regex("""!?\[([^\[\]]*)]\(media/(imp-[0-9a-z.-]+)\)""")
 /** Адреса файлов архива — на наши имена. Код и строки таблиц не трогаются: вложению там встать некуда. */
 private fun linkAttachments(lines: List<String>, attachment: (String) -> String?) = lines.outsideCode { line, original ->
     if (line.trimStart().startsWith("|")) return@outsideCode line
-    line.replace(WIKI_EMBED) { link ->
+    line.replaceEach(WIKI_EMBED) { link ->
         val name = original(link.groupValues[1]).trim()
         attachment(name)?.let { "![${name.substringAfterLast('/')}](media/$it)" } ?: link.value
-    }.replace(FILE_LINK) { link ->
+    }.replaceEach(FILE_LINK) { link ->
         val (picture, label, spaced, plain) = link.destructured
         attachment(original(spaced.ifEmpty { plain }))?.let { "$picture[$label](media/$it)" } ?: link.value
     }
@@ -1110,11 +1116,11 @@ private fun linkAttachments(lines: List<String>, attachment: (String) -> String?
 
 /** Вложения строки — своими блоками перед остатком её текста, сколько бы их в ней ни было. */
 private fun withAttachments(block: Block): List<Block> {
-    val links = if (block.isText) OWN_LINK.findAll(block.html).toList() else emptyList()
+    val links = mutableListOf<Block>()
+    if (block.isText) block.html.eachMatch(OWN_LINK) { links += attachmentBlock(it.groupValues[2], it.groupValues[1].htmlToPlainText()) }
     if (links.isEmpty()) return listOf(block)
     val rest = block.html.replace(OWN_LINK, "").trim()
-    return links.map { attachmentBlock(it.groupValues[2], it.groupValues[1].htmlToPlainText()) } +
-        listOfNotNull(block.copy(html = rest).takeIf { rest.htmlToPlainText().isNotBlank() })
+    return links + listOfNotNull(block.copy(html = rest).takeIf { rest.htmlToPlainText().isNotBlank() })
 }
 
 /**
@@ -1150,7 +1156,7 @@ private fun codeLines(lines: List<String>): BooleanArray {
 private val CELL_MARK = Regex("""(?<!\\)(\\*)(\||<br\s*/?>|\r\n?|\n)""", RegexOption.IGNORE_CASE)
 
 /** Ячейка для строки таблицы — обратное к [tableCells]. */
-internal fun cellToMarkdown(cell: String): String = CELL_MARK.replace(cell) { mark ->
+internal fun cellToMarkdown(cell: String): String = cell.replaceEach(CELL_MARK) { mark ->
     val (slashes, sign) = mark.destructured
     slashes + slashes + if (sign[0] == '\r' || sign[0] == '\n') "<br>" else "\\$sign"
 }
@@ -1160,7 +1166,7 @@ private fun tableCells(row: String): List<String> {
     val inner = row.removePrefix("|").removeSuffix("|")
     val cells = mutableListOf(StringBuilder())
     var at = 0
-    CELL_MARK.findAll(inner).forEach { mark ->
+    inner.eachMatch(CELL_MARK) { mark ->
         val (slashes, sign) = mark.destructured
         cells.last().append(inner, at, mark.range.first).append(slashes, 0, slashes.length / 2)
         when {
@@ -1213,10 +1219,10 @@ private fun resolveReferenceLinks(lines: List<String>): List<String> {
         // В самом определении ссылок не ищут.
         if (linkDefinition(original(line)) != null) return@outsideCode line
         // Оба вида — одним проходом: второй искал бы метки и в адресе, который вписал первый.
-        line.replace(Regex("""(!?)\[([^\[\]]+)]\[([^\[\]]*)]|(?<![\[\]])\[([^\[\]]+)](?![(\[\]])""")) { link ->
+        line.replaceEach(Regex("""(!?)\[([^\[\]]+)]\[([^\[\]]*)]|(?<![\[\]])\[([^\[\]]+)](?![(\[\]])""")) { link ->
             val (picture, named, reference, short) = link.destructured
             val label = named.ifEmpty { short }
-            val address = address(original(reference.ifBlank { label })) ?: return@replace link.value
+            val address = address(original(reference.ifBlank { label })) ?: return@replaceEach link.value
             // Скобки, которых [FILE_LINK] в голом адресе не ждёт, — в угловых.
             "$picture[$label](${if (address.none { it in "()[]" }) address else "<$address>"})"
         }

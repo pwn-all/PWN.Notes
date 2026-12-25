@@ -42,6 +42,21 @@ class LinearParsingTest {
         assertEquals(emptyList<String>(), sourcePatterns().filter { endless.containsMatchIn(it.second) }.map { it.toString() })
     }
 
+    /**
+     * `findAll`, `find` с места и `replace` с вычислением заводят Matcher на каждое совпадение, а в Android он всякий раз
+     * копирует весь текст — квадрат, которого на JVM не увидеть. Разбор чужих файлов ищет через `eachMatch`.
+     */
+    @Test
+    fun `разбор чужих файлов не заводит Matcher на каждое совпадение`() {
+        val costly = Regex("""\.findAll\(|\.find\([^()]*, |[A-Z]\.replace\(.*\) ?\{|\.replace\((?:[A-Z_]+|(?:Regex|tagRegex)\([^\n]*"\))\) ?\{""")
+        val found = listOf("Import.kt", "ImportFormats.kt").flatMap { name ->
+            File("src/main/java/com/pwnall/note/$name").readLines().mapIndexedNotNull { at, line ->
+                "$name:${at + 1} ${line.trim()}".takeIf { costly.containsMatchIn(line) }
+            }
+        }
+        assertEquals("", found.joinToString("\n"))
+    }
+
     @Test(timeout = 180_000)
     fun `разбор чужого текста не уходит в квадрат`() {
         val cpu = ManagementFactory.getThreadMXBean()

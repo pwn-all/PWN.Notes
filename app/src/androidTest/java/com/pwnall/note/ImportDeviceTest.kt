@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.apache.commons.compress.archivers.zip.Zip64Mode
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
@@ -96,6 +99,42 @@ class ImportDeviceTest {
     private fun titles() = runBlocking { db.notes().titles().map { it.title }.sorted() }
 
     private fun media() = Vault.current!!.attachmentNames()
+
+    // ------------------------------------------------------------------ большие файлы
+
+    /**
+     * В Android каждый Matcher копирует весь текст: заводить его на каждое совпадение — гигабайты копий на заметку. На JVM
+     * этого не увидеть, там текст не копируется.
+     */
+    @Test(timeout = 120_000)
+    fun большая_заметка_разбирается_за_секунды() {
+        fun note(content: String) =
+            parseEnex(enex("", "<note><title>x</title><content><![CDATA[<en-note>$content</en-note>]]></content></note>")).single()
+
+        val lines = 60_000
+        assertEquals(lines, note("<div>строка заметки длиной в полсотни знаков, не меньше</div>".repeat(lines)).blocks.size)
+        val words = 150_000
+        assertEquals(words, note("слово &amp; <b>дело</b> ".repeat(words)).blocks.single().html.split("&amp;").size - 1)
+        assertEquals("*x".repeat(words), markdownToBlocks("\\*x".repeat(words)).single().html)
+    }
+
+    /** Замок ждёт ввоза, и блокнот в тысячи заметок хранилище открытым не держит. */
+    @Test
+    fun остановленный_ввоз_бросает_большой_блокнот() = runBlocking {
+        val note = "<note><title>x</title><content><![CDATA[<en-note>${"<div>строка <b>заметки</b></div>".repeat(60)}</en-note>]]></content></note>"
+        val file = File(context.cacheDir, "big.enex").apply { writeBytes(enex("", note.repeat(8_000))) }
+        try {
+            val running = launch(Dispatchers.Default) { importFiles(context, listOf(Uri.fromFile(file))) }
+            delay(1_000)
+            val asked = System.nanoTime()
+            running.cancelAndJoin()
+            val waited = (System.nanoTime() - asked) / 1_000_000
+            assertTrue("ждали $waited мс", waited < 3_000)
+            assertEquals(emptyList<String>(), titles())
+        } finally {
+            file.delete()
+        }
+    }
 
     // ------------------------------------------------------------------ Bear
 
