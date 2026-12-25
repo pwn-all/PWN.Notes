@@ -229,7 +229,7 @@ private suspend fun transcribeWithModel(
         ?: return@withContext AudioTranscription.Failed(SpeechRecognizer.ERROR_CLIENT)
     val model = SttModel.open(context, prefs) ?: return@withContext AudioTranscription.NoEngine
     try {
-        val heard = model.decode(samples)
+        val heard = model.decode(samples) { isActive }
         if (heard.text.isEmpty()) AudioTranscription.Failed(SpeechRecognizer.ERROR_NO_MATCH)
         else AudioTranscription.Done(heard.text, heard.language)
     } finally {

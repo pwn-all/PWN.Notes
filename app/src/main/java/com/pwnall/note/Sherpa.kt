@@ -78,6 +78,25 @@ private const val WINDOW_SECONDS = 12
  */
 private const val WHISPER_SECONDS = 28
 
+/** Языки многоязычных моделей Whisper. Кантонский (yue) знает только третья большая — его определит сама. */
+private val WHISPER_LANGUAGES = (
+    "en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml cy sk te fa lv " +
+        "bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am yi lo uz fo ht ps tk nn mt " +
+        "sa lb my bo tl mg as tt haw ln ha ba jw su"
+    ).split(' ').toSet()
+
+/** Те же языки под именами Android: прежние коды Java и свои у норвежского, филиппинского и яванского. */
+private val WHISPER_NAMES = mapOf("in" to "id", "iw" to "he", "ji" to "yi", "nb" to "no", "fil" to "tl", "jv" to "jw")
+
+/**
+ * Язык диктовки [code] для Whisper; не знает такого — пусто, определит сам. Незнакомый код sherpa-onnx принимает за
+ * ошибку программы и закрывает весь процесс (`exit`), мимо любого `catch`.
+ */
+internal fun whisperLanguage(code: String?): String {
+    val base = code.orEmpty().substringBefore('-').lowercase()
+    return (WHISPER_NAMES[base] ?: base).takeIf { it in WHISPER_LANGUAGES }.orEmpty()
+}
+
 /** Куда кладём выбранную модель. Она одна: вторую держать негде и незачем. */
 fun modelDir(context: Context): File = File(context.filesDir, "stt-model")
 
@@ -553,8 +572,8 @@ class SttModel private constructor(
     /** Сколько отсчётов непотоковая модель разбирает за раз. */
     private val limit: Int = Int.MAX_VALUE,
 ) {
-    /** Разбирает готовый кусок звука целиком: запись или всё, что надиктовали. */
-    fun decode(samples: FloatArray): Transcript {
+    /** Разбирает готовый кусок звука целиком: запись или всё, что надиктовали. [alive] — нужно ли ещё: спрашивается перед каждым куском. */
+    fun decode(samples: FloatArray, alive: () -> Boolean = { true }): Transcript {
         if (samples.isEmpty()) return Transcript("", "")
         online?.let { engine ->
             val stream = engine.createStream()
@@ -568,7 +587,7 @@ class SttModel private constructor(
             }
         }
         val engine = offline ?: return Transcript("", "")
-        val heard = speechPieces(samples, limit).map { decode(engine, it) }
+        val heard = speechPieces(samples, limit).asSequence().takeWhile { alive() }.map { decode(engine, it) }.toList()
         return Transcript(
             heard.map { it.text }.filter { it.isNotEmpty() }.joinToString(" "),
             heard.firstOrNull { it.language.isNotEmpty() }?.language.orEmpty(),
@@ -672,7 +691,7 @@ private fun offlineConfig(dir: File, folder: String, kind: ModelKind, prefs: Pre
             decoder = path(dir, "decoder.onnx"),
             // Пусто — Whisper определяет язык сам. Выбранный язык диктовки для него подсказка,
             // а не ограничение: с ней он не тратит первые секунды на угадывание.
-            language = prefs.dictationLanguage.orEmpty(),
+            language = whisperLanguage(prefs.dictationLanguage),
         )
         ModelKind.MOONSHINE -> model.moonshine = OfflineMoonshineModelConfig(
             preprocessor = path(dir, "preprocessor.onnx"),

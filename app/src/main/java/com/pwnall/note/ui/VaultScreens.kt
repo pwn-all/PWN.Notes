@@ -99,6 +99,7 @@ import com.pwnall.note.setAside
 import com.pwnall.note.strongBiometricsAvailable
 import com.pwnall.note.vault.Container
 import com.pwnall.note.vault.Slots
+import com.pwnall.note.vault.Space
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -772,10 +773,10 @@ fun SpacesSection(vm: NotesVm, activity: FragmentActivity) {
             growAsk = false
             scope.launch {
                 busy = true
-                val grown = runCatching { Vault.grow(context) }.isSuccess
+                val failure = runCatching { Vault.grow(context) }.exceptionOrNull()
                 busy = false
                 usageTick++
-                if (!grown) notice = R.string.vault_create_failed
+                if (failure != null) notice = if (failure is Space.NoSpaceException) R.string.vault_reserve_full else R.string.export_failed
             }
         }
     }

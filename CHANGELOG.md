@@ -60,6 +60,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Content shared to the locked app waits for the unlock also if you tap a reminder or the widget first, or if Android
   closes the app while you fetch the password.
 - A Whisper model transcribes a recording to its end. It heard the first 30 seconds only, and the text looked complete.
+- The app no longer closes when you dictate with a Whisper model that does not know the dictation language you chose. The
+  model then detects the language itself.
 - An imported text file that starts with a line of dashes keeps everything up to the next one. It was taken for the
   properties of an Obsidian note.
 - Several values of a Notion property arrive as separate tags, not as one word.

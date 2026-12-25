@@ -310,6 +310,16 @@ class SherpaTest {
         assertEquals(1, quietCut(listOf(loud)))
     }
 
+    /** Незнакомый код языка закрыл бы приложение: `exit` в нативном коде. */
+    @Test
+    fun `Whisper получает только знакомый ему язык`() {
+        assertEquals(listOf("ru", "id", "he", "no", "tl", "pt"), listOf("ru", "in", "iw", "nb", "fil", "pt-BR").map(::whisperLanguage))
+        assertEquals(List(5) { "" }, listOf(null, "", "ast", "yue", "нет").map(::whisperLanguage))
+        // Из всего, что предлагает список языков, — либо код из двух-трёх букв, который Whisper знает, либо пусто.
+        val offered = java.util.Locale.getAvailableLocales().map { whisperLanguage(it.language) }.toSet()
+        assertTrue("$offered", offered.size in 50..100 && "" in offered)
+    }
+
     /** Whisper молча отбросил бы всё после первых тридцати секунд. */
     @Test
     fun `долгая запись делится на паузах и ничего не теряет`() {
