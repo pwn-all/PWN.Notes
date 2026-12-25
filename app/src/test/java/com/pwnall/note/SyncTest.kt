@@ -208,6 +208,21 @@ class SyncTest {
         assertEquals(emptyList<Note>(), planApply(listOf(edits[0]), received(listOf(edits[1])).payload, MergeMode.NEWER) { it }.copies)
     }
 
+    /**
+     * Телефон с 4.0.4 вернул заметку к прежнему состоянию (снял галочку): предков он не пишет, и такая не отличается от
+     * давней версии, у которой спешили часы. Здесь остаётся своя, пока не выберут «Взять присланную».
+     */
+    @Test
+    fun `возврат к прежнему на телефоне с 4_0_4 сам не доезжает`() {
+        val first = mine.copy(body = "[не сделано").laidOver(null, foreign = true)
+        val second = first.copy(body = "[сделано", updatedAt = 2_000).laidOver(first, foreign = false)
+        val back = first.copy(updatedAt = 3_000, past = "")
+        assertEquals(1, planApply(listOf(second), received(listOf(back)).payload, MergeMode.NEWER) { it }.kept)
+        assertEquals(listOf("[не сделано"), planApply(listOf(second), received(listOf(back)).payload, MergeMode.INCOMING) { it }.updated.map { it.body })
+        // Там решают даты — поздняя остаётся. А новую правку оттуда берём.
+        assertEquals(1, planApply(listOf(second), received(listOf(back.copy(body = "[иначе"))).payload, MergeMode.NEWER) { it }.updated.size)
+    }
+
     @Test
     fun `предки заметки в хэш не входят, а чужой мусор в них отсеивается`() {
         assertEquals(mine.contentHash(), mine.copy(past = "что угодно").contentHash())
