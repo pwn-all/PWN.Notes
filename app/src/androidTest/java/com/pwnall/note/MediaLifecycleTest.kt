@@ -1356,9 +1356,12 @@ class MediaLifecycleTest {
     @Test
     fun непомерная_история_не_держит_остальных_правок() = runBlocking {
         val body = "x".repeat((Runtime.getRuntime().maxMemory() / REVISIONS).toInt())
-        db.notes().put(Note(id = "a-giant", title = "Большая"))
-        repeat(REVISIONS) { db.revisions().put(Revision(noteId = "a-giant", title = "$it", body = body, at = it + 1L, media = "")) }
-        db.notes().put(Note(id = "small", title = "Мелкая"))
+        // Одной транзакцией: иначе наблюдатель успел бы записать начало истории.
+        db.withTransaction {
+            db.notes().put(Note(id = "a-giant", title = "Большая"))
+            repeat(REVISIONS) { db.revisions().put(Revision(noteId = "a-giant", title = "$it", body = body, at = it + 1L, media = "")) }
+            db.notes().put(Note(id = "small", title = "Мелкая"))
+        }
         try {
             assertFalse(vault.persist.flush())
             assertNotNull(vault.space.entry(Records.note("small")))
@@ -1397,7 +1400,17 @@ class MediaLifecycleTest {
             val seen = object : ContextWrapper(context) {
                 override fun getContentResolver() = ContentResolver.wrap(provider)
             }
-            dropEmpty(seen, Uri.parse("content://docs/document/1"))
+            val uri = Uri.parse("content://docs/document/1")
+            dropEmpty(seen, uri)
+            assertEquals("размер $size", gone, deleted)
+            // То же — выгрузка, которую замок остановил до первой записи.
+            deleted = false
+            vault.leaving = true
+            try {
+                assertTrue(runCatching { writeDocument(seen, uri) { } }.exceptionOrNull() is LockedException)
+            } finally {
+                vault.leaving = false
+            }
             assertEquals("размер $size", gone, deleted)
         }
     }

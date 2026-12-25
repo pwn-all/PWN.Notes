@@ -384,6 +384,13 @@ class EditorArrivalsTest {
         assertEquals("", export(R.string.export_failed))
     }
 
+    /** Нетронутая новая заметка в хранилище не лежит: выгрузка отвечает отказом, а не молчит. */
+    @Test fun нетронутая_новая_заметка_не_выгружается_молча() {
+        open(note = Note(id = "other"))
+        awaitTitle()
+        assertEquals("", export(R.string.export_failed))
+    }
+
     /** Выгружает заметку в [slow], ждёт окна с итогом [outcome] и отдаёт записанное. */
     private fun export(outcome: Int): String {
         slow.writeText("")

@@ -76,10 +76,13 @@ fun namesOf(media: Collection<String?>, present: Collection<String>): List<Strin
  * Какие из [names] названы в строках [media], как бы те ни читались: и слово, и имя с пробелами вокруг него. Строже
  * [namesOf], потому что стирать нельзя ничего, на что строка, может быть, ссылается.
  */
-fun namedIn(media: Collection<String>, names: Collection<String>): Set<String> {
+fun namedIn(media: Collection<String>, names: Collection<String>): Set<String> = names.filterTo(HashSet(), naming(media))
+
+/** То же для имён, которые приходят по одному. */
+fun naming(media: Collection<String>): (String) -> Boolean {
     val words = media.flatMapTo(HashSet()) { it.split(' ') }
     val joined by lazy { media.joinToString(" ", " ", " ") }
-    return names.filterTo(HashSet()) { it in words || ' ' in it && " $it " in joined }
+    return { it in words || ' ' in it && " $it " in joined }
 }
 
 /**

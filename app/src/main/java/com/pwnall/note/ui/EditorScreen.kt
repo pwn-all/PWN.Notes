@@ -171,6 +171,7 @@ import com.pwnall.note.mdIndent
 import com.pwnall.note.mdLinePrefix
 import com.pwnall.note.mdWrap
 import com.pwnall.note.decodeBlocks
+import com.pwnall.note.dropEmpty
 import com.pwnall.note.plainOf
 import com.pwnall.note.encode
 import com.pwnall.note.noteFileName
@@ -777,13 +778,20 @@ fun EditorScreen(
         }
     }
 
+    /** Заметка для выгрузки в [uri]. Нетронутой новой в хранилище нет: пустой файл под неё ни к чему, а человек ждёт ответа. */
+    suspend fun forExport(uri: android.net.Uri): Note? = vm.byId(noteId).also {
+        if (it != null) return@also
+        dropEmpty(context, uri)
+        exportOutcome = ExportOutcome.Failed
+    }
+
     val saveNoteMarkdown = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/markdown")
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             persist()
-            val target = vm.byId(noteId) ?: return@launch
+            val target = forExport(uri) ?: return@launch
             val skipped = runCatching {
                 writeDocument(context, uri, files::shut) { exportNoteMarkdown(it, target.opened(blocks.toList())) }
             }.getOrNull()
@@ -801,7 +809,7 @@ fun EditorScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             persist()
-            val target = vm.byId(noteId) ?: return@launch
+            val target = forExport(uri) ?: return@launch
             var missed = 0
             val ok = runCatching {
                 writeDocument(context, uri, files::shut) { out ->
@@ -820,7 +828,7 @@ fun EditorScreen(
         if (uri == null) return
         scope.launch {
             persist()
-            val target = vm.byId(noteId) ?: return@launch
+            val target = forExport(uri) ?: return@launch
             val missed = runCatching {
                 writeDocument(context, uri, files::shut) { exportNoteZip(context, it, target.opened(blocks.toList()), files.keyNow, pdf) }
             }.getOrNull()

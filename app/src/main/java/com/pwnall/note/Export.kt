@@ -453,11 +453,11 @@ suspend fun importBackup(
     // Работа сеанса, как и ввоз: замок отменяет её и дожидается уборки ниже ([Vault.attach]), прежде чем закрыть базу.
     vault.attach(currentCoroutineContext().job)
     val alive = alive()
-    val wanted = vault.db.notes().allMedia() + vault.db.revisions().allMedia().filterNotNull() + listOfNotNull(vault.prefs[LIST_BG_PHOTO])
+    val wanted = naming(vault.db.notes().allMedia() + vault.db.revisions().allMedia().filterNotNull() + listOfNotNull(vault.prefs[LIST_BG_PHOTO]))
     // Уборка — только по записанному здесь: вложения, появившиеся тем временем (другое окно, ввоз), не её.
     val written = HashSet<String>()
     // Замена повреждённым вложениям ждёт сверки копии в стороне: сорвись восстановление позже, не осталось бы ни остатка,
-    // ни её самой.
+    // ни её самой. И те, которых здешней заметке недоставало: не сверенный ни с чем файл сошёл бы у неё за настоящий.
     val repairs = HashMap<String, EphemeralFile>()
     // Там же ждёт сверки и история: в память она может не поместиться.
     val history = History(EphemeralFile(context))
@@ -515,7 +515,7 @@ suspend fun importBackup(
                             written += name
                             // Меньше блока вложение в хранилище не занимает, даже пустое.
                             files.take(Container.BLOCK.toLong())
-                            if (vault.hasAttachment(name)) {
+                            if (vault.hasAttachment(name) || wanted(name)) {
                                 val buffer = EphemeralFile(context)
                                 repairs[name] = buffer
                                 buffer.outputStream().use { hashing.whileAlive(alive).copyTo(it) }
@@ -602,9 +602,6 @@ suspend fun importBackup(
         mediaLock.withLock {
             LiveMedia.release(owner)
             if (Vault.current === vault) {
-                // Копия не подошла, а её файл лёг туда, где здешней заметке его недоставало: не сверенный ни с чем, он
-                // остался бы за настоящий, и целая копия его уже не заменила бы.
-                if (restored.getOrNull() == null) vault.deleteAttachments(namedIn(wanted, written - repairs.keys))
                 dropFiles(context, written)
             }
         }
