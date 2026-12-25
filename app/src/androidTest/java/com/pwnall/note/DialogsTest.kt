@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.system.Os
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -52,6 +53,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import kotlin.concurrent.thread
 
 /** Общие окна и карточки выбора сами по себе: какая кнопка что вызывает и что слышит TalkBack. */
 @RunWith(AndroidJUnit4::class)
@@ -209,9 +211,11 @@ class DialogsTest {
     /** Системный выбор файла, за который отвечает тест: [request] — последний запрос. */
     private class Results : ActivityResultRegistryOwner {
         private var request = 0
+        var asked = 0
         override val activityResultRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
                 request = requestCode
+                asked++
             }
         }
 
@@ -259,6 +263,49 @@ class DialogsTest {
             titled(R.string.import_notes)
         } finally {
             broken.delete()
+        }
+    }
+
+    /** Окончившийся ввоз погасил бы полосу и экран под выгрузкой, а с экраном её оборвал бы замок. */
+    @Test
+    fun пока_идёт_выгрузка_ни_восстановление_ни_ввоз_не_начинаются() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        TestVault.ensure(context)
+        val vm = NotesVm(context.applicationContext as Application)
+        // Медленное облако: выгрузка стоит, пока файл не начнут читать.
+        val slow = File(context.cacheDir, "slow-export.zip").apply { delete() }
+        Os.mkfifo(slow.path, 0b110_000_000)
+        val results = Results()
+        val window = compose.runOnUiThread { FragmentActivity() }
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides results) {
+                NotesTheme { SettingsScreen(vm, window, {}, {}, {}) }
+            }
+        }
+        fun press(id: Int) {
+            compose.onNodeWithText(text(id)).performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+        }
+        try {
+            press(R.string.import_export)
+            press(R.string.export_notes)
+            press(R.string.export_markdown)
+            compose.runOnUiThread { results.answer(slow) }
+            compose.waitForIdle()
+            val asked = results.asked
+
+            press(R.string.restore_backup)
+            compose.onAllNodesWithText(text(R.string.choose_file)).assertCountEquals(0)
+            press(R.string.import_notes)
+            assertEquals("ввоз открыл выбор файла посреди выгрузки", asked, results.asked)
+
+            thread(isDaemon = true) { slow.inputStream().use { it.readBytes() } }
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(text(R.string.done)).fetchSemanticsNodes().isNotEmpty() }
+            press(R.string.done)
+            press(R.string.import_notes)
+            assertEquals(asked + 1, results.asked)
+        } finally {
+            slow.delete()
         }
     }
 

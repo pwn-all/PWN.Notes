@@ -664,7 +664,7 @@ fun SettingsScreen(
                         SettingRow(
                             title = stringResource(R.string.restore_backup),
                             help = stringResource(R.string.restore_desc),
-                            onClick = { restoreFile = null; restoreLocked = false; restoreDialog = true },
+                            onClick = { if (!exporting) { restoreFile = null; restoreLocked = false; restoreDialog = true } },
                         )
                         Divider()
                         SettingRow(
@@ -672,6 +672,8 @@ fun SettingsScreen(
                             subtitle = stringResource(R.string.import_desc),
                             // Из чужих приложений выгрузки приезжают архивом или XML, а не только текстом.
                             onClick = {
+                                // Одна работа за раз: первая же оконченная погасила бы полосу, а с ней и экран — под другой.
+                                if (exporting) return@SettingRow
                                 // Системный выбор файла — это чужой экран поверх нашего: без этой пометки
                                 // ON_STOP считает уход настоящим, вешает замок и снимает экран настроек
                                 // вместе с приёмником результата — выбранный файл возвращать уже некуда.
