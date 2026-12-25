@@ -67,8 +67,8 @@
     <string name="transcribe">लिखित रूप दें</string>
     <string name="transcribe_again">फिर से लिखित रूप दें</string>
     <string name="transcribing_audio">लिखित रूप दिया जा रहा है…</string>
-    <string name="transcription_failed">रिकॉर्डिंग को लिखित रूप नहीं दिया जा सका। STT में मॉडल जाँचें और फिर कोशिश करें।</string>
-    <string name="file_recognizer_needed_msg">रिकॉर्डिंग को लिखित रूप देने के लिए सेटिंग → स्पीच में स्थानीय “इस डिवाइस पर अपना मॉडल” STT इंजन चुनें।</string>
+    <string name="transcription_failed">रिकॉर्डिंग को लिखित रूप नहीं दिया जा सका। सेटिंग → वाणी में मॉडल जाँचें और फिर कोशिश करें।</string>
+    <string name="file_recognizer_needed_msg">रिकॉर्डिंग को लिखित रूप देने के लिए सेटिंग → वाणी में स्थानीय “इस डिवाइस पर अपना मॉडल” STT इंजन चुनें।</string>
     <string name="save">सहेजें</string>
     <string name="locked_title">नोट्स लॉक हैं</string>
     <string name="unlock">अनलॉक करें</string>

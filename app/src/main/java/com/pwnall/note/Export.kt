@@ -370,6 +370,8 @@ suspend fun importBackup(
     val wanted = vault.db.notes().allMedia() + vault.db.revisions().allMedia().filterNotNull() + listOfNotNull(vault.prefs[LIST_BG_PHOTO])
     // Уборка — только по записанному здесь: вложения, появившиеся тем временем (другое окно, ввоз), не её.
     val written = HashSet<String>()
+    // Из них — дочитанные и записанные целиком.
+    val placed = HashSet<String>()
     // А до записи заметок держим сами всё, что им понадобится, — и записанное, и уже лежавшее: смена защиты или
     // уборка в другом окне иначе сочла бы эти файлы брошенными.
     val owner = Any()
@@ -393,7 +395,7 @@ suspend fun importBackup(
         // приложением, не вернулась бы, а без него бомба заняла бы весь телефон насовсем — контейнер не сжимается.
         val budget = UnpackBudget(alive = alive)
         // Места на диске хватит не всякой копии, и сказано так же: освободить место помогает, предел растёт с ним.
-        val files = UnpackBudget(spare, { plain.taken }, Space::NoSpaceException)
+        val files = UnpackBudget(spare, { plain.taken }, Space::NoSpaceException, alive)
         val zip = ZipInputStream(plain)
         while (true) {
             alive()
@@ -415,7 +417,7 @@ suspend fun importBackup(
                         val hashing = Hashing(files.counted(zip))
                         // Вложение с тем же именем уже лежит и читается: его не трогаем, а тот ли это файл — сверяется ниже.
                         // Читается оно один раз: имя в чужом архиве повторяется сколько угодно, и данных за ним может не быть.
-                        val mine = here[name] ?: stored(vault, name)
+                        val mine = here[name] ?: stored(vault, name, alive)
                         val size = if (mine != null) {
                             here[name] = mine
                             hashing.copyTo(NOWHERE)
@@ -425,7 +427,7 @@ suspend fun importBackup(
                             written += name
                             // Меньше блока вложение в хранилище не занимает, даже пустое.
                             files.take(Container.BLOCK.toLong())
-                            putAttachmentStreamed(context, vault, name, hashing)
+                            putAttachmentStreamed(context, vault, name, hashing, alive).also { placed += name }
                         }
                         received[name] = BackupFile(name, size, hashing.hex())
                     }
@@ -436,7 +438,7 @@ suspend fun importBackup(
             zip.closeEntry()
         }
         // До конца файла ([drain]): у STREAM здесь проверяется последний кусок — обрезанная копия не восстановится наполовину.
-        drain(plain)
+        drain(plain.whileAlive(alive))
         // Опись заметок есть в копии любого выпуска; нет её — это не копия (мусор, чужой zip): ошибка, а не «восстановлено 0».
         val listed = notes ?: return@runCatching null
         val m = manifest
@@ -488,8 +490,9 @@ suspend fun importBackup(
             LiveMedia.release(owner)
             if (Vault.current === vault) {
                 // Копия не подошла, а её файл лёг туда, где здешней заметке его недоставало: не сверенный ни с чем, он
-                // остался бы за настоящий, и целая копия его уже не заменила бы.
-                if (restored.getOrNull() == null) vault.deleteAttachments(namedIn(wanted, written))
+                // остался бы за настоящий, и целая копия его уже не заменила бы. Не дочитанный — не лёг: на его месте прежний,
+                // пусть и повреждённый.
+                if (restored.getOrNull() == null) vault.deleteAttachments(namedIn(wanted, placed))
                 dropFiles(context, written)
             }
         }
@@ -510,9 +513,9 @@ suspend fun importBackup(
 class UnsavedException(cause: Throwable?) : IOException("изменения не сохранены", cause)
 
 /** Размер и хэш лежащего вложения. null — его нет или блоки потеряны, как в [readable]: место свободно для целого. */
-internal fun stored(vault: Vault, name: String): BackupFile? = try {
+internal fun stored(vault: Vault, name: String, alive: () -> Unit = {}): BackupFile? = try {
     vault.openAttachment(name)?.use { source ->
-        val hashing = Hashing(source)
+        val hashing = Hashing(source.whileAlive(alive))
         BackupFile(name, hashing.copyTo(NOWHERE), hashing.hex())
     }
 } catch (_: Space.LostRecordException) {

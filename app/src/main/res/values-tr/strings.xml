@@ -67,7 +67,7 @@
     <string name="transcribe">Yazıya dök</string>
     <string name="transcribe_again">Yeniden yazıya dök</string>
     <string name="transcribing_audio">Yazıya dökülüyor…</string>
-    <string name="transcription_failed">Kayıt yazıya dökülemedi. STT modelini kontrol edip tekrar deneyin.</string>
+    <string name="transcription_failed">Kayıt yazıya dökülemedi. Ayarlar → Konuşma bölümünde modeli kontrol edip tekrar deneyin.</string>
     <string name="file_recognizer_needed_msg">Kayıtları yazıya dökmek için Ayarlar → Konuşma bölümünde yerel “Cihazdaki kendi modeliniz” STT motorunu seçin.</string>
     <string name="save">Kaydet</string>
     <string name="locked_title">Notlar kilitli</string>

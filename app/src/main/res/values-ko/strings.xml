@@ -67,7 +67,7 @@
     <string name="transcribe">텍스트로 변환</string>
     <string name="transcribe_again">다시 텍스트로 변환</string>
     <string name="transcribing_audio">텍스트로 변환 중…</string>
-    <string name="transcription_failed">녹음을 텍스트로 변환하지 못했습니다. STT 모델을 확인하고 다시 시도하세요.</string>
+    <string name="transcription_failed">녹음을 텍스트로 변환하지 못했습니다. 설정 → 음성에서 모델을 확인하고 다시 시도하세요.</string>
     <string name="file_recognizer_needed_msg">녹음을 텍스트로 변환하려면 설정 → 음성에서 로컬 STT ‘이 기기의 자체 모델’ 엔진을 선택하세요.</string>
     <string name="save">저장</string>
     <string name="locked_title">메모가 잠겨 있습니다</string>

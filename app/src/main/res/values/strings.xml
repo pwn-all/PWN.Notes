@@ -81,7 +81,7 @@
     <string name="transcribe">Transcribe</string>
     <string name="transcribe_again">Transcribe again</string>
     <string name="transcribing_audio">Transcribing…</string>
-    <string name="transcription_failed">Could not transcribe the recording. Check the model in STT and try again.</string>
+    <string name="transcription_failed">Could not transcribe the recording. Check the model in Settings → Speech and try again.</string>
     <string name="file_recognizer_needed_msg">To transcribe recordings, select the local “Own model on this device” STT engine in Settings → Speech.</string>
     <string name="save">Save</string>
 

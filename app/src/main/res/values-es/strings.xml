@@ -67,7 +67,7 @@
     <string name="transcribe">Transcribir</string>
     <string name="transcribe_again">Volver a transcribir</string>
     <string name="transcribing_audio">Transcribiendo…</string>
-    <string name="transcription_failed">No se pudo transcribir la grabación. Comprueba el modelo en STT e inténtalo de nuevo.</string>
+    <string name="transcription_failed">No se pudo transcribir la grabación. Comprueba el modelo en Ajustes → Voz e inténtalo de nuevo.</string>
     <string name="file_recognizer_needed_msg">Para transcribir grabaciones, selecciona el motor STT local «Modelo propio en el dispositivo» en Ajustes → Voz.</string>
     <string name="save">Guardar</string>
     <string name="locked_title">Las notas están bloqueadas</string>

@@ -390,12 +390,13 @@ suspend fun dropFiles(context: Context, names: Collection<String>, own: Boolean 
 
 /**
  * Вложение из потока неизвестной длины (запись архива): сначала в зашифрованный временный файл,
- * чтобы узнать длину, потом в хранилище блоками. Открытой копии на диске нет. Возвращает длину.
+ * чтобы узнать длину, потом в хранилище блоками. Открытой копии на диске нет. Возвращает длину. [alive] — как у
+ * [whileAlive].
  */
-fun putAttachmentStreamed(context: Context, vault: Vault, name: String, source: java.io.InputStream): Long {
+fun putAttachmentStreamed(context: Context, vault: Vault, name: String, source: java.io.InputStream, alive: () -> Unit): Long {
     val size = EphemeralFile(context).use { buffer ->
-        buffer.outputStream().use { source.copyTo(it) }
-        vault.putAttachment(name, buffer.size, buffer.inputStream())
+        buffer.outputStream().use { source.whileAlive(alive).copyTo(it) }
+        vault.putAttachment(name, buffer.size, buffer.inputStream().whileAlive(alive))
         buffer.size
     }
     com.pwnall.note.ui.savedHere[name] = System.currentTimeMillis()

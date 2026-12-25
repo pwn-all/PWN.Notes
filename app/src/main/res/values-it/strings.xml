@@ -67,7 +67,7 @@
     <string name="transcribe">Trascrivi</string>
     <string name="transcribe_again">Trascrivi di nuovo</string>
     <string name="transcribing_audio">Trascrizione…</string>
-    <string name="transcription_failed">Impossibile trascrivere la registrazione. Controlla il modello in STT e riprova.</string>
+    <string name="transcription_failed">Impossibile trascrivere la registrazione. Controlla il modello in Impostazioni → Voce e riprova.</string>
     <string name="file_recognizer_needed_msg">Per trascrivere le registrazioni, seleziona il motore STT locale «Modello proprio sul dispositivo» in Impostazioni → Voce.</string>
     <string name="save">Salva</string>
     <string name="locked_title">Le note sono bloccate</string>

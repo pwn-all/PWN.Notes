@@ -67,7 +67,7 @@
     <string name="transcribe">نسخ التسجيل</string>
     <string name="transcribe_again">إعادة النسخ</string>
     <string name="transcribing_audio">جارٍ النسخ…</string>
-    <string name="transcription_failed">تعذّر نسخ التسجيل. تحقّق من النموذج في STT ثم أعد المحاولة.</string>
+    <string name="transcription_failed">تعذّر نسخ التسجيل. تحقّق من النموذج في الإعدادات ← الكلام ثم أعد المحاولة.</string>
     <string name="file_recognizer_needed_msg">لنسخ التسجيلات، اختر محرك STT المحلي «نموذج خاص على هذا الجهاز» من الإعدادات ← الكلام.</string>
     <string name="save">حفظ</string>
     <string name="locked_title">الملاحظات مقفلة</string>

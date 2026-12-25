@@ -328,6 +328,9 @@ class NotesVmRulesTest {
         assertTrue(vm.put(opened.typed("стало"), seen = seen))
         val stored = db.notes().byId("n")!!
         assertEquals(listOf(text("стало"), "дача", at + 60_000), listOf(stored.body, stored.tag, stored.remindAt))
+        // И удаление не возвращает: из корзины заметка вернётся с тем же напоминанием.
+        vm.delete(opened, typed = opened.typed("стало!"), seen = Seen().apply { read(opened) }).join()
+        assertEquals(at + 60_000, db.notes().byId("n")!!.remindAt)
         // А снятое этим окном — снято.
         assertTrue(vm.put(opened.typed("стало").copy(remindAt = 0), seen = seen))
         assertEquals(0L, db.notes().byId("n")!!.remindAt)

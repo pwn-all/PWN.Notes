@@ -67,7 +67,7 @@
     <string name="transcribe">Transkripsikan</string>
     <string name="transcribe_again">Transkripsikan lagi</string>
     <string name="transcribing_audio">Mentranskripsikan…</string>
-    <string name="transcription_failed">Rekaman tidak dapat ditranskripsikan. Periksa model di STT lalu coba lagi.</string>
+    <string name="transcription_failed">Rekaman tidak dapat ditranskripsikan. Periksa model di Setelan → Ucapan lalu coba lagi.</string>
     <string name="file_recognizer_needed_msg">Untuk mentranskripsikan rekaman, pilih mesin STT lokal “Model sendiri di perangkat ini” di Setelan → Ucapan.</string>
     <string name="save">Simpan</string>
     <string name="locked_title">Catatan terkunci</string>

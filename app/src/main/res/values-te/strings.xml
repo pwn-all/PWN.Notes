@@ -67,8 +67,8 @@
     <string name="transcribe">వచనంగా మార్చు</string>
     <string name="transcribe_again">మళ్లీ వచనంగా మార్చు</string>
     <string name="transcribing_audio">వచనంగా మారుస్తోంది…</string>
-    <string name="transcription_failed">రికార్డింగ్‌ను వచనంగా మార్చలేకపోయింది. STTలో మోడల్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.</string>
-    <string name="file_recognizer_needed_msg">రికార్డింగ్‌లను వచనంగా మార్చడానికి సెట్టింగ్‌లు → స్పీచ్‌లో స్థానిక “ఈ పరికరంలో సొంత మోడల్” STT ఇంజిన్‌ను ఎంచుకోండి.</string>
+    <string name="transcription_failed">రికార్డింగ్‌ను వచనంగా మార్చలేకపోయింది. సెట్టింగ్‌లు → ప్రసంగంలో మోడల్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.</string>
+    <string name="file_recognizer_needed_msg">రికార్డింగ్‌లను వచనంగా మార్చడానికి సెట్టింగ్‌లు → ప్రసంగంలో స్థానిక “ఈ పరికరంలో సొంత మోడల్” STT ఇంజిన్‌ను ఎంచుకోండి.</string>
     <string name="save">సేవ్ చేయి</string>
     <string name="locked_title">నోట్స్ లాక్ చేయబడ్డాయి</string>
     <string name="unlock">అన్‌లాక్</string>

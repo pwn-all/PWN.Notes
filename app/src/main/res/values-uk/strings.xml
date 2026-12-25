@@ -67,7 +67,7 @@
     <string name="transcribe">Розшифрувати</string>
     <string name="transcribe_again">Розшифрувати знову</string>
     <string name="transcribing_audio">Розшифровуємо…</string>
-    <string name="transcription_failed">Не вдалося розшифрувати запис. Перевірте модель у STT і спробуйте ще раз.</string>
+    <string name="transcription_failed">Не вдалося розшифрувати запис. Перевірте модель у Налаштування → Мовлення і спробуйте ще раз.</string>
     <string name="file_recognizer_needed_msg">Для розшифровки записів виберіть локальний рушій STT «Власна модель на пристрої» в Налаштування → Мовлення.</string>
     <string name="save">Зберегти</string>
     <string name="locked_title">Нотатки заблоковано</string>

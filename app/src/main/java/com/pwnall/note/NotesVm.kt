@@ -539,6 +539,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) { streams.forEach { uri ->
                 // Замок ждёт отменённую запись ([Vault.attach]): копии, которые всё равно пропадут, его не держат.
                 ensureActive()
+                val alive = { ensureActive() }
                 val input = runCatching { openShared(app, uri) }.onFailure { lost = it }.getOrNull() ?: return@forEach
                 val mime = runCatching { app.contentResolver.getType(uri) }.getOrNull().orEmpty()
                 val image = mime.startsWith("image/")
@@ -550,7 +551,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                 val saved = runCatching {
                     // Присылает кто угодно и без спроса: бесконечный поток иначе съел бы память или диск.
                     input.use { raw ->
-                        val from = UnpackBudget(if (image) MAX_ENTRY_BYTES else UNPACK_MAX_BYTES).counted(raw)
+                        val from = UnpackBudget(if (image) MAX_ENTRY_BYTES else UNPACK_MAX_BYTES, alive = alive).counted(raw)
                         if (image) {
                             val bytes = from.readBytes()
                             val jpeg = bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()
@@ -564,7 +565,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                         } else {
                             EphemeralFile(app).use { buffer ->
                                 buffer.outputStream().use { from.copyTo(it) }
-                                saveMediaStream(app, buffer.inputStream(), buffer.size, extension, null) to buffer.size
+                                saveMediaStream(app, buffer.inputStream().whileAlive(alive), buffer.size, extension, null) to buffer.size
                             }
                         }
                     }
@@ -1068,13 +1069,13 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
      * В корзину, а не насовсем: и текст, и вложения остаются на месте до вычистки. Туда уходит лежащая строка, а не
      * копия на руках: та бывает старше. [typed] — набранное в редакторе: оно ложится раньше отметки обычным сохранением,
      * а прежний текст, кто бы его ни написал, остаётся версией. Защиту тем временем сменили — в корзину уйдёт как лежит, а
-     * набранное — в её истории ([setAside]; [key] открывает [typed]).
+     * набранное — в её истории ([setAside]; [key] открывает [typed]). [seen] — как у [put].
      */
-    fun delete(note: Note, typed: Note? = null, key: SecretKey? = null) = viewModelScope.launch {
+    fun delete(note: Note, typed: Note? = null, key: SecretKey? = null, seen: Seen = Seen()) = viewModelScope.launch {
         // Отметка корзины и снятие напоминаний — одно целое, без отмены: замок между ними оставил бы
         // будильник заметке в корзине, а синхронизация напоминаний её строку уже не видит.
         withContext(NonCancellable) {
-            if (typed != null && !write(typed)) keepAside(typed, key)
+            if (typed != null && !write(typed, seen = seen)) keepAside(typed, key)
             db.change(note.id) { it.copy(deletedAt = System.currentTimeMillis()) }
             // Сработавшее напоминание заметки в корзине уже не ждёт человека наверху списка.
             db.alerts().drop(note.id)
@@ -1098,7 +1099,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                     it.remindAt == 0L && it.placeRadius <= 0f
             }
         }
-        if (!erased && db.note(note.id)?.updatedAt == seen.at) delete(note, typed = note).join()
+        if (!erased && db.note(note.id)?.updatedAt == seen.at) delete(note, typed = note, seen = seen).join()
     }
 
     fun restore(note: Note) = viewModelScope.launch {

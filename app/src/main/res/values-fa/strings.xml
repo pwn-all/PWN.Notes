@@ -67,7 +67,7 @@
     <string name="transcribe">تبدیل به متن</string>
     <string name="transcribe_again">تبدیل دوباره به متن</string>
     <string name="transcribing_audio">در حال تبدیل به متن…</string>
-    <string name="transcription_failed">تبدیل ضبط به متن انجام نشد. مدل را در STT بررسی کنید و دوباره تلاش کنید.</string>
+    <string name="transcription_failed">تبدیل ضبط به متن انجام نشد. مدل را در تنظیمات ← گفتار بررسی کنید و دوباره تلاش کنید.</string>
     <string name="file_recognizer_needed_msg">برای تبدیل ضبط‌ها به متن، موتور محلی STT «مدل شخصی روی این دستگاه» را در تنظیمات ← گفتار انتخاب کنید.</string>
     <string name="save">ذخیره</string>
     <string name="locked_title">یادداشت‌ها قفل است</string>

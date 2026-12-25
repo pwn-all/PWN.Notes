@@ -67,7 +67,7 @@
     <string name="transcribe">Transcriberen</string>
     <string name="transcribe_again">Opnieuw transcriberen</string>
     <string name="transcribing_audio">Bezig met transcriberen…</string>
-    <string name="transcription_failed">De opname kon niet worden getranscribeerd. Controleer het model in STT en probeer het opnieuw.</string>
+    <string name="transcription_failed">De opname kon niet worden getranscribeerd. Controleer het model onder Instellingen → Spraak en probeer het opnieuw.</string>
     <string name="file_recognizer_needed_msg">Selecteer voor transcripties de lokale STT-engine ‘Eigen model op dit toestel’ onder Instellingen → Spraak.</string>
     <string name="save">Opslaan</string>
     <string name="locked_title">Notities zijn vergrendeld</string>

@@ -67,7 +67,7 @@
     <string name="transcribe">Chuyển thành văn bản</string>
     <string name="transcribe_again">Chuyển lại thành văn bản</string>
     <string name="transcribing_audio">Đang chuyển thành văn bản…</string>
-    <string name="transcription_failed">Không thể chuyển bản ghi thành văn bản. Hãy kiểm tra mô hình trong STT rồi thử lại.</string>
+    <string name="transcription_failed">Không thể chuyển bản ghi thành văn bản. Hãy kiểm tra mô hình trong Cài đặt → Giọng nói rồi thử lại.</string>
     <string name="file_recognizer_needed_msg">Để chuyển bản ghi thành văn bản, hãy chọn công cụ STT cục bộ “Mô hình riêng trên máy” trong Cài đặt → Giọng nói.</string>
     <string name="save">Lưu</string>
     <string name="locked_title">Ghi chú đang khoá</string>

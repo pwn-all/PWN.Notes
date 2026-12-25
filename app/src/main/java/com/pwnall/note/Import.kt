@@ -225,7 +225,7 @@ private fun unreadable(name: String, error: Throwable? = null): ImportReport {
 private suspend fun importOne(intake: Intake, uri: Uri, name: String): ImportReport {
     // Без предела, но порциями: чтение, которое остановил замок, не дочитывается до конца.
     val bytes = intake.context.contentResolver.openInputStream(uri)
-        ?.use { UnpackBudget(Long.MAX_VALUE, alive = intake.alive).counted(it).readBytes() }
+        ?.use { it.whileAlive(intake.alive).readBytes() }
         ?: return unreadable(name)
     intake.packed = bytes.size.toLong()
     return importBytes(intake, bytes, name)
@@ -233,6 +233,9 @@ private suspend fun importOne(intake: Intake, uri: Uri, name: String): ImportRep
 
 /** Проверка для долгого разбора: ввоз, который остановил замок, бросает его посреди файла. */
 internal suspend fun alive(): () -> Unit = currentCoroutineContext().let { context -> { context.ensureActive() } }
+
+/** Тот же поток, но читается, только пока работу не остановили: [alive] спрашивают на каждом куске. */
+internal fun InputStream.whileAlive(alive: () -> Unit): InputStream = UnpackBudget(Long.MAX_VALUE, alive = alive).counted(this)
 
 /** Разбор одного файла по его имени и содержимому. Вынесено отдельно ради вложенных архивов. */
 private suspend fun importBytes(intake: Intake, bytes: ByteArray, name: String): ImportReport {

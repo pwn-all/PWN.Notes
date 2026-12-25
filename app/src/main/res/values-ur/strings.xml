@@ -67,7 +67,7 @@
     <string name="transcribe">متن میں بدلیں</string>
     <string name="transcribe_again">دوبارہ متن میں بدلیں</string>
     <string name="transcribing_audio">متن میں بدلا جا رہا ہے…</string>
-    <string name="transcription_failed">ریکارڈنگ کو متن میں نہیں بدلا جا سکا۔ STT میں ماڈل چیک کریں اور دوبارہ کوشش کریں۔</string>
+    <string name="transcription_failed">ریکارڈنگ کو متن میں نہیں بدلا جا سکا۔ ترتیبات ← تقریر میں ماڈل چیک کریں اور دوبارہ کوشش کریں۔</string>
     <string name="file_recognizer_needed_msg">ریکارڈنگ کو متن میں بدلنے کے لیے ترتیبات ← تقریر میں مقامی “اس آلے پر اپنا ماڈل” STT انجن منتخب کریں۔</string>
     <string name="save">محفوظ کریں</string>
     <string name="locked_title">نوٹس مقفل ہیں</string>

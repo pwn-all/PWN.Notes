@@ -1141,6 +1141,55 @@ class MediaLifecycleTest {
         assertFalse(exists("a.jpg"))
     }
 
+    /** Копия оборвалась на вложении, которое здесь повреждено: заменить его нечем, и уцелевшее остаётся. */
+    @Test
+    fun оборванная_копия_не_стирает_повреждённого_вложения() = runBlocking {
+        val bytes = ByteArray(100_000) { (it * 31).toByte() }
+        val name = file(bytes)
+        save("n", null, image(name))
+        val backup = ByteArrayOutputStream()
+        exportNotes(backup, listOf(note("n")), password = null) { vault.openAttachment(it) }
+        val entry = vault.space.entry(Records.attachment(name))!!
+        repeat(entry.replicas) { vault.container.randomizeBlock(entry.block(entry.chunks - 1, it)) }
+        assertFalse(vault.attachmentReads(name))
+
+        assertNull(importBackup(context, backup.toByteArray().copyOf(backup.size() - 50_000).inputStream(), null))
+
+        assertTrue(exists(name))
+        assertArrayEquals(bytes.copyOf(4_000), ByteArray(4_000).also { head -> vault.openAttachment(name)!!.use { java.io.DataInputStream(it).readFully(head) } })
+        // Целая копия его возвращает.
+        assertEquals(0, importBackup(context, backup.toByteArray().inputStream(), null))
+        assertArrayEquals(bytes, raw(name))
+    }
+
+    /** Большое вложение копии читается минутами: замок останавливает его посреди, а не ждёт конца. */
+    @Test
+    fun замок_не_ждёт_вложения_которое_ещё_читается_из_копии() {
+        val media = ByteArray(4 shl 20).also { java.util.Random(1).nextBytes(it) }
+        val backup = ByteArrayOutputStream()
+        runBlocking {
+            exportNotes(backup, BackupContent(listOf(Note(id = "big", media = "big.bin")), attachments = listOf("big.bin")), null) { media.inputStream() }
+        }
+        val started = java.util.concurrent.CountDownLatch(1)
+        val taken = java.util.concurrent.atomic.AtomicInteger()
+        val slow = object : FilterInputStream(backup.toByteArray().inputStream()) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, minOf(len, 8_192)).also {
+                Thread.sleep(20)
+                if (taken.addAndGet(maxOf(it, 0)) > 100_000) started.countDown()
+            }
+        }
+        val restoring = kotlin.concurrent.thread { runBlocking { runCatching { importBackup(context, slow, null) } } }
+        assertTrue(started.await(60, java.util.concurrent.TimeUnit.SECONDS))
+        try {
+            runBlocking { Vault.lock() }
+            assertTrue("замок дочитал копию: ${taken.get()} из ${backup.size()}", taken.get() < backup.size())
+            restoring.join(60_000)
+        } finally {
+            TestVault.ensure(context)
+        }
+        assertFalse(exists("big.bin"))
+    }
+
     /** Опись, которая не влезает в память, — отказ, а не падение посреди восстановления или проверки. */
     @Test
     fun опись_больше_памяти_это_отказ() {

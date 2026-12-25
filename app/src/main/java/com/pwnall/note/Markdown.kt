@@ -510,14 +510,24 @@ fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
         .associateBy(::geoKey)
     // Типы столбцов, сортировку и фильтр разметка не пишет: таблицу узнаём по строке заголовка, как вложение по имени.
     // Разбор обрезает пробелы в ячейках — сравниваем обрезанные. Сменили заголовок — таблица снова простая, ячейки целы.
-    // Заголовок бывает и общим: тогда — та же самая, а изменённая — по порядку, и простые в очереди тоже.
+    // Заголовок бывает и общим: сперва своё получают неизменённые, где бы ни стояли, — новая таблица выше прежней иначе
+    // забрала бы её типы, — потом остальные по порядку. Простые в очереди тоже.
     fun Block.cells() = rows.map { row -> row.map(String::trim) }
-    val tables = previous.filter { it.type == BlockType.TABLE }.groupBy { it.cells().firstOrNull() }.mapValues { it.value.toMutableList() }
+    val parsed = markdownToBlocks(text)
+    val tables = previous.filter { it.type == BlockType.TABLE }.map { it.cells() to it.table }
+        .groupBy { it.first.firstOrNull() }.mapValues { it.value.toMutableList() }
+    val metas = HashMap<String, TableMeta?>()
+    val written = parsed.filter { it.type == BlockType.TABLE }.map { it.id to it.cells() }
+    for (same in listOf(true, false)) written.forEach { (id, cells) ->
+        val alike = tables[cells.firstOrNull()].takeIf { id !in metas } ?: return@forEach
+        val at = alike.indexOfFirst { !same || it.first == cells }
+        if (at >= 0) metas[id] = alike.removeAt(at).second
+    }
     val out = mutableListOf<Block>()
     val used = HashSet<String>()
     // Расшифровка записи идёт в файле следом за ссылкой на неё — вторым блоком она не нужна.
     var transcript = ""
-    markdownToBlocks(text).forEach { block ->
+    parsed.forEach { block ->
         val plain = block.html.htmlToPlainText().trim()
         if (transcript.isNotBlank() && plain == transcript) {
             transcript = ""
@@ -525,12 +535,7 @@ fun markdownToNoteBlocks(text: String, previous: List<Block>): List<Block> {
         }
         val restored = MEDIA_LINK.find(plain)?.let { byFile[it.groupValues[1]] }
             ?: GEO_LINK.find(plain)?.let { byPlace[it.groupValues[1]] }
-            ?: block.takeIf { it.type == BlockType.TABLE }
-                ?.let { table ->
-                    val cells = table.cells()
-                    val alike = tables[cells.firstOrNull()]?.ifEmpty { null } ?: return@let null
-                    table.copy(table = alike.removeAt(alike.indexOfFirst { it.cells() == cells }.coerceAtLeast(0)).table)
-                }
+            ?: metas[block.id]?.let { block.copy(table = it) }
         // Строку вложения вставили дважды: у второго блока своё имя, иначе вместе с одним удалились бы оба.
         out += restored?.let { if (used.add(it.id)) it else it.copy(id = Block().id) } ?: block
         // Только у записи: её расшифровка пишется в разметку следом. Текст снимка там не пишется, и абзац, совпавший с

@@ -67,7 +67,7 @@
     <string name="transcribe">文字起こし</string>
     <string name="transcribe_again">もう一度文字起こし</string>
     <string name="transcribing_audio">文字起こし中…</string>
-    <string name="transcription_failed">録音を文字起こしできませんでした。STT のモデルを確認して、もう一度お試しください。</string>
+    <string name="transcription_failed">録音を文字起こしできませんでした。設定 → 音声のモデルを確認して、もう一度お試しください。</string>
     <string name="file_recognizer_needed_msg">録音を文字起こしするには、設定 → 音声でローカル STT「この端末の自前モデル」エンジンを選択してください。</string>
     <string name="save">保存</string>
     <string name="locked_title">メモはロックされています</string>

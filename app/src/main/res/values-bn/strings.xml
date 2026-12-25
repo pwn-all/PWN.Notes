@@ -67,8 +67,8 @@
     <string name="transcribe">লিখিত রূপ দিন</string>
     <string name="transcribe_again">আবার লিখিত রূপ দিন</string>
     <string name="transcribing_audio">লিখিত রূপ দেওয়া হচ্ছে…</string>
-    <string name="transcription_failed">রেকর্ডিংটির লিখিত রূপ তৈরি করা যায়নি। STT মডেল পরীক্ষা করে আবার চেষ্টা করুন।</string>
-    <string name="file_recognizer_needed_msg">রেকর্ডিং লিখিত রূপে নিতে সেটিংস → স্পিচে স্থানীয় “এই ডিভাইসে নিজের মডেল” STT ইঞ্জিন বেছে নিন।</string>
+    <string name="transcription_failed">রেকর্ডিংটির লিখিত রূপ তৈরি করা যায়নি। সেটিংস → বাচনে মডেল পরীক্ষা করে আবার চেষ্টা করুন।</string>
+    <string name="file_recognizer_needed_msg">রেকর্ডিং লিখিত রূপে নিতে সেটিংস → বাচনে স্থানীয় “এই ডিভাইসে নিজের মডেল” STT ইঞ্জিন বেছে নিন।</string>
     <string name="save">সংরক্ষণ</string>
     <string name="locked_title">নোট লক করা</string>
     <string name="unlock">আনলক করুন</string>

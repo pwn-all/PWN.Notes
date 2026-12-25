@@ -26,6 +26,18 @@ import java.util.TimeZone
  * локали и переходе на летнее время, дерево папок и буквальность присланного текста.
  */
 class ScreenLogicTest {
+    /** Советы, как включить расшифровку, ведут в раздел настроек: он назван так же, как в самих настройках. */
+    @Test
+    fun `сообщения о расшифровке называют настоящий раздел настроек`() {
+        val files = java.io.File("src/main/res").walkTopDown().filter { it.name == "strings.xml" }.map { it.parentFile!!.name to it.readText() }.toList()
+        assertEquals(25, files.size)
+        fun String.line(name: String) = Regex("<string name=\"$name\">(.*?)</string>").find(this)!!.groupValues[1]
+        val wrong = files.flatMap { (language, text) ->
+            listOf("transcription_failed", "file_recognizer_needed_msg").filter { text.line("speech") !in text.line(it) }.map { "$language $it" }
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
 
     private fun note(
         title: String = "",

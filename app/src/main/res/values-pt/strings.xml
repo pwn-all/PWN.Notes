@@ -67,7 +67,7 @@
     <string name="transcribe">Transcrever</string>
     <string name="transcribe_again">Transcrever novamente</string>
     <string name="transcribing_audio">Transcrevendo…</string>
-    <string name="transcription_failed">Não foi possível transcrever a gravação. Verifique o modelo no STT e tente novamente.</string>
+    <string name="transcription_failed">Não foi possível transcrever a gravação. Verifique o modelo em Configurações → Fala e tente novamente.</string>
     <string name="file_recognizer_needed_msg">Para transcrever gravações, selecione o mecanismo STT local “Modelo próprio no aparelho” em Configurações → Fala.</string>
     <string name="save">Salvar</string>
     <string name="locked_title">As notas estão bloqueadas</string>

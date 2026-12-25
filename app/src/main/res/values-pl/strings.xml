@@ -67,7 +67,7 @@
     <string name="transcribe">Transkrybuj</string>
     <string name="transcribe_again">Transkrybuj ponownie</string>
     <string name="transcribing_audio">Transkrybowanie…</string>
-    <string name="transcription_failed">Nie udało się utworzyć transkrypcji. Sprawdź model w STT i spróbuj ponownie.</string>
+    <string name="transcription_failed">Nie udało się utworzyć transkrypcji. Sprawdź model w Ustawienia → Mowa i spróbuj ponownie.</string>
     <string name="file_recognizer_needed_msg">Aby transkrybować nagrania, wybierz lokalny silnik STT „Własny model na urządzeniu” w Ustawienia → Mowa.</string>
     <string name="save">Zapisz</string>
     <string name="locked_title">Notatki są zablokowane</string>

@@ -67,7 +67,7 @@
     <string name="transcribe">Transkribieren</string>
     <string name="transcribe_again">Erneut transkribieren</string>
     <string name="transcribing_audio">Wird transkribiert…</string>
-    <string name="transcription_failed">Die Aufnahme konnte nicht transkribiert werden. Prüfen Sie das Modell in STT und versuchen Sie es erneut.</string>
+    <string name="transcription_failed">Die Aufnahme konnte nicht transkribiert werden. Prüfen Sie das Modell unter Einstellungen → Sprache und versuchen Sie es erneut.</string>
     <string name="file_recognizer_needed_msg">Wählen Sie für Aufnahmen den lokalen STT-Dienst „Eigenes Modell auf dem Gerät“ unter Einstellungen → Sprache.</string>
     <string name="save">Speichern</string>
     <string name="locked_title">Notizen sind gesperrt</string>

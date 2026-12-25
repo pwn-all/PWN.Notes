@@ -67,7 +67,7 @@
     <string name="transcribe">轉寫</string>
     <string name="transcribe_again">重新轉寫</string>
     <string name="transcribing_audio">正在轉寫…</string>
-    <string name="transcription_failed">無法轉寫錄音。請檢查 STT 中的模型後再試一次。</string>
+    <string name="transcription_failed">無法轉寫錄音。請在「設定 → 語音」中檢查模型後再試一次。</string>
     <string name="file_recognizer_needed_msg">若要轉寫錄音，請在「設定 → 語音」中選擇本機 STT「本機自帶模型」引擎。</string>
     <string name="save">儲存</string>
     <string name="locked_title">筆記已鎖定</string>

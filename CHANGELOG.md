@@ -172,8 +172,9 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Pinning a note, and text the attachment search reads from its pictures, reach the other phone with the next sync. The
   two phones kept different versions for good.
 - A restore or an import does not start while an export is still being written.
-- Locking the app stops an import at once, also in the middle of a very long or crafted note. A large Evernote or
-  Standard Notes file was read to its end first. In a long note the import also no longer copies the whole text for every mark it finds.
+- Locking the app stops an import, a restore or a file shared to the app at once, also in the middle of a very long or
+  crafted note. A large Evernote or Standard Notes file was read to its end first. In a long note the import also no
+  longer copies the whole text for every mark it finds.
 - The list of licenses in the settings names everything the app contains or offers, with the authors and texts the MIT
   and BSD licenses ask for. Bouncy Castle, the parts of the native libraries and several models were missing. Speech
   models with stricter terms, such as no commercial use, name them where you pick a model.

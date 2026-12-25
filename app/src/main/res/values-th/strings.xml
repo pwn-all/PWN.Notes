@@ -67,7 +67,7 @@
     <string name="transcribe">ถอดเสียง</string>
     <string name="transcribe_again">ถอดเสียงอีกครั้ง</string>
     <string name="transcribing_audio">กำลังถอดเสียง…</string>
-    <string name="transcription_failed">ถอดเสียงบันทึกไม่ได้ โปรดตรวจสอบโมเดลใน STT แล้วลองอีกครั้ง</string>
+    <string name="transcription_failed">ถอดเสียงบันทึกไม่ได้ โปรดตรวจสอบโมเดลใน การตั้งค่า → เสียงพูด แล้วลองอีกครั้ง</string>
     <string name="file_recognizer_needed_msg">หากต้องการถอดเสียง ให้เลือกเครื่องมือ STT “โมเดลของคุณบนเครื่องนี้” แบบออฟไลน์ใน การตั้งค่า → เสียงพูด</string>
     <string name="save">บันทึก</string>
     <string name="locked_title">โน้ตถูกล็อกอยู่</string>

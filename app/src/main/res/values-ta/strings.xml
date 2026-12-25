@@ -67,7 +67,7 @@
     <string name="transcribe">உரையாக மாற்று</string>
     <string name="transcribe_again">மீண்டும் உரையாக மாற்று</string>
     <string name="transcribing_audio">உரையாக மாற்றப்படுகிறது…</string>
-    <string name="transcription_failed">பதிவை உரையாக மாற்ற முடியவில்லை. STT மாதிரியைச் சரிபார்த்து மீண்டும் முயலவும்.</string>
+    <string name="transcription_failed">பதிவை உரையாக மாற்ற முடியவில்லை. அமைப்புகள் → பேச்சு என்பதில் மாதிரியைச் சரிபார்த்து மீண்டும் முயலவும்.</string>
     <string name="file_recognizer_needed_msg">பதிவுகளை உரையாக மாற்ற, அமைப்புகள் → பேச்சு என்பதில் உள்ளூர் “இந்தச் சாதனத்தில் சொந்த மாதிரி” STT இயந்திரத்தைத் தேர்ந்தெடுக்கவும்.</string>
     <string name="save">சேமி</string>
     <string name="locked_title">குறிப்புகள் பூட்டப்பட்டுள்ளன</string>
