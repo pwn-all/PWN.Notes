@@ -1162,6 +1162,27 @@ class MediaLifecycleTest {
         assertEquals(emptyList<String>(), kept)
     }
 
+    /** Чужая копия: заметка с отрицательной датой удаления видна, а версия без списка файлов не держит чужих вложений. */
+    @Test
+    fun восстановленное_видно_и_не_останавливает_уборку() = runBlocking {
+        val body = listOf(text("x"), image("a.jpg")).encode()
+        val backup = ByteArrayOutputStream()
+        exportNotes(
+            backup,
+            BackupContent(
+                notes = listOf(Note(id = "minus", deletedAt = -1, body = body, media = "a.jpg")),
+                revisions = listOf(Revision(noteId = "minus", title = "", body = body, at = 1)),
+            ),
+            password = null,
+        ) { null }
+
+        assertEquals(1, importBackup(context, backup.toByteArray().inputStream(), null))
+
+        assertEquals(0L, note("minus").deletedAt)
+        assertEquals(listOf("a.jpg"), history("minus").map { it.media })
+        assertFalse(db.revisions().anyUnknownPlain())
+    }
+
     /** Выгрузка поверх прежнего файла длиннее новой: хвоста от него не остаётся. */
     @Test
     fun выгрузка_поверх_длинного_файла_не_оставляет_его_хвоста() = runBlocking {

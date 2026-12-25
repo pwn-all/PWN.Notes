@@ -431,10 +431,15 @@ suspend fun importBackup(
             val (lost, fresh) = listed.filter { it.id !in known && validRecordId(it.id) }.partition { Records.note(it.id) in damaged }
             // У заметки, которая здесь цела, могла не прочесться история: прежние версии остались только в копии.
             lostNotes = lost.size + revisions.mapTo(HashSet()) { it.noteId }.count { it in known && Records.revisions(it) in damaged }
-            fresh.forEach { note -> db.write(note.id, Seen()) { note } }
+            // Отрицательной даты удаления не видит ни список, ни корзина: заметка лежала бы в хранилище невидимой.
+            fresh.forEach { note -> db.write(note.id, Seen()) { note.copy(deletedAt = maxOf(note.deletedAt, 0)) } }
             val ids = fresh.mapTo(HashSet()) { it.id }
             // История — только у добавленных заметок; номера версий здесь свои, чужие могли бы совпасть.
-            revisions.filter { it.noteId in ids }.forEach { db.revisions().put(it.copy(id = 0)) }
+            // Прежние выпуски файлов у версии не писали, а с одной неизвестной ни один лишний файл не стирается.
+            revisions.filter { it.noteId in ids }.forEach {
+                val media = it.media ?: it.body.takeIf { body -> body.startsWith("[") }?.let { body -> filesIn(body).joinToString(" ") }
+                db.revisions().put(it.copy(id = 0, media = media))
+            }
             folders.filter { validRecordId(it.id) && db.folders().byId(it.id) == null }.forEach {
                 if (Records.folder(it.id) in damaged) lostFolders += it.name else db.folders().put(it)
             }
