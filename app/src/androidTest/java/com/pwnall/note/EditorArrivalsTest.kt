@@ -36,10 +36,15 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.action.ViewActions.typeText
+import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pwnall.note.ui.EditorScreen
 import com.pwnall.note.ui.NotesTheme
+import com.pwnall.note.ui.RichEditText
 import com.pwnall.note.ui.readMedia
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -321,9 +326,10 @@ class EditorArrivalsTest {
         compose.waitUntil(15_000) { stored().title == "Набрано" }
         assertEquals(body, stored().body)
 
-        compose.onNode(hasSetTextAction() and !hasContentDescription(text(R.string.note_title_field))).performTextInput("ещё ")
+        // Строка визуального режима — обычный EditText, Compose его не видит.
+        onView(isAssignableFrom(RichEditText::class.java)).perform(click(), typeText("more"))
         compose.waitUntil(15_000) { stored().body != body }
-        assertTrue("ещё" in Crypto.decrypt(key, stored().body.unb64())!!.decodeToString())
+        assertTrue("more" in Crypto.decrypt(key, stored().body.unb64())!!.decodeToString())
     }
 
     /** Дата другого окна — ровно на миллисекунду позже виденной: так ложится правка, когда часы отстают от даты заметки. */
