@@ -56,8 +56,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - The import report names the properties of Obsidian notes that have no place here, and files without text. Both used
   to disappear without a word.
 - If the phone runs out of space during an import or a restore, the app says so. It blamed the file.
-- "Delete forever" makes room on a full phone also while an edit waits that does not fit. The edit held up every
-  deletion, and the deleted notes came back after the next lock.
+- "Delete forever" and "Clear history" make room on a full phone also while an edit waits that does not fit. The edit
+  held up every deletion, and the deleted text came back after the next lock.
 - An export of all notes to Markdown or PDF says how many protected notes it left out, and how to export them. If all
   notes are protected, no empty file is made.
 - A subject longer than 120 characters that another app shares is no longer cut.

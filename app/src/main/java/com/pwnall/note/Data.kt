@@ -602,6 +602,9 @@ interface RevisionDao {
     @Query("SELECT media FROM revisions WHERE id = :id")
     suspend fun mediaById(id: Long): String?
 
+    @Query("SELECT noteId FROM revisions WHERE id = :id")
+    suspend fun noteOf(id: Long): String?
+
     @Insert
     suspend fun put(revision: Revision): Long
 
@@ -1220,6 +1223,13 @@ abstract class Db : RoomDatabase() {
     companion object {
         /** Пометка для [Persist]: непрочитанная история этой заметки больше не нужна и уходит из хранилища. */
         const val HISTORY_GONE = "history_gone"
+
+        /**
+         * Пометка для [Persist]: версии этой заметки стёр человек. Опустевшая история уходит из хранилища, не дожидаясь
+         * правок, которым не хватило места. По одной пустоте судить нельзя: историю могла забрать синхронизация, и
+         * прежняя запись нужна, пока не легла новая.
+         */
+        const val HISTORY_CLEARED = "history_cleared"
 
         /**
          * Временные триггеры: любая запись в базу помечает строку в `_dirty`, откуда [Persist] забирает

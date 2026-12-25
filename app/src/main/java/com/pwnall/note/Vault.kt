@@ -972,7 +972,7 @@ class Persist(
 
     /**
      * Пишет всё помеченное. false — не записалось; пометки возвращены, ошибка в [error]. Правка, которой не хватило
-     * места, стёртых заметок не держит: они уходят отдельно и сами его освобождают.
+     * места, стёртых заметок и историй не держит: они уходят отдельно и сами его освобождают.
      */
     suspend fun flush(): Boolean = mutex.withLock {
         // Отмена экрана/наблюдателя между очисткой _dirty и коммитом не должна терять изменения.
@@ -981,14 +981,17 @@ class Persist(
         }
     }
 
-    /** Один коммит. [erased] — только то, что осталось в хранилище от стёртых заметок; false — и если стёртых нет. */
+    /** Один коммит. [erased] — только то, что осталось в хранилище от стёртых заметок и историй; false — и если их нет. */
     private suspend fun write(erased: Boolean = false): Boolean {
         var marks = emptyList<Pair<String, String>>()
         var settings: Space.Change? = null
         try {
             val changes = db.withTransaction {
                 val dirty = db.dirty()
-                marks = if (erased) dirty.filter { it.first != "folders" && db.note(it.second) == null } else dirty
+                val cleared = dirty.filter { it.first == Db.HISTORY_CLEARED && db.history(it.second).isEmpty() }.map { it.second }.toSet()
+                marks = if (erased) dirty.filter { (table, id) ->
+                    table != "folders" && (db.note(id) == null || table != "notes" && id in cleared)
+                } else dirty
                 val gone = marks.filter { it.first == Db.HISTORY_GONE }.mapTo(HashSet()) { it.second }
                 val histories = marks.filter { it.first == "revisions" }.mapTo(HashSet()) { it.second } + gone
                 val changes = marks.mapNotNull { (table, id) -> changeFor(table, id) } +

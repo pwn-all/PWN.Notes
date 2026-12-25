@@ -394,9 +394,14 @@ class MediaLifecycleTest {
     fun стирание_освобождает_полное_хранилище_и_при_несохранённой_правке() {
         val big = file(ByteArray(3_000_000) { it.toByte() })
         val kept = file(photo)
+        val versions = listOf("cleared" to file(other), "single" to file(third))
         runBlocking {
             save("gone", null, image(big))
             save("edited", null, image(kept))
+            versions.forEach { (id, file) ->
+                save(id, null, image(file))
+                save(id, null, text("картинку убрали"))
+            }
             checkpoint(context)
         }
         TestVault.full {
@@ -407,6 +412,15 @@ class MediaLifecycleTest {
                 // На диске — прежняя заметка, и её картинка ещё нужна.
                 assertEquals(emptyList<String>(), dropFiles(context, listOf(kept)))
                 assertTrue(exists(kept))
+
+                vm.clearHistory("cleared")
+                vm.deleteRevision(history("single").single().id)
+                versions.forEach { (id, file) ->
+                    assertNull("стёртая история $id вернулась бы после замка", vault.space.entry(Records.revisions(id)))
+                    assertFalse(exists(file))
+                    assertNotNull(vault.space.entry(Records.note(id)))
+                }
+                assertFalse("правка легла раньше, чем освободили место", vault.persist.flush())
 
                 purge("gone")
 

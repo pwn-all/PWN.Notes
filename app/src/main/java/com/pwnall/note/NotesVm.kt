@@ -712,8 +712,10 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
 
     /** Стирает версию из истории насовсем — вместе с файлами, которые держала только она. */
     suspend fun deleteRevision(id: Long): Unit = inVm { mediaLock.withLock {
-        val files = listOfNotNull(db.revisions().mediaById(id))
-        db.revisions().drop(id)
+        val files = db.withTransaction {
+            db.markDirty(listOfNotNull(db.revisions().noteOf(id)).map { Db.HISTORY_CLEARED to it })
+            listOfNotNull(db.revisions().mediaById(id)).also { db.revisions().drop(id) }
+        }
         // Версия уже стёрта: файлы и контейнер — по возможности ([bestEffort]).
         bestEffort { dropFiles(getApplication(), files, own = true) }
         // Стёртая версия — часто ровно то, что хотели убрать с телефона: из журнала тоже.
@@ -725,6 +727,7 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         val files = db.revisions().mediaOf(noteId).filterNotNull()
         val damaged = db.withTransaction {
             db.revisions().forget(noteId)
+            db.markDirty(listOf(Db.HISTORY_CLEARED to noteId))
             forgetDamaged(listOf(noteId))
         }
         bestEffort { dropErased(files, damaged) }
