@@ -756,6 +756,14 @@ private suspend fun printToCache(context: Context, html: String, out: EphemeralF
                 web.settings.allowContentAccess = false
                 var printing = false
                 web.webViewClient = object : android.webkit.WebViewClient() {
+                    // Страница рисуется в своём процессе. Он упал или система забрала у него память — без ответа «справились»
+                    // она закрыла бы и всё приложение; а так заметки печатает drawNotes.
+                    override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                        main.post { runCatching { view.destroy() } }
+                        if (continuation.isActive) continuation.resumeWith(Result.failure(IllegalStateException("renderer")))
+                        return true
+                    }
+
                     override fun onPageFinished(view: android.webkit.WebView, url: String?) {
                         // Загрузка страницы отзывается и не по одному разу — печатаем однажды. И не
                         // печатаем вовсе, если выгрузку уже отменили: файл печати стёрт, а печать

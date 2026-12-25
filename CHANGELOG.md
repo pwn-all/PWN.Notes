@@ -155,6 +155,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   shows pictures as wide as the screen. Pictures added earlier keep the size they were stored in. In a note with more
   than eight pictures they share the memory of the phone and are shown less sharp.
 - A picture with a transparent background stays transparent, also in a PDF. It used to turn black.
+- A PDF export no longer closes the app if the phone runs out of memory on the way. The PDF then has the text only, and
+  the app says that pictures are missing.
 - Every dialog and every sheet scrolls if it does not fit. In landscape, with a large font or with many tags the lower
   part was cut off, such as the date filter, the last speech engines or the button to close.
 - Every screen can be used in landscape, in a small window and with a large font. A note could not be opened from the
