@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -289,7 +290,11 @@ class PlainModeSecurityTest {
     private fun savedState(): String {
         compose.waitForIdle()
         val saved = Bundle()
-        scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnSaveInstanceState(it, saved) }
+        scenario!!.onActivity {
+            InstrumentationRegistry.getInstrumentation().callActivityOnSaveInstanceState(it, saved)
+            // Сохранение опускает окно до CREATED, а Compose показывает тесту только экран в RESUMED.
+            (it.lifecycle as LifecycleRegistry).currentState = Lifecycle.State.RESUMED
+        }
         return saved.toString()
     }
 

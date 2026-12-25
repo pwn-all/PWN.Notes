@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pwnall.note.ui.lumaBytes
+import com.pwnall.note.ui.sealedLimit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
@@ -75,15 +76,14 @@ class MemoryBudgetTest {
     }
 
     /**
-     * Куча приложения ограничена (лимит — в логе теста). Три копии вложения в неё не влезают:
-     * длинную запись в защищённую заметку раньше было не сохранить.
+     * Самое большое вложение защищённой заметки ([sealedLimit]) шифруется в куче, какая есть: исходник, шифротекст
+     * и свой буфер шифра — на Android 14 он вдвое больше исходника.
      */
     @Test
-    fun attachmentFitsWhereThreeCopiesWouldNot() {
+    fun largestSealedAttachmentFitsTheHeap() {
         val limit = Runtime.getRuntime().maxMemory()
         val key = Crypto.deriveKey("пароль", Crypto.newSalt(), PBKDF2_ITERATIONS)
-        // Треть лимита: исходник и шифротекст помещаются, три копии — уже нет.
-        val plain = ByteArray((limit / 3).toInt()) { (it % 251).toByte() }
+        val plain = ByteArray(sealedLimit().toInt()) { (it % 251).toByte() }
 
         val before = allocated()
         val (blob, peak) = withPeak { Crypto.encrypt(key, plain) }
@@ -98,7 +98,7 @@ class MemoryBudgetTest {
     }
 
     @Test
-    fun encryptionAllocatesOneCopyPerCall() {
+    fun encryptionMakesNoExtraCopy() {
         val key = Crypto.deriveKey("пароль", Crypto.newSalt(), PBKDF2_ITERATIONS)
         val plain = ByteArray(8 * MB.toInt()) { (it % 251).toByte() }
 
@@ -107,8 +107,8 @@ class MemoryBudgetTest {
         val churn = (allocated() - before) / MB
 
         Log.i(TAG, "шифрование: $ROUNDS x 8 МиБ -> $churn МиБ аллокаций")
-        // Одна копия шифротекста на вызов. Две — doFinal плюс склейка — дали бы вдвое больше.
-        assertTrue("выделено $churn МиБ на ${ROUNDS * 8} МиБ данных", churn < ROUNDS * 12)
+        // На вызов — шифротекст и буфер шифра в два исходника (Android 14). Склейка `iv + doFinal` добавила бы ещё копию.
+        assertTrue("выделено $churn МиБ на ${ROUNDS * 8} МиБ данных", churn < ROUNDS * 8 * 3 + 8)
     }
 
     /**
