@@ -497,9 +497,14 @@ fun strongBiometricsAvailable(context: Context): Boolean =
     BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
         BiometricManager.BIOMETRIC_SUCCESS
 
-/** Сильная биометрия над шифром Keystore: ключ отдаётся только после отпечатка или лица. */
+/** Сильная биометрия над шифром Keystore: ключ отдаётся только после отпечатка или лица. null — отменили. */
 suspend fun bioCipher(activity: FragmentActivity, title: String, cipher: Cipher): Cipher? =
     suspendCancellableCoroutine { cont ->
+        // Ушли, пока готовился шифр: окно библиотека уже не покажет, но и не ответит — экран ждал бы её вечно.
+        if (activity.supportFragmentManager.isStateSaved) {
+            cont.resume(null)
+            return@suspendCancellableCoroutine
+        }
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 if (cont.isActive) cont.resume(result.cryptoObject?.cipher)

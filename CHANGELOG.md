@@ -61,6 +61,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   from left to right so were the texts of the arrows. A chart with more than eight such arrows is shown as code.
 - "Remove protection" no longer says that the note will be stored unencrypted. It only loses its own password; all notes
   are stored encrypted.
+- Leaving the app while the lock screen prepares the fingerprint prompt no longer leaves its buttons dead until the app is
+  closed.
 - Number columns of a table read the Arabic and Swiss separators and the typographic minus. The total left such cells out.
 - The message about an own speech model no longer claims that its files were checked: a model without a `model.json` has
   nothing to check them against.

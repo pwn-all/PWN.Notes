@@ -26,8 +26,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pwnall.note.ui.RichEditText
 import com.pwnall.note.ui.SecretDraft
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +39,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import javax.crypto.Cipher
 
 @RunWith(AndroidJUnit4::class)
 class VaultScreenTest {
@@ -138,6 +141,18 @@ class VaultScreenTest {
             scenario!!.onActivity { ready = hasBody(it.window.decorView) }
             ready
         }
+    }
+
+    /** Ушли раньше, чем система показала отпечаток: ответ — отказ, а не молчание, под которым экран входа не ожил бы. */
+    @Test fun fingerprint_asked_after_leaving_answers_at_once() {
+        launch()
+        scenario!!.moveToState(Lifecycle.State.CREATED)
+        var activity: MainActivity? = null
+        scenario!!.onActivity { activity = it }
+        val answer = runBlocking(Dispatchers.Main) {
+            withTimeoutOrNull(15_000) { listOf(bioCipher(activity!!, "title", Cipher.getInstance("AES/GCM/NoPadding"))) }
+        }
+        assertEquals(listOf(null), answer)
     }
 
     /** Диск не принимает правки: «Назад» из заметки и из приложения сначала спрашивает, а уйти всё равно можно. */

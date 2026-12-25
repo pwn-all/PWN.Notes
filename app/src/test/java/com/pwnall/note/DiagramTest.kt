@@ -163,12 +163,17 @@ class DiagramTest {
             "A --> B --> C --> D\n D -->|a| A\n C -->|b| B",
             "Draft -->|submitted| Review\n Review -->|rejected| Draft",
             "A -->|да| B\n B -->|назад| A\n A -->|мимо| C\n B -->|дальше| C",
+            // Две в одну рамку, крест-накрест и две из одной.
+            "Start --> A\n Start --> B\n A -->|approved| C\n B -->|free| C\n C --> Start",
+            "A --> C\n A -->|x| D\n B -->|y| C",
+            "A -->|accepted by bank| B\n A -->|declined| C",
         )
-        val text = Size(60f, 15f)
         for (chart in charts) for (way in listOf("TD", "LR")) {
             val diagram = parseDiagram("graph $way\n $chart")!!
             val layout = DiagramLayout(diagram, Size(116f, 46f), Size(if (way == "TD") 14f else 96f, 34f), 16f, margin = if (way == "TD") 96f else 0f)
-            val labels = diagram.edges.indices.filter { diagram.edges[it].label.isNotBlank() }.map { Rect(layout.labelAt(it, text), text) }
+            val texts = diagram.edges.map { edge -> edge.label.length.takeIf { it > 0 }?.let { Size(it * 6f, 15f) } }
+            texts.forEachIndexed { index, text -> assertTrue(text == null || text.width <= layout.labelWidth(index)) }
+            val labels = layout.labels(texts).zip(texts).mapNotNull { (spot, text) -> spot?.let { Rect(it, text!!) } }
             labels.forEachIndexed { index, label ->
                 assertTrue("$way $chart: подпись $index за краем", label.left >= 0 && label.right <= layout.size.width && label.bottom <= layout.size.height)
                 labels.drop(index + 1).forEach { assertFalse("$way $chart: $label на $it", label.overlaps(it)) }

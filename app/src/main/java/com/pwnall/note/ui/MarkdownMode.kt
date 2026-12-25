@@ -44,6 +44,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -739,21 +740,39 @@ internal class DiagramLayout(private val diagram: Diagram, val box: Size, gap: S
         else listOf(spot(before(level(to)), lane), spot(before(level(to)), across(to)), spot(along(to) - boxAlong / 2, across(to)))
     }
 
-    /** Левый верхний угол подписи [text] у стрелки [index]. */
-    fun labelAt(index: Int, text: Size): Offset {
+    /** Шире подпись стрелки [index] не бывает: ушла бы под рамку или за край. */
+    fun labelWidth(index: Int): Float = if (index !in track && !diagram.vertical) gap.width else box.width + gap.width
+
+    /**
+     * Где подписи стрелок размером [texts] (null — подписи нет): каждая у своей линии и не на другой. Обходы — первыми: у
+     * них место одно. Все строки у прямой заняты — первая из них.
+     */
+    fun labels(texts: List<Size?>): List<Offset?> {
+        val placed = mutableMapOf<Int, Rect>()
+        for (index in texts.indices.sortedBy { it !in track }) {
+            val spots = spots(index, texts[index] ?: continue)
+            placed[index] = spots.firstOrNull { spot -> placed.values.none(spot::overlaps) } ?: spots.first()
+        }
+        return texts.indices.map { placed[it]?.topLeft }
+    }
+
+    private fun spots(index: Int, text: Size): List<Rect> {
         val way = route(index)
-        val straight = way.size == 2
-        val middle = if (straight) (way[0] + way[1]) / 2f else (way[2] + way[3]) / 2f
-        return when {
-            !diagram.vertical -> Offset(middle.x - text.width / 2, middle.y - text.height)
-            // Обход у своей рамки, под своей дорожкой: дальше он в щели между столбцами, где подписи не поместиться.
-            !straight -> Offset(way[1].x + 4f, way[1].y)
-            detours == 0 -> Offset(middle.x + 4f, middle.y - text.height / 2)
-            // Последняя строка промежутка: выше — подписи обходов.
-            else -> way[1].y.let { end ->
-                val y = end - halfAlong / 2
-                Offset(way[0].x + (way[1].x - way[0].x) * (y - way[0].y) / (end - way[0].y) + 4f, y - text.height / 2)
-            }
+        if (way.size > 2) {
+            // Сверху вниз — у своей рамки, под своей дорожкой: дальше обход в щели между столбцами, подписи там не поместиться.
+            val spot = if (diagram.vertical) Offset(way[1].x + 4f, way[1].y)
+            else ((way[2] + way[3]) / 2f).let { Offset(it.x - text.width / 2, it.y - text.height) }
+            return listOf(Rect(spot, text))
+        }
+        val (start, end) = way
+        // От начала стрелки: у развилки подписи — о том, куда свернуть.
+        if (diagram.vertical) {
+            val lines = ((end.y - start.y) / text.height).toInt().coerceAtLeast(1)
+            return List(lines) { start + (end - start) * ((it + 0.5f) / lines) }.map { Rect(Offset(it.x + 4f, it.y - text.height / 2), text) }
+        }
+        return listOf(0.25f, 0.75f, 0.5f).map { start + (end - start) * it }.flatMap { spot ->
+            val left = maxOf(start.x, minOf(spot.x - text.width / 2, end.x - text.width))
+            listOf(Rect(Offset(left, spot.y - text.height), text), Rect(Offset(left, spot.y), text))
         }
     }
 }
@@ -798,6 +817,18 @@ private fun DiagramView(chart: String) {
     val ink = MaterialTheme.colorScheme.onSurface
     // Подписи стрелок, в отличие от узлов, лежат прямо на фоне.
     val faded = LocalNoteInk.current(MaterialTheme.colorScheme.onSurfaceVariant)
+    val labels = remember(layout, measurer, faded) {
+        diagram.edges.mapIndexed { index, edge ->
+            if (edge.label.isBlank()) null else measurer.measure(
+                AnnotatedString(edge.label),
+                TextStyle(fontSize = 11.sp, color = faded),
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                constraints = Constraints(maxWidth = layout.labelWidth(index).toInt()),
+            )
+        }
+    }
+    val places = remember(labels) { layout.labels(labels.map { it?.size?.toSize() }) }
     // Холст TalkBack не прочтёт — схему ему словами: кто куда ведёт, и узлы без связей.
     val spoken = remember(diagram) {
         val linked = diagram.edges.flatMap { listOf(it.from, it.to) }.toSet()
@@ -835,16 +866,7 @@ private fun DiagramView(chart: String) {
                     else -> Offset(1f, 0f)
                 }
                 arrowHead(way.last(), point, line)
-                if (edge.label.isNotBlank()) {
-                    val label = measurer.measure(
-                        AnnotatedString(edge.label),
-                        TextStyle(fontSize = 11.sp, color = faded),
-                        overflow = TextOverflow.Ellipsis,
-                        maxLines = 1,
-                        constraints = Constraints(maxWidth = (if (way.size == 2 && !diagram.vertical) layout.gap.width else boxW + layout.gap.width).toInt()),
-                    )
-                    drawText(label, topLeft = layout.labelAt(index, label.size.toSize()))
-                }
+                labels[index]?.let { drawText(it, topLeft = places[index]!!) }
             }
 
             diagram.nodes.indices.forEach { index ->
