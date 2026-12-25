@@ -1,6 +1,7 @@
 package com.pwnall.note.ui
 
 import com.pwnall.note.dropDocument
+import com.pwnall.note.dropEmpty
 import com.pwnall.note.writeDocument
 import androidx.compose.foundation.layout.width
 import androidx.annotation.DrawableRes
@@ -440,12 +441,13 @@ fun SettingsScreen(
         scope.launch {
             val result = runCatching {
                 val session = Vault.current ?: throw com.pwnall.note.LockedException()
-                // Копия собирается внутри: сорвалась — пустой файл, который завёл выбор места, стирается.
-                val (content, manifest) = writeDocument(context, uri) { out ->
+                // Собирается до записи: сорвалось — прежняя копия под тем же именем цела.
+                val content = runCatching {
                     check(password != null || !encrypted) { "пароль копии не пережил окна" }
-                    // Вложения — из этого же сеанса: запертый посреди выгрузки отвечает ошибкой, а не «вложения нет».
-                    backupOf(session).use { it to exportNotes(out, it, password, session::openAttachment) }
-                }
+                    backupOf(session)
+                }.onFailure { dropEmpty(context, uri) }.getOrThrow()
+                // Вложения — из этого же сеанса: запертый посреди выгрузки отвечает ошибкой, а не «вложения нет».
+                val manifest = content.use { writeDocument(context, uri) { exportNotes(it, content, password, session::openAttachment) } }
                 // «Выгружено» — только если записанное читается заново и сходится с описью до байта.
                 val verified = withContext(Dispatchers.IO) {
                     // И не открылась заново — тоже не вышло: сказав «не сохранено», файл не оставляют.

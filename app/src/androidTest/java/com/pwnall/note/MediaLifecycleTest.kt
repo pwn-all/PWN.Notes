@@ -1,8 +1,16 @@
 package com.pwnall.note
 
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentResolver
+import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ProviderInfo
+import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -1321,27 +1329,58 @@ class MediaLifecycleTest {
 
         assertThrows(ArchiveTooBig::class.java) { runBlocking { importBackup(context, copy.inputStream(), null, room = 10_000) } }
         assertNull(db.notes().byId("crowded"))
+        // Память занимают и заголовки, и имена файлов.
+        for (heavy in listOf(Revision(noteId = "crowded", title = "x".repeat(10_000), body = "", at = 1, media = ""),
+            Revision(noteId = "crowded", title = "", body = "", at = 1, media = "x".repeat(10_000)))) {
+            val titled = ByteArrayOutputStream()
+                .also { exportNotes(it, BackupContent(listOf(Note(id = "crowded")), listOf(heavy)), password = null) { null } }.toByteArray()
+            assertThrows(ArchiveTooBig::class.java) { runBlocking { importBackup(context, titled.inputStream(), null, room = 10_000) } }
+        }
 
-        assertEquals(1, importBackup(context, copy.inputStream(), null, room = 2L * REVISIONS * 1_000))
+        assertEquals(1, importBackup(context, copy.inputStream(), null, room = 2L * REVISIONS * 1_010))
         assertEquals(versions.take(REVISIONS).map { it.title }, history("crowded").map { it.title })
     }
 
-    /** История одной заметки больше всей памяти приложения не записывается, но правки остальных до хранилища доходят. */
+    /** История одной заметки больше всей памяти приложения не записывается, но её текст и правки остальных ложатся. */
     @Test
     fun непомерная_история_не_держит_остальных_правок() = runBlocking {
         val body = "x".repeat((Runtime.getRuntime().maxMemory() / REVISIONS).toInt())
-        db.notes().put(Note(id = "a-giant"))
+        db.notes().put(Note(id = "a-giant", title = "Большая"))
         repeat(REVISIONS) { db.revisions().put(Revision(noteId = "a-giant", title = "$it", body = body, at = it + 1L, media = "")) }
         db.notes().put(Note(id = "small", title = "Мелкая"))
         try {
             assertFalse(vault.persist.flush())
             assertNotNull(vault.space.entry(Records.note("small")))
-            assertNull(vault.space.entry(Records.note("a-giant")))
+            assertNotNull(vault.space.entry(Records.note("a-giant")))
+            assertNull(vault.space.entry(Records.revisions("a-giant")))
         } finally {
             db.revisions().forget("a-giant")
         }
         assertTrue(vault.persist.flush())
-        assertNotNull(vault.space.entry(Records.note("a-giant")))
+    }
+
+    /** Копия не собралась: пустой файл выбора места стирается, а прежняя копия под тем же именем — нет. */
+    @Test
+    fun несобранная_копия_стирает_только_пустой_файл() = runBlocking {
+        for ((size, gone) in listOf(0L to true, 5L to false, null to false)) {
+            var deleted = false
+            val provider = object : ContentProvider() {
+                override fun onCreate() = true
+                override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?) =
+                    MatrixCursor(arrayOf(OpenableColumns.SIZE)).apply { addRow(arrayOf<Any?>(size)) }
+                override fun call(method: String, arg: String?, extras: Bundle?): Bundle? = Bundle().also { deleted = true }
+                override fun getType(uri: Uri): String? = null
+                override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+                override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
+                override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
+            }
+            provider.attachInfo(context, ProviderInfo().apply { authority = "docs" })
+            val seen = object : ContextWrapper(context) {
+                override fun getContentResolver() = ContentResolver.wrap(provider)
+            }
+            dropEmpty(seen, Uri.parse("content://docs/document/1"))
+            assertEquals("размер $size", gone, deleted)
+        }
     }
 
     /** Копию бросили на полпути — ушли с экрана, заперли: файл с историей за собой не оставляет. */

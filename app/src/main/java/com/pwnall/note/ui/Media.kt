@@ -1205,7 +1205,7 @@ fun AudioRecorderBar(
             // У медиасервера своя копия; наша не дала бы потоку увидеть конец записи после stop().
             write.close()
             recorder.start()
-        }.isSuccess
+        }.onFailure { saveFailed(context, it) }.isSuccess
         if (!started) failed = true
         onDispose {
             runCatching { sink?.close() }

@@ -570,7 +570,7 @@ suspend fun importBackup(
             history.forEach {
                 alive()
                 if (it.noteId !in ids || versions.merge(it.noteId to it.draft, 1, Int::plus)!! > REVISIONS) return@forEach
-                left -= 2L * it.body.length
+                left -= 2L * (it.title.length + it.body.length + (it.media?.length ?: 0))
                 if (left < 0) throw ArchiveTooBig()
                 it.media?.let(versionFiles::add)
                 val media = if (it.body.startsWith("[")) it.files() else it.media
@@ -1446,6 +1446,15 @@ internal suspend fun <T> writeDocument(context: Context, uri: Uri, shut: () -> B
     } finally {
         if (torn) withContext(NonCancellable + Dispatchers.IO) { dropDocument(context, uri) }
     }
+}
+
+/** До записи не дошло: пустой файл, который завёл выбор места, — мусор, а непустой — прежняя копия, и она ещё цела. */
+internal suspend fun dropEmpty(context: Context, uri: Uri) = withContext(NonCancellable + Dispatchers.IO) {
+    val size = runCatching {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+            ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+    }.getOrNull()
+    if (size == 0L) dropDocument(context, uri)
 }
 
 /** Провайдер вправе и отказать: тогда файл остаётся, а о неудаче человеку уже сказано. */

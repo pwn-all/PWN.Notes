@@ -983,7 +983,8 @@ class Persist(
 
     /**
      * Один коммит, а восстановленную копию, которая целиком в память не помещается, — несколькими, не больше [PORTION]
-     * сверх последней заметки. Не собралась одна (история больше памяти) — остальные ложатся, а она остаётся помеченной.
+     * сверх последней заметки. Не собралась история (больше памяти) — ложатся её заметка и все остальные, а она остаётся
+     * помеченной.
      * [erased] — только то, что осталось в хранилище от стёртых заметок и историй; false — и если их нет.
      */
     private suspend fun write(erased: Boolean = false): Boolean {
@@ -1020,13 +1021,14 @@ class Persist(
                         break
                     }
                     val made = try {
-                        changesOf(id, own.map { it.first })
+                        changesOf(id, own.map { it.first }).also { taken += own }
                     } catch (e: OutOfMemoryError) {
                         heavy[id] = e
-                        continue
+                        // Новый текст ложится и без истории — кроме стёртой и унесённой: с теми он неразделим.
+                        val row = own.filter { it.first == "notes" && id !in moved && Db.HISTORY_GONE to id !in own }
+                        runCatching { changesOf(id, row.map { it.first }) }.onSuccess { taken += row }.getOrDefault(emptyList())
                     }
                     changes += made
-                    taken += own
                     room -= made.sumOf { (it as? Space.Change.Put)?.length ?: 0 }
                 }
                 marks = taken
