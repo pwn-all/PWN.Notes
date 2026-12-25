@@ -10,12 +10,18 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   marking the note as a favourite in the list.
 - An edit survives the next sync also if the clock of one phone is wrong, even by years. The older text came back, and
   with it the older password or no password at all. Each note now knows which versions it was made from. With 4.0.4 on
-  the other phone the dates still decide.
+  the other phone the dates still decide, with one exception: a note taken back there to a state both phones had before
+  is not followed until you choose "Take the received one".
 - If a note got a password on one phone and was edited on the other, a sync keeps the password, and the edit goes to the
   version history. The later of the two used to win, and the other was gone. A password removed on a phone with 4.0.4 is
   removed here only if you choose "Take the received one".
-- The text a sync replaces stays in the version history, also if the history is full and has later dates only.
-- A reminder, a place or a background no longer changes the date of a note or moves it to the top of the list.
+- If the password of a note was changed on one phone and its text on the other, both texts stay. The one the sync
+  replaces becomes a second note with "(copy)" in its title and opens with the password it was written under; the next
+  sync brings it to the other phone too. No password opened it before. After a password change on a phone with 4.0.4 the
+  older text stays this way as well: the app cannot tell whether it was known there.
+- Any other text a sync replaces stays in the version history, also if the history is full and has later dates only.
+- A reminder, a place or a background no longer changes the date of a note or moves it to the top of the list, also of a
+  protected one. Its text was encrypted anew each time and counted as changed.
 - The app asks before you leave a note whose last changes could not be stored, for example on a full disk.
 - Protecting or deleting a note while a recording or dictation runs finishes and stores it first. The recording used to
   be lost. If the storage is full, the recording stays on the screen until it can be saved.
@@ -151,6 +157,11 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - A picture with a transparent background stays transparent, also in a PDF. It used to turn black.
 - Every dialog and every sheet scrolls if it does not fit. In landscape, with a large font or with many tags the lower
   part was cut off, such as the date filter, the last speech engines or the button to close.
+- Every screen can be used in landscape, in a small window and with a large font. A note could not be opened from the
+  graph, the calendar had no room for the notes of the day, the tools of the editor covered its text, and the code of a
+  sync did not fit the screen. A camera cutout at the side no longer covers buttons.
+- On a narrow phone "Redo" is there while drawing. It had no room beside the other tools.
+- A zip with a Whisper speech model is recognised if its files carry the name of the model, such as `base-tokens.txt`.
 - A mirrored photo, as some front cameras store it, is attached the right way round.
 - A reminder that came due while the phone was off, or while the app was force-stopped, is shown at the next start.
 - Crafted or very long text, a crafted picture or a crafted backup no longer freezes the preview, an import or a
