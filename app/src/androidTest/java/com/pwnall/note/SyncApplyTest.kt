@@ -149,6 +149,61 @@ class SyncApplyTest {
         }
     }
 
+    /** Пароль сменили на том телефоне, а здесь правили под прежним: каждый текст открывается своим паролем, второй — один раз. */
+    @Test
+    fun текст_под_прежним_паролем_остаётся_своей_заметкой() = runBlocking {
+        val db = Db.get(context)
+        val vm = NotesVm(ApplicationProvider.getApplicationContext<Application>())
+        vm.startup.join()
+        fun sealed(password: String, salt: String, value: String) =
+            Crypto.encrypt(Crypto.noteKey(password, salt), listOf(Block(html = value)).encode().toByteArray()).b64()
+        fun read(note: Note, password: String, body: String = note.body) =
+            decodeBlocks(Crypto.decrypt(Crypto.noteKey(password, note.salt), body.unb64())!!.decodeToString()).single().html
+        val salt = Crypto.newNoteSalt()
+        val fresh = Crypto.newNoteSalt()
+        val file = "mine.jpg.enc"
+        vault.putAttachment(file, photo.size.toLong(), photo.inputStream())
+        val synced = Note(id = "n", title = "Планы", encrypted = true, salt = salt, body = sealed("прежний", salt, "было"), updatedAt = 1_000)
+        val there = synced.copy(salt = fresh, body = sealed("новый", fresh, "там"), updatedAt = 3_000).laidOver(synced, foreign = false)
+        db.notes().put(synced.copy(remindAt = 9_000, bioUnlock = true, bioWrapped = "обёртка", folderId = "папка"))
+        assertTrue(vm.put(db.notes().byId("n")!!.copy(body = sealed("прежний", salt, "здесь"), media = file, updatedAt = 2_000), revision = true, seen = Seen(1_000)))
+
+        val received = readPackage(packageOf(listOf(there), "отправитель", emptyList()) { error(it) })!!
+        val plan = planApply(listOf(db.notes().byId("n")!!), received.payload, MergeMode.NEWER) { "$it (копия)" }
+        assertEquals(1, plan.copies.size)
+        assertTrue(vm.applySync(plan, received))
+
+        val (taken, own) = db.notes().allIds().map { db.notes().byId(it)!! }.partition { it.id == "n" }.toList().map { it.single() }
+        assertEquals("там", read(taken, "новый"))
+        assertEquals(listOf(9_000L, false, 0), listOf(taken.remindAt, taken.bioUnlock, db.revisions().byNote("n").size))
+        assertEquals("здесь", read(own, "прежний"))
+        assertEquals(listOf("было"), db.revisions().byNote(own.id).map { read(own, "прежний", it.body) })
+        assertEquals(listOf("Планы (копия)", 0L, "обёртка", "папка", file), listOf(own.title, own.remindAt, own.bioWrapped, own.folderId, own.media))
+        vm.tidyMedia(System.currentTimeMillis() + 2 * MEDIA_GRACE_MS)
+        assertArrayEquals(photo, vault.openAttachment(file)!!.use { it.readBytes() })
+        // Ещё раз — ничего нового.
+        assertEquals(0, planApply(listOf(taken, own), received.payload, MergeMode.NEWER) { it }.changes)
+    }
+
+    /** Строку заметки успели сменить, пока смотрели на план: не ложится ни присланная, ни наша отдельной. */
+    @Test
+    fun отдельная_заметка_не_ложится_без_присланной() = runBlocking {
+        val db = Db.get(context)
+        val vm = NotesVm(ApplicationProvider.getApplicationContext<Application>())
+        vm.startup.join()
+        val mine = Note(id = "n", title = "Планы", encrypted = true, salt = "c29sdA==", body = "0LrQvtC0", updatedAt = 1_000)
+        val received = readPackage(packageOf(listOf(mine.copy(salt = "0YHQvtC70Yw=", body = "0YjQuNGE", updatedAt = 2_000)), "отправитель", emptyList()) { error(it) })!!
+        val plan = planApply(listOf(mine), received.payload, MergeMode.NEWER) { it }
+        val changed = mine.copy(pinned = true, updatedAt = 1_001)
+        db.notes().put(changed)
+
+        val skipped = HashSet<String>()
+        vm.applySync(plan, received, skipped)
+
+        assertEquals(setOf("n", plan.copies.single().id), skipped)
+        assertEquals(listOf(changed), db.notes().allIds().map { db.notes().byId(it) })
+    }
+
     @Test
     fun вложение_которое_уже_есть_второй_раз_не_передаётся() = runBlocking {
         val existing = "already-here.jpg"

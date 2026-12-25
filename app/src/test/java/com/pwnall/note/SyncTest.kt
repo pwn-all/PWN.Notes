@@ -147,7 +147,7 @@ class SyncTest {
     @Test
     fun `защита не уступает правке открытой, о которой там не знали`() {
         val sealed = mine.copy(encrypted = true, salt = "c29sdA==", body = "шифр", preview = "", updatedAt = 1_500).laidOver(mine, foreign = false)
-        val edited = theirs.laidOver(mine, foreign = false)
+        val edited = theirs.copy(body = "[правка").laidOver(mine, foreign = false)
         val plan = planApply(listOf(edited), received(listOf(sealed)).payload, MergeMode.NEWER) { it }
         assertEquals(listOf(sealed), plan.updated)
         assertEquals(setOf(mine.id), plan.unseen)
@@ -156,6 +156,56 @@ class SyncTest {
         val opened = mine.copy(title = "Снята", updatedAt = 1_600).laidOver(sealed, foreign = false).copy(past = pastOf(listOf(mine.version(), sealed.version())))
         assertEquals(listOf(opened), planApply(listOf(sealed), received(listOf(opened)).payload, MergeMode.NEWER) { it }.updated)
         assertEquals(emptySet<String>(), planApply(listOf(mine), received(listOf(sealed)).payload, MergeMode.NEWER) { it }.unseen)
+    }
+
+    /**
+     * Пароль сменили на одном телефоне, текст правили на другом: соль у заметки одна, и проигравшая версия без своей не
+     * открылась бы уже никаким паролем. Она остаётся отдельной заметкой — одной и той же, где бы ни проиграла.
+     */
+    @Test
+    fun `проигравший текст под другим паролем остаётся своей заметкой`() {
+        val base = mine.copy(encrypted = true, salt = "c29sdA==", hint = "прежний", body = "шифр", preview = "").laidOver(null, foreign = true)
+        val rekeyed = base.copy(salt = "0YHQvtC70Yw=", hint = "новый", body = "другим ключом", updatedAt = 3_000).laidOver(base, foreign = false)
+        val edited = base.copy(body = "правка", media = "a.jpg.enc", updatedAt = 2_000).laidOver(base, foreign = false)
+        fun plan(mine: Note, theirs: Note, mode: MergeMode = MergeMode.NEWER, more: List<Note> = emptyList()) =
+            planApply(listOf(mine) + more, received(listOf(theirs)).payload, mode) { "$it (копия)" }
+
+        val here = edited.copy(pinned = true, remindAt = 5, bioUnlock = true, bioWrapped = "ключ", folderId = "папка", favorite = true)
+        val won = plan(here, rekeyed)
+        val own = won.copies.single()
+        assertEquals(mapOf("a" to own.id), won.aside)
+        assertEquals(here.copy(id = own.id, title = "Планы (копия)", pinned = false, remindAt = 0, past = ""), own)
+        assertEquals("новый", won.updated.single().hint)
+        // На другом телефоне — та же заметка; и своей она второй раз не станет, ни рядом с собой, ни в одном пакете с ней.
+        assertEquals(own.id, plan(edited, rekeyed).copies.single().id)
+        assertEquals(emptyList<Note>(), plan(here, rekeyed, more = listOf(own)).copies)
+        val both = planApply(listOf(here), received(listOf(rekeyed, own)).payload, MergeMode.NEWER) { it }
+        assertEquals(listOf(own.id) to emptyList<Note>(), both.added.map { it.id } to both.copies)
+
+        // Правка позже — ложится она, а под новым паролем остаётся своя.
+        val later = edited.copy(updatedAt = 4_000)
+        assertEquals("другим ключом", plan(rekeyed, later).copies.single().body)
+        // Взяли присланную открытую, которая о нашей не знает, — то же самое. Предков не пишет 4.0.4: знала ли она, неизвестно.
+        assertEquals("правка", plan(edited, mine.copy(body = "[открыта"), MergeMode.INCOMING).copies.single().body)
+        assertEquals("правка", plan(edited, rekeyed.copy(past = "")).copies.single().body)
+    }
+
+    @Test
+    fun `текст, который знали, второй заметкой не ложится`() {
+        val base = mine.copy(encrypted = true, salt = "c29sdA==", body = "шифр", preview = "").laidOver(null, foreign = true)
+        fun Note.next(edit: Note.() -> Note) = edit().run { laidOver(base, foreign = false) }
+        val rekeyed = base.next { copy(salt = "0YHQvtC70Yw=", body = "другим ключом", updatedAt = 3_000) }
+        val opened = base.next { copy(encrypted = false, salt = "", body = "[открыта", updatedAt = 3_000) }
+        // Сама заметка, она же закреплённая, с меткой и с солью, переведённой на новый формат, — и позже, чем сменили пароль.
+        val same = listOf(base, base.next { copy(pinned = true) }, base.next { copy(tag = "дом", updatedAt = 9_000) }, base.next { copy(salt = "60:c29sdA==:0LrQvtC90LLQtdGA0YI=", updatedAt = 9_000) })
+        for (there in listOf(rekeyed, opened)) for (here in same) {
+            val plan = planApply(listOf(here), received(listOf(there)).payload, MergeMode.NEWER) { it }
+            assertEquals(here.toString(), listOf(there.body) to emptyList<Note>(), plan.updated.map { it.body } to plan.copies)
+            assertEquals(1, planApply(listOf(there), received(listOf(here)).payload, MergeMode.NEWER) { it }.kept)
+        }
+        // Соль одна — ключ один: проигравшая ложится версией в историю.
+        val edits = listOf("раз", "два").mapIndexed { n, body -> base.next { copy(body = body, updatedAt = 5_000L + n) } }
+        assertEquals(emptyList<Note>(), planApply(listOf(edits[0]), received(listOf(edits[1])).payload, MergeMode.NEWER) { it }.copies)
     }
 
     @Test

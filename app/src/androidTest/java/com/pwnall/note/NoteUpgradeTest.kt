@@ -174,6 +174,7 @@ class NoteUpgradeTest {
         val salt = Crypto.newNoteSalt()
         val other = Crypto.noteKey("новый пароль", salt)
         val incoming = note.copy(salt = salt, body = sealed(other, Block(html = "там")), media = "", updatedAt = 300)
+            .laidOver(note, foreign = false)
         val pkg = readPackage(packageOf(listOf(incoming), "другой телефон", emptyList()) { error(it) })!!
         val plan = planApply(listOf(note), pkg.payload, MergeMode.NEWER) { it }
 

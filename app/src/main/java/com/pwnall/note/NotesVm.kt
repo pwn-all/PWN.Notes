@@ -1135,6 +1135,9 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
         val damaged = session.unreadableRecords
         val seen = plan.replaced.associateBy { it.id }
         val writes = mutableListOf<Note>()
+        val left = skipped ?: HashSet()
+        // Наши версии, которые лягут отдельными заметками ([ApplyPlan.aside]), — и чьи они.
+        val versionOf = plan.aside.entries.associate { (id, own) -> own to id } - (plan.added + plan.updated).map { it.id }.toSet()
         // Файлы, которые после записи, возможно, никто не держит: присланные для непринятых заметок и
         // файлы версий, которые сменили защиту и уже не открываются.
         val dropped = received.files.keys.toMutableList()
@@ -1170,14 +1173,20 @@ class NotesVm(app: Application) : AndroidViewModel(app) {
                     // Решение принималось по нашей версии, какой её видел план. Строки, которой он не видел (она в
                     // корзине), и строки, которую с тех пор правили в другом окне, не касаемся: присланная версия
                     // остаётся непринятой, как когда наша свежее. Не прочитавшаяся при открытии запись тоже есть:
-                    // поверх неё [Persist] ничего не запишет, и «принятая» заметка исчезла бы с замком.
-                    if (old != seen[note.id] || Records.note(note.id) in damaged) {
-                        skipped?.add(note.id)
+                    // поверх неё [Persist] ничего не запишет, и «принятая» заметка исчезла бы с замком. Нашей версии
+                    // отдельной заметкой это касается так же: не легла бы она — не ложится и присланная, и наоборот.
+                    val own = plan.aside[note.id]
+                    if (old != seen[note.id] || versionOf[note.id] in left ||
+                        listOfNotNull(note.id, own).any { Records.note(it) in damaged }
+                    ) {
+                        left += note.id
                         return@forEach
                     }
                     writes += note
                     when {
                         old == null -> Unit
+                        // История — под тем же ключом: она уходит со своей версией, та — в [ApplyPlan.copies].
+                        own != null -> db.revisions().move(note.id, own)
                         old.salt == note.salt || old.encrypted && note.encrypted -> {
                             // Наша версия уходит в историю, как при любой правке: присланная могла её
                             // затереть, а откатиться к ней должно быть можно — вместе с её файлами. Тот же текст

@@ -663,6 +663,10 @@ interface RevisionDao {
 
     @Query("DELETE FROM revisions WHERE noteId = :noteId")
     suspend fun forget(noteId: String)
+
+    /** История заметки [from] переходит к [to] — вместе с версией, под чьим ключом она лежит ([ApplyPlan.aside]). */
+    @Query("UPDATE revisions SET noteId = :to WHERE noteId = :from")
+    suspend fun move(from: String, to: String)
 }
 
 @Dao

@@ -79,8 +79,11 @@ fun Note.contentHash(): String = sha256(hashed().joinToString(FIELD_SEPARATOR).t
  */
 private fun Note.content(): String = (if (encrypted) this else copy(salt = "", hint = "")).contentHash()
 
-/** Версия заметки для [Note.past]: содержание и дата. Вернулось прежнее содержание — версия уже другая. */
-internal fun Note.version(): String = "${content()}@$updatedAt"
+/** Текст заметки: метка, закрепление и новая соль у того же ключа ([NotesVm.upgradeSalt]) его не меняют, шифр его — тоже. */
+private fun Note.text(): String = sha256((title + FIELD_SEPARATOR + body).toByteArray()).hex().take(HASH_CHARS)
+
+/** Версия заметки для [Note.past]: содержание, текст и дата. Вернулось прежнее содержание — версия уже другая. */
+internal fun Note.version(): String = "${content()}.${text()}@$updatedAt"
 
 /**
  * Сколько версий помнит [Note.past].
@@ -89,7 +92,7 @@ internal fun Note.version(): String = "${content()}@$updatedAt"
  */
 private const val PAST = 16
 
-private val VERSION = Regex("[0-9a-f]{$HASH_CHARS}@-?[0-9]{1,19}")
+private val VERSION = Regex("[0-9a-f]{$HASH_CHARS}[.][0-9a-f]{$HASH_CHARS}@-?[0-9]{1,19}")
 
 /** [Note.past] списком. Поле приезжает и из чужого пакета: лишнее в нём отсеивается. */
 internal fun Note.versions(): List<String> = past.split(' ').filter { VERSION.matches(it) }
@@ -115,6 +118,10 @@ private fun Note.knows(other: Note): Int {
         else -> 0
     }
 }
+
+/** Сделана ли эта из текста [other], пусть и не из неё самой: закрепили её или перевели её соль там уже после. */
+private fun Note.knowsText(other: Note): Boolean =
+    other.text().let { text -> text == text() || versions().any { ".$text@" in it } }
 
 /** Поля, которые сверяет синхронизация. Сменилось одно из них — сдвигается и дата ([Db.change]). */
 internal fun Note.hashed(): List<String> = listOf(
@@ -290,7 +297,7 @@ fun planSend(mine: List<Note>, theirs: SyncManifest, stored: Map<String, Long>):
         when {
             their == null -> { fresh++; sending += note }
             their.hash == note.contentHash() -> same++
-            note.updatedAt > their.updatedAt || "${their.hash}@${their.updatedAt}" in note.versions() -> { newer++; sending += note }
+            note.updatedAt > their.updatedAt || note.versions().any { it.startsWith(their.hash) && it.endsWith("@${their.updatedAt}") } -> { newer++; sending += note }
             else -> { older++; sending += note }
         }
     }
@@ -411,7 +418,7 @@ data class ApplyPlan(
     val added: List<Note> = emptyList(),
     /** Заметки есть у нас — будут переписаны присланной версией. */
     val updated: List<Note> = emptyList(),
-    /** Присланные версии, которые лягут рядом отдельными заметками. */
+    /** Версии, которые лягут рядом отдельными заметками: присланные ([MergeMode.BOTH]) и наши ([aside]). */
     val copies: List<Note> = emptyList(),
     /** Расхождения, где наша версия остаётся как есть. */
     val kept: Int = 0,
@@ -421,6 +428,11 @@ data class ApplyPlan(
     val protection: Int = 0,
     /** Из [updated]: наша открытая правка, о которой присланная защищённая не знает. Уходит в историю. */
     val unseen: Set<String> = emptySet(),
+    /**
+     * Из [updated]: наша защищённая, текста которой присланная не знает, а соль у той другая, — id заметки и той из
+     * [copies], которой наша остаётся. Соль живёт в заметке: в истории такую версию не открыл бы и её пароль.
+     */
+    val aside: Map<String, String> = emptyMap(),
     /** Наши версии, против которых решалось [updated]: сменилась такая до записи — решение уже не о ней. */
     val replaced: List<Note> = emptyList(),
 ) {
@@ -442,11 +454,13 @@ fun planApply(
 ): ApplyPlan {
     val now = System.currentTimeMillis()
     val byId = mine.associateBy { it.id }
+    val here = byId.keys + payload.notes.filter { it.deletedAt == 0L }.map { it.id }
     val added = mutableListOf<Note>()
     val updated = mutableListOf<Note>()
     val copies = mutableListOf<Note>()
     val replaced = mutableListOf<Note>()
     val unseen = mutableSetOf<String>()
+    val aside = mutableMapOf<String, String>()
     var kept = 0
     var same = 0
     var protection = 0
@@ -476,11 +490,19 @@ fun planApply(
             mode == MergeMode.INCOMING || incoming.replaces(current) -> {
                 updated += incoming
                 replaced += current
+                val news = !incoming.knowsText(current)
                 // Предков нет — прислал 4.0.4: там прежний текст от правки отличает только дата.
-                if (incoming.encrypted && !current.encrypted && incoming.knows(current) == 0 &&
+                if (news && incoming.encrypted && !current.encrypted &&
                     (incoming.past.isNotEmpty() || current.updatedAt > incoming.updatedAt)
                 ) {
                     unseen += current.id
+                }
+                // Здесь дата не поможет: пропал бы текст, а лишняя заметка — нет. Тот же ли ключ под другой солью, без
+                // пароля не понять.
+                if (news && current.encrypted && (!incoming.encrypted || incoming.salt != current.salt)) {
+                    val own = current.asOwnNote(copyTitle)
+                    aside[current.id] = own.id
+                    if (own.id !in here) copies += own
                 }
                 if (incoming.encrypted != current.encrypted || incoming.salt != current.salt ||
                     incoming.hint != current.hint
@@ -491,23 +513,41 @@ fun planApply(
             else -> kept++
         }
     }
-    return ApplyPlan(added, updated, copies, kept, same, protection, unseen, replaced)
+    return ApplyPlan(added, updated, copies, kept, same, protection, unseen, aside, replaced)
 }
+
+/**
+ * Эта версия отдельной заметкой: со своими солью, подсказкой, файлами и ключом под отпечаток. Id — из неё самой: на
+ * каждом телефоне, где лежала такая же, выйдет одна и та же заметка, и повторная синхронизация второй не заведёт.
+ * Напоминания остаются у прежней.
+ */
+private fun Note.asOwnNote(copyTitle: (String) -> String): Note = copy(
+    id = UUID.nameUUIDFromBytes("$id$FIELD_SEPARATOR$title$FIELD_SEPARATOR$body".toByteArray()).toString(),
+    title = copyTitle(title),
+    pinned = false,
+    remindAt = 0,
+    placeLat = 0.0,
+    placeLon = 0.0,
+    placeRadius = 0f,
+    past = "",
+)
 
 /**
  * Ляжет ли эта версия поверх [mine] — здесь и на том телефоне ответ один, иначе они не сошлись бы никогда.
  *
  * Одна сделана из другой ([knows]) — ложится поздняя, что бы ни показывали часы. Не знает другую ни одна — это две правки,
- * и ложится свежая ([BY_FRESHNESS]), но защищённая — всегда: открытую можно отложить версией, а защищённую без её соли
- * уже не открыть, и защиты человек не снимал.
+ * и ложится свежая ([BY_FRESHNESS]), но защищённая поверх открытой — всегда: защиты человек не снимал. А смену защиты,
+ * сделанную из того же текста ([knowsText]), не отменяют ни закрепление, ни перевод соли.
  *
  * shortcut: 4.0.4 предков не пишет, и снятая там защита сюда сама не доедет — «Останется как есть», пока не выберут
  * «Взять присланную».
  */
 private fun Note.replaces(mine: Note): Boolean {
     val line = knows(mine) - mine.knows(this)
+    val text = knowsText(mine).compareTo(mine.knowsText(this))
     return when {
         line != 0 -> line > 0
+        stale(mine) && text != 0 -> text > 0
         knows(mine) == 0 && encrypted != mine.encrypted -> encrypted
         else -> BY_FRESHNESS.compare(this, mine) > 0
     }

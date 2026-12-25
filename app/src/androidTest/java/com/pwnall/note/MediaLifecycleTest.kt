@@ -1253,6 +1253,7 @@ class MediaLifecycleTest {
         assertTrue(exists(h))
         val incoming = note("n").copy(
             encrypted = false, salt = "", body = listOf(text("открыто")).encode(), media = "", updatedAt = note("n").updatedAt + 10,
+            past = note("n").version(),
         )
         val pkg = readPackage(packageOf(listOf(incoming), "отправитель", emptyList()) { error(it) })!!
         val plan = planApply(listOf(note("n")), pkg.payload, MergeMode.INCOMING) { it }
