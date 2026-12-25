@@ -61,6 +61,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   from left to right so were the texts of the arrows. A chart with more than eight such arrows is shown as code.
 - The texts of three or more arrows out of one box of a Mermaid chart no longer cover each other.
 - A title, tag or folder name that reaches its length limit no longer ends in half an emoji.
+- One note with an emoji at the 80th character of its title no longer stops the export of all notes to Markdown.
 - "Recommended models" of the grammar check waits while a model is being installed. A second installation took over the
   Cancel button of the first.
 - "Remove protection" no longer says that the note will be stored unencrypted. It only loses its own password; all notes

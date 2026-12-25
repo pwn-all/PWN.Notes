@@ -154,6 +154,14 @@ class MarkdownTest {
         assertEquals("План на год (2).md", b)
     }
 
+    /** Имя с половиной эмодзи запись zip не принимает: из-за одной заметки не вышла бы вся выгрузка. */
+    @Test
+    fun `имя файла не кончается половиной эмодзи`() {
+        val long = "a".repeat(79)
+        assertEquals("$long.md", markdownFileName(Note(title = "$long😀"), emptySet(), "Untitled"))
+        assertEquals("План 😀.md", markdownFileName(Note(title = "План 😀" + "😀".take(1)), emptySet(), "Untitled"))
+    }
+
     @Test
     fun `заметка без заголовка получает запасное имя`() {
         assertEquals("Ohne Titel.md", markdownFileName(Note(), emptySet(), "Ohne Titel"))

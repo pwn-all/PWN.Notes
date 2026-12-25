@@ -13,10 +13,11 @@ import java.util.Locale
 /** Имя файла для заметки: без запрещённых знаков и не длиннее разумного. [untitled] — для заметки без заголовка. */
 fun markdownFileName(note: Note, taken: Set<String>, untitled: String): String {
     val base = note.title
-        .replace(Regex("""[\\/:*?"<>|\r\n\t]"""), " ")
+        // \p{Cs} — половина эмодзи без пары: с ней имя не приняла бы запись zip, и не вышла бы вся выгрузка.
+        .replace(Regex("""[\\/:*?"<>|\r\n\t\p{Cs}]"""), " ")
         .replace(Regex("\\s+"), " ")
         .trim()
-        .take(80)
+        .cut(80)
         .ifBlank { untitled }
     var name = "$base.md"
     var n = 2
