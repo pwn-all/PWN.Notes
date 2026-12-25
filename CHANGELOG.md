@@ -55,8 +55,10 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
   as the app keeps anyway, and a history too big for this phone is refused before anything is stored.
 - A backup that finds no room on the phone for its temporary file says so. An older backup chosen to be replaced stays
   untouched then. An export or backup that fails before it starts writing leaves no empty file behind.
-- A Mermaid chart with an arrow back, such as "try again", keeps its rows, and the arrow goes round the boxes. All steps
-  from the loop on stood side by side in the last row.
+- A Mermaid chart with an arrow back, such as "try again", keeps its rows. All steps from the loop on stood side by side in
+  the last row.
+- Arrows of a Mermaid chart go round the boxes. One that skips a row or leads back was hidden under them, and in charts
+  from left to right so were the texts of the arrows. A chart with more than eight such arrows is shown as code.
 - "Remove protection" no longer says that the note will be stored unencrypted. It only loses its own password; all notes
   are stored encrypted.
 - Number columns of a table read the Arabic and Swiss separators and the typographic minus. The total left such cells out.

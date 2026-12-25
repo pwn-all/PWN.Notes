@@ -1,9 +1,14 @@
 package com.pwnall.note
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.pwnall.note.ui.DiagramLayout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class DiagramTest {
 
@@ -111,6 +116,42 @@ class DiagramTest {
         assertEquals(straight, parseDiagram("graph LR\n $chain\n n19 --> n0\n n7 --> n2")!!.nodes.map { it.level })
         // Обход в два шага длиннее прямой стрелки: ряд — по нему, в каком бы порядке их ни назвали.
         assertEquals(listOf(0, 2, 1, 3), parseDiagram("graph TD\n A --> B\n A --> C\n C --> B\n B --> D\n D --> A")!!.nodes.map { it.level })
+    }
+
+    /** Скрытая чужой рамкой стрелка пропала бы или вышла бы не из того узла: ни одна под чужую не заходит. */
+    @Test
+    fun `стрелки обходят чужие рамки и друг с другом не сливаются`() {
+        val charts = listOf(
+            "A --> B{OK?}\n B -->|yes| C\n C --> D\n B -->|no| D",
+            "Start --> Check\n Start --> Skip\n Check --> Done\n Check --> Fix\n Fix --> Check",
+            "A --> B\n A --> C\n A --> D\n A --> E\n B --> F\n F --> G\n E --> A\n G --> C\n A --> G\n B --> G",
+        )
+        for (chart in charts) for (way in listOf("TD", "LR")) {
+            val diagram = parseDiagram("graph $way\n $chart")!!
+            val layout = DiagramLayout(diagram, Size(116f, 46f), Size(14f, 34f), 6f)
+            val turns = mutableListOf<Offset>()
+            diagram.edges.forEachIndexed { index, edge ->
+                val route = layout.route(index)
+                if (route.size > 2) turns += route[2]
+                val target = layout.centre(edge.to)
+                route.zipWithNext { start, end ->
+                    for (step in 0..200) {
+                        val spot = start + (end - start) * (step / 200f)
+                        assertTrue("$chart: $edge за краем", spot.x in 0f..layout.size.width && spot.y in 0f..layout.size.height)
+                        diagram.nodes.indices.filter { it != edge.from }.forEach {
+                            val off = spot - layout.centre(it)
+                            assertFalse("$way $chart: $edge под рамкой $it", abs(off.x) < 57.9f && abs(off.y) < 22.9f)
+                        }
+                    }
+                }
+                val tip = route.last() - target
+                assertTrue("$edge не дошла до рамки", abs(tip.x) == 58f || abs(tip.y) == 23f)
+            }
+            assertEquals(turns.size, layout.detours)
+            // Своя дорожка у каждого обхода — по обеим осям.
+            assertEquals(turns.size, turns.map { it.x }.distinct().size)
+            assertEquals(turns.size, turns.map { it.y }.distinct().size)
+        }
     }
 
     @Test

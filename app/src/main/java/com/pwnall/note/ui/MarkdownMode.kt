@@ -687,6 +687,56 @@ private val BOX_WIDTH = 116.dp
 private val BOX_HEIGHT = 46.dp
 private val BOX_GAP_X = 14.dp
 private val BOX_GAP_Y = 34.dp
+private val LABEL_GAP = 96.dp
+private val TRACK_STEP = 6.dp
+private const val DETOURS_MAX = 8
+
+/**
+ * Где на холсте рамки и какой дорогой идёт стрелка, чтобы ни под одной чужой не пройти: скрытая рамкой, она пропала бы или
+ * вышла бы не из того узла. В соседний ряд — прямая. Через ряд и назад — обход по промежуткам, и у каждого своя дорожка
+ * через [step]: на общей не видно, какая стрелка куда свернула. Под дорожки промежутки шире [gap].
+ */
+internal class DiagramLayout(private val diagram: Diagram, val box: Size, gap: Size, private val step: Float, margin: Float = 0f) {
+    private val track = HashMap<Int, Int>().apply {
+        diagram.edges.forEachIndexed { index, edge -> if (level(edge.to) - level(edge.from) != 1) put(index, size) }
+    }
+    val detours = track.size
+    val gap = Size(gap.width + detours * step, gap.height + detours * step)
+
+    // Дальше — вдоль рядов и поперёк: у схемы слева направо это x и y, у схемы сверху вниз — наоборот.
+    private val boxAlong = if (diagram.vertical) box.height else box.width
+    private val boxAcross = if (diagram.vertical) box.width else box.height
+    private val halfAlong = (if (diagram.vertical) gap.height else gap.width) / 2
+    private val halfAcross = (if (diagram.vertical) gap.width else gap.height) / 2
+    private val cellAlong = boxAlong + (if (diagram.vertical) this.gap.height else this.gap.width)
+    private val cellAcross = boxAcross + (if (diagram.vertical) this.gap.width else this.gap.height)
+
+    // Дорожкам за последним столбцом половины промежутка мало.
+    val size = spot(diagram.levels * cellAlong, diagram.widest * cellAcross + detours * step + margin).let { Size(it.x, it.y) }
+
+    private fun level(node: Int) = diagram.nodes[node].level
+    private fun spot(along: Float, across: Float) = if (diagram.vertical) Offset(across, along) else Offset(along, across)
+    private fun along(node: Int) = (level(node) + 0.5f) * cellAlong
+    private fun across(node: Int) = (diagram.nodes[node].slot + 0.5f) * cellAcross
+
+    fun centre(node: Int) = spot(along(node), across(node))
+
+    /** Ломаная стрелки [index]: у прямой две точки, у обхода вторая и третья — первый поворот. Начало бывает под своей рамкой. */
+    fun route(index: Int): List<Offset> {
+        val (from, to) = diagram.edges[index]
+        val n = track[index] ?: return listOf(spot(along(from) + boxAlong / 2, across(from)), spot(along(to) - boxAlong / 2, across(to)))
+        /** Дорожка в промежутке перед рядом [level]. */
+        fun before(level: Int) = (level - 0.5f) * cellAlong + boxAlong / 2 + halfAlong + n * step
+        val lane = across(to) + boxAcross / 2 + halfAcross + n * step
+        // Не из середины: там уже идёт прямая.
+        val out = across(from) + boxAcross / 4
+        val back = level(to) < level(from)
+        val turn = before(if (back) level(from) else level(from) + 1)
+        val start = listOf(spot(along(from), out), spot(turn, out), spot(turn, lane))
+        return start + if (back) listOf(spot(along(to), lane), spot(along(to), across(to) + boxAcross / 2))
+        else listOf(spot(before(level(to)), lane), spot(before(level(to)), across(to)), spot(along(to) - boxAlong / 2, across(to)))
+    }
+}
 
 /**
  * Блок-схема mermaid. Узлы стоят рядами по длине пути от начала, ряд не влезает в ширину
@@ -700,14 +750,21 @@ private fun DiagramView(chart: String) {
         CodeText(chart, MERMAID_LANG)
         return
     }
-    val columns = if (diagram.vertical) diagram.widest else diagram.levels
-    val rows = if (diagram.vertical) diagram.levels else diagram.widest
-    val width = (BOX_WIDTH + BOX_GAP_X) * columns
-    val height = (BOX_HEIGHT + BOX_GAP_Y) * rows
-    // Цепочку в тысячу с лишним узлов холст Compose не вмещает — её тоже показываем кодом.
-    val fits = with(LocalDensity.current) {
-        runCatching { Constraints.fixed(width.roundToPx(), height.roundToPx()) }.isSuccess
+    val density = LocalDensity.current
+    val layout = remember(diagram, density) {
+        with(density) {
+            // Подписи стрелок, что идут вбок, стоят между рамками, а у идущих вниз — справа от линии, и за последним столбцом.
+            val labels = if (diagram.edges.any { it.label.isNotBlank() }) LABEL_GAP else 0.dp
+            val gapX = if (diagram.vertical) BOX_GAP_X else maxOf(labels, BOX_GAP_Y)
+            DiagramLayout(
+                diagram, Size(BOX_WIDTH.toPx(), BOX_HEIGHT.toPx()), Size(gapX.toPx(), BOX_GAP_Y.toPx()), TRACK_STEP.toPx(),
+                margin = if (diagram.vertical) labels.toPx() else 0f,
+            )
+        }
     }
+    // Цепочку в тысячу с лишним узлов холст Compose не вмещает, а из десятка обходов вышел бы клубок — тоже кодом.
+    val fits = layout.detours <= DETOURS_MAX &&
+        runCatching { Constraints.fixed(layout.size.width.toInt(), layout.size.height.toInt()) }.isSuccess
     if (!fits) {
         CodeText(chart, MERMAID_LANG)
         return
@@ -735,41 +792,17 @@ private fun DiagramView(chart: String) {
             .padding(vertical = 8.dp),
     ) {
         Canvas(
-            Modifier.requiredSize(width = width, height = height).semantics {
+            Modifier.requiredSize(with(density) { layout.size.toDpSize() }).semantics {
                 contentDescription = spoken
                 role = Role.Image
             },
         ) {
-            val boxW = BOX_WIDTH.toPx()
-            val boxH = BOX_HEIGHT.toPx()
-            val cellW = boxW + BOX_GAP_X.toPx()
-            val cellH = boxH + BOX_GAP_Y.toPx()
+            val (boxW, boxH) = layout.box
             val dashes = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
 
-            fun centre(index: Int): Offset {
-                val node = diagram.nodes[index]
-                val across = (node.slot + 0.5f) * cellW
-                val along = (node.level + 0.5f) * cellH
-                return if (diagram.vertical) Offset(across, along)
-                else Offset((node.level + 0.5f) * cellW, (node.slot + 0.5f) * cellH)
-            }
-
-            diagram.edges.forEach { edge ->
-                val from = centre(edge.from)
-                val to = centre(edge.to)
-                // Стрелка назад идёт в обход, между рамками: прямая ушла бы под них.
+            diagram.edges.forEachIndexed { index, edge ->
+                val way = layout.route(index)
                 val back = diagram.nodes[edge.to].level < diagram.nodes[edge.from].level
-                val way = when {
-                    !back && diagram.vertical -> listOf(from, Offset(to.x, to.y - boxH / 2))
-                    !back -> listOf(from, Offset(to.x - boxW / 2, to.y))
-                    diagram.vertical -> (maxOf(from.x, to.x) + cellW / 2 - 2f).let { side ->
-                        listOf(from, Offset(side, from.y), Offset(side, to.y), Offset(to.x + boxW / 2, to.y))
-                    }
-                    else -> (maxOf(from.y, to.y) + cellH / 2 - 2f).let { side ->
-                        listOf(from, Offset(from.x, side), Offset(to.x, side), Offset(to.x, to.y + boxH / 2))
-                    }
-                }
-                val head = way.last()
                 way.zipWithNext { start, end ->
                     drawLine(color = line, start = start, end = end, strokeWidth = 2f, pathEffect = if (edge.dashed) dashes else null)
                 }
@@ -778,22 +811,24 @@ private fun DiagramView(chart: String) {
                     diagram.vertical -> Offset(0f, 1f)
                     else -> Offset(1f, 0f)
                 }
-                arrowHead(head, point, line)
+                arrowHead(way.last(), point, line)
                 if (edge.label.isNotBlank()) {
-                    val layout = measurer.measure(
+                    val straight = way.size == 2
+                    val label = measurer.measure(
                         AnnotatedString(edge.label),
                         TextStyle(fontSize = 11.sp, color = faded),
                         overflow = TextOverflow.Ellipsis,
                         maxLines = 1,
-                        constraints = Constraints(maxWidth = cellW.toInt()),
+                        constraints = Constraints(maxWidth = (if (straight && !diagram.vertical) layout.gap.width else boxW + layout.gap.width).toInt()),
                     )
+                    val middle = if (straight) (way[0] + way[1]) / 2f else (way[2] + way[3]) / 2f
                     drawText(
-                        layout,
+                        label,
                         topLeft = when {
-                            !back -> Offset((from.x + head.x) / 2 + 4f, (from.y + head.y) / 2 - layout.size.height / 2f)
-                            // Над своей рамкой, у самой линии: посреди обхода под подписью была бы чужая.
-                            diagram.vertical -> Offset(way[1].x - layout.size.width - 4f, from.y - boxH / 2 - layout.size.height)
-                            else -> Offset((from.x + to.x - layout.size.width) / 2, way[1].y - layout.size.height)
+                            !diagram.vertical -> Offset(middle.x - label.size.width / 2f, middle.y - label.size.height)
+                            straight -> Offset(middle.x + 4f, middle.y - label.size.height / 2f)
+                            // Обход у своей рамки: дальше он в щели между столбцами, где подписи не поместиться.
+                            else -> Offset(way[1].x + 4f, if (back) way[1].y else way[1].y - label.size.height)
                         },
                     )
                 }
@@ -801,7 +836,7 @@ private fun DiagramView(chart: String) {
 
             diagram.nodes.indices.forEach { index ->
                 val node = diagram.nodes[index]
-                val middle = centre(index)
+                val middle = layout.centre(index)
                 val corner = Offset(middle.x - boxW / 2, middle.y - boxH / 2)
                 val size = Size(boxW, boxH)
                 when (node.shape) {
