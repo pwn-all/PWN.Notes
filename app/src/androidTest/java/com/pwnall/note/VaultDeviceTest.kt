@@ -71,6 +71,7 @@ class VaultDeviceTest {
     @Test fun stored_megabyte_fields_are_loaded_short() = runBlocking {
         val long = "а".repeat(1_500_000)
         db.notes().put(Note(id = "long", title = "kept", preview = long, tag = long))
+        db.revisions().put(Revision(noteId = "long", title = "old", body = "previous", at = 1, media = long))
         val folder = Json.encodeToString(Folder(id = "long", name = long)).toByteArray()
         assertTrue(Vault.current!!.persist.flush())
         Vault.current!!.space.commit(listOf(Space.Change.Put(Records.folder("long"), Records.FOLDER, folder)))
@@ -79,6 +80,7 @@ class VaultDeviceTest {
         val note = db.notes().fitting("long")!!
         assertEquals("kept", note.title)
         assertEquals(TITLE_MAX, note.preview.length)
+        assertTrue(db.revisions().allMedia().single().orEmpty().length in 1 until long.length)
     }
 
     @Test fun observer_saves_without_explicit_flush() = runBlocking {

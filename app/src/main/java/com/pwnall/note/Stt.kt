@@ -58,9 +58,8 @@ fun recognizers(context: Context): List<Pair<String, String>> {
 
 /** Умеет ли устройство распознавать речь, не выходя в сеть. */
 fun onDeviceReady(context: Context): Boolean = when {
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
-        SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
-    else -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+    else -> false
 }
 
 /**

@@ -540,7 +540,9 @@ fun markBlocks(blocks: List<Block>, diff: List<DiffLine>): List<MarkedBlock> {
         val before = if (span == 1) was[start] else null
         val lines = blockLines(listOf(current)).map(::bare)
         if (before != null) {
-            val (gone, came, text) = mergeLine(bare(before), lines.single())
+            // Абзац «2024. Отчёт» стал пунктом списка: число в нём — текст, а не прежний номер.
+            val old = if (before == lines.single()) before else bare(before)
+            val (gone, came, text) = mergeLine(old, lines.single())
             // Сдвинулся только номер — блок показывается как есть, своей разметкой.
             out += if (gone.isEmpty() && came.isEmpty()) MarkedBlock(current) else MarkedBlock(current, text, gone, came)
             return

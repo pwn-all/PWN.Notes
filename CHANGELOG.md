@@ -127,6 +127,8 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - The upgrade from 3.x no longer leaves the number of a hidden note in an ordinary note that was chained to it.
 - The lock screen no longer asks for a fingerprint for a space that is just being deleted.
 - A note is closed if you leave the app while its new password is still being set. It stayed open for whoever came next.
+- If the system ended the app while the vault was open, the widget drops its notes when the app is opened, not only after
+  the password.
 - If the screen went dark while a note waited for a photo or a file, the note is closed on Android 14 and newer too. A
   file picked for an export only after the app has locked, or after a protected note was closed, is not written.
 - Wrong guesses while adding a space or changing a password count like those on the lock screen, with the same pauses.
@@ -137,6 +139,7 @@ Your notes, passwords, PINs, fingerprints and backups keep working. A phone with
 - Dictation started from outside the app needs one tap before the microphone turns on.
 
 ### Fixes
+- An imported note with a date in the future gets the date of the import. It stood on top of the list for good.
 - A title of megabytes in an imported file, a backup or a sync no longer closes the app each time a note is opened. The
   import keeps its first 4096 characters as the title and the whole line in the text.
 - Neither does a folder name or a preview text of that size in a damaged or forged backup.

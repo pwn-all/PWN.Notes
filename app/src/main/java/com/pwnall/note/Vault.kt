@@ -817,7 +817,7 @@ class Vault private constructor(
                         }
                         // Номер версии из непрочитанной когда-то записи мог достаться другой: повтор не вправе запереть хранилище.
                         Records.REVISIONS -> json.decodeFromString<List<Revision>>(text)
-                            .forEach { versions += db.revisions().put(if (it.id in versions) it.copy(id = 0) else it) }
+                            .forEach { versions += db.revisions().put(it.copy(id = if (it.id in versions) 0 else it.id, media = it.media?.let(::readableFiles))) }
                         Records.FOLDER -> db.folders().put(json.decodeFromString<Folder>(text).readable())
                         Records.PREFS -> prefs = json.decodeFromString<Map<String, String>>(text)
                     }

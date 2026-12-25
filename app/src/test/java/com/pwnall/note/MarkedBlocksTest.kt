@@ -1,6 +1,7 @@
 package com.pwnall.note
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -139,6 +140,7 @@ class MarkedBlocksTest {
         fun item(value: String) = Block(type = BlockType.NUMBER, html = value)
         val shifted = marked(listOf(item("а"), item("б")), listOf(Block(type = BlockType.BULLET, html = "а"), item("б")))
         assertEquals(listOf("[1. ]а", "б"), shifted.map(::shown))
+        assertFalse(marked(listOf(text("2024. Отчёт")), listOf(item("2024. Отчёт"))).single().changed)
         // Снятая галочка — правка: прежняя видна вычеркнутой.
         val check = Block(type = BlockType.CHECK, html = "дело")
         assertTrue(marked(listOf(check.copy(done = true)), listOf(check)).single().run { gone.isNotEmpty() && text.startsWith("☑") })

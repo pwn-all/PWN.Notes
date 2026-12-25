@@ -341,6 +341,18 @@ class ImportDeviceTest {
     }
 
     @Test
+    fun дата_из_будущего_не_держит_заметку_сверху() {
+        val note = { title: String, updated: String -> "<note><title>$title</title><content><![CDATA[<en-note>x</en-note>]]></content><created>20240115T101500Z</created><updated>$updated</updated></note>" }
+        val before = System.currentTimeMillis()
+        importFile("dates.enex", enex("", note("Обычная", "20240116T101500Z") + note("Будущая", "20990101T000000Z")))
+        val dates = runBlocking { db.notes().titles().associate { it.title to db.note(it.id)!!.updatedAt } }
+        assertEquals(1705400100000, dates["Обычная"])
+        // Дата создания в прошлом — вместо даты правки из будущего.
+        assertEquals(1705313700000, dates["Будущая"])
+        assertTrue(before >= dates.values.max())
+    }
+
+    @Test
     fun внешняя_сущность_не_читает_файлы_устройства() {
         secret.writeText("SECRET")
         val doctype = """<!DOCTYPE en-export [<!ENTITY e SYSTEM "file://${secret.absolutePath}">]>"""

@@ -46,6 +46,9 @@ Only the latest release. Fixes ship as an update from Google Play or a new APK.
 - The reminder queue outside the vault: with root on an unlocked phone, someone can read the times and places of
   reminders in spaces that allow reminders while the app is closed, and the titles of notes in spaces that also
   allow detailed reminders. The settings say so.
+- The home-screen widget of a space that allows it: if the system ends the app while the space is open, the launcher
+  keeps showing up to 20 titles and the beginnings of these notes until the app is opened again. The settings of the
+  space turn the widget off. Protected notes are never in it.
 - What a model recognises or suggests is up to its author; you accept spelling fixes yourself. A crash, hang or
   memory corruption while parsing model files, however, **is** a vulnerability.
 

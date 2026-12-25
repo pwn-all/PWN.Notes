@@ -831,7 +831,7 @@ private suspend fun writeAll(intake: Intake, notes: List<ImportedNote>): ImportR
             favorite = imported.favorite,
             folderId = folderId,
             media = media.joinToString(" "),
-            updatedAt = listOf(imported.updatedAt, imported.createdAt).firstOrNull { it > 0 } ?: now,
+            updatedAt = listOf(imported.updatedAt, imported.createdAt).firstOrNull { it in 1..now } ?: now,
         )
         db.write(note.id, Seen()) { note }
         added += note

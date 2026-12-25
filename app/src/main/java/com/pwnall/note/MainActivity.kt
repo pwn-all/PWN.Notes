@@ -192,6 +192,8 @@ class MainActivity : FragmentActivity() {
             fresh.value = quickFrom(intent)
             shared.value = runCatching { sharedFrom(intent) }.getOrNull()
         }
+        // Процесс могли убить при открытом хранилище: закрыть его было некому, и лончер хранит прежние строки.
+        if (Vault.current == null) lifecycleScope.launch(Dispatchers.IO) { runCatching { Widget.refresh(this@MainActivity) } }
         if (savedInstanceState == null) {
             // Установку модели могли прервать так, что подчистить было некому. Убираем в
             // стороне от главного потока: недособранная модель — это сотни мегабайт, а
