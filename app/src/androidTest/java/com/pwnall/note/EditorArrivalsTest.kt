@@ -53,6 +53,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import javax.crypto.SecretKey
 import kotlin.concurrent.thread
 
 /**
@@ -88,16 +89,16 @@ class EditorArrivalsTest {
 
     private fun text(id: Int) = context.getString(id)
 
-    private fun open(vararg body: Block): NotesVm {
+    private fun open(vararg body: Block, note: Note = Note(id = "n", body = body.toList().encode()), key: SecretKey? = null): NotesVm {
         val vm = NotesVm(ApplicationProvider.getApplicationContext<Application>())
         runBlocking {
             vm.startup.join()
-            db.notes().put(Note(id = "n", title = "", body = body.toList().encode()))
+            db.notes().put(note)
         }
         compose.setContent {
             back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides results) {
-                NotesTheme { if (!closed) EditorScreen(vm, "n", null, onSettings = {}, onRekey = {}) { closed = --stacked == 0 } }
+                NotesTheme { if (!closed) EditorScreen(vm, "n", key, onSettings = {}, onRekey = {}) { closed = --stacked == 0 } }
             }
         }
         return vm
@@ -306,6 +307,23 @@ class EditorArrivalsTest {
         assertTrue(stored().pinned)
         // Лишняя версия значила бы, что редактор даты не узнал: так же он отказал бы и в смене пароля.
         assertEquals(versions, runBlocking { db.revisions().byNote("n") })
+    }
+
+    /** Шифр каждый раз новый, и зашифрованный заново прежний текст синхронизация приняла бы за правку. */
+    @Test fun защищённый_текст_без_правок_не_шифруется_заново() {
+        val salt = Crypto.newNoteSalt()
+        val key = Crypto.noteKey("пароль", salt)
+        val body = Crypto.encrypt(key, listOf(Block(html = "текст")).encode().toByteArray()).b64()
+        open(note = Note(id = "n", encrypted = true, salt = salt, body = body), key = key)
+        awaitTitle()
+
+        compose.onNode(title).performTextInput("Набрано")
+        compose.waitUntil(15_000) { stored().title == "Набрано" }
+        assertEquals(body, stored().body)
+
+        compose.onNode(hasSetTextAction() and !hasContentDescription(text(R.string.note_title_field))).performTextInput("ещё ")
+        compose.waitUntil(15_000) { stored().body != body }
+        assertTrue("ещё" in Crypto.decrypt(key, stored().body.unb64())!!.decodeToString())
     }
 
     /** Дата другого окна — ровно на миллисекунду позже виденной: так ложится правка, когда часы отстают от даты заметки. */

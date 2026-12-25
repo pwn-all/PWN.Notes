@@ -401,6 +401,7 @@ fun EditorScreen(
         title = stored.title
         val loadedBlocks = decodeBlocks(raw).ifEmpty { listOf(Block()) }
         blocks.addAll(loadedBlocks)
+        files.sealed = Triple(key, loadedBlocks, stored.body)
         loaded = true
         // Пустая заметка: сразу курсор и клавиатура — её открыли, чтобы писать.
         val only = loadedBlocks.singleOrNull()
@@ -454,11 +455,10 @@ fun EditorScreen(
         } else {
             stored
         }
-        val body = list.encode()
         val at = files.keyNow
         return current.copy(
             title = title,
-            body = if (at != null) Crypto.encrypt(at, body.toByteArray()).b64() else body,
+            body = files.bodyOf(list),
             // Превью — короткая строка для карточки, plain — весь текст для поиска.
             // У защищённой заметки пусто и то и другое: её содержимое не индексируется.
             preview = if (at != null) "" else plainOf(list).take(400),
@@ -503,8 +503,10 @@ fun EditorScreen(
         note = stored
         files.seen.at = stored.updatedAt
         title = stored.title
+        val fresh = decodeBlocks(raw).ifEmpty { listOf(Block()) }
         blocks.clear()
-        blocks.addAll(decodeBlocks(raw).ifEmpty { listOf(Block()) })
+        blocks.addAll(fresh)
+        files.sealed = Triple(at, fresh, stored.body)
         savedSnapshot = snapshot()
         return true
     }
@@ -1125,6 +1127,7 @@ fun EditorScreen(
             files.keyNow = fresh
             note = updated
             files.seen.at = updated.updatedAt
+            files.sealed = Triple(fresh, moved, updated.body)
             blocks.clear()
             blocks.addAll(moved)
             savedSnapshot = snapshot()
@@ -4059,6 +4062,19 @@ private class EditorFiles(key: SecretKey?) {
      * расшифровка и чтение текста, взявшие ключ оттуда, писали бы и читали заметку прежним — то есть и открытым текстом.
      */
     var keyNow by mutableStateOf(key)
+
+    /** Последний шифр тела: под каким ключом, из каких блоков и он сам. */
+    var sealed: Triple<SecretKey?, List<Block>, String>? = null
+
+    /**
+     * Тело заметки из [blocks]. Блоки те же — и шифр тот же: заново зашифрованные, они сошли бы за новый текст, и
+     * напоминание, фон или метка у защищённой заметки сдвигали бы дату, а на другом телефоне сменяли бы сделанную там правку.
+     */
+    fun bodyOf(blocks: List<Block>): String {
+        val key = keyNow ?: return blocks.encode()
+        sealed?.takeIf { it.first == key && it.second == blocks }?.let { return it.third }
+        return Crypto.encrypt(key, blocks.encode().toByteArray()).b64().also { sealed = Triple(key, blocks, it) }
+    }
 
     /** Снимок камеры, пока его не пережали в заметку: потом он стирается. */
     var cameraShot: EphemeralFile? = null
