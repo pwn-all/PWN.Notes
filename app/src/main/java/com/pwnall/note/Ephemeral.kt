@@ -118,6 +118,13 @@ object ProxyFd {
     }
 }
 
+/** Запись [count] байт в [file]: не вышла, потому что телефон полон, — [Space.NoSpaceException], а не «файл не читается». */
+internal inline fun <T> orNoSpace(file: File, count: Int, write: () -> T): T = try {
+    write()
+} catch (e: IOException) {
+    throw if (file.usableSpace < count) Space.NoSpaceException() else e
+}
+
 /**
  * Временный файл, которого на диске открытым текстом нет: AES-CTR под ключом, живущим только в памяти
  * процесса. Счётчик — по позиции, поэтому читать и писать можно с любого места: чужая камера пишет
@@ -169,7 +176,7 @@ class EphemeralFile(context: Context) : RandomSource {
         crypt(position, from, offset, count, sealed, 0)
         val buffer = ByteBuffer.wrap(sealed)
         var at = position
-        while (buffer.hasRemaining()) at += channel.write(buffer, at)
+        while (buffer.hasRemaining()) at += orNoSpace(file, buffer.remaining()) { channel.write(buffer, at) }
         if (position + count > size) size = position + count
     }
 

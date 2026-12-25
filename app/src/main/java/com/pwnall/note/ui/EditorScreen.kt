@@ -3184,14 +3184,18 @@ fun EditorScreen(
                     // обрезать историю — и стереть файлы выброшенной версии. Версию берём из базы.
                     val revision = vm.history(noteId).firstOrNull { it.id == id } ?: return@launch
                     // Версию под давно сменённым ключом не открыть: откат к ней заменил бы текст пустым.
-                    val restored = decodeBlocks(opened(revision.body)).ifEmpty { return@launch }
+                    val version = decodeBlocks(opened(revision.body)).ifEmpty { return@launch }
                     // Файлы версии держим сами: сохранение ниже может обрезать историю как раз на ней.
                     val owner = Any()
-                    LiveMedia.hold(owner, restored.map { it.file }.filter { it.isNotBlank() }.toSet())
+                    fun hold(blocks: List<Block>) = LiveMedia.hold(owner, blocks.map { it.file }.filter { it.isNotBlank() }.toSet())
+                    hold(version)
                     try {
                         // Откат — явное действие: то, что было до него, должно остаться версией. И набранное за
                         // последние секунды тоже: в базе его ещё нет, а в истории оно стояло как «Сейчас».
                         if (!persist()) return@launch
+                        // У версии, отложенной другим окном, и файлы открытые: в защищённую заметку — под её ключом.
+                        val restored = version.map { if (it.file.endsWith(".enc")) it else settle(it, null) ?: it }
+                        hold(version + restored)
                         checkpoint = true
                         historyDialog = false
                         val (shownTitle, shown) = shortTitle(revision.title, restored)

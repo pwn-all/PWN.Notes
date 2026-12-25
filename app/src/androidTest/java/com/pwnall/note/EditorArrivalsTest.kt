@@ -458,12 +458,21 @@ class EditorArrivalsTest {
         fun sealed(text: String) = Crypto.encrypt(key, listOf(Block(html = text)).encode().toByteArray()).b64()
         open(note = Note(id = "n", encrypted = true, salt = salt, body = sealed("текст")), key = key)
         awaitTitle()
-        runBlocking { db.revisions().put(Revision(noteId = "n", title = "Другое окно", body = listOf(Block(html = "набрано там")).encode(), at = 5, media = "")) }
+        Vault.current!!.putAttachment("there.jpg", content.size.toLong(), content.inputStream())
+        val there = listOf(Block(html = "набрано там"), Block(type = BlockType.IMAGE, file = "there.jpg"))
+        runBlocking { db.revisions().put(Revision(noteId = "n", title = "Другое окно", body = there.encode(), at = 5, media = "there.jpg")) }
         tap(hasContentDescription(text(R.string.menu)))
         tap(hasText(text(R.string.history)))
         tap(hasText("Другое окно"))
         tap(hasText(text(R.string.restore)))
-        compose.waitUntil(15_000) { "набрано там" in Crypto.decrypt(key, stored().body.unb64())!!.decodeToString() }
+        fun now() = Crypto.decrypt(key, stored().body.unb64())!!.decodeToString()
+        compose.waitUntil(15_000) { "набрано там" in now() }
+
+        // И файл у версии открытый: в защищённой заметке он под её ключом.
+        val picture = decodeBlocks(now()).single { it.type == BlockType.IMAGE }.file
+        assertTrue(picture, picture.endsWith(".enc"))
+        assertArrayEquals(content, readMedia(context, picture, key))
+        assertEquals(picture, stored().media)
     }
 
     /** Дата другого окна — ровно на миллисекунду позже виденной: так ложится правка, когда часы отстают от даты заметки. */
