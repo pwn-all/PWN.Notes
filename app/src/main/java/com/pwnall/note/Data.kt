@@ -126,10 +126,10 @@ data class Block(
         type == BlockType.BULLET || type == BlockType.NUMBER || type == BlockType.CHECK ||
         type == BlockType.QUOTE
 
-    /** Текст блока для поиска и превью: у таблицы это все ячейки подряд. */
+    /** Текст блока для поиска и превью: у таблицы это все ячейки подряд. Ячейка и расшифровка — не HTML: «<5» в них буквы. */
     fun searchText(): String = when (type) {
-        BlockType.TABLE -> rows.joinToString(" ") { it.joinToString(" ") }
-        BlockType.AUDIO -> transcript
+        BlockType.TABLE -> escapeHtmlText(rows.joinToString(" ") { it.joinToString(" ") })
+        BlockType.AUDIO -> escapeHtmlText(transcript)
         else -> html
     }
 }

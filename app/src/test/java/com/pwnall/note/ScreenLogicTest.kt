@@ -254,7 +254,10 @@ class ScreenLogicTest {
     fun `присланный текст хранится буквально, даже если похож на разметку`() {
         listOf("<b>x</b> & y", "&lt;", "&amp;lt;", "&#60;", "&#x41;", "&nbsp;", "1 < 2 > 0").forEach { s ->
             assertEquals(s, plainOf(listOf(Block(html = escapeHtmlText(s)))))
+            assertEquals(s, plainOf(listOf(Block(type = BlockType.AUDIO, transcript = s))))
         }
+        val table = Block(type = BlockType.TABLE, rows = listOf(listOf("железо", "<5"), listOf("&#169;", ">10")))
+        assertEquals("железо <5 &#169; >10", plainOf(listOf(table)))
     }
 
     @Test

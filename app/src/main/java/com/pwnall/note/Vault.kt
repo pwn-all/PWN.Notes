@@ -113,7 +113,7 @@ class NoteRecord(
  * процесс; [lock] закрывает всё и обнуляет ключи. Экраны живут, пока [flow] не null.
  */
 class Vault private constructor(
-    private val context: Context,
+    internal val context: Context,
     val container: Container,
     private var payload: SlotPayload,
     val space: Space,

@@ -443,7 +443,7 @@ fun SettingsScreen(
                 val session = Vault.current ?: throw com.pwnall.note.LockedException()
                 val content = backupOf(session)
                 // Вложения — из этого же сеанса: запертый посреди выгрузки отвечает ошибкой, а не «вложения нет».
-                val manifest = writeDocument(context, uri) { exportNotes(it, content, password, session::openAttachment) }
+                val manifest = content.use { writeDocument(context, uri) { exportNotes(it, content, password, session::openAttachment) } }
                 // «Выгружено» — только если записанное читается заново и сходится с описью до байта.
                 val verified = withContext(Dispatchers.IO) {
                     // И не открылась заново — тоже не вышло: сказав «не сохранено», файл не оставляют.

@@ -350,6 +350,12 @@ class EditorLogicTest {
             val back = markdownToBlocks(inlineToMarkdown(linkHtml(address, label))).single().html
             assertEquals(linkHtml(address.replace(" ", "%20"), label), back)
         }
+        // Слово вплотную за адресом в него не входит, а знак в конце фразы — не слово.
+        val site = linkHtml("https://a.b", "https://a.b")
+        for (beyond in listOf("，然后", "слово", "<b>слово</b>")) {
+            assertEquals("[https://a.b](https://a.b)", inlineToMarkdown(site + beyond).take(26))
+        }
+        for (beyond in listOf(".", ", и", " слово", "")) assertEquals("https://a.b$beyond", inlineToMarkdown(site + beyond))
         // Адрес сайта нажимается и без скобок.
         assertEquals("https://a.b/c?d=1&e", inlineToMarkdown(linkHtml("https://a.b/c?d=1&e", "https://a.b/c?d=1&e")))
     }

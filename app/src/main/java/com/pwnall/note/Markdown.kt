@@ -175,14 +175,17 @@ private fun tagsToMarkdown(tags: String, write: (String) -> String = { it }): St
             .append(escapeHtmlText(codeSpan(code.inner.htmlToPlainText())))
         at = code.range.last + 1
     }
-    return out.append(tags.substring(at).eachText(write)).toString()
+    val linked = out.append(tags.substring(at).eachText(write)).toString()
+    return linked
         // Ссылка с текстом: адрес живёт в теге, и в разметке его надо вернуть на глаза.
         .replaceTagPairs(LINK_OPEN, LINK_CLOSE) { link ->
             val address = link.name
             val label = link.inner
+            // Адрес кончается пробелом: слово вплотную за ссылкой — в китайском так всегда — вошло бы в него.
+            fun beyond() = linked.substring(link.range.last + 1, minOf(link.range.last + 201, linked.length)).htmlToPlainText().takeWhile { !it.isWhitespace() }
             when {
                 // Текст совпал с адресом сайта — скобки только мешают: адрес и так кликается. Почта и телефон — нет.
-                label.isBlank() || label == address && linkAt(address, 0)?.text == address -> address
+                label.isBlank() || label == address && linkAt(address + beyond(), 0)?.text == address -> address
                 // Скобки в тексте и в адресе закрыли бы ссылку раньше времени.
                 else -> "[${label.replace(Regex("""[\[\]]"""), """\\$0""")}](" +
                     address.replace(Regex("""[\\()\[\]]"""), """\\$0""").replace(Regex("""\s"""), "%20") + ")"

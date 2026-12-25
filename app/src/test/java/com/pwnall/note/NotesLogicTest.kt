@@ -286,6 +286,21 @@ class ExportTest {
         assertTrue(verifyBackup(out.toByteArray().inputStream(), null, manifest))
     }
 
+    /** Два десятка версий на заметку: вся история в память не помещается, а копия нужна и такой книжке. */
+    @Test
+    fun `история больше памяти уходит в копию и проверяется`() = runBlocking {
+        val body = "x".repeat(1 shl 20)
+        val count = (Runtime.getRuntime().maxMemory() / 4 shr 20).toInt() + 2
+        val content = BackupContent(notes, revisions = object : Iterable<Revision> {
+            override fun iterator() = (0 until count).asSequence().map { Revision(noteId = notes[0].id, title = "$it", body = body, at = 1) }.iterator()
+        })
+        val out = ByteArrayOutputStream()
+        val manifest = exportNotes(out, content, password = null) { null }
+        assertEquals(count, manifest.revisions)
+        assertTrue(verifyBackup(out.toByteArray().inputStream(), null, manifest))
+        assertFalse(verifyBackup(out.toByteArray().inputStream(), null, BackupManifest(notes = manifest.notes, revisions = count - 1)))
+    }
+
     /** Текст закрытой паролем заметки в копию без пароля не едет ни с версией, ни с её снимком. */
     @Test
     fun `открытые версии защищённой заметки - только в копию с паролем`() = runBlocking {

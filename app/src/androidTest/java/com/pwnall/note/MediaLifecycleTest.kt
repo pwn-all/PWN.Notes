@@ -1269,11 +1269,38 @@ class MediaLifecycleTest {
         try {
             ZipOutputStream(file.outputStream().buffered()).use { zip ->
                 zip.putNextEntry(ZipEntry("notes.json"))
-                val zeros = ByteArray(1 shl 20)
-                repeat((Runtime.getRuntime().maxMemory() / 4 shr 20).toInt() + 2) { zip.write(zeros) }
+                zip.write("""[{"id":"""".toByteArray())
+                val long = ByteArray(1 shl 20) { 'x'.code.toByte() }
+                repeat((Runtime.getRuntime().maxMemory() / 4 shr 20).toInt() + 2) { zip.write(long) }
             }
             assertThrows(ArchiveTooBig::class.java) { runBlocking { file.inputStream().use { importBackup(context, it, null) } } }
             assertFalse(file.inputStream().use { verifyBackup(it, null, BackupManifest()) })
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** История — до двадцати версий на заметку — целиком в память не помещается, а копия делается и восстанавливается. */
+    @Test
+    fun история_больше_предела_описи_едет_в_копию_и_обратно() = runBlocking {
+        val file = File(context.cacheDir, "long.zip")
+        val body = listOf(text("x".repeat(1 shl 18))).encode()
+        val count = (Runtime.getRuntime().maxMemory() / 4 shr 18).toInt() / REVISIONS + 1
+        try {
+            for (n in 1..count) {
+                db.notes().put(Note(id = "long$n", title = "Длинная $n", body = body))
+                repeat(REVISIONS) { db.revisions().put(Revision(noteId = "long$n", title = "$it", body = body, at = it + 1L, media = "")) }
+            }
+            val manifest = backupOf(vault).use { content ->
+                file.outputStream().use { out -> exportNotes(out, content, password = null) { null } }
+            }
+            assertEquals(count * REVISIONS, manifest.revisions)
+            assertTrue(file.inputStream().use { verifyBackup(it, null, manifest) })
+            db.clearAllTables()
+            assertTrue(vault.persist.flush())
+
+            assertEquals(count, file.inputStream().use { importBackup(context, it, null) })
+            assertEquals(List(REVISIONS) { body }, db.history("long$count").map { it.body })
         } finally {
             file.delete()
         }

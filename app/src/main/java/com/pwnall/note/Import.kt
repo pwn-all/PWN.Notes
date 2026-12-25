@@ -45,7 +45,7 @@ import java.util.zip.CRC32
  */
 
 /** Сколько байт читаем из архива за раз. */
-private const val COPY_CHUNK = 64 * 1024
+internal const val COPY_CHUNK = 64 * 1024
 
 /** Больше этого одна запись архива в память не читается; остаток дочитывается вхолостую, но со счётом. */
 internal const val MAX_ENTRY_BYTES = 64L * 1024 * 1024

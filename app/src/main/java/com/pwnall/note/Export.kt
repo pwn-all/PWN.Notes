@@ -16,6 +16,11 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.DecodeSequenceMode
+import kotlinx.serialization.json.decodeToSequence
+import java.io.Closeable
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -58,7 +63,8 @@ private const val BACKUP_FORMAT = 3
  */
 class BackupContent(
     val notes: List<Note>,
-    val revisions: List<Revision> = emptyList(),
+    /** По версии за раз: их до [REVISIONS] на заметку, и вся история в памяти телефона может не поместиться ([History]). */
+    val revisions: Iterable<Revision> = emptyList(),
     val folders: List<Folder> = emptyList(),
     val prefs: Map<String, String> = emptyMap(),
     val attachments: List<String> = namesOf(notes.map { it.media }, emptyList()),
@@ -67,7 +73,58 @@ class BackupContent(
      * чья запись среди них, — без своей заметки она в копию не едет.
      */
     val damaged: Int = 0,
-)
+) : Closeable {
+    override fun close() {
+        (revisions as? Closeable)?.close()
+    }
+}
+
+/** Версии заметок в стороне от памяти, в том же виде, что и в копии: списком в зашифрованном временном файле. */
+private class History(private val file: EphemeralFile) : Iterable<Revision>, Closeable by file {
+    override fun iterator(): Iterator<Revision> =
+        if (file.size == 0L) emptyList<Revision>().iterator() else file.inputStream().buffered(COPY_CHUNK).readList<Revision>().iterator()
+
+    /** Куда писать список; прежний стёрт. */
+    fun output(): OutputStream {
+        file.truncate()
+        return file.outputStream().buffered(COPY_CHUNK)
+    }
+}
+
+/** Список в JSON по элементу, как их отдаёт [each]: одной строкой вся история большой книжки в память не помещается. */
+private inline fun <reified T> OutputStream.writeList(each: ((T) -> Unit) -> Unit) {
+    var sign = '['
+    each { item ->
+        write(sign.code)
+        sign = ','
+        write(json.encodeToString(item).toByteArray())
+    }
+    if (sign == '[') write('['.code)
+    write(']'.code)
+}
+
+/**
+ * Список из JSON по элементу. Предел памяти — четверть кучи — на каждый: в него, а не в конец памяти, упирается бомба.
+ * [whole] — на весь список: его элементы остаются в памяти все.
+ */
+@OptIn(ExperimentalSerializationApi::class)
+private inline fun <reified T> InputStream.readList(whole: Boolean = false): Sequence<T> {
+    val portion = Portion(this)
+    return json.decodeToSequence<T>(portion, DecodeSequenceMode.ARRAY_WRAPPED).onEach { if (!whole) portion.taken = 0 }
+}
+
+private class Portion(input: InputStream) : FilterInputStream(input) {
+    var taken = 0L
+
+    override fun read(): Int = super.read().also { if (it >= 0) take(1) }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { take(it) }
+
+    private fun take(count: Int) {
+        taken += count
+        if (taken > Runtime.getRuntime().maxMemory() / 4) throw ArchiveTooBig()
+    }
+}
 
 /**
  * Настройки, которые восстановление вправе принести: вид и привычки. Замок, скрытие из «Недавних», напоминания
@@ -104,7 +161,7 @@ class BackupFile(val name: String, val size: Long, val sha256: String) {
     fun matches(read: BackupFile?): Boolean = read != null && read.size == size && read.sha256 == sha256
 }
 
-/** Всё открытое пространство — и только оно: границы пространства копия не пересекает. */
+/** Всё открытое пространство — и только оно: границы пространства копия не пересекает. Закрывает её тот, кто позвал. */
 suspend fun backupOf(vault: Vault): BackupContent = withContext(Dispatchers.IO) {
     val db = vault.db
     // Заметки, история и имена вложений — на один миг: правка или уборка в другом окне между чтениями дала бы
@@ -113,9 +170,16 @@ suspend fun backupOf(vault: Vault): BackupContent = withContext(Dispatchers.IO) 
         db.withTransaction {
             val ids = db.notes().allIds()
             val unread = vault.unreadableRecords
+            val history = History(EphemeralFile(vault.context))
+            try {
+                history.output().use { out -> out.writeList<Revision> { put -> ids.forEach { db.history(it).forEach(put) } } }
+            } catch (e: Throwable) {
+                history.close()
+                throw e
+            }
             BackupContent(
                 notes = ids.mapNotNull { db.note(it) },
-                revisions = ids.flatMap { db.history(it) },
+                revisions = history,
                 folders = db.folders().list(),
                 prefs = vault.prefs.flow.value,
                 // Кроме ничьих: среди них бывают снимки стёртых заметок и открытые копии закрытых паролем — и те, что ещё
@@ -164,11 +228,27 @@ suspend fun exportNotes(
         zip.closeEntry()
     }
     val guarded = if (password == null) content.notes.filter { it.encrypted }.associateBy { it.id } else emptyMap()
-    val (open, revisions) = content.revisions.partition { it.noteId in guarded && it.body.startsWith("[") }
-    val named = content.notes.map { "${it.media} ${it.bgPhoto}" } + revisions.mapNotNull { it.media } + listOfNotNull(content.prefs[LIST_BG_PHOTO])
-    val attachments = content.attachments - (namedIn(open.map(Revision::files), content.attachments) - namedIn(named, content.attachments))
-    entry("notes.json", json.encodeToString(content.notes.map { it.portable() }).toByteArray())
-    entry("revisions.json", json.encodeToString(revisions).toByteArray())
+    val named = (content.notes.map { "${it.media} ${it.bgPhoto}" } + listOfNotNull(content.prefs[LIST_BG_PHOTO])).toMutableList()
+    // Открытые версии защищённых заметок: сами они в копию не идут, а здесь — чьи они и какие у них файлы.
+    val open = LinkedHashMap<String, MutableList<String>>()
+    var revisions = 0
+    zip.putNextEntry(ZipEntry("notes.json"))
+    zip.writeList<Note> { put -> content.notes.forEach { put(it.portable()) } }
+    zip.closeEntry()
+    zip.putNextEntry(ZipEntry("revisions.json"))
+    zip.writeList<Revision> { put ->
+        content.revisions.forEach { version ->
+            if (version.noteId in guarded && version.body.startsWith("[")) {
+                open.getOrPut(version.noteId) { mutableListOf() } += version.files()
+            } else {
+                put(version)
+                revisions++
+                version.media?.let { named += it }
+            }
+        }
+    }
+    zip.closeEntry()
+    val attachments = content.attachments - (namedIn(open.values.flatten(), content.attachments) - namedIn(named, content.attachments))
     entry("folders.json", json.encodeToString(content.folders).toByteArray())
     entry("prefs.json", json.encodeToString(content.prefs).toByteArray())
     val missing = namesOf(named, attachments).minus(attachments.toSet()).toMutableList()
@@ -189,8 +269,8 @@ suspend fun exportNotes(
         BackupFile(name, size, digest.digest().toHex())
     }
     val manifest = BackupManifest(
-        notes = content.notes.size, revisions = revisions.size, folders = content.folders.size, files = files, missing = missing,
-        unsealed = open.map { it.noteId }.distinct().map { guarded.getValue(it).title },
+        notes = content.notes.size, revisions = revisions, folders = content.folders.size, files = files, missing = missing,
+        unsealed = open.keys.map { guarded.getValue(it).title },
     )
     entry("manifest.json", json.encodeToString(manifest).toByteArray())
     zip.finish()
@@ -210,13 +290,8 @@ internal fun readable(name: String, attachment: (String) -> InputStream?): Boole
     false
 }
 
-/**
- * Опись копии — в память: четверти кучи не разобрать и так, и бомба упирается в этот предел, а не в конец памяти.
- */
-private fun InputStream.readListing(): String {
-    val limit = Runtime.getRuntime().maxMemory() / 4
-    return UnpackBudget(limit).counted(this).readBytes().decodeToString()
-}
+/** Короткая опись копии — в память, с тем же пределом, что и элемент списка ([readList]). */
+private fun InputStream.readListing(): String = Portion(this).readBytes().decodeToString()
 
 /**
  * Проверка записанной копии: прочесть её заново, как прочтёт восстановление, и сверить с описью — заметки,
@@ -233,8 +308,8 @@ fun verifyBackup(source: InputStream, password: String?, expected: BackupManifes
         while (true) {
             val entry = zip.nextEntry ?: break
             when {
-                entry.name == "notes.json" -> notes = json.decodeFromString<List<Note>>(zip.readListing()).size
-                entry.name == "revisions.json" -> revisions = json.decodeFromString<List<Revision>>(zip.readListing()).size
+                entry.name == "notes.json" -> notes = zip.readList<Note>().count()
+                entry.name == "revisions.json" -> revisions = zip.readList<Revision>().count()
                 entry.name == "folders.json" -> folders = json.decodeFromString<List<Folder>>(zip.readListing()).size
                 entry.name == "manifest.json" -> manifest = json.decodeFromString<BackupManifest>(zip.readListing())
                 entry.name.startsWith("media/") -> {
@@ -376,6 +451,8 @@ suspend fun importBackup(
     // Замена повреждённым вложениям ждёт сверки копии в стороне: сорвись восстановление позже, не осталось бы ни остатка,
     // ни её самой.
     val repairs = HashMap<String, EphemeralFile>()
+    // Там же ждёт сверки и история: в память она может не поместиться.
+    val history = History(EphemeralFile(context))
     // А до записи заметок держим сами всё, что им понадобится, — и записанное, и уже лежавшее: смена защиты или
     // уборка в другом окне иначе сочла бы эти файлы брошенными.
     val owner = Any()
@@ -388,7 +465,6 @@ suspend fun importBackup(
         val plain = ZipTail(openBackup(source.buffered(), password) ?: return@runCatching null)
         fun sameSpace() = check(Vault.current === vault) { "пространство сменилось" }
         var notes: List<Note>? = null
-        var revisions: List<Revision> = emptyList()
         var folders: List<Folder> = emptyList()
         var prefs: Map<String, String> = emptyMap()
         var manifest: BackupManifest? = null
@@ -407,8 +483,8 @@ suspend fun importBackup(
             val data = budget.counted(zip)
             fun text() = data.readListing()
             when {
-                entry.name == "notes.json" -> notes = json.decodeFromString(text())
-                entry.name == "revisions.json" -> revisions = json.decodeFromString(text())
+                entry.name == "notes.json" -> notes = data.readList<Note>(whole = true).toList()
+                entry.name == "revisions.json" -> history.output().use { data.copyTo(it) }
                 entry.name == "folders.json" -> folders = json.decodeFromString(text())
                 entry.name == "prefs.json" -> prefs = json.decodeFromString(text())
                 entry.name == "manifest.json" -> manifest = json.decodeFromString(text())
@@ -451,10 +527,17 @@ suspend fun importBackup(
         drain(plain.whileAlive(alive))
         // Опись заметок есть в копии любого выпуска; нет её — это не копия (мусор, чужой zip): ошибка, а не «восстановлено 0».
         val listed = notes ?: return@runCatching null
+        var revisions = 0
+        val versioned = HashSet<String>()
+        history.forEach {
+            alive()
+            revisions++
+            versioned += it.noteId
+        }
         val m = manifest
         // Описи нет и у целой копии прежних выпусков; оборванная после заметок выглядит так же, но без конца архива.
         val complete = if (m == null) plain.complete else {
-            m.format <= BACKUP_FORMAT && m.notes == listed.size && m.revisions == revisions.size &&
+            m.format <= BACKUP_FORMAT && m.notes == listed.size && m.revisions == revisions &&
                 m.folders == folders.size && m.files.all { it.matches(received[it.name]) }
         }
         if (!complete) throw java.io.IOException("копия неполная")
@@ -463,17 +546,20 @@ suspend fun importBackup(
         val db = vault.db
         // Не прочитавшиеся при открытии заметки и папки тоже «известны»: копия не встанет поверх того, что ещё можно спасти.
         val damaged = vault.unreadableRecords
+        val versionFiles = mutableListOf<String>()
         val added = db.withTransaction {
             val known = db.notes().allIds().toSet()
             val (lost, fresh) = listed.filter { it.id !in known && validRecordId(it.id) }.partition { Records.note(it.id) in damaged }
             // У заметки, которая здесь цела, могла не прочесться история: прежние версии остались только в копии.
-            lostNotes = lost.size + revisions.mapTo(HashSet()) { it.noteId }.count { it in known && Records.revisions(it) in damaged }
+            lostNotes = lost.size + versioned.count { it in known && Records.revisions(it) in damaged }
             // Отрицательной даты удаления не видит ни список, ни корзина: заметка лежала бы в хранилище невидимой.
             fresh.forEach { note -> db.write(note.id, Seen()) { note.readable().copy(deletedAt = maxOf(note.deletedAt, 0)) } }
             val ids = fresh.mapTo(HashSet()) { it.id }
             // История — только у добавленных заметок; номера версий здесь свои, чужие могли бы совпасть.
             // Прежние выпуски файлов у версии не писали, а с одной неизвестной ни один лишний файл не стирается.
-            revisions.filter { it.noteId in ids }.forEach {
+            history.forEach {
+                if (it.noteId !in ids) return@forEach
+                it.media?.let(versionFiles::add)
                 val media = if (it.body.startsWith("[")) it.files() else it.media
                 db.revisions().put(it.copy(id = 0, media = media?.let(::readableFiles)))
             }
@@ -484,8 +570,7 @@ suspend fun importBackup(
             fresh
         }
         // Сверка — только нужного добавленным заметкам: у пропущенных вложения свои, и расходиться им можно.
-        val addedIds = added.mapTo(HashSet()) { it.id }
-        val used = namedIn(added.map { "${it.media} ${it.bgPhoto}" } + revisions.filter { it.noteId in addedIds }.mapNotNull { it.media }, here.keys)
+        val used = namedIn(added.map { "${it.media} ${it.bgPhoto}" } + versionFiles, here.keys)
         kept = here.filter { (name, mine) -> name in used && !received.getValue(name).matches(mine) }.keys.sorted()
         restorable(prefs, vault.prefs.flow.value).forEach { (key, value) -> vault.prefs[key] = value }
         // Напоминания новых заметок — сразу, как при открытии пространства. Сбой здесь — не «копия не читается»:
@@ -498,6 +583,7 @@ suspend fun importBackup(
     // пространстве: [dropFiles] стирает в открытом сейчас, а оно могло смениться.
     withContext(NonCancellable) {
         repairs.values.forEach { it.close() }
+        history.close()
         mediaLock.withLock {
             LiveMedia.release(owner)
             if (Vault.current === vault) {
@@ -509,7 +595,7 @@ suspend fun importBackup(
         }
     }
     Widget.refresh(context)
-    // Описи меньше своего предела ([readListing]), а разобранные в память не влезли: копия велика, а не пароль не тот.
+    // Заметки меньше своего предела ([readList]), а разобранные в память не влезли: копия велика, а не пароль не тот.
     if (restored.exceptionOrNull() is OutOfMemoryError) throw ArchiveTooBig()
     restored.exceptionOrNull()?.takeIf { it is CancellationException || it is ArchiveTooBig || it is Space.NoSpaceException }?.let { throw it }
     if (!vault.persist.flush() && restored.getOrNull() != null) {
