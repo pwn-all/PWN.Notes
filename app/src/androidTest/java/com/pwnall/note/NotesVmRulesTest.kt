@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -258,6 +259,16 @@ class NotesVmRulesTest {
         val before = history("n")
         assertTrue(vm.put(synced.typed("здесь дальше и дальше"), revision = false, seen = seen))
         assertEquals(before, history("n"))
+    }
+
+    /** Автосохранение ещё идёт, а уход с экрана уже сохраняет дальше: своё же чужой правкой не становится. */
+    @Test
+    fun сохранения_одного_окна_внахлёст_версий_не_оставляют() = runBlocking {
+        val opened = Note(id = "n", body = text("0"), updatedAt = 1_000)
+        db.notes().put(opened)
+        val seen = Seen().apply { read(opened) }
+        (1..30).map { vm.save(opened.typed("$it"), revision = false, seen = seen) }.joinAll()
+        assertEquals(emptyList<String>(), history("n"))
     }
 
     @Test
