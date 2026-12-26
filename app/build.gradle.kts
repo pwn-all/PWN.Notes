@@ -26,8 +26,8 @@ android {
         applicationId = "com.pwnall.note"
         minSdk = 26
         targetSdk = 37
-        versionCode = 27
-        versionName = "4.0.5"
+        versionCode = 28
+        versionName = "4.0.6"
         testInstrumentationRunner = "com.pwnall.note.VaultTestRunner"
 
     }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.6 — 2026-12-26
+
+- An empty line directly above a table or a code block stays in the note when you edit it in Markdown mode. The first
+  letter you typed used to remove it. An import keeps such a line too.
+- The release build now also checks that every library is the newest stable version and that the bundle for Google Play
+  is signed with the right key. The bundle is listed in `SHA256SUMS`.
+
 ## 4.0.5 — 2026-12-25
 
 Your notes, passwords, PINs, fingerprints and backups keep working. A phone with 4.0.4 can still sync with this version.
