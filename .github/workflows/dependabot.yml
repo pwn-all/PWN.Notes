@@ -3,9 +3,9 @@ name: dependabot
 # minor и patch. Ветку после мерджа удаляет GitHub. Мажорные версии — только руками.
 #
 # Две задачи. verify собирает и тестирует проект с новыми версиями — то есть исполняет их код — без единого права на
-# запись. merge получает от неё только файлы хэшей, коммитит их и мержит. Свой GitHub App не нужен: коммит, запушенный
-# GITHUB_TOKEN, проверок не запускает, поэтому build для нового коммита запускается явно — через workflow_dispatch,
-# который GITHUB_TOKEN запускать может.
+# запись. merge получает от неё только файлы хэшей, коммитит их и мержит. Проверки коммита, запушенного GITHUB_TOKEN,
+# GitHub сам не начинает: build запускается явно, через workflow_dispatch. Проверки самого PR ждут, пока человек
+# нажмёт в нём «Approve and run», и до этого автомердж может стоять (так ждал PR #7).
 on: pull_request
 permissions:
   contents: read
@@ -60,7 +60,7 @@ jobs:
           name: verification-metadata
           path: ${{ runner.temp }}/metadata
       # В коммит — только два файла хэшей, без хуков; токен — лишь в адресе push. Ветку успел обновить сам Dependabot —
-      # push отклонится, и всё повторится на его новом коммите.
+      # push отклонится, и всё повторится на его новом коммите. Хэши уже в ветке (перезапуск задачи) — берём тот коммит.
       - name: Commit hashes
         id: commit
         env:
@@ -73,13 +73,18 @@ jobs:
           cp "$METADATA/vault/gradle/verification-metadata.xml" vault/gradle/verification-metadata.xml
           git add gradle/verification-metadata.xml vault/gradle/verification-metadata.xml
           if git diff --cached --quiet; then
-            echo "pushed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git -c core.hooksPath=/dev/null -c user.name="github-actions[bot]" \
-            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "Verify artifacts: $NAMES"
-          git -c core.hooksPath=/dev/null push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${BRANCH}"
+          remote="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth=1 "$remote" "$BRANCH"
+          if [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$(git write-tree)" ]; then
+            git -c core.hooksPath=/dev/null checkout -q --detach FETCH_HEAD
+          else
+            git -c core.hooksPath=/dev/null -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Verify artifacts: $NAMES"
+            git -c core.hooksPath=/dev/null push "$remote" "HEAD:${BRANCH}"
+          fi
           echo "pushed=true" >> "$GITHUB_OUTPUT"
       - name: Build the new commit
         if: steps.commit.outputs.pushed == 'true'
@@ -96,5 +101,10 @@ jobs:
           PR: ${{ github.event.pull_request.html_url }}
         run: |
           verified=$(git rev-parse HEAD)
+          # Только что запушенный коммит PR узнаёт не сразу, а с прежней головой мердж отклонится.
+          for _ in $(seq 30); do
+            [ "$(gh pr view "$PR" --json headRefOid --jq .headRefOid)" = "$verified" ] && break
+            sleep 2
+          done
           gh pr merge --auto --squash --delete-branch --match-head-commit "$verified" "$PR" ||
             gh pr merge --squash --delete-branch --match-head-commit "$verified" "$PR"

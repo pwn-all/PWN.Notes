@@ -56,7 +56,10 @@ jobs:
           done
           # apksigner бандлы не читает: у AAB подпись обычного JAR.
           aab=app/build/outputs/bundle/release/app-release.aab
-          jarsigner -verify "$aab" | grep -qx 'jar verified.' || { echo "::error::$aab is not signed"; exit 1; }
+          report=$(jarsigner -verify "$aab" || true)
+          # Файл, добавленный после подписи, jarsigner называет только в предупреждении.
+          grep -qx 'jar verified.' <<<"$report" && ! grep -q 'unsigned entries' <<<"$report" ||
+            { echo "::error::$aab is not signed: $report"; exit 1; }
           actual=$(keytool -printcert -jarfile "$aab" | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
           [ "$actual" = "$want" ] || { echo "::error::$aab signed by $actual, expected $want"; exit 1; }
       - name: Forget the key
