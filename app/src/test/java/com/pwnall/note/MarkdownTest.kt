@@ -44,6 +44,24 @@ class MarkdownTest {
         }
     }
 
+    /** Правка разметкой заменяет все блоки разобранными: пустая строка над таблицей и кодом терялась от одной буквы. */
+    @Test
+    fun `пустая строка над таблицей и кодом остаётся в заметке`() {
+        val text = Block(html = "текст")
+        val item = Block(type = BlockType.BULLET, html = "пункт")
+        val table = Block(type = BlockType.TABLE, rows = listOf(listOf("а", "б"), listOf("1", "2")))
+        val code = Block(type = BlockType.CODE, lang = "kotlin", html = "val a = 1")
+        for (above in listOf(text, item, table, code)) for (block in listOf(table, code)) {
+            for (blocks in listOf(listOf(above, block), listOf(above, Block(), block, Block(), text))) {
+                val back = markdownToBlocks(blocksToMarkdown(blocks))
+                assertEquals(blocks.map { Triple(it.type, it.html, it.rows) }, back.map { Triple(it.type, it.html, it.rows) })
+            }
+        }
+        // Сверху заметки пустых строк нет, как и раньше.
+        assertEquals(listOf(BlockType.TABLE), markdownToBlocks("\n\n\n| а |\n|---|\n").map { it.type })
+        assertEquals(listOf(BlockType.CODE), markdownToBlocks("\n\n\n```\nа\n```\n").map { it.type })
+    }
+
     @Test
     fun `нумерация начинается заново после другого блока`() {
         val blocks = listOf(

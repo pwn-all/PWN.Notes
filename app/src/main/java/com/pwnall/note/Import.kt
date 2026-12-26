@@ -1095,6 +1095,11 @@ internal fun markdownToBlocks(text: String, attachment: ((String) -> String?)? =
     var blank = 0
     val source = resolveReferenceLinks(text.removePrefix(BOM).replace("\r\n", "\n").split('\n'))
     val lines = if (attachment == null) source else linkAttachments(source, attachment)
+    // Пустая строка между блоками — разделитель, а не содержимое; вторая подряд уже отступ.
+    fun keepGap() {
+        if (blank > 1 && blocks.isNotEmpty()) blocks += Block()
+        blank = 0
+    }
     var i = 0
     while (i < lines.size) {
         val raw = lines[i]
@@ -1111,9 +1116,9 @@ internal fun markdownToBlocks(text: String, attachment: ((String) -> String?)? =
                 i++
             }
             i++
+            keepGap()
             // Внутри ограды разметки нет: код обязан остаться ровно тем, что набрали.
             blocks += Block(type = BlockType.CODE, lang = lang, html = escapeHtmlText(body.joinToString("\n")))
-            blank = 0
             continue
         }
 
@@ -1129,8 +1134,8 @@ internal fun markdownToBlocks(text: String, attachment: ((String) -> String?)? =
                 if (!divider) rows += cells
                 i++
             }
+            keepGap()
             if (rows.isNotEmpty()) blocks += Block(type = BlockType.TABLE, rows = rows)
-            blank = 0
             continue
         }
 
@@ -1139,9 +1144,7 @@ internal fun markdownToBlocks(text: String, attachment: ((String) -> String?)? =
             blank++
             continue
         }
-        // Пустая строка между абзацами — разделитель, а не содержимое; вторая подряд уже отступ.
-        if (blank > 1 && blocks.isNotEmpty()) blocks += Block()
-        blank = 0
+        keepGap()
         // Метки ищутся в строке вместе с хвостовыми пробелами: у пустого пункта после метки больше ничего и нет.
         val checked = Regex("""^\s*[-*]\s+\[([ xX])]\s+(.*)$""").find(raw)
         val head = Regex("""^(#{1,6})\s++(.*)$""").find(raw)
