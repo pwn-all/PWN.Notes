@@ -53,6 +53,15 @@ class Versions(unittest.TestCase):
         self.assertIn("x:a 2\n", out.getvalue())
         self.assertIn("x.b:x.b.gradle.plugin 1 -> 2", out.getvalue())
 
+    def test_a_silent_server_is_asked_three_times(self):
+        script = load("check-versions")
+        with mock.patch.object(script.time, "sleep"):
+            question = mock.Mock(side_effect=[None, OSError(), "1.2"])
+            self.assertEqual("1.2", script.asked(question))
+            question = mock.Mock(return_value=None)
+            self.assertIsNone(script.asked(question))
+            self.assertEqual(3, question.call_count)
+
     def latest(self, *repos):
         """Ответы репозиториев по порядку: список версий, None — такой библиотеки там нет, исключение — не ответил."""
         script = load("check-versions")

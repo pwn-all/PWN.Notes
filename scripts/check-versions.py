@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -81,6 +82,18 @@ def latest(group, artifact, allow_pre):
     return max(found, key=key, default=None)
 
 
+def asked(question):
+    """Сервер изредка не отвечает с первого раза: до трёх попыток. None — ответа так и нет."""
+    for pause in (0, 5, 20):
+        time.sleep(pause)
+        try:
+            if answer := question():
+                return answer
+        except Exception:
+            pass
+    return None
+
+
 def key(version):
     """Числовое сравнение с оглядкой на суффиксы: 1.10.0 > 1.9.0, 1.0 > 1.0-rc01."""
     pre = PRERELEASE.search(version)
@@ -111,7 +124,7 @@ def main():
     for group, artifact, current, ref in coords:
         if current is None:
             continue
-        newest = seen.get((group, artifact)) or latest(group, artifact, allow_pre)
+        newest = seen.get((group, artifact)) or asked(lambda: latest(group, artifact, allow_pre))
         seen[(group, artifact)] = newest
         if newest is None:
             unknown.append(f"{group}:{artifact}")
@@ -124,10 +137,7 @@ def main():
             ahead.append((f"{group}:{artifact}", current, newest))
         else:
             print(f"  ok       {group}:{artifact} {current}")
-    try:
-        newest_gradle = fetch_json("https://services.gradle.org/versions/current")["version"]
-    except Exception:
-        newest_gradle = None
+    newest_gradle = asked(lambda: fetch_json("https://services.gradle.org/versions/current")["version"])
     for root in ROOTS:
         wrapper = Path(f"{root}/wrapper/gradle-wrapper.properties").read_text(encoding="utf-8")
         installed = re.search(r"gradle-([\d.]+)-(?:bin|all)\.zip", wrapper)
