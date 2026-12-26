@@ -36,7 +36,10 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$RUNNER_TEMP/release.jks" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
-      - run: ./gradlew :app:qualityGate :app:assembleRelease
+      # Гейт выпуска: ещё и свежесть зависимостей. Не ответил сервер версий — «не проверено», и выпуск не идёт: запустить заново.
+      - run: ./gradlew :app:releaseGate
+        env:
+          GH_TOKEN: ${{ github.token }}
       # Бандл для Play — отдельным запуском: -Pplay выключает нарезку APK по архитектурам.
       - run: ./gradlew :app:bundleRelease -Pplay
       # Подписано тем ключом, которого ждут: отпечаток сертификата сверяется с переменной репозитория.
@@ -51,6 +54,11 @@ jobs:
             actual=$("$signer" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
             [ -n "$want" ] && [ "$actual" = "$want" ] || { echo "::error::$apk signed by $actual, expected $want"; exit 1; }
           done
+          # apksigner бандлы не читает: у AAB подпись обычного JAR.
+          aab=app/build/outputs/bundle/release/app-release.aab
+          jarsigner -verify "$aab" | grep -qx 'jar verified.' || { echo "::error::$aab is not signed"; exit 1; }
+          actual=$(keytool -printcert -jarfile "$aab" | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
+          [ "$actual" = "$want" ] || { echo "::error::$aab signed by $actual, expected $want"; exit 1; }
       - name: Forget the key
         if: always()
         run: rm -f keystore.properties "$RUNNER_TEMP/release.jks"
@@ -67,6 +75,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd app/build/outputs/apk/release && sha256sum *.apk) > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/app-release.aab SHA256SUMS
+          files=(app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/app-release.aab)
+          # В списке — одни имена: файлы скачивают в одну папку.
+          sha256sum "${files[@]}" | sed 's#  .*/#  #' > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "${files[@]}" SHA256SUMS

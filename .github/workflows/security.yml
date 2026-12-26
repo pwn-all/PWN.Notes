@@ -47,8 +47,10 @@ jobs:
       # Инструменты сборки (AGP, lint) в APK не попадают; их поднимает Dependabot вместе с плагином.
       - name: Runtime dependencies
         run: |
-          { ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath
-            (cd vault && ./gradlew -q dependencies --configuration runtimeClasspath); } | python3 -I scripts/runtime-lockfile.py > "$RUNNER_TEMP/gradle.lockfile"
+          # Каждый отчёт — своей командой: в конвейере код возврата упавшей сборки потерялся бы.
+          ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/app.txt"
+          (cd vault && ./gradlew -q dependencies --configuration runtimeClasspath) > "$RUNNER_TEMP/vault.txt"
+          cat "$RUNNER_TEMP/app.txt" "$RUNNER_TEMP/vault.txt" | python3 -I scripts/runtime-lockfile.py > "$RUNNER_TEMP/gradle.lockfile"
       - name: osv-scanner
         env:
           VERSION: 2.8.1
